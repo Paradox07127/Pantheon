@@ -131,10 +131,10 @@ function section(html: string, label: string): string {
 }
 
 describe('sidebar zones', () => {
-  it('keeps the session list inside the current project, with no trace or memory entry', () => {
+  it('keeps the session list inside the current project, with the trace and memory entries', () => {
     const html = render({ sessions: [session('a', 'running')] });
     const project = section(html, side('currentProject'));
-    for (const entry of ['trace', 'memory'].map(screen)) expect(project).not.toContain(entry);
+    for (const entry of ['trace', 'memory'].map(screen)) expect(project).toContain(entry);
     expect(project).toContain(`<nav class="ss-list" aria-label="${screen('sessions')}"`);
     expect(project).toContain('title of a');
     expect(project).not.toContain(screen('settings'));
@@ -191,7 +191,7 @@ describe('sidebar zones', () => {
     ])
       expect(html).toContain(`aria-label="${label}"`);
     for (const label of ['trace', 'memory'].map(screen))
-      expect(html).not.toContain(`aria-label="${label}"`);
+      expect(html).toContain(`aria-label="${label}"`);
     expect(html).not.toContain(side('switchProject'));
   });
 });

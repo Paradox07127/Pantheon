@@ -425,7 +425,11 @@ function MainWindow({ kind }: { kind: 'main' | 'project' }) {
               : []),
             ...miniWindowItems,
             ...(current
-              ? [page('screen-changes', SCREEN_NAMES.changes, () => setScreen('changes'))]
+              ? [
+                  page('screen-changes', SCREEN_NAMES.changes, () => setScreen('changes')),
+                  page('screen-trace', SCREEN_NAMES.trace, () => setScreen('trace')),
+                  page('screen-memory', SCREEN_NAMES.memory, () => setScreen('memory')),
+                ]
               : []),
             page('screen-projects', SCREEN_NAMES.projects, () => setScreen('projects')),
             page(

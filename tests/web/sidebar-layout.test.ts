@@ -125,11 +125,17 @@ describe('sidebar layout', () => {
     expect(parts(mount(LIST))).toEqual(['project', 'nav', 'list', 'sessions', 'settings']);
   });
 
-  it('offers the project and changes page rows and settings, no trace or memory page row', () => {
+  it('offers the project, changes, trace and memory page rows and settings', () => {
     const pages = nodes(mount(LIST).value)
       .filter((n) => n.type === 'button' && n.props.className === 'sb-it')
       .map((n) => text(n.props.children));
-    expect(pages).toEqual([screen('project'), screen('changes'), screen('settings')]);
+    expect(pages).toEqual([
+      screen('project'),
+      screen('changes'),
+      screen('trace'),
+      screen('memory'),
+      screen('settings'),
+    ]);
   });
 
   it('draws the project row as the mark, the name and a chevron, with no counts under it', () => {
@@ -177,7 +183,7 @@ describe('sidebar layout', () => {
     expect(mock.shell.openSession).toHaveBeenCalledWith('waiting');
   });
 
-  it('keeps only project, changes, new session, all projects and settings on the folded rail', () => {
+  it('keeps project, changes, trace, memory, new session, all projects and settings on the folded rail', () => {
     const h = mount(LIST, true);
     expect(nodes(h.value).some((n) => isFn(n, 'ProjectMenu'))).toBe(false);
     const labels = nodes(h.value)
@@ -186,6 +192,8 @@ describe('sidebar layout', () => {
     expect(labels).toEqual([
       screen('project'),
       screen('changes'),
+      screen('trace'),
+      screen('memory'),
       zh('components.sidebar.newSession'),
       allLabel,
       screen('settings'),

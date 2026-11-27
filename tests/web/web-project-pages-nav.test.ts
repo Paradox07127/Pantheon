@@ -38,13 +38,14 @@ afterEach(() => {
 });
 
 describe('project page entries', () => {
-  it('lists the project and changes entries and no trace or memory entry, open or folded', () => {
+  it('lists the project, changes, trace and memory entries in that order, open or folded', () => {
     vi.stubGlobal('navigator', { userAgent: 'Macintosh' });
     const open = render(false);
     const entries = [...open.matchAll(/class="sb-it"[^>]*>(?:<svg.*?<\/svg>)?([^<]*)<\/button>/g)];
     expect(entries.map((m) => m[1])).toEqual([
       zh('app.screenName.project'),
       zh('app.screenName.changes'),
+      ...PAGES,
       zh('app.screenName.settings'),
     ]);
     const rail = render(true);
@@ -52,10 +53,10 @@ describe('project page entries', () => {
     expect(icons).toContain(zh('app.screenName.project'));
     expect(icons).toContain(zh('app.screenName.changes'));
     expect(icons).toContain(zh('app.screenName.settings'));
-    for (const gone of [...PAGES, zh('app.screenName.flow')]) {
-      expect(open).not.toContain(`>${gone}</button>`);
-      expect(rail).not.toContain(`aria-label="${gone}"`);
-    }
+    const changes = icons.indexOf(zh('app.screenName.changes'));
+    expect(icons.slice(changes + 1, changes + 3)).toEqual(PAGES);
+    expect(open).not.toContain(`>${zh('app.screenName.flow')}</button>`);
+    expect(rail).not.toContain(`aria-label="${zh('app.screenName.flow')}"`);
   });
 
   it.each([

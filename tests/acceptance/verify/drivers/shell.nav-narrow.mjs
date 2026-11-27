@@ -33,9 +33,19 @@ if (await shownButton(EXPAND)) await page.click({ role: 'button', name: EXPAND, 
 const open1 = await poll(sidebarButtons);
 result.sidebar = open1;
 check('前置：展开的侧栏在', Array.isArray(open1) && open1.length > 0, open1);
+// The changes button reads its count after its name.
+const at = (name) => (Array.isArray(open1) ? open1.findIndex((b) => b.startsWith(name)) : -1);
 check(
-  '展开侧栏没有名为 "轨迹" "记忆" 的可见按钮',
-  Array.isArray(open1) && !open1.includes('轨迹') && !open1.includes('记忆'),
+  '展开侧栏依次有 "项目" "改动" "轨迹" "记忆" 四个按钮',
+  at('项目') >= 0 &&
+    at('改动') === at('项目') + 1 &&
+    at('轨迹') === at('改动') + 1 &&
+    at('记忆') === at('轨迹') + 1,
+  open1,
+);
+check(
+  '对照组：展开侧栏没有 "流程图" 按钮',
+  Array.isArray(open1) && !open1.includes('流程图'),
   open1,
 );
 check('对照组：展开侧栏的 "设置" 按钮能找到', open1?.includes('设置'), open1);
@@ -48,25 +58,26 @@ check('后端对照：项目切换按钮显示 board 里 boot 项目的名字', 
   daemon: project?.name,
 });
 
-// The rail: changes, new session, all projects, settings.
+// The rail: project, changes, trace, memory, new session, all projects, settings.
 await page.click({ role: 'button', name: COLLAPSE, exact: true });
 const rail = await poll(async () => {
   const r = await railButtons();
   return r?.length && r;
 });
 result.rail = rail;
+const RAIL = ['项目', '改动', '轨迹', '记忆', '新会话', '全部项目', '设置'];
 check(
-  '折叠后图标栏的按钮正好是 改动、新会话、全部项目、设置',
-  JSON.stringify(rail) === JSON.stringify(['改动', '新会话', '全部项目', '设置']),
+  '折叠后图标栏的按钮正好是 项目、改动、轨迹、记忆、新会话、全部项目、设置',
+  JSON.stringify(rail) === JSON.stringify(RAIL),
   rail,
 );
 check('对照组：图标栏的 "设置" 按钮能找到', Array.isArray(rail) && rail.includes('设置'), rail);
 check(
-  '对照组：图标栏按钮多一个 "轨迹" 时判 false',
-  JSON.stringify(rail) !== JSON.stringify(['轨迹', '改动', '新会话', '全部项目', '设置']),
+  '对照组：图标栏按钮少了 "记忆" 时判 false',
+  JSON.stringify(rail) !== JSON.stringify(RAIL.filter((name) => name !== '记忆')),
 );
 
-// The command palette: no trace or memory page, all projects still there.
+// The command palette: trace and memory pages, all projects still there.
 await page.click({ role: 'button', name: '搜索', exact: true });
 await page.waitFor(`!!document.querySelector('.cmdk input')`, 'the command palette to open');
 const box = await page.evaluate(`document.querySelector('.cmdk input').getAttribute('aria-label')`);
@@ -82,10 +93,10 @@ const search = async (text, until) => {
 };
 const projects = await search('全部项目', (l) => l.includes('全部项目'));
 check('命令面板搜 "全部项目" 有 "全部项目" 页面项', projects.includes('全部项目'), projects);
-const trace = await search('轨迹', () => false);
-check('命令面板搜 "轨迹" 没有 "轨迹" 页面项', !trace.includes('轨迹'), trace);
-const memory = await search('记忆', () => false);
-check('命令面板搜 "记忆" 没有 "记忆" 页面项', !memory.includes('记忆'), memory);
+const trace = await search('轨迹', (l) => l.includes('轨迹'));
+check('命令面板搜 "轨迹" 有 "轨迹" 页面项', trace.includes('轨迹'), trace);
+const memory = await search('记忆', (l) => l.includes('记忆'));
+check('命令面板搜 "记忆" 有 "记忆" 页面项', memory.includes('记忆'), memory);
 result.palette = { projects, trace, memory };
 result.shot = await page.screenshot(result.id);
 await page.press('Escape');
@@ -94,6 +105,18 @@ await page.press('Escape');
 await page.click({ role: 'button', name: EXPAND, exact: true });
 const restored = await poll(async () => (await sidebarButtons())?.includes('设置'));
 check('收尾：侧栏恢复为展开', restored, await sidebarButtons());
+
+// The sidebar entries open their screens.
+for (const name of ['轨迹', '记忆']) {
+  await page.click({ role: 'button', name, exact: true });
+  const current = await poll(() =>
+    page.evaluate(
+      `[...document.querySelectorAll('aside.sb button[aria-current="page"]')].map((b) => b.textContent.trim()).join('|')`,
+    ),
+  );
+  check(`点侧栏 "${name}" 后它是当前页`, current === name, current);
+}
+await page.click({ role: 'button', name: '项目', exact: true });
 
 result.errors = await errors();
 console.log(JSON.stringify(result, null, 2));
