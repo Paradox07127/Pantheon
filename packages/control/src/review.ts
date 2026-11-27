@@ -14,7 +14,7 @@ import {
   type Session,
   type SessionTurn,
 } from '@pantheon/domain';
-import { inputSchemas, type Command } from '@pantheon/protocol';
+import { inputSchemas, type Command, type RuntimeStatus } from '@pantheon/protocol';
 import { readBoundedSync, textLimit } from './files.js';
 import { runtime } from './admission.js';
 import {
@@ -77,15 +77,61 @@ export function finalOutput(ctx: ControlContext, sessionId: string, turnId: stri
   return reply.trim();
 }
 
-/** Refuses the writer's own runtime as a reviewer while another runtime can review. */
-export function requireCrossReview(ctx: ControlContext, session: Session, runtimes: string[]) {
-  const other = reviewerRuntime(ctx, session.project_id, session.runtime);
-  requireThat(
-    other === undefined ||
-      other === session.runtime ||
-      runtimes.every((name) => name !== session.runtime),
+function admittedReviewer(ctx: ControlContext, name: string): boolean {
+  try {
+    return runtime(ctx, name, 'reviewer').report.version !== 'unprobed';
+  } catch (error) {
+    if (error instanceof DomainError) return false;
+    throw error;
+  }
+}
+
+/** Explains which requested runtimes cannot review this session and which ones can. */
+export function requireCrossReview(
+  ctx: ControlContext,
+  session: Session,
+  runtimes: string[],
+  statuses: RuntimeStatus[],
+) {
+  const unavailable = (status: RuntimeStatus | undefined) => {
+    if (status?.enabled === false) return 'disabled';
+    if (!status?.installed) return 'not installed';
+    if (status.version_ok === false) return 'unsupported version';
+    if (status.auth.state === 'logged_out' || status.auth.state === 'unsupported_channel')
+      return status.auth.reason || status.auth.state.replace('_', ' ');
+    if (status.connection?.connected === false || status.handshake === false)
+      return status.connection?.reason || 'disconnected';
+    // Model-specific weekly windows are left out: the reviewer's model is not chosen here.
+    if (
+      status.quota?.windows.some(
+        (window) =>
+          window.used_percent >= 100 &&
+          (window.resets_at === undefined || window.resets_at > ctx.store.now()) &&
+          window.window !== 'seven_day_opus' &&
+          window.window !== 'seven_day_sonnet',
+      )
+    )
+      return 'over quota';
+    if (!admittedReviewer(ctx, status.runtime)) return 'cannot run as a reviewer';
+  };
+  // The writer reviews its own work when the project picks it or no other runtime can run.
+  const writerMayReview =
+    reviewerRuntime(ctx, session.project_id, session.runtime) === session.runtime ||
+    statuses.every((status) => status.runtime === session.runtime || unavailable(status));
+  const reason = (status: RuntimeStatus | undefined) =>
+    unavailable(status) ??
+    (status!.runtime === session.runtime && !writerMayReview
+      ? 'same runtime as the writer'
+      : undefined);
+  const refused = runtimes.flatMap((name) => {
+    const why = reason(statuses.find((status) => status.runtime === name));
+    return why ? [`${name}: ${why}`] : [];
+  });
+  if (!refused.length) return;
+  const available = statuses.filter((status) => !reason(status)).map((status) => status.runtime);
+  throw new DomainError(
     'invalid_input',
-    `Cross-review runtime must differ from the writer runtime ${session.runtime}; choose another runtime, such as ${other}`,
+    `Cannot request review from ${refused.join(', ')}. ${available.length ? `Can review now: ${available.join(', ')}.` : 'None can review now. Tell the user.'}`,
   );
 }
 
@@ -159,16 +205,25 @@ export function reviewsSinceLanding(ctx: ControlContext, sessionId: string): Rev
     );
 }
 
-/**
- * Refuses landing the session while the latest clean review since it last landed, or any failed,
- * incomplete or running review after it, has an unresolved blocking finding.
- */
+/** What a failed review leaves the conductor; round is the failed review's round. */
+function failedReviewNotice(round: number): string {
+  return round >= REVIEW_MAX_ROUNDS
+    ? 'report_ready is refused and the review round limit is reached; tell the user.'
+    : 'report_ready is refused until a later review completes with a full result.';
+}
+
+function failedReview(review: Review): boolean {
+  return review.state === 'failed' || (review.state === 'completed' && !!review.incomplete);
+}
+
+export function openBlockingFinding(ctx: ControlContext, sessionId: string) {
+  return firstBlockingFinding(reviewsSinceLanding(ctx, sessionId));
+}
+
 /** The first unresolved blocking finding of the reviews since the newest complete one. */
-export function openBlockingFinding(
-  ctx: ControlContext,
-  sessionId: string,
+function firstBlockingFinding(
+  reviews: Review[],
 ): { review: Review; finding: ReviewFinding } | undefined {
-  const reviews = reviewsSinceLanding(ctx, sessionId);
   const clean = reviews.findLastIndex((each) => each.state === 'completed' && !each.incomplete);
   for (const review of reviews.slice(Math.max(clean, 0))) {
     const finding = review.findings.find(blockingUnresolved);
@@ -177,10 +232,22 @@ export function openBlockingFinding(
 }
 
 export function requireNoBlockingReview(ctx: ControlContext, sessionId: string): void {
+  const reviews = reviewsSinceLanding(ctx, sessionId);
   requireThat(
-    !openBlockingFinding(ctx, sessionId),
+    !reviews.some((review) => review.state === 'running'),
+    'review_running',
+    'A review of this work is still running; wait for its result before report_ready',
+  );
+  requireThat(
+    !firstBlockingFinding(reviews),
     'review_blocking_open',
     'A review of this work has open blocking findings; fix them and request another review first',
+  );
+  const latest = reviews.findLast((review) => review.state !== 'running');
+  requireThat(
+    !latest || !failedReview(latest),
+    'review_failed',
+    failedReviewNotice(reviews.length),
   );
 }
 
@@ -621,23 +688,15 @@ export function reviewerRuntime(
   projectId: string,
   writerRuntime: string,
 ): string | undefined {
-  const admitted = (name: string) => {
-    try {
-      // A runtime whose binary did not answer `--version` is registered but not installed.
-      return runtime(ctx, name, 'reviewer').report.version !== 'unprobed';
-    } catch (error) {
-      if (error instanceof DomainError) return false;
-      throw error;
-    }
-  };
   const defaults = sessionDefaults(ctx, ctx.store.must<Project>('projects', projectId));
   const preferred = defaults?.reviewer ?? (defaults?.single_model ? defaults : undefined);
-  if (preferred && admitted(preferred.runtime)) return preferred.runtime;
+  if (preferred && admittedReviewer(ctx, preferred.runtime)) return preferred.runtime;
   const fallback = defaults?.fallbacks?.reviewer;
-  if (preferred && fallback && admitted(fallback.runtime)) return fallback.runtime;
+  if (preferred && fallback && admittedReviewer(ctx, fallback.runtime)) return fallback.runtime;
   return (
-    [...ctx.adapters.keys()].find((name) => name !== writerRuntime && admitted(name)) ??
-    (admitted(writerRuntime) ? writerRuntime : undefined)
+    [...ctx.adapters.keys()].find(
+      (name) => name !== writerRuntime && admittedReviewer(ctx, name),
+    ) ?? (admittedReviewer(ctx, writerRuntime) ? writerRuntime : undefined)
   );
 }
 
@@ -1126,6 +1185,7 @@ function incompleteReason(
 
 /** Each reviewer's outcome and verdict, then the open findings with their locations. */
 function reviewResults(ctx: ControlContext, review: Review, turns: SessionTurn[]): string[] {
+  const executions = reviewExecutionReader(ctx, review.project_id)(review);
   return [
     ...review.session_ids.map((sessionId) => {
       const session = ctx.store.get<Session>('sessions', sessionId);
@@ -1133,7 +1193,15 @@ function reviewResults(ctx: ControlContext, review: Review, turns: SessionTurn[]
       const runtime = session?.runtime ?? sessionId,
         state = turn?.state ?? 'failed',
         given = reviewerVerdict(review, sessionId, runtime);
-      return `Reviewer ${runtime}: ${state}.${given ? ` Verdict ${given.verdict}: ${given.summary}` : state === 'completed' ? ' No verdict given.' : ''}`;
+      const execution = executions.find((each) => each.session_id === sessionId);
+      const detail =
+        state === 'failed'
+          ? [execution?.error_code, execution?.error?.split(/\r?\n/, 1)[0]]
+              .filter(Boolean)
+              .join(': ')
+          : '';
+      const line = `Reviewer ${runtime}: ${state}${detail ? ` (${detail})` : ''}.${given ? ` Verdict ${given.verdict}: ${given.summary}` : state === 'completed' ? ' No verdict given.' : ''}`;
+      return state === 'failed' && line.length > 300 ? `${line.slice(0, 299)}…` : line;
     }),
     ...(review.incomplete ? [`Incomplete: ${review.incomplete}.`] : []),
     'Only findings whose quotes match the supplied artifact follow. Failed or cancelled reviewers are not a clean review.',
@@ -1160,6 +1228,7 @@ function notifyRequestingSession(ctx: ControlContext, review: Review, turns: Ses
     ...(blocking
       ? ['report_ready is refused until a later review has no open blocking findings.']
       : []),
+    ...(failedReview(review) ? [failedReviewNotice(review.round)] : []),
   ];
   notifySession(ctx, review.notify_session_id, lines.join('\n'), review.id);
 }

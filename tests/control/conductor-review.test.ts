@@ -1,11 +1,14 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { DomainError } from '@pantheon/domain';
+import { writeUserConfig } from '../../packages/control/dist/user-config.js';
 import { FixtureAdapter } from '@pantheon/adapters';
 import type {
   AgentEvent,
   AgentEventSink,
   Principal,
+  Project,
   Review,
   Session,
   SessionHandle,
@@ -47,7 +50,8 @@ class HeldAdapter extends FixtureAdapter {
 }
 
 async function conductorFixture() {
-  const f = await workbenchFixture();
+  const f = await workbenchFixture({ userConfig: true });
+  vi.spyOn(f.store, 'now').mockReturnValue(f.store.now());
   const writer = new HeldAdapter('held-writer');
   f.control.adapters.set(writer.name, writer);
   const conductor = await f.call<Promise<Session>>('session.create', {
@@ -293,18 +297,90 @@ it('keeps a passing verdict complete when tool events arrive after the reply', a
   expect(sent[0]).not.toContain('Incomplete');
 });
 
-it('tells the conductor its review failed when the reviewer turn fails', async () => {
-  const { f, reviewer, request, ready, settled, messages } = await conductorFixture();
-  const { review_id } = await request();
-  await ready();
-  reviewer.emit({ kind: 'turn.completed', status: 'failed', error: 'Reviewer unavailable' });
-  await settled(review_id);
-  expect(f.store.must<Review>('reviews', review_id).state).toBe('failed');
-  const sent = messages();
-  expect(sent).toHaveLength(1);
-  expect(sent[0]).toContain(`${review_id}: failed`);
-  expect(sent[0]).toContain('cross-reviewer: failed');
-});
+it.each([
+  {
+    name: 'start error with a code',
+    via: 'start',
+    code: 'billing_channel_mismatch',
+    message: 'Non-claude.ai token source',
+    line: (name: string) =>
+      `Reviewer ${name}: failed (billing_channel_mismatch: DomainError: Non-claude.ai token source).`,
+  },
+  {
+    name: 'turn error without a code',
+    via: 'turn',
+    code: '',
+    message: 'API error (status 402 Payment Required): Grok Build usage balance exhausted',
+  },
+  {
+    name: 'runtime code reported with the turn',
+    via: 'turn',
+    code: 'usage_limit',
+    message: 'error_during_execution',
+    line: (name: string) => `Reviewer ${name}: failed (usage_limit: error_during_execution).`,
+  },
+  {
+    name: 'delivery error',
+    via: 'send',
+    code: '',
+    message: 'stdin closed',
+  },
+  {
+    name: 'turn error of the last allowed round',
+    via: 'turn',
+    code: '',
+    message: 'Reviewer unavailable',
+    lastRound: true,
+  },
+] as {
+  name: string;
+  via: 'start' | 'send' | 'turn';
+  code: string;
+  message: string;
+  line?: (name: string) => string;
+  lastRound?: boolean;
+}[])(
+  'reports the $name to the conductor',
+  async ({ via, code, message, line: expected, lastRound }) => {
+    const { f, reviewer, request, ready, settled, messages } = await conductorFixture();
+    const error = message + (expected ? '' : ' more detail'.repeat(40)) + '\nSecond line';
+    if (via === 'start')
+      vi.spyOn(reviewer, 'start').mockRejectedValueOnce(new DomainError(code, error));
+    if (via === 'send') vi.spyOn(reviewer, 'send').mockRejectedValueOnce(new Error(error));
+    const { review_id } = await request();
+    if (lastRound) {
+      const started = f.store.must<Review>('reviews', review_id);
+      f.store.update<Review>('reviews', { ...started, round: 3 }, started.revision);
+    }
+    if (via === 'turn') {
+      await ready();
+      reviewer.emit({
+        kind: 'turn.completed',
+        status: 'failed',
+        error,
+        ...(code ? { error_code: code } : {}),
+      });
+    }
+    await settled(review_id);
+    expect(f.store.must<Review>('reviews', review_id).state).toBe('failed');
+    const sent = messages();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain(`${review_id}: failed`);
+    const line = sent[0]!.split('\n').find((line) => line.startsWith('Reviewer '));
+    if (expected) expect(line).toBe(expected(reviewer.name));
+    else {
+      expect(line).toContain(`Reviewer ${reviewer.name}: failed (`);
+      expect(line).toContain(message);
+      expect(line!.length).toBeLessThanOrEqual(310);
+    }
+    expect(sent[0]).not.toContain('Second line');
+    expect(sent[0]!.split('\n').at(-1)).toMatch(
+      lastRound
+        ? /review round limit is reached; tell the user/
+        : /report_ready is refused until a later review completes/,
+    );
+  },
+);
 
 it('reviews a session the conductor spawned and returns the result to the conductor', async () => {
   const { f, conductor, reviewer, request, ready, settled, messages, committedSession } =
@@ -328,6 +404,10 @@ it('reviews a session the conductor spawned and returns the result to the conduc
   const sent = messages();
   expect(sent).toHaveLength(1);
   expect(sent[0]).toContain(session.id);
+  expect(sent[0]).toContain('Incomplete:');
+  expect(sent[0]!.split('\n').at(-1)).toMatch(
+    /report_ready is refused until a later review completes/,
+  );
   expect(f.turns(session.id).some((turn) => turn.input.includes(review_id))).toBe(false);
 });
 
@@ -349,3 +429,128 @@ it("refuses a session the conductor did not spawn, uncommitted changes and the w
   expect((await refusal({ runtimes: [writer.name] })).code).toBe('invalid_input');
   expect(f.store.list<Review>('reviews')).toHaveLength(0);
 });
+
+it.each([
+  { name: 'when the project prefers it as reviewer', prefers: true },
+  { name: 'when no other runtime can run', prefers: false },
+])('names the writer among the runtimes that can review $name', async ({ prefers }) => {
+  const { f, writer, reviewer, refusal } = await conductorFixture();
+  f.control.adapters.set('claude', new HeldAdapter('claude'));
+  const ctx = f.control['ctx'];
+  ctx.runtimeStatus.set('claude', {
+    auth: { state: 'logged_out', reason: 'Non-claude.ai token source' },
+  });
+  if (prefers) {
+    const project = f.store.must<Project>('projects', f.project.id);
+    f.store.update<Project>(
+      'projects',
+      {
+        ...project,
+        session_defaults: {
+          ...(project.session_defaults ?? { runtime: writer.name, permission_mode: 'ask' }),
+          reviewer: { runtime: writer.name },
+        },
+      },
+      project.revision,
+    );
+  } else {
+    ctx.runtimeStatus.set(reviewer.name, { handshake: false });
+    ctx.runtimeStatus.set(f.adapter.name, { installed: false });
+  }
+  const error = await refusal({ runtimes: ['claude'] });
+  expect(error.code).toBe('invalid_input');
+  expect(error.message).toMatch(new RegExp(`Can review now: [^.]*\\b${writer.name}\\b`));
+});
+
+it.each([
+  {
+    name: 'signed-out reviewer alongside an available reviewer',
+    runtimes: ['claude', 'cross-reviewer'],
+    reasons: ['claude: Non-claude.ai token source'],
+    available: 'fixture, cross-reviewer',
+  },
+  {
+    name: 'disabled and missing reviewers',
+    runtimes: ['grok', 'opencode'],
+    reasons: ['grok: disabled', 'opencode: not installed'],
+    available: 'fixture, cross-reviewer',
+  },
+  {
+    name: 'an API-key reviewer and a disconnected reviewer',
+    runtimes: ['claude', 'cross-reviewer'],
+    apiKey: true,
+    reviewerStatus: {
+      connection: {
+        connected: false,
+        reason: 'socket closed',
+        held_session_count: 0,
+        held_session_ids: [],
+      },
+    },
+    reasons: ['claude: API key channel', 'cross-reviewer: socket closed'],
+    available: 'fixture',
+  },
+  {
+    name: 'a reviewer whose handshake failed',
+    runtimes: ['cross-reviewer'],
+    reviewerStatus: { handshake: false },
+    reasons: ['cross-reviewer: disconnected'],
+    available: 'fixture',
+  },
+  {
+    name: 'a reviewer out of quota',
+    runtimes: ['cross-reviewer'],
+    reviewerStatus: {
+      quota: {
+        windows: [{ window: 'five_hour', used_percent: 100, resets_at: Date.now() + 3_600_000 }],
+        seen_at: Date.now(),
+      },
+    },
+    reasons: ['cross-reviewer: over quota'],
+    available: 'fixture',
+  },
+  {
+    name: 'unsupported and signed-out reviewers when not even the writer can run',
+    runtimes: ['cross-reviewer', 'claude'],
+    reasons: ['cross-reviewer: unsupported version', 'claude: Non-claude.ai token source'],
+    available: null,
+  },
+] as {
+  name: string;
+  runtimes: string[];
+  reasons: string[];
+  available: string | null;
+  apiKey?: boolean;
+  reviewerStatus?: object;
+}[])(
+  'refuses $name before creating a review',
+  async ({ runtimes, reasons, available, apiKey, reviewerStatus }) => {
+    const { f, writer, reviewer, refusal } = await conductorFixture();
+    f.control.adapters.set('claude', new HeldAdapter('claude'));
+    const ctx = f.control['ctx'];
+    ctx.runtimeStatus.set('claude', {
+      auth: apiKey
+        ? { state: 'unsupported_channel', reason: 'API key channel' }
+        : { state: 'logged_out', reason: 'Non-claude.ai token source' },
+    });
+    if (reviewerStatus) ctx.runtimeStatus.set(reviewer.name, reviewerStatus);
+    writeUserConfig(ctx.userConfigDir!, { runtimes: { grok: { enabled: false } } });
+    if (!available) {
+      ctx.runtimeStatus.set(reviewer.name, { version_ok: false });
+      ctx.runtimeStatus.set(f.adapter.name, { installed: false });
+      ctx.runtimeStatus.set(writer.name, { version_ok: false });
+    }
+    const sessions = f.store.list<Session>('sessions').length;
+    const error = await refusal({ runtimes });
+    expect(error.code).toBe('invalid_input');
+    for (const reason of reasons) expect(error.message).toContain(reason);
+    if (available) {
+      expect(error.message).toContain(`Can review now: ${available}.`);
+    } else {
+      expect(error.message).toMatch(/none.*tell the user/i);
+    }
+    expect(error.message).not.toContain(writer.name);
+    expect(f.store.list<Review>('reviews')).toHaveLength(0);
+    expect(f.store.list<Session>('sessions')).toHaveLength(sessions);
+  },
+);

@@ -508,16 +508,58 @@ it('keeps refusing a blocking finding after a later review fails or ends incompl
 });
 
 it.each([
-  { name: 'failed', fields: { state: 'failed' as const } },
-  { name: 'ended incomplete', fields: { incomplete: 'reviewer claude failed' } },
+  { name: 'without a finding yet', blocking: false },
+  { name: 'after it recorded a blocking finding', blocking: true },
+])('refuses report_ready while the first review is still running $name', async ({ blocking }) => {
+  const f = await readyFixture([]);
+  const { session: conductor } = await openConductor(f);
+  const { session, workspace } = await spawnedBy(f, conductor.id);
+  commit(workspace.path, 'answer.txt', 'reviewed answer\n');
+  vi.spyOn(f.store, 'now').mockReturnValue(f.store.now());
+  const reportReady = () => ready(f, conductor.id, { session_id: session.id });
+  review(f, session.id, 'first-review', blocking, 'open', { state: 'running' });
+  expect(await refusal(reportReady)).toBe('review_running');
+  expect(payloads(f, session.id, 'session.merge_started')).toHaveLength(0);
+  if (blocking) return;
+  const first = f.store.must<Review>('reviews', 'first-review');
+  f.store.update<Review>('reviews', { ...first, state: 'completed' }, first.revision);
+  await reportReady();
+  expect(payloads(f, session.id, 'session.merge_started')).toHaveLength(1);
+});
+
+it.each([
+  { name: 'failed with a finding', fields: { state: 'failed' as const }, blocking: true },
+  {
+    name: 'ended incomplete with a finding',
+    fields: { incomplete: 'reviewer claude failed' },
+    blocking: true,
+  },
+  { name: 'failed without a finding', fields: { state: 'failed' as const }, blocking: false },
+  {
+    name: 'ended incomplete without a finding',
+    fields: { incomplete: 'reviewer claude failed' },
+    blocking: false,
+  },
 ])(
-  'refuses a blocking finding of a review after the latest clean one that $name',
-  async ({ fields }) => {
-    const f = await readyFixture();
-    const { session } = await openConductor(f);
+  'refuses report_ready until a clean review follows one that $name',
+  async ({ fields, blocking }) => {
+    const f = await readyFixture([]);
+    const { session: conductor } = await openConductor(f);
+    const { session, workspace } = await spawnedBy(f, conductor.id);
+    commit(workspace.path, 'answer.txt', 'reviewed answer\n');
+    vi.spyOn(f.store, 'now').mockReturnValue(f.store.now());
+    const reportReady = () => ready(f, conductor.id, { session_id: session.id });
     review(f, session.id, 'clean-review', false);
-    review(f, session.id, 'unfinished-review', true, 'open', fields);
-    expect(await refusal(() => ready(f, session.id))).toBe('review_blocking_open');
+    review(f, session.id, 'unfinished-review', blocking, 'open', fields);
+    const code = blocking ? 'review_blocking_open' : 'review_failed';
+    expect(await refusal(reportReady)).toBe(code);
+    review(f, session.id, 'retry', false, 'open', { state: 'running' });
+    expect(await refusal(reportReady)).toBe('review_running');
+    expect(payloads(f, session.id, 'session.merge_started')).toHaveLength(0);
+    const retry = f.store.must<Review>('reviews', 'retry');
+    f.store.update<Review>('reviews', { ...retry, state: 'completed' }, retry.revision);
+    await reportReady();
+    expect(payloads(f, session.id, 'session.merge_started')).toHaveLength(1);
   },
 );
 
