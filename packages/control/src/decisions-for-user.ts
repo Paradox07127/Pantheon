@@ -3,11 +3,7 @@ import type { DecisionForUser, DecisionsForUser } from '@pantheon/protocol';
 import { truncateApprovalInput } from './approvals.js';
 import { projectAccess, type ControlContext } from './context.js';
 
-/**
- * What a stored rule, or the main agent that spawned a session, decided for the user in the
- * project from since on, and the sessions a main agent started, stopped or declared ready, newest
- * first.
- */
+/** Project decisions and commands sessions ran as the user, newest first from the inclusive since time. */
 export function decisionsForUser(
   ctx: ControlContext,
   principal: Principal,
@@ -23,6 +19,7 @@ export function decisionsForUser(
       'approval.refused',
       'approval.resolved',
       'session.main_agent_decided',
+      'session.ran_as_user',
     ],
     since ?? 0,
   );
@@ -31,6 +28,18 @@ export function decisionsForUser(
   const seen = new Set<string>();
   // Events run newest first, so the first event of a request is the one that stands.
   const items = [...events].reverse().flatMap((event): DecisionForUser[] => {
+    if (event.kind === 'session.ran_as_user') {
+      const { command_type } = event.payload as { command_type: string };
+      return [
+        {
+          kind: 'ran_as_user',
+          at: event.created_at,
+          event_id: event.event_id,
+          session_id: event.aggregate_id,
+          command_type,
+        },
+      ];
+    }
     if (event.kind === 'session.main_agent_decided') {
       const decided = event.payload as Pick<
         Extract<DecisionForUser, { kind: 'main_agent_action' }>,

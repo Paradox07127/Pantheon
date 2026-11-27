@@ -7,14 +7,22 @@ import type {
   AgentEvent,
   Approval,
   Principal,
+  Project,
   Session,
   SessionTurn,
   Workspace,
 } from '@pantheon/domain';
-import type { DecisionForUser } from '@pantheon/protocol';
+import { command, type DecisionForUser } from '@pantheon/protocol';
 import type { ControlContext } from '../../packages/control/dist/context.js';
 import { agentEvent } from '../../packages/control/dist/agent.js';
-import { awaitWorkspaceReady, eventually, fixture, settle, user } from '../helpers.js';
+import {
+  awaitWorkspaceReady,
+  eventually,
+  fixture,
+  insertSession,
+  settle,
+  user,
+} from '../helpers.js';
 import { git, workbenchFixture } from './workbench-fixture.js';
 
 type Plain = Awaited<ReturnType<typeof fixture>>;
@@ -25,8 +33,8 @@ afterEach(async () => {
   for (const f of plains.splice(0)) await f.close();
 });
 
-async function plain() {
-  const f = await fixture({ managedWorkspaces: true });
+async function plain(now?: () => number) {
+  const f = await fixture({ managedWorkspaces: true, now });
   plains.push(f);
   return f;
 }
@@ -169,6 +177,135 @@ const acted = (
 });
 
 it.each<[string, Act, DecisionForUser['kind'] | undefined]>([
+  [
+    'a session running a command as the user',
+    async () => {
+      const f = await plain(() => 10_000);
+      const session = insertSession(f, { conductor: true });
+      const other = await f.call<Project>('project.open', {
+        name: 'Other project',
+        roots: [mkdtempSync(path.join(f.root, 'other-'))],
+      });
+      const sent = {
+        ...command(user.id, 'project.seen', { project_id: other.id }),
+        from_session_id: session.id,
+      };
+      const receipt = f.control.execute(user, sent);
+      expect(f.control.execute(user, { ...sent, command_id: crypto.randomUUID() })).toEqual(
+        receipt,
+      );
+      expect(f.control.execute(user, { ...sent, idempotency_key: crypto.randomUUID() })).toEqual(
+        receipt,
+      );
+      f.control.execute(user, {
+        ...command(user.id, 'project.seen', { project_id: other.id }),
+        from_session_id: 'missing-session',
+      });
+      const main: Principal = {
+        id: `session:${session.id}`,
+        role: 'conductor',
+        session_id: session.id,
+        project_id: f.project.id,
+        expires_at: f.store.now() + 1000,
+      };
+      await f.control.execute(main, {
+        ...command(main.id, 'conductor.state', {}),
+        from_session_id: session.id,
+      });
+      expect(() =>
+        f.control.execute(user, {
+          ...command(user.id, 'session.rename', {
+            session_id: 'missing-session',
+            title: 'Renamed',
+          }),
+          from_session_id: session.id,
+        }),
+      ).toThrow(expect.objectContaining({ code: 'not_found' }));
+      expect(f.control.decisionsForUser(user, other.id).items).toEqual([]);
+      const events = f.store.kindEvents(f.project.id, ['session.ran_as_user']);
+      expect(events).toMatchObject([
+        {
+          aggregate_id: session.id,
+          causation_id: sent.command_id,
+          payload: { command_type: sent.type },
+        },
+      ]);
+      return {
+        f,
+        match: {
+          at: f.store.now(),
+          event_id: events[0]!.event_id,
+          session_id: session.id,
+          command_type: sent.type,
+        },
+      };
+    },
+    'ran_as_user',
+  ],
+  [
+    'a live read or a browser result sent as the user, which is not recorded',
+    async () => {
+      const f = await plain(() => 10_000);
+      const session = insertSession(f);
+      const read = {
+        ...command(user.id, 'project.read', { project_id: f.project.id }),
+        from_session_id: session.id,
+      };
+      f.control.execute(user, read);
+      f.control.execute(user, read);
+      const request_id = 'browser-request';
+      vi.spyOn(f.control.browser, 'answer').mockReturnValue({ request_id });
+      f.control.execute(user, {
+        ...command(user.id, 'browser.result', {
+          request_id,
+          page: { url: 'https://example.org', title: 'Example' },
+        }),
+        from_session_id: session.id,
+      });
+      return { f, match: {} };
+    },
+    undefined,
+  ],
+  [
+    'a session that deleted itself as the user',
+    async () => {
+      const f = await plain(() => 10_000);
+      const session = insertSession(f, { state: 'closed' });
+      await f.control.execute(user, {
+        ...command(user.id, 'session.delete', { session_id: session.id }, session.revision),
+        from_session_id: session.id,
+      });
+      expect(f.store.get<Session>('sessions', session.id)).toBeUndefined();
+      return { f, match: { session_id: session.id, command_type: 'session.delete' } };
+    },
+    'ran_as_user',
+  ],
+  [
+    'a recorded user-token command in the action count',
+    async () => {
+      const f = await plain(() => 10_000);
+      const session = insertSession(f);
+      const event = f.store.event('session.ran_as_user', session, f.project.id, {
+        command_type: 'review.range',
+      });
+      expect(f.control.projectBrief(user, f.project.id).items).toContainEqual({
+        kind: 'decided',
+        ref: { kind: 'decided', id: f.project.id },
+        count: 1,
+        types: { permission: 0, question: 0, action: 1 },
+      });
+      return {
+        f,
+        match: {
+          at: event.created_at,
+          event_id: event.event_id,
+          session_id: session.id,
+          command_type: 'review.range',
+        },
+      };
+    },
+    'ran_as_user',
+  ],
   [
     'a prompt answered by a stored project rule',
     async () => {

@@ -212,7 +212,16 @@ export const sendCommand = async (
     const response = await fetch(new URL('/v1/commands', daemon.url), {
       method: 'POST',
       headers: { Authorization: `Bearer ${daemon.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(command(USER_PRINCIPAL_ID, type, input, expectedRevision)),
+      body: JSON.stringify(
+        command(
+          USER_PRINCIPAL_ID,
+          type,
+          input,
+          expectedRevision,
+          undefined,
+          process.env.PANTHEON_SESSION_ID,
+        ),
+      ),
       signal: AbortSignal.timeout(timeout),
     });
     return { ok: response.ok, body: (await response.json()) as { receipt: unknown } };

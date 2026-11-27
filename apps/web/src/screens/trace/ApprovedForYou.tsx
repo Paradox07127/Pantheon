@@ -2,7 +2,16 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { Tabs } from '@base-ui/react/tabs';
-import { Bell, Bot, KeyRound, MessageSquare, Play, ScrollText, X } from 'lucide-react';
+import {
+  Bell,
+  Bot,
+  KeyRound,
+  MessageSquare,
+  Play,
+  ScrollText,
+  SquareTerminal,
+  X,
+} from 'lucide-react';
 import { Clip } from '../../components/Clip';
 import { EmptyState } from '../../components/EmptyState';
 import { TopBar } from '../../components/TopBar';
@@ -79,6 +88,7 @@ export function ApprovedForYou({
     return session && board ? sessionTitle(session, board) : shortId(sessionId);
   };
   const tellMain = t({ id: 'trace.approved.tellMain', defaultMessage: 'Tell the main agent' });
+  const tellSession = t({ id: 'trace.approved.tellSession', defaultMessage: 'Tell the session' });
   const label = t({ id: 'trace.approved.label', defaultMessage: 'Decided for you' });
   const notifications = t({ id: 'trace.approved.notifications', defaultMessage: 'Notifications' });
   return (
@@ -146,12 +156,15 @@ export function ApprovedForYou({
                 {rows.map((row) => {
                   const main = row.mainAgent;
                   const listed = main && board?.sessions.some((s) => s.id === main.sessionId);
+                  const tell = row.kind === 'ran_as_user' ? tellSession : tellMain;
                   return (
                     <Fragment key={row.key}>
                       <div className="afy-r" role="row">
                         <span role="cell" className="afy-a">
                           {row.kind === 'main_agent_action' ? (
                             <Play className="ic-sm" aria-hidden="true" />
+                          ) : row.kind === 'ran_as_user' ? (
+                            <SquareTerminal className="ic-sm" aria-hidden="true" />
                           ) : (
                             <KeyRound className="ic-sm" aria-hidden="true" />
                           )}
@@ -173,7 +186,7 @@ export function ApprovedForYou({
                                 <button
                                   type="button"
                                   className="ib"
-                                  aria-label={tellMain}
+                                  aria-label={tell}
                                   aria-expanded={telling === row.key}
                                   onClick={() =>
                                     setTelling((open) => (open === row.key ? null : row.key))
@@ -209,7 +222,7 @@ export function ApprovedForYou({
                         </span>
                       </div>
                       {main && listed && telling === row.key && (
-                        <div role="row" aria-label={tellMain}>
+                        <div role="row" aria-label={tell}>
                           <div role="cell">
                             <TellBox
                               row={{ id: `decision:${row.key}`, title: row.action }}

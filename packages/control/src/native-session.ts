@@ -143,7 +143,7 @@ export function managedSessionSpec(ctx: ControlContext, spec: SessionSpec): Sess
         }
       : {}),
     ...(sandbox ? { sandbox } : {}),
-    ...(project.env ? { env: { ...project.env, ...spec.env } } : {}),
+    env: { ...project.env, ...spec.env, PANTHEON_SESSION_ID: session.id },
     native_state_dir,
     native_title,
     ...(ctx.userConfigDir ? { user_config_dir: ctx.userConfigDir } : {}),

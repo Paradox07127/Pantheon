@@ -319,6 +319,8 @@ export const commandSchema = z.strictObject({
   command_id: str,
   idempotency_key: str,
   actor: str,
+  /** Self-reported session that ran the CLI with the user token. */
+  from_session_id: z.string().optional(),
   expected_revision: z.number().int().nonnegative().nullable(),
   type: str,
   input: z.record(z.string(), z.unknown()),
@@ -2603,7 +2605,7 @@ export interface ProjectPlanView {
 /**
  * A prompt answered by the stored permission rule, a question the main agent that spawned the
  * session answered or declined, or a session the main agent started, stopped or declared ready to
- * land; at is Unix milliseconds.
+ * land, or a command a session reported running as the user. at is Unix milliseconds.
  */
 export type DecisionForUser =
   | {
@@ -2631,6 +2633,13 @@ export type DecisionForUser =
       question?: string;
       /** Question text to the main agent's answer. */
       answers?: Record<string, string>;
+    }
+  | {
+      kind: 'ran_as_user';
+      at: number;
+      event_id: string;
+      session_id: string;
+      command_type: string;
     }
   | {
       kind: 'main_agent_action';
@@ -2712,7 +2721,7 @@ export interface DecisionsForUser {
 /** The type the approved-for-you list is filtered by. */
 /**
  * permission: a stored rule allowed a request; question: the main agent answered one; action: the
- * main agent started, stopped or declared ready a session.
+ * main agent started, stopped or declared ready a session, or a session ran a command as the user.
  */
 export type DecisionType = 'permission' | 'question' | 'action';
 /** GET /v1/session.search; metadata first, then messages, newest first in each group. */
@@ -3392,11 +3401,13 @@ export const command = (
   input: Record<string, unknown>,
   expected_revision: number | null = null,
   idempotency_key: string = crypto.randomUUID(),
+  from_session_id?: string,
 ): Command => ({
   protocol_version: PROTOCOL_VERSION,
   command_id: crypto.randomUUID(),
   idempotency_key,
   actor,
+  ...(from_session_id === undefined ? {} : { from_session_id }),
   expected_revision,
   type,
   input,

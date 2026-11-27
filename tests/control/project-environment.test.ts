@@ -481,14 +481,14 @@ it('keeps writers to their workspace and gives every session the project variabl
     sandbox: { writable_roots: [workspace.path], protected_entries: [] },
   });
   expect(writer.sandbox?.writable_roots).toEqual([workspace.path]);
-  expect(writer.env).toEqual({ PROJECT_MARKER: 'from-project' });
+  expect(writer.env).toEqual({ PANTHEON_SESSION_ID: session.id, PROJECT_MARKER: 'from-project' });
   const planner = managedSessionSpec(f.ctx, {
     ...base,
     role: 'planner',
     sandbox: { writable_roots: [], protected_entries: [] },
   });
   expect(planner.sandbox?.writable_roots).toEqual([]);
-  expect(planner.env).toEqual({ PROJECT_MARKER: 'from-project' });
+  expect(planner.env).toEqual({ PANTHEON_SESSION_ID: session.id, PROJECT_MARKER: 'from-project' });
 });
 
 it('keeps the session temporary directory over the project one while adding project variables', async () => {
@@ -517,7 +517,11 @@ it('keeps the session temporary directory over the project one while adding proj
     mcp_servers: [],
     budget: { max_turns: 1, wall_time_ms: 10000 },
   });
-  expect(writer.env).toEqual({ PROJECT_MARKER: 'from-project', TMPDIR: '/writer-temp' });
+  expect(writer.env).toEqual({
+    PANTHEON_SESSION_ID: session.id,
+    PROJECT_MARKER: 'from-project',
+    TMPDIR: '/writer-temp',
+  });
 });
 
 it('passes project variables to the native process while Pantheon variables win', async () => {

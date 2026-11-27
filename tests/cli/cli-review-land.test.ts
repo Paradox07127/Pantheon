@@ -60,6 +60,7 @@ const cli = (
     healthLater?: unknown;
     statuses?: unknown[];
     dataDir?: string;
+    sessionId?: string;
   } = {},
 ) => {
   requests.length = 0;
@@ -74,7 +75,7 @@ const cli = (
     execFile(
       'node',
       [path.resolve('apps/cli/dist/index.js'), ...args, '--data-dir', daemon.dataDir ?? dataDir],
-      { cwd },
+      { cwd, env: { ...process.env, PANTHEON_SESSION_ID: daemon.sessionId } },
       (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, stdout, stderr }),
     ),
   );
@@ -380,6 +381,7 @@ describe('pnpm cli review', () => {
     },
     {
       name: 'a rejected command',
+      sessionId: 'reviewing-session',
       args: ['--base', 'main'],
       answers: [{ status: 409, body: { code: 'invalid_ref', message: 'no such ref' } }],
       code: 2,
@@ -434,8 +436,9 @@ describe('pnpm cli review', () => {
       stream: 'stderr',
       line: '--paths',
     },
-  ])('exits $code on $name', async ({ args, answers, code, stream, line }) => {
-    const result = await cli(repo, ['review', ...args], answers);
+  ])('exits $code on $name', async ({ args, answers, code, stream, line, sessionId }) => {
+    const result = await cli(repo, ['review', ...args], answers, { sessionId });
+    if (sessionId) expect(sentInput()).toHaveProperty('from_session_id', sessionId);
     expect(result[stream as 'stdout' | 'stderr']).toContain(line);
     expect(result.code).toBe(code);
     expect(requests).toHaveLength(answers.length);

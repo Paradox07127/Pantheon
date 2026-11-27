@@ -423,6 +423,11 @@ export class Control extends EventEmitter {
       );
     }
     if (principal.session_id && sessionChoice) sessionAction(this.ctx, principal, command.type);
+    // Looked up on arrival: the command itself may delete that session.
+    const origin =
+      command.from_session_id && principal.role === 'user' && !principal.session_id
+        ? this.store.get<Session>('sessions', command.from_session_id)
+        : undefined;
     // A browser page is live and a screenshot large, so these keep no receipt.
     if (command.type === 'browser.open')
       return this.browser.call(principal, 'open', { url: (input as { url: string }).url });
@@ -452,8 +457,36 @@ export class Control extends EventEmitter {
       'memory.related',
       'project.read',
     ].includes(command.type);
+    // A live read keeps no receipt, so a retry could not be told apart from a second command.
+    const recordAsUser = () => {
+      if (origin && !liveMemoryRead)
+        this.store.event(
+          'session.ran_as_user',
+          origin,
+          origin.project_id,
+          { command_type: command.type },
+          command.command_id,
+        );
+    };
+    const receiptError = (result: unknown) => {
+      if (command.type === 'visual.draw') {
+        const receipt = result as VisualDrawReceipt;
+        // The failed visual and its event must commit before the agent receives the error.
+        if (receipt.issues) return new ZodError(receipt.issues);
+      }
+      // Invalidating an approval or failing a setting proposal must commit even when the response itself is refused.
+      if (
+        (command.type === 'approval.respond' || command.type === 'setting.proposal.respond') &&
+        result &&
+        typeof result === 'object' &&
+        'error' in result &&
+        'message' in result
+      )
+        return new DomainError(String(result.error), String(result.message));
+    };
     const apply = (prepared?: Handler): unknown => {
       let result: unknown;
+      let failure: Error | undefined;
       this.ctx.rollback = [];
       try {
         result = this.store.transaction(() => {
@@ -465,6 +498,7 @@ export class Control extends EventEmitter {
                 'conflict',
                 'Command key reused for different input',
               );
+              failure = receiptError(previous.receipt);
               return previous.receipt;
             }
           }
@@ -476,6 +510,8 @@ export class Control extends EventEmitter {
             this.store.remember(key, digest, receipt);
             this.store.remember(commandKey, digest, receipt);
           }
+          failure = receiptError(receipt);
+          if (!failure) recordAsUser();
           this.failpoint('before_transaction_commit');
           return receipt;
         });
@@ -493,20 +529,7 @@ export class Control extends EventEmitter {
       }
       this.failpoint('after_commit_before_send');
       this.ctx.changed();
-      if (command.type === 'visual.draw') {
-        const receipt = result as VisualDrawReceipt;
-        // The failed visual and its event must commit before the agent receives the error.
-        if (receipt.issues) throw new ZodError(receipt.issues);
-      }
-      // Invalidating an approval or failing a setting proposal must commit even when the response itself is refused.
-      if (
-        (command.type === 'approval.respond' || command.type === 'setting.proposal.respond') &&
-        result &&
-        typeof result === 'object' &&
-        'error' in result &&
-        'message' in result
-      )
-        throw new DomainError(String(result.error), String(result.message));
+      if (failure) throw failure;
       return result;
     };
     // Their git runs before the transaction, once references and models are read.

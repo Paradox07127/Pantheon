@@ -154,10 +154,17 @@ try {
     }
     if (method === 'command' && !values.file && !values.json)
       throw new Error('--file or --json required');
+    let body: string | undefined;
+    if (method === 'command') {
+      body = values.json ?? readFileSync(values.file!, 'utf8');
+      const from_session_id = process.env.PANTHEON_SESSION_ID;
+      if (from_session_id !== undefined)
+        body = JSON.stringify({ ...JSON.parse(body), from_session_id });
+    }
     const response = await fetch(url, {
       method: method === 'command' ? 'POST' : 'GET',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: method === 'command' ? (values.json ?? readFileSync(values.file!, 'utf8')) : undefined,
+      body,
       signal: AbortSignal.timeout(
         method === 'extensions.inventory' || method === 'runtime.models' ? 15_000 : 5000,
       ),

@@ -38,6 +38,7 @@ afterAll(() => new Promise((resolve) => server.close(resolve)));
 
 it.each([
   {
+    session: 'shell-session',
     args: ['trace.time', '--project', 'p1', '--param', 'lane_key=lead'],
     method: 'GET',
     url: '/v1/trace.time?project_id=p1&lane_key=lead',
@@ -55,9 +56,18 @@ it.each([
     url: '/v1/commands',
     body: '{"type":"session.rename"}',
   },
-])('sends $method $url for cli $args', async ({ args, method, url, body }) => {
+  {
+    args: ['command', '--json', '{"type":"session.rename"}'],
+    session: 'shell-session',
+    method: 'POST',
+    url: '/v1/commands',
+    body: '{"type":"session.rename","from_session_id":"shell-session"}',
+  },
+])('sends $method $url for cli $args', async ({ args, session, method, url, body }) => {
   requests.length = 0;
-  await run('node', [path.resolve('apps/cli/dist/index.js'), ...args, '--data-dir', dataDir]);
+  await run('node', [path.resolve('apps/cli/dist/index.js'), ...args, '--data-dir', dataDir], {
+    env: { ...process.env, PANTHEON_SESSION_ID: session },
+  });
   expect(requests).toEqual([{ method, url, body }]);
 });
 

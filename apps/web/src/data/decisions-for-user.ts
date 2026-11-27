@@ -19,6 +19,7 @@ const DECISION_KINDS: ReadonlySet<string> = new Set([
   'approval.refused',
   'approval.resolved',
   'session.main_agent_decided',
+  'session.ran_as_user',
   'session.deleted',
 ]);
 
@@ -130,6 +131,21 @@ function actionText(action: MainAgentAction['action']) {
 }
 
 export function decisionRow(item: DecisionForUser): DecisionRow {
+  if (item.kind === 'ran_as_user')
+    return {
+      key: item.event_id,
+      kind: item.kind,
+      at: item.at,
+      action: t(
+        { id: 'trace.approved.ranAsUser', defaultMessage: 'Ran {command} as you' },
+        { command: item.command_type },
+      ),
+      code: false,
+      by: t({ id: 'trace.approved.by.rule', defaultMessage: 'Stored rule' }),
+      rule: null,
+      sessionId: null,
+      mainAgent: { sessionId: item.session_id, answers: [], decided: null },
+    };
   if (item.kind === 'main_agent_action')
     return {
       key: item.event_id,
@@ -179,7 +195,7 @@ export function decisionRow(item: DecisionForUser): DecisionRow {
  * session titled task; task is null once that session was deleted.
  */
 export function tellDecisionDraft(row: DecisionRow, task: string | null) {
-  if (row.kind !== 'main_agent_action')
+  if (row.kind === 'prompt_by_rule' || row.kind === 'answered_by_main_agent')
     return t(
       { id: 'trace.approved.tellDraft', defaultMessage: 'About your answer to “{action}”:\n' },
       { action: row.action },

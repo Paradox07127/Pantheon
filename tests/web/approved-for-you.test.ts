@@ -97,6 +97,7 @@ it.each([
   'approval.refused',
   'approval.resolved',
   'session.main_agent_decided',
+  'session.ran_as_user',
   'session.deleted',
 ])('reads the decisions again after %s, which can add or remove a row', (kind) => {
   const event = (sequence: number, kind: string) => ({ sequence, kind }) as never;
@@ -157,6 +158,28 @@ it.each([
     }
   },
 );
+
+it('shows a command a session ran as the user, with that session as the one who decided', () => {
+  const row = decisionRow({
+    kind: 'ran_as_user',
+    at: AT,
+    event_id: 'event-ran',
+    session_id: 'session-lead',
+    command_type: 'review.start',
+  });
+  expect(row).toEqual({
+    key: 'event-ran',
+    kind: 'ran_as_user',
+    at: AT,
+    action: '以你的身份运行 review.start',
+    code: false,
+    by: expect.any(String),
+    rule: null,
+    sessionId: null,
+    mainAgent: { sessionId: 'session-lead', answers: [], decided: null },
+  });
+  expect(tellDecisionDraft(row, null)).toBe('关于「以你的身份运行 review.start」：\n');
+});
 
 it.each([
   ['approve', 'trace.approved.allowed'],
@@ -310,6 +333,26 @@ describe('approved for you', () => {
       main: null,
       draft: zhf('trace.approved.tellDraft', { action: 'Which package manager?' }),
     });
+  });
+
+  it('names the session that ran a command as the user as the one to tell', async () => {
+    decisions.alpha = [
+      {
+        kind: 'ran_as_user',
+        at: AT,
+        event_id: 'event-ran',
+        session_id: 'session-lead',
+        command_type: 'review.start',
+      },
+    ];
+    const h = await page();
+    const row = rowOf(h.value, zhf('trace.approved.ranAsUser', { command: 'review.start' }));
+    expect(text(cell(h.value, row, zh('trace.approved.column.by')))).toContain('Refunds rollout');
+    const labels = nodes(row)
+      .filter((n) => n.type === 'button')
+      .map((n) => n.props['aria-label']);
+    expect(labels).toContain(zh('trace.approved.tellSession'));
+    expect(labels).not.toContain(zh('trace.approved.tellMain'));
   });
 
   it('shows what the main agent did to a session with its reason, opens that session from the task and tells the main agent about it from the row', async () => {
