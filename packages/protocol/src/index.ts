@@ -1378,6 +1378,7 @@ export const inputSchemas = {
     task_size: workflowPolicySettings.shape.task_size.nullable(),
     verify_timing: workflowPolicySettings.shape.verify_timing.nullable(),
     kind_routes: workflowPolicySettings.shape.kind_routes.nullable(),
+    main_agent_commands: z.boolean().optional(),
     /** The project's input token budget; a first one counts from now, null clears it. */
     project_budget: z
       .strictObject({ input_tokens: z.number().int().positive() })
@@ -1885,10 +1886,14 @@ export const inputSchemas = {
   'conductor.needs_you': z.strictObject({}),
   'conductor.answer': z.strictObject({
     session_id: str.describe('A session you spawned.'),
-    approval_id: str.describe('Its question to answer, as read_needs_you lists it.'),
+    approval_id: str.describe(
+      "A request from read_needs_you. You may answer questions and, where the project allows it, commands that run a gate command or a package.json test or run script. Other requests are the user's.",
+    ),
     decision: z
       .enum(['approve', 'reject'])
-      .describe('approve: answer the question with answers; reject: decline the question.'),
+      .describe(
+        'Approve a question with answers or allow a command once. Reject either without answers.',
+      ),
     answers: z
       .record(str, str)
       .optional()

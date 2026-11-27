@@ -33,6 +33,9 @@ import { projectDefaults, userConfigDirectory, writeUserConfig } from './user-co
 const detailInput = (detail: unknown): unknown =>
   detail && typeof detail === 'object' && 'input' in detail ? detail.input : detail;
 
+export const truncateApprovalInput = (text: string): string =>
+  text.length > 300 ? `${text.slice(0, 299)}…` : text;
+
 function approvalInputSummary(tool: string | undefined, detail: unknown): string | undefined {
   const input = detailInput(detail);
   if (input === undefined || input === null) return;
@@ -52,11 +55,11 @@ function approvalInputSummary(tool: string | undefined, detail: unknown): string
             .join(', ')
         : String(input);
   const summary = text.replace(/\s+/g, ' ').trim();
-  return summary.length > 300 ? `${summary.slice(0, 299)}…` : summary || undefined;
+  return truncateApprovalInput(summary) || undefined;
 }
 
-function approvalEventPayload(approval: Approval): Omit<Approval, 'input_summary'> {
-  const { input_summary, ...payload } = approval;
+function approvalEventPayload(approval: Approval): Omit<Approval, 'input_summary' | 'command'> {
+  const { input_summary, command, ...payload } = approval;
   return payload;
 }
 
@@ -158,7 +161,7 @@ export function requestApproval(
     });
     return;
   }
-  const inputHash = hash({ tool: event.tool, detail: event.detail }),
+  const inputHash = hash({ tool: event.tool, detail: event.detail, command: event.command }),
     previous = ctx.store
       .list<Approval>('approvals')
       .filter((a) => a.session_id === session.id && a.request_id === event.request_id)
@@ -203,6 +206,7 @@ export function requestApproval(
       : {}),
     tool: event.tool,
     input_hash: inputHash,
+    ...(event.command !== undefined ? { command: event.command } : {}),
     ...(inputSummary ? { input_summary: inputSummary } : {}),
     ...(rule ? { rule } : {}),
     ...(questions?.success ? { questions: questions.data } : {}),

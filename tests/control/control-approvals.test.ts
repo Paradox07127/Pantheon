@@ -311,28 +311,36 @@ it('rolls back a permission event together with its approval and deduplication r
   }
 });
 
-it('voids replaced input and prevents an old decision from answering its replacement', async () => {
-  const f = await approvalFixture();
-  try {
-    const old = f.request(),
-      replacement = f.request({ detail: { path: 'changed.txt' } });
-    expect(f.store.must<Approval>('approvals', old.id)).toMatchObject({
-      state: 'void',
-      reason: 'input_replaced',
-      revision: old.revision + 1,
-    });
-    expect(replacement.input_hash).not.toBe(old.input_hash);
-    expect(() => f.respond(old)).toThrow(expect.objectContaining({ code: 'approval_not_pending' }));
-    f.respond(replacement);
-    const latest = f.request({ detail: { path: 'latest.txt' } });
-    await f.control.tick();
-    expect(f.answer).not.toHaveBeenCalled();
-    expect(f.store.must<Approval>('approvals', latest.id).state).toBe('pending');
-    expect(f.control.needsYou(user).items.map((item) => item.source.id)).toEqual([latest.id]);
-  } finally {
-    await f.close();
-  }
-});
+it.each([
+  [{ detail: { path: 'report.txt' } }, { detail: { path: 'changed.txt' } }],
+  [{ command: 'git status' }, { command: 'git push' }],
+])(
+  'voids replaced input %j and prevents an old decision from answering its replacement',
+  async (before, after) => {
+    const f = await approvalFixture();
+    try {
+      const old = f.request(before),
+        replacement = f.request(after);
+      expect(f.store.must<Approval>('approvals', old.id)).toMatchObject({
+        state: 'void',
+        reason: 'input_replaced',
+        revision: old.revision + 1,
+      });
+      expect(replacement.input_hash).not.toBe(old.input_hash);
+      expect(() => f.respond(old)).toThrow(
+        expect.objectContaining({ code: 'approval_not_pending' }),
+      );
+      f.respond(replacement);
+      const latest = f.request({ detail: { path: 'latest.txt' } });
+      await f.control.tick();
+      expect(f.answer).not.toHaveBeenCalled();
+      expect(f.store.must<Approval>('approvals', latest.id).state).toBe('pending');
+      expect(f.control.needsYou(user).items.map((item) => item.source.id)).toEqual([latest.id]);
+    } finally {
+      await f.close();
+    }
+  },
+);
 
 it('opens a new approval when a decided request is asked again with the same input', async () => {
   const f = await approvalFixture();
@@ -422,9 +430,16 @@ it('takes the session-wide rule from the request and never from a truncated inpu
       request_id: 'ruled-request',
       tool: 'Bash',
       rule: 'Bash(git status && git push)',
+      command: 'git status && git push',
       detail: { input: { command: 'git status', truncated: true } },
     });
     expect(ruled.rule).toBe('Bash(git status && git push)');
+    expect(ruled.command).toBe('git status && git push');
+    f.respond(ruled);
+    for (const event of f.store
+      .events(0, f.project.id, 1000)
+      .filter((event) => event.aggregate_id === ruled.id))
+      expect(event.payload).not.toHaveProperty('command');
   } finally {
     await f.close();
   }

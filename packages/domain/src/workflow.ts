@@ -11,6 +11,7 @@ export interface WorkflowPolicy extends Entity {
   task_size?: 'small' | 'medium' | 'large';
   verify_timing?: 'each_session' | 'before_landing';
   kind_routes?: (RuntimeChoice & { kind: string; fallbacks?: RuntimeChoice[] })[];
+  main_agent_commands?: boolean;
   /**
    * The input tokens, cached ones included, the project's turns that ended since `since` (Unix
    * milliseconds, when the budget was first set) may spend; once spent, no session is woken on its
@@ -20,6 +21,11 @@ export interface WorkflowPolicy extends Entity {
   /** The settings the project sets itself; the others follow the global values. Absent on a policy stored before global values, whose stored settings are all its own. */
   overridden?: Exclude<
     keyof WorkflowPolicy,
-    keyof Entity | 'project_id' | 'policy_version' | 'project_budget' | 'overridden'
+    | keyof Entity
+    | 'project_id'
+    | 'policy_version'
+    | 'project_budget'
+    | 'main_agent_commands'
+    | 'overridden'
   >[];
 }

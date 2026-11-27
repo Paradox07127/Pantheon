@@ -560,7 +560,7 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | type | input | MCP 工具 |
 |---|---|---|
 | `workflow.policy.reset` | `project_id`: string |  |
-| `workflow.policy.set` | `project_id`: string<br>`gate_on_fail?`: "retry" \| "stop" \| null<br>`gate_runner?`: "daemon" \| "session" \| null<br>`max_spawned?`: integer \| null<br>`runtime_parallel?`: object \| null<br>`task_size?`: "small" \| "medium" \| "large" \| null<br>`verify_timing?`: "each_session" \| "before_landing" \| null<br>`kind_routes?`: object[] \| null<br>`project_budget?`: object \| null |  |
+| `workflow.policy.set` | `project_id`: string<br>`gate_on_fail?`: "retry" \| "stop" \| null<br>`gate_runner?`: "daemon" \| "session" \| null<br>`max_spawned?`: integer \| null<br>`runtime_parallel?`: object \| null<br>`task_size?`: "small" \| "medium" \| "large" \| null<br>`verify_timing?`: "each_session" \| "before_landing" \| null<br>`kind_routes?`: object[] \| null<br>`main_agent_commands?`: boolean<br>`project_budget?`: object \| null |  |
 
 ### workspace
 

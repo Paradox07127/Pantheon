@@ -33,6 +33,7 @@ import {
 } from './context.js';
 import { runGit } from './git.js';
 import { runtime as admittedRuntime } from './admission.js';
+import { delegableCommand } from './main-agent-command.js';
 import { settleApproval } from './approvals.js';
 import { gateCommands, inScope } from './landing.js';
 import { sessionGoal } from './landing-diff.js';
@@ -61,7 +62,7 @@ import { projectOverBudget, workflowPolicy } from './workflow-policy.js';
 
 /** The instructions Pantheon adds to a conductor session after the line on where it works. */
 export const CONDUCTOR_INSTRUCTIONS =
-  "Pantheon gives this session these tools. request_review: another vendor reviews your committed changes or those of a session you spawned; the result comes back to you as a message. report_ready: committed changes go through the project's gate and land. spawn_session: another vendor's session starts in a new worktree from your current commit, in permission mode ask or auto_edit; you hear when its turn ends. News of the sessions you spawned comes in batches while you are idle, at most 30 s after its first item; each item starts on a new line with its state in brackets: [completed], [failed], [input_required] when it waits for the user, [review], [landed] or [blocked]. News of sessions, reviews and landings reaches you only after your turn ends: once you have spawned sessions or requested reviews and have nothing else to do now, end your turn and wait; do not sleep or poll read_state to wait. Give it acceptance, what done means; its first message ends with the list, and request_review on it checks each item. Give it owns, the paths it may change; its first message names them, and read_state lists its changed files outside them. Give runtimes, two or three, to run the same task once on each. To keep the best result, review them, land one with report_ready and close the others with stop_session close. message_session: a message to a session you spawned, or a steer into its running turn; at most 2 a minute to one session. stop_session: interrupts the running turn of a session you spawned, or closes that session. read_state: this project's changes, checks, landing queue and items waiting for the user, and each session you spawned with its state and what it used. read_needs_you: the items waiting for the user, with the questions of the sessions you spawned. answer_request: answers or declines a question of a session you spawned, with your reason, which the user reads; the first answer, yours or the user's, counts; only the user answers a permission request. propose_setting: a change to the project's gate commands, protected paths, budget, session defaults or extension switches, which waits for the user and runs only once the user approves it; the outcome comes back at once on a line that starts with [setting]. write_plan: the project's plan, milestones and items with stable ids and the sessions working on each; each call replaces the whole plan, so read it back with read_state first; items the user accepted must stay, marked dropped if you give one up. project_read: the project's settings, budget, session defaults, brief and memory. memory_context, memory_search, memory_related and memory_get: project memory, which Pantheon does not add to your turns. memory_propose: a memory entry; a decision stays a draft until the user confirms it. draw: a chart or diagram the user sees in this session. Plan, split work and run subagents with your own tools.";
+  "Pantheon gives this session these tools. request_review: another vendor reviews your committed changes or those of a session you spawned; the result comes back to you as a message. report_ready: committed changes go through the project's gate and land. spawn_session: another vendor's session starts in a new worktree from your current commit, in permission mode ask or auto_edit; you hear when its turn ends. News of the sessions you spawned comes in batches while you are idle, at most 30 s after its first item; each item starts on a new line with its state in brackets: [completed], [failed], [input_required] when it waits for the user, [review], [landed] or [blocked]. News of sessions, reviews and landings reaches you only after your turn ends: once you have spawned sessions or requested reviews and have nothing else to do now, end your turn and wait; do not sleep or poll read_state to wait. Give it acceptance, what done means; its first message ends with the list, and request_review on it checks each item. Give it owns, the paths it may change; its first message names them, and read_state lists its changed files outside them. Give runtimes, two or three, to run the same task once on each. To keep the best result, review them, land one with report_ready and close the others with stop_session close. message_session: a message to a session you spawned, or a steer into its running turn; at most 2 a minute to one session. stop_session: interrupts the running turn of a session you spawned, or closes that session. read_state: this project's changes, checks, landing queue and items waiting for the user, and each session you spawned with its state and what it used. read_needs_you: the items waiting for the user, with an approval_id for each request you may answer. answer_request: answer questions from sessions you spawned and, where the project allows it, allow or decline their commands that run a gate command or a package.json test or run script once. Give your reason for either decision. The user reads it and may also answer. The first answer counts. Other requests are the user's. propose_setting: a change to the project's gate commands, protected paths, budget, session defaults or extension switches, which waits for the user and runs only once the user approves it; the outcome comes back at once on a line that starts with [setting]. write_plan: the project's plan, milestones and items with stable ids and the sessions working on each; each call replaces the whole plan, so read it back with read_state first; items the user accepted must stay, marked dropped if you give one up. project_read: the project's settings, budget, session defaults, brief and memory. memory_context, memory_search, memory_related and memory_get: project memory, which Pantheon does not add to your turns. memory_propose: a memory entry; a decision stays a draft until the user confirms it. draw: a chart or diagram the user sees in this session. Plan, split work and run subagents with your own tools.";
 
 export function conductorInstructions(ctx: ControlContext, projectId: string): string {
   const { task_size, verify_timing, kind_routes } = workflowPolicy(ctx, projectId);
@@ -607,19 +608,40 @@ const conductorStop: Handler = (ctx, p, command) => {
   return { session_id: target.id, next: 'The session closes and its worktree is discarded.' };
 };
 
-/**
- * Whether the request is a question whose questions were read and none asks for a secret, the one
- * kind a main agent answers.
- */
-function isAnswerableQuestion(approval: Approval): boolean {
-  return (
-    approval.tool === 'AskUserQuestion' &&
-    !!approval.questions?.length &&
-    !approval.questions.some((question) => question.secret)
-  );
+function commandsHandedBack(session: Session): boolean {
+  const counts = session.main_agent_command_decisions;
+  return !!counts && (counts.total >= 20 || counts.consecutive_declines >= 3);
 }
 
-/** conductor.answer; the main agent's answer settles the question as the user's would, first answer first. */
+/** The input a main agent may see and answer for the session it spawned. */
+function answerableRequest(ctx: ControlContext, target: Session, approval: Approval) {
+  if (approval.tool === 'AskUserQuestion') {
+    if (approval.questions?.length && !approval.questions.some((question) => question.secret))
+      return { questions: approval.questions };
+    return;
+  }
+  if (
+    !approval.command ||
+    commandsHandedBack(target) ||
+    !workflowPolicy(ctx, target.project_id).main_agent_commands
+  )
+    return;
+  const worktree =
+    target.workspace_id && ctx.store.get<Workspace>('workspaces', target.workspace_id);
+  const project = ctx.store.get<Project>('projects', target.project_id);
+  if (
+    worktree &&
+    project &&
+    delegableCommand(
+      approval.command,
+      worktree.path,
+      gateCommands(ctx, project, worktree, target) ?? [],
+    )
+  )
+    return { command: approval.command };
+}
+
+/** conductor.answer */
 const conductorAnswer: Handler = (ctx, p, command) => {
   const input = inputSchemas['conductor.answer'].parse(command.input);
   const target = spawnedTarget(ctx, p, command, input.session_id);
@@ -629,33 +651,39 @@ const conductorAnswer: Handler = (ctx, p, command) => {
     'not_found',
     'Name a request of the session you name',
   );
+  requireThat(approval.state === 'pending', 'approval_not_pending', 'Approval is not pending');
+  const request = answerableRequest(ctx, target, approval);
   requireThat(
-    isAnswerableQuestion(approval),
+    request,
     'invalid_state',
-    'Only the user answers this request',
+    approval.command && commandsHandedBack(target)
+      ? 'Command requests of this session now go to the user'
+      : 'Only the user answers this request',
   );
-  const asked = new Set(approval.questions!.map((question) => question.question));
-  requireThat(
-    input.decision === 'approve'
-      ? Object.keys(input.answers ?? {}).every((question) => asked.has(question))
-      : input.answers === undefined,
-    'invalid_input',
-    'Answer only the questions asked, and decline without answers',
-  );
-  if (input.decision === 'approve')
-    for (const question of approval.questions!) {
-      const answer = input.answers?.[question.question];
-      // A question without options takes text, whatever other says.
-      if (question.other !== false || !question.options.length || !answer?.trim()) continue;
-      const labels = question.options.map((option) => option.label);
-      // Runtimes split a multi-select answer at ", " to map it to their options.
-      const parts = question.multiSelect ? answer.split(', ') : [answer];
-      requireThat(
-        new Set(parts).size === parts.length && parts.every((part) => labels.includes(part)),
-        'invalid_input',
-        `Answer "${question.question}" with its option labels only`,
-      );
-    }
+  if (request.questions) {
+    const asked = new Set(request.questions.map((question) => question.question));
+    requireThat(
+      input.decision === 'approve'
+        ? Object.keys(input.answers ?? {}).every((question) => asked.has(question))
+        : input.answers === undefined,
+      'invalid_input',
+      'Answer only the questions asked, and decline without answers',
+    );
+    if (input.decision === 'approve')
+      for (const question of request.questions) {
+        const answer = input.answers?.[question.question];
+        // A question without options takes text, whatever other says.
+        if (question.other !== false || !question.options.length || !answer?.trim()) continue;
+        const labels = question.options.map((option) => option.label);
+        // Runtimes split a multi-select answer at ", " to map it to their options.
+        const parts = question.multiSelect ? answer.split(', ') : [answer];
+        requireThat(
+          new Set(parts).size === parts.length && parts.every((part) => labels.includes(part)),
+          'invalid_input',
+          `Answer "${question.question}" with its option labels only`,
+        );
+      }
+  }
   const settled = settleApproval(
     ctx,
     p,
@@ -668,20 +696,38 @@ const conductorAnswer: Handler = (ctx, p, command) => {
     },
     command.command_id,
   );
-  // The request input stays with the user, as read_needs_you leaves it out.
-  return 'error' in settled ? settled : { approval_id: settled.id, state: settled.state };
+  if ('error' in settled) return settled;
+  if (request.command) {
+    const counts = target.main_agent_command_decisions;
+    ctx.store.update<Session>(
+      'sessions',
+      {
+        ...target,
+        main_agent_command_decisions: {
+          total: (counts?.total ?? 0) + 1,
+          consecutive_declines:
+            input.decision === 'reject' ? (counts?.consecutive_declines ?? 0) + 1 : 0,
+        },
+      },
+      target.revision,
+    );
+  }
+  return { approval_id: settled.id, state: settled.state };
 };
 
-/**
- * What a conductor reads of an item waiting for the user: no actions that answer it, no request
- * input, and the questions of the sessions it spawned, which it may answer.
- */
-function waitingItem(ctx: ControlContext, item: NeedsYouItem, spawned: ReadonlySet<string>) {
+/** The waiting item with just the input the main agent may answer. */
+function waitingItem(
+  ctx: ControlContext,
+  item: NeedsYouItem,
+  spawned: ReadonlyMap<string, Session>,
+) {
   const sessionId = item.source.table === 'sessions' ? item.source.id : item.session_id;
+  const session = sessionId && spawned.get(sessionId);
   const asked =
-    item.source.table === 'approvals' && !!sessionId && spawned.has(sessionId)
+    item.source.table === 'approvals' && session
       ? ctx.store.get<Approval>('approvals', item.source.id)
       : undefined;
+  const request = session && asked?.state === 'pending' && answerableRequest(ctx, session, asked);
   return {
     kind: item.kind,
     reason: item.reason,
@@ -689,9 +735,7 @@ function waitingItem(ctx: ControlContext, item: NeedsYouItem, spawned: ReadonlyS
     status: item.status,
     ...(sessionId ? { session_id: sessionId } : {}),
     ...(item.binding?.action ? { request: item.binding.action } : {}),
-    ...(asked?.state === 'pending' && isAnswerableQuestion(asked)
-      ? { approval_id: asked.id, questions: asked.questions }
-      : {}),
+    ...(asked && request ? { approval_id: asked.id, ...request } : {}),
     ...(item.next_step ? { next_step: item.next_step } : {}),
     created_at: item.created_at,
   };
@@ -704,10 +748,11 @@ function prepareConductorNeedsYou(ctx: ControlContext, p: Principal, command: Co
   projectAccess(ctx, p, projectId, command.type);
   // The conductor's access is checked above; the shared read then runs as for the user.
   return (ctx) => {
-    const spawned = new Set(
+    const spawned = new Map(
       ctx.store
         .list<Session>('sessions')
-        .flatMap((session) => (session.spawned_by?.session_id === p.session_id ? session.id : [])),
+        .filter((session) => session.spawned_by?.session_id === p.session_id)
+        .map((session) => [session.id, session] as const),
     );
     return {
       items: needsYou(ctx, { id: p.id, role: 'user' }, projectId).items.map((item) =>
@@ -966,9 +1011,15 @@ function untoldNews(ctx: ControlContext, session: Session): News | undefined {
           ]),
     ].join(' ');
   };
-  // A question the main agent may answer is told even within a wait it heard of.
-  const telling = !wait ? [] : wait.told ? wait.untold.filter(isAnswerableQuestion) : wait.untold;
-  const asked = telling[0];
+  // A request the main agent may answer is told even within a wait it heard of.
+  const telling = (wait?.untold ?? [])
+    .map((approval) => ({
+      approval,
+      request: answerableRequest(ctx, session, approval),
+    }))
+    .filter(({ request }) => !wait?.told || request);
+  const first = telling[0];
+  const asked = first?.approval;
   return {
     session,
     lines: [
@@ -979,9 +1030,9 @@ function untoldNews(ctx: ControlContext, session: Session): News | undefined {
               ? waitsOn(
                   `[input_required] [Pantheon] ${named}`,
                   telling.length,
-                  telling.some(isAnswerableQuestion),
+                  telling.some(({ request }) => !!request),
                 )
-              : `[input_required] [Pantheon] ${named} waits for the user to ${isAnswerableQuestion(asked) ? `answer a question. Answer it ${ANSWER_IT} or leave it to the user` : `allow ${asked.tool ?? 'a tool call'}. Only the user answers it`}; read it with read_needs_you.`,
+              : `[input_required] [Pantheon] ${named} waits for the user to ${first.request?.questions ? 'answer a question' : `allow ${asked.tool ?? 'a tool call'}`}. ${first.request ? `Answer it ${ANSWER_IT} or leave it to the user` : 'Only the user answers it'}; read it with read_needs_you.`,
           ]
         : []),
     ],
@@ -1009,17 +1060,18 @@ const WAIT_ITEM =
 function foldWaits(items: string[]): string[] {
   const heads = items.map((item) => WAIT_ITEM.exec(item));
   const counts = new Map<string, number>();
-  const answerable = new Set<string>();
+  const answerable = new Map<string, boolean>();
   for (const [index, head] of heads.entries())
     if (head) {
       counts.set(head[1]!, (counts.get(head[1]!) ?? 0) + Number(head[2] ?? 1));
-      if (items[index]!.includes(ANSWER_IT)) answerable.add(head[1]!);
+      // A later user-only notice starts a new wait after the earlier requests were settled.
+      answerable.set(head[1]!, items[index]!.includes(ANSWER_IT));
     }
   return items.flatMap((item, index) => {
     const head = heads[index]?.[1];
     if (!head || heads.filter((each) => each?.[1] === head).length === 1) return [item];
     return heads.findIndex((each) => each?.[1] === head) === index
-      ? [waitsOn(head, counts.get(head)!, answerable.has(head))]
+      ? [waitsOn(head, counts.get(head)!, answerable.get(head)!)]
       : [];
   });
 }

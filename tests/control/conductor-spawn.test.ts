@@ -1046,7 +1046,7 @@ async function askingSession(f: Fixture, conductorId: string) {
   );
   const turn = f.turns(session_id).at(-1)!;
   let sequence = 100;
-  const ask = (tool: string, detail: unknown) => {
+  const ask = (tool: string, detail: unknown, command?: string) => {
     sequence++;
     agentEvent(ctxOf(f), session_id, {
       key: `ask-${sequence}`,
@@ -1056,7 +1056,9 @@ async function askingSession(f: Fixture, conductorId: string) {
       request_id: `request-${sequence}`,
       tool,
       detail,
+      command,
     } as AgentEvent);
+    return f.store.list<Approval>('approvals').at(-1)!;
   };
   return { session_id, ask };
 }
@@ -1068,6 +1070,15 @@ const toldWaits = (f: Fixture, conductorId: string) =>
     .filter((item) => item.startsWith('[input_required] [Pantheon] '));
 
 const question = { input: { questions: QUESTIONS }, questions: QUESTIONS };
+
+/** Declares a package test script in the spawned session's worktree. */
+function declareTest(f: Awaited<ReturnType<typeof workbenchFixture>>, sessionId: string) {
+  const worktree = f.store.must<Workspace>(
+    'workspaces',
+    f.store.must<Session>('sessions', sessionId).workspace_id!,
+  ).path;
+  writeFileSync(path.join(worktree, 'package.json'), JSON.stringify({ scripts: { test: 'true' } }));
+}
 
 it.each([
   {
@@ -1092,6 +1103,23 @@ it.each([
     told: 'waits for the user to allow Bash. Only the user answers it',
   },
   {
+    asked: 'a project-enabled plain command',
+    tool: 'Bash',
+    command: 'pnpm test',
+    detail: { input: { truncated: true } },
+    requests: 1,
+    told: 'waits for the user to allow Bash. Answer it with answer_request',
+  },
+  {
+    asked: 'a command after three declines',
+    tool: 'Bash',
+    command: 'pnpm test',
+    declines: 3,
+    detail: {},
+    requests: 1,
+    told: 'waits for the user to allow Bash. Only the user answers it',
+  },
+  {
     asked: 'two questions at once',
     tool: 'AskUserQuestion',
     detail: question,
@@ -1100,11 +1128,27 @@ it.each([
   },
 ])(
   'tells the main agent whether it may answer $asked',
-  async ({ tool, detail, requests, told }) => {
+  async ({ tool, detail, command, declines, requests, told }) => {
     const f = await workbenchFixture();
     const conductor = await openConductor(f);
     const own = await askingSession(f, conductor.id);
-    for (let each = 0; each < requests; each++) own.ask(tool, detail);
+    declareTest(f, own.session_id);
+    f.call('workflow.policy.set', { project_id: f.project.id, main_agent_commands: true });
+    for (let each = 0; each < (declines ?? 0); each++) {
+      const asked = own.ask(tool, detail, command);
+      f.call(
+        'conductor.answer',
+        {
+          session_id: own.session_id,
+          approval_id: asked.id,
+          decision: 'reject',
+          reason: 'Leave the test run to the user',
+        },
+        null,
+        principalOf(f, conductor.id, 'conductor'),
+      );
+    }
+    for (let each = 0; each < requests; each++) own.ask(tool, detail, command);
     passTime(f.store, NOTICE_HOLD_MS);
     await ticks(f);
     await settle(f, row(f, conductor.id));
@@ -1138,19 +1182,9 @@ it('tells the main agent of a question that joins a wait it heard of for a permi
 it('tells a running main agent in one line how many requests a session it spawned asked of the user one after another', async () => {
   const f = await workbenchFixture();
   const conductor = await openConductor(f);
-  const { session_id } = await spawn(
-    f,
-    conductor.id,
-    script({ ask: { tool: 'Bash', input: { command: 'pnpm test' } } }),
-  );
-  const pending = () =>
-    f.store
-      .list<Approval>('approvals')
-      .filter((approval) => approval.session_id === session_id && approval.state === 'pending');
-  await eventually(
-    () => pending().length === 1,
-    () => f.control.tick(),
-  );
+  const { session_id, ask } = await askingSession(f, conductor.id);
+  declareTest(f, session_id);
+  f.call('workflow.policy.set', { project_id: f.project.id, main_agent_commands: true });
   f.call(
     'session.send',
     { session_id: conductor.id, input: script({ wait: 5000 }, { say: 'Done' }) },
@@ -1160,27 +1194,23 @@ it('tells a running main agent in one line how many requests a session it spawne
     () => f.turns(conductor.id).some((turn) => turn.state === 'running'),
     () => f.control.tick(),
   );
-  await tellAgain(f, session_id);
   for (let request = 0; request < 3; request++) {
-    const [answered] = pending();
-    f.store.update<Approval>('approvals', { ...answered!, state: 'approved' }, answered!.revision);
-    f.store.insert<Approval>('approvals', {
-      ...answered!,
-      id: id(),
-      revision: 1,
-      request_id: `request-${request}`,
-      state: 'pending',
-      created_at: f.store.now(),
-    });
-    await tellAgain(f, session_id);
+    const asked = ask('Bash', {}, 'pnpm test');
+    f.call(
+      'conductor.answer',
+      { session_id, approval_id: asked.id, decision: 'reject', reason: 'The user runs the tests' },
+      null,
+      principalOf(f, conductor.id, 'conductor'),
+    );
   }
+  ask('Bash', {}, 'pnpm test');
 
   const waits = trackerTurns(f, conductor.id)
     .flatMap((turn) => turn.input.split('\n\n'))
     .filter((item) => item.startsWith('[input_required] [Pantheon] '));
   expect(waits).toHaveLength(1);
   expect(waits[0]).toContain(session_id);
-  expect(waits[0]).toContain('waits for the user on 4 requests');
+  expect(waits[0]).toContain('waits for the user on 4 requests. Only the user answers them');
 });
 
 it.each([

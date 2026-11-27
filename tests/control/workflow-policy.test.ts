@@ -57,6 +57,23 @@ it('stores a user change to gate_on_fail at version 1 and records what changed',
   ]);
 });
 
+it('keeps command permission on the project that opted in', async () => {
+  const f = await opened();
+  expect(policyOf(f).main_agent_commands).toBeFalsy();
+  set(f, { main_agent_commands: true });
+  expect(policyOf(f).main_agent_commands).toBe(true);
+  expect(f.control.workflowPolicy(user, f.project.id).defaults).not.toHaveProperty(
+    'main_agent_commands',
+  );
+  const other = workflowPolicy(
+    (f.control as unknown as { ctx: ControlContext }).ctx,
+    'another-project',
+  );
+  expect(other.main_agent_commands).toBeFalsy();
+  set(f, { main_agent_commands: false });
+  expect(policyOf(f).main_agent_commands).toBe(false);
+});
+
 it('records one change per parameter but raises the version once', async () => {
   const f = await opened();
   set(f, { gate_on_fail: 'retry', gate_runner: 'session' });

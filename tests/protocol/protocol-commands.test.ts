@@ -6,6 +6,7 @@ import {
   inputSchemas,
   querySchemas,
   sessionTools,
+  userConfigSchema,
   type CommandType,
 } from '@pantheon/protocol';
 import { fixture, user } from '../helpers.js';
@@ -150,6 +151,21 @@ it('rejects a defined but unimplemented command with unsupported_command and kee
   } finally {
     await f.close();
   }
+});
+
+it('accepts main agent commands only on the project policy', () => {
+  const setting = { main_agent_commands: true };
+  expect(
+    inputSchemas['workflow.policy.set'].safeParse({ project_id: 'project', ...setting }).success,
+  ).toBe(true);
+  expect(
+    inputSchemas['project.defaults.set'].safeParse({ key: 'workflow_policy', value: setting })
+      .success,
+  ).toBe(false);
+  expect(
+    userConfigSchema.safeParse({ version: 1, project_defaults: { workflow_policy: setting } })
+      .success,
+  ).toBe(false);
 });
 
 it('gives a conductor session exactly its tools with strict inputs', () => {

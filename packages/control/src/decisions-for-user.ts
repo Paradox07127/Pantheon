@@ -1,5 +1,6 @@
 import type { Approval, Principal, Session } from '@pantheon/domain';
 import type { DecisionForUser, DecisionsForUser } from '@pantheon/protocol';
+import { truncateApprovalInput } from './approvals.js';
 import { projectAccess, type ControlContext } from './context.js';
 
 /**
@@ -49,7 +50,7 @@ export function decisionsForUser(
         },
       ];
     }
-    const answered = event.payload as Omit<Approval, 'input_summary'>;
+    const answered = event.payload as Omit<Approval, 'input_summary' | 'command'>;
     // A delivered answer changes nothing; a refusal or a withdrawal leaves no decision standing.
     if (event.kind === 'approval.resolved' && answered.state !== 'void') return [];
     if (seen.has(event.aggregate_id)) return [];
@@ -79,6 +80,9 @@ export function decisionsForUser(
       ];
     // The main agent's answer leaves with its session.
     if (!approval) return [];
+    const summary = approval.command
+      ? truncateApprovalInput(approval.command)
+      : approval.input_summary;
     const questions = approval.questions?.map((each) => each.question).join('; ');
     return [
       {
@@ -93,7 +97,7 @@ export function decisionsForUser(
           ? {}
           : {
               reason: answered.conductor_reason,
-              ...(approval.input_summary ? { input_summary: approval.input_summary } : {}),
+              ...(summary ? { input_summary: summary } : {}),
               ...(questions ? { question: questions } : {}),
               ...(answered.answers ? { answers: answered.answers } : {}),
             }),

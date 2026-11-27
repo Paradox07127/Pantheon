@@ -1894,6 +1894,16 @@ describe('Claude session-wide rules and user answers', () => {
     expect(request.detail).toMatchObject({ input: { truncated: true } });
     expect(request.rule).toBe(permissionRule('Bash', { command }));
     expect(request.rule).toBe(`Bash(${command})`);
+    expect(request.command).toBe(command);
+    const user = await running({ ...spec, user_session: true });
+    for (const [tool, input] of [
+      ['Bash', { command: 'pnpm test', dangerouslyDisableSandbox: true }],
+      ['Bash', { description: 'pnpm test' }],
+      ['mcp__server__tool', { command: 'pnpm test' }],
+    ] as const) {
+      void user.tool(tool, input);
+      expect(requested(user.events)).not.toHaveProperty('command');
+    }
   });
 
   it('sends the questions of AskUserQuestion and answers it with the user answers', async () => {

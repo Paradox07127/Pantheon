@@ -277,6 +277,44 @@ it.each<[string, Act, DecisionForUser['kind'] | undefined]>([
     },
     'main_agent_action',
   ],
+  ...(['approve', 'reject'] as const).map((decision): [string, Act, 'answered_by_main_agent'] => [
+    `a main agent giving a command decision of ${decision}`,
+    async () => {
+      const { f, conductor, sessionId, ask, answer } = await spawnedFixture();
+      f.call('workflow.policy.set', { project_id: f.project.id, main_agent_commands: true });
+      const script = `test-${'x'.repeat(320)}`;
+      writeFileSync(
+        path.join(
+          f.store.must<Workspace>(
+            'workspaces',
+            f.store.must<Session>('sessions', sessionId).workspace_id!,
+          ).path,
+          'package.json',
+        ),
+        JSON.stringify({ scripts: { [script]: 'true' } }),
+      );
+      const command = `pnpm run ${script}`;
+      const asked = ask('Bash', { input: { truncated: true } }, command);
+      const reason = 'The task needs the package tests';
+      answer(asked, { decision, reason });
+      const [redacted] = f.control.decisionsForUser(personal, f.project.id).items;
+      expect(redacted).not.toHaveProperty('input_summary');
+      expect(redacted).not.toHaveProperty('reason');
+      return {
+        f,
+        match: {
+          approval_id: asked.id,
+          session_id: sessionId,
+          main_agent_session_id: conductor.id,
+          tool: 'Bash',
+          decision,
+          reason,
+          input_summary: command.slice(0, 299) + '…',
+        },
+      };
+    },
+    'answered_by_main_agent',
+  ]),
   [
     'the personal key marking the project seen',
     answeredBy(personal, (f, by) => {
@@ -423,7 +461,7 @@ async function spawnedFixture() {
   );
   const turn = f.turns(sessionId).at(-1)!;
   let sequence = 100;
-  const ask = (tool: string, detail: unknown) => {
+  const ask = (tool: string, detail: unknown, command?: string) => {
     sequence++;
     agentEvent(ctxOf(f), sessionId, {
       key: `ask-${sequence}`,
@@ -433,6 +471,7 @@ async function spawnedFixture() {
       request_id: `request-${sequence}`,
       tool,
       detail,
+      command,
     } as AgentEvent);
     return f.store.list<Approval>('approvals').at(-1)!;
   };

@@ -2268,6 +2268,11 @@ export class ClaudeAdapter implements HarnessAdapter {
                 kind: 'permission.requested',
                 request_id,
                 tool,
+                ...(tool === 'Bash' &&
+                typeof input.command === 'string' &&
+                input.dangerouslyDisableSandbox !== true
+                  ? { command: input.command }
+                  : {}),
                 rule: permissionRule(tool, input),
                 project_rule_supported: true,
                 detail: {

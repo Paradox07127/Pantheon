@@ -31,7 +31,7 @@ export const DEFAULT_WORKFLOW_POLICY: PolicySettings = {
 
 /** The settings a project follows from the global values unless it sets them itself. */
 const INHERITED = workflowPolicyParams;
-const SETTINGS: (keyof PolicySettings)[] = [...INHERITED, 'project_budget'];
+const SETTINGS: (keyof PolicySettings)[] = [...INHERITED, 'project_budget', 'main_agent_commands'];
 
 /**
  * The settings the stored policy sets itself; one stored before global values sets each it holds.
@@ -68,6 +68,9 @@ export function workflowPolicy(ctx: ControlContext, projectId: string): Workflow
       revision: stored.revision,
       project_id: stored.project_id,
       policy_version: stored.policy_version,
+      ...(stored.main_agent_commands !== undefined && {
+        main_agent_commands: stored.main_agent_commands,
+      }),
       ...(stored.project_budget && { project_budget: stored.project_budget }),
     };
   return { ...settings, id: projectId, revision: 0, project_id: projectId, policy_version: 0 };
@@ -232,7 +235,7 @@ export const workflowPolicyHandlers: Handlers = {
   },
   'workflow.policy.set': (ctx, p, c) => {
     userOnly(p);
-    const { project_id, project_budget, ...input } = c.input as ReturnType<
+    const { project_id, project_budget, main_agent_commands, ...input } = c.input as ReturnType<
       (typeof inputSchemas)['workflow.policy.set']['parse']
     >;
     projectAccess(ctx, p, project_id, c.type);
@@ -251,6 +254,7 @@ export const workflowPolicyHandlers: Handlers = {
       else overrides.add(key);
       Object.assign(next, { [key]: value ?? inherited[key] });
     }
+    if (main_agent_commands !== undefined) next.main_agent_commands = main_agent_commands;
     const overridden = [...overrides];
     // A changed budget keeps counting from when the first one was set.
     if (project_budget === null) delete next.project_budget;

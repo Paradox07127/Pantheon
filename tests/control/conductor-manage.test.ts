@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { FixtureAdapter } from '@pantheon/adapters';
 import {
@@ -123,7 +126,7 @@ async function askingSession(f: Fixture, conductorId: string) {
   await running(f, sessionId);
   const turn = f.turns(sessionId).at(-1)!;
   let sequence = 100;
-  const ask = (tool: string, detail: unknown) => {
+  const ask = (tool: string, detail: unknown, command?: string) => {
     sequence++;
     agentEvent(ctxOf(f), sessionId, {
       key: `ask-${sequence}`,
@@ -133,6 +136,7 @@ async function askingSession(f: Fixture, conductorId: string) {
       request_id: `request-${sequence}`,
       tool,
       detail,
+      command,
     } as AgentEvent);
     return f.store.list<Approval>('approvals').at(-1)!;
   };
@@ -198,6 +202,201 @@ it('answers a question of a session the conductor spawned with its reason, and n
     'not_found',
   );
   expect(f.store.must<Approval>('approvals', elsewhere.id).state).toBe('pending');
+});
+
+const commandItems = (f: Fixture, conductorId: string) =>
+  asSession<{ items: Record<string, unknown>[] }>(f, conductorId, 'conductor.needs_you', {}).items;
+
+/** The spawned session's worktree, with a package.json that declares these scripts. */
+function declareScripts(f: Fixture, sessionId: string, scripts: string[]) {
+  const worktree = f.store.must<Workspace>('workspaces', row(f, sessionId).workspace_id!).path;
+  writeFileSync(
+    path.join(worktree, 'package.json'),
+    JSON.stringify({ scripts: Object.fromEntries(scripts.map((name) => [name, 'true'])) }),
+  );
+  return worktree;
+}
+
+it.each([
+  [
+    'gate commands',
+    ['pnpm build', 'node scripts/check.mjs'],
+    ['pnpm  build', 'pnpm build ', 'sh -c pnpm build', 'pnpm lint'],
+  ],
+  [
+    'declared scripts',
+    ['pnpm test', 'npm test', 'pnpm run typecheck', 'npm run lint:web'],
+    [
+      'pnpm run missing',
+      'yarn test',
+      'pnpm typecheck',
+      'pnpm exec vitest',
+      'npm run typecheck -- --watch',
+      'pnpm run typecheck && rm x',
+      'pnpm\ttest',
+      'pnpm test\n',
+    ],
+  ],
+  [
+    'other commands',
+    [],
+    ['ls', 'cat answer.txt', 'git status', 'rm -rf dist', 'curl x', 'npx foo', 'pnpm install'],
+  ],
+] as const)('lists only qualifying commands for %s', async (_, allowed, blocked) => {
+  const f = await workbenchFixture();
+  const conductor = await openConductor(f);
+  const own = await askingSession(f, conductor.id);
+  declareScripts(f, own.sessionId, ['test', 'typecheck', 'lint:web']);
+  await f.call<Project>(
+    'project.gate.set',
+    {
+      project_id: f.project.id,
+      root: f.source,
+      commands: [
+        { name: 'build', argv: ['pnpm', 'build'] },
+        { name: 'check', argv: ['node', 'scripts/check.mjs'] },
+        { name: 'quoted', argv: ['sh', '-c', 'pnpm build'] },
+        { name: 'off', argv: ['pnpm', 'lint'], enabled: false },
+      ],
+    },
+    f.store.must<Project>('projects', f.project.id).revision,
+  );
+  f.call('workflow.policy.set', { project_id: f.project.id, main_agent_commands: true });
+  for (const command of [...allowed, ...blocked])
+    own.ask('Bash', { input: { description: 'private detail' } }, command);
+  const items = commandItems(f, conductor.id).filter((item) => item.session_id === own.sessionId);
+  expect(
+    items
+      .filter((item) => item.approval_id)
+      .map((item) => item.command)
+      .sort(),
+  ).toEqual([...allowed].sort());
+  expect(JSON.stringify(items)).not.toContain('private detail');
+});
+
+it.each([
+  ['a script whose value is not a string', 'pnpm test', { scripts: { test: ['true'] } }],
+  ['scripts as an array', 'pnpm run 0', { scripts: ['true'] }],
+  ['an option-shaped script name', 'npm run -x', { scripts: { '-x': 'true' } }],
+  ['a package.json link to another checkout', 'pnpm test', 'link'],
+  ['a package.json directory', 'pnpm test', 'directory'],
+  ['a package.json fifo', 'pnpm test', 'fifo'],
+  [
+    'a package.json over 1 MB',
+    'pnpm test',
+    { scripts: { test: 'true' }, padding: 'x'.repeat(1_000_001) },
+  ],
+] as const)(
+  'leaves a script command to the user when the worktree has %s',
+  async (_, command, manifest) => {
+    const f = await workbenchFixture();
+    const conductor = await openConductor(f);
+    const own = await askingSession(f, conductor.id);
+    const worktree = declareScripts(f, own.sessionId, []);
+    const file = path.join(worktree, 'package.json');
+    rmSync(file);
+    if (manifest === 'directory') mkdirSync(file);
+    else if (manifest === 'fifo') execFileSync('mkfifo', [file]);
+    else if (manifest === 'link') {
+      const elsewhere = path.join(f.source, 'elsewhere.json');
+      writeFileSync(elsewhere, JSON.stringify({ scripts: { test: 'true' } }));
+      symlinkSync(elsewhere, file);
+    } else writeFileSync(file, JSON.stringify(manifest));
+    f.call('workflow.policy.set', { project_id: f.project.id, main_agent_commands: true });
+    const asked = own.ask('Bash', {}, command);
+    expect(commandItems(f, conductor.id).find((item) => item.request === 'Bash')).toBeDefined();
+    expect(commandItems(f, conductor.id)).not.toContainEqual(
+      expect.objectContaining({ approval_id: asked.id }),
+    );
+  },
+);
+
+it.each(['approve', 'reject'] as const)(
+  'checks the setting and the declared scripts before command %s',
+  async (decision) => {
+    const f = await workbenchFixture();
+    const delivery = vi.spyOn(f.adapter, 'answerPermission').mockResolvedValue({ ok: true });
+    const conductor = await openConductor(f);
+    const own = await askingSession(f, conductor.id);
+    declareScripts(f, own.sessionId, ['typecheck']);
+    const asked = own.ask('Bash', { input: { command: 'pwd' } }, 'pnpm run typecheck');
+    const decide = () => answer(f, conductor.id, own.sessionId, asked, decision);
+    expect(
+      refusal(() =>
+        asSession(f, conductor.id, 'conductor.propose_setting', {
+          command: 'workflow.policy.set',
+          input: { project_budget: null, main_agent_commands: true },
+          reason: 'Run the tests',
+        }),
+      ).code,
+    ).toBe('invalid_input');
+    const userOnly = { code: 'invalid_state', message: 'Only the user answers this request' };
+    expect(refusal(decide)).toMatchObject(userOnly);
+    f.call('workflow.policy.set', { project_id: f.project.id, main_agent_commands: true });
+    expect(commandItems(f, conductor.id)).toContainEqual(
+      expect.objectContaining({ approval_id: asked.id, command: 'pnpm run typecheck' }),
+    );
+    declareScripts(f, own.sessionId, ['test']);
+    expect(refusal(decide)).toMatchObject(userOnly);
+    declareScripts(f, own.sessionId, ['typecheck']);
+    decide();
+    await eventually(
+      () => delivery.mock.calls.length > 0,
+      () => f.control.tick(),
+    );
+    expect(delivery.mock.calls[0]).toEqual([
+      expect.anything(),
+      asked.request_id,
+      decision === 'approve' ? 'allow' : 'deny',
+    ]);
+    expect(f.store.must<Approval>('approvals', asked.id).conductor_reason).toBe(
+      'The task needs it',
+    );
+    expect(refusal(decide).code).toBe('approval_not_pending');
+    const first = own.ask('Bash', {}, 'pnpm run typecheck');
+    f.call('approval.respond', { approval_id: first.id, decision: 'reject' }, first.revision);
+    expect(refusal(() => answer(f, conductor.id, own.sessionId, first, decision)).code).toBe(
+      'approval_not_pending',
+    );
+  },
+);
+
+it.each([3, 20])('hands back command requests after %i main agent decisions', async (limit) => {
+  const f = await workbenchFixture();
+  const conductor = await openConductor(f);
+  const own = await askingSession(f, conductor.id);
+  const other = await askingSession(f, conductor.id);
+  declareScripts(f, own.sessionId, ['test']);
+  declareScripts(f, other.sessionId, ['test']);
+  f.call('workflow.policy.set', { project_id: f.project.id, main_agent_commands: true });
+  vi.spyOn(f.store, 'now').mockReturnValue(f.store.now());
+  const commands = Array.from({ length: limit }, () => own.ask('Bash', {}, 'pnpm test'));
+  for (const [index, asked] of commands.reverse().entries())
+    answer(
+      f,
+      conductor.id,
+      own.sessionId,
+      asked,
+      limit === 3 || index % 3 !== 2 ? 'reject' : 'approve',
+    );
+  const next = own.ask('Bash', {}, 'pnpm test');
+  for (const decision of ['approve', 'reject'] as const)
+    expect(refusal(() => answer(f, conductor.id, own.sessionId, next, decision))).toMatchObject({
+      code: 'invalid_state',
+      message: expect.stringMatching(/this session.*go to the user/i),
+    });
+  expect(
+    commandItems(f, conductor.id).find(
+      (item) => item.session_id === own.sessionId && item.request === 'Bash',
+    ),
+  ).not.toHaveProperty('approval_id');
+  // The last decided request is settled, not handed back.
+  expect(
+    refusal(() => answer(f, conductor.id, own.sessionId, commands.at(-1)!, 'reject')).code,
+  ).toBe('approval_not_pending');
+  answer(f, conductor.id, own.sessionId, own.question(), 'reject');
+  answer(f, conductor.id, other.sessionId, other.ask('Bash', {}, 'pnpm test'), 'approve');
+  f.call('approval.respond', { approval_id: next.id, decision: 'approve' }, next.revision);
 });
 
 it('leaves a permission request, a request titled AskUserQuestion whose questions were not read, and a secret question to the user', async () => {

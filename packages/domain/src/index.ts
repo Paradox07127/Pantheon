@@ -348,6 +348,8 @@ export interface Approval extends Entity {
   /** Runtime's tool call ID, when the approval is bound to one operation. */
   tool_call_id?: string;
   tool?: string;
+  /** Complete shell command identified by the adapter. */
+  command?: string;
   input_hash: string;
   /** Request input as one line of at most 300 characters; absent when the request has no input. */
   input_summary?: string;
@@ -708,6 +710,7 @@ export interface Session extends Entity {
   ready?: { turn_id: string; command_id: string };
   /** The conductor session that started this one; it gets no Pantheon tools. */
   spawned_by?: { session_id: string };
+  main_agent_command_decisions?: { total: number; consecutive_declines: number };
   /**
    * What the conductor that spawned the session gave it: what done means, the path globs it may
    * change, and the id shared by the sessions started together on several runtimes.
@@ -1438,6 +1441,8 @@ export type AgentEvent = {
       kind: 'permission.requested';
       request_id: string;
       tool?: string;
+      /** Complete shell command eligible for a worktree scope check. */
+      command?: string;
       /** Allowed-rule key computed from the complete input; detail may be truncated. */
       rule?: string;
       /** The adapter has a reusable rule key for this request. */
