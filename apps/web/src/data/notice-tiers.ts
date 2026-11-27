@@ -196,7 +196,10 @@ export function eventCard(
   if (
     session?.change_story ||
     watching(view, sessionId) ||
-    !board.projects.some((p) => p.id === event.project_id)
+    !board.projects.some((p) => p.id === event.project_id) ||
+    // The main agent that spawned the session hears of these.
+    (session?.spawned_by &&
+      (event.kind === 'turn.completed' || event.kind === 'session.gate_checked'))
   )
     return null;
   const name = heading(board, event.project_id, sessionId);

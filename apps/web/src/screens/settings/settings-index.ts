@@ -97,6 +97,10 @@ const outsideReview = defineMessage({
   id: 'settings.defaults.reviewer',
   defaultMessage: 'Outside review',
 });
+const spawnedSessions = defineMessage({
+  id: 'settings.spawn.title',
+  defaultMessage: 'Spawned sessions',
+});
 const ifUnavailable = defineMessage({
   id: 'settings.defaults.fallback',
   defaultMessage: 'If unavailable',
@@ -1084,6 +1088,20 @@ export const SETTINGS_INDEX: SettingRecord[] = [
     keywords: defineMessage({
       id: 'settings.search.keywords.gateTimeout',
       defaultMessage: 'seconds, time limit',
+    }),
+  },
+  {
+    id: 'gates.mainAgentCommands',
+    page: 'gates',
+    section: spawnedSessions,
+    label: defineMessage({
+      id: 'settings.spawn.mainAgentCommands',
+      defaultMessage:
+        'The main agent may allow its sessions to run gate commands and package.json scripts',
+    }),
+    keywords: defineMessage({
+      id: 'settings.search.keywords.mainAgentCommands',
+      defaultMessage: 'approve, permission, build, test, main agent, autopilot',
     }),
   },
 

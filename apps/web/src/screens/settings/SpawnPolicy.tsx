@@ -273,6 +273,11 @@ export function SpawnPolicy({ project }: { project: Project }) {
     id: 'settings.spawn.runtimeLimits',
     defaultMessage: 'Sessions at once on each runtime',
   });
+  const commandsLabel = t({
+    id: 'settings.spawn.mainAgentCommands',
+    defaultMessage:
+      'The main agent may allow its sessions to run gate commands and package.json scripts',
+  });
   const routesLabel = t({ id: 'settings.spawn.routes', defaultMessage: 'Routes by kind' });
   const kindLabel = t({ id: 'settings.spawn.kind', defaultMessage: 'Kind' });
   /** Drops the project's own value of field, so it follows the global one. */
@@ -459,6 +464,18 @@ export function SpawnPolicy({ project }: { project: Project }) {
               (value) => void save({ verify_timing: value }, 'spawn'),
             )}
             {backToGlobal('verify_timing', verifyTiming, 'spawn')}
+          </Row>
+          {/* Only the project sets this; there is no global value to go back to. */}
+          <Row label={commandsLabel} settingId="gates.mainAgentCommands">
+            <input
+              type="checkbox"
+              className="ps-sw"
+              aria-label={commandsLabel}
+              disabled={disabled}
+              checked={policy.main_agent_commands ?? false}
+              onChange={(e) => void save({ main_agent_commands: e.target.checked }, 'spawn')}
+            />
+            <span className="spw-slot" />
           </Row>
         </div>
       </Section>

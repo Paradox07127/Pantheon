@@ -203,6 +203,48 @@ describe('event notices', () => {
     expect(eventNotice(given, residentBoard)).toMatchObject(expected);
   });
 
+  const spawnedBoard = {
+    ...board,
+    sessions: [
+      ...board.sessions,
+      {
+        id: 'beta-spawned',
+        project_id: 'beta',
+        native_title: 'Spawned work',
+        spawned_by: { session_id: 'beta-login' },
+      },
+    ],
+    session_turns: [
+      ...board.session_turns,
+      { id: 'turn-spawned', session_id: 'beta-spawned', project_id: 'beta' },
+    ],
+  } as unknown as BoardSnapshot;
+  const failedGate = {
+    results: [{ name: 'test', exit_code: 1, timed_out: false }],
+  };
+
+  it.each([
+    ['its turn end', false, event('turn.completed', 'turn-spawned')],
+    ['its failed gate', false, event('session.gate_checked', 'beta-spawned', failedGate)],
+    ['its failed turn', true, event('turn.failed', 'turn-spawned')],
+    [
+      'its merge',
+      true,
+      event('session.merged', 'beta-spawned', { files: 1, additions: 1, deletions: 0 }),
+    ],
+    [
+      'its blocked merge',
+      true,
+      event('session.merge_blocked', 'beta-spawned', { reason: 'no_changes' }),
+    ],
+    ['the main agent turn end', true, event('turn.completed', 'turn-beta')],
+    ['the main agent failed gate', true, event('session.gate_checked', 'beta-login', failedGate)],
+  ])('for a session a main agent spawned, %s gives a notice: %s', (_name, notifies, given) => {
+    const notice = eventNotice(given, spawnedBoard);
+    if (notifies) expect(notice).not.toBeNull();
+    else expect(notice).toBeNull();
+  });
+
   it('gives no notice for a message the agent left only in the feed', () => {
     const message = event('agent_message.created', 'message-2', {
       session_id: 'beta-assistant',

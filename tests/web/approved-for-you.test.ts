@@ -158,6 +158,32 @@ it.each([
   },
 );
 
+it.each([
+  ['approve', 'trace.approved.allowed'],
+  ['reject', 'trace.approved.refused'],
+] as const)(
+  'shows a command the main agent decided with %s as the command and what it decided with its reason',
+  (decision, id) => {
+    const row = decisionRow({
+      kind: 'answered_by_main_agent',
+      at: AT,
+      approval_id: 'approval-command',
+      session_id: 'session-worker',
+      tool: 'Bash',
+      input_summary: 'pnpm test',
+      decision,
+      reason: 'A test run in its worktree',
+      main_agent_session_id: 'session-lead',
+    });
+    expect(row).toMatchObject({ action: 'pnpm test', code: true });
+    expect(row.mainAgent).toEqual({
+      sessionId: 'session-lead',
+      answers: [],
+      decided: zhf(id, { reason: 'A test run in its worktree' }),
+    });
+  },
+);
+
 describe('approved for you', () => {
   const page = async () => {
     const h = mount(() => ApprovedForYou({ projectId: 'alpha', tabs: null }));

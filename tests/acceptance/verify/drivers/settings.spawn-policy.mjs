@@ -18,8 +18,24 @@ try {
   const before = await policy();
   check('前置：task_size 设成 medium', before.task_size === 'medium', before.task_size);
 
-  // Settings > Projects > the project.
+  const COMMANDS = '主 agent 可以批它起的会话跑门禁命令和 package.json 脚本';
   await page.click({ role: 'button', name: '设置', exact: true });
+  // A global page: the switch has no global value, so it shows only in a project's settings.
+  await page.click({
+    role: 'button',
+    name: '权限',
+    exact: true,
+    within: { name: '设置分区', exact: true },
+  });
+  await page.waitFor(`!!document.querySelector('main[aria-label="权限"]')`, '全局权限页打开');
+  const globalSwitches = await names(COMMANDS);
+  check(
+    '对照组：全局的权限页上没有主 agent 批命令开关',
+    globalSwitches.length === 0,
+    globalSwitches,
+  );
+
+  // Settings > Projects > the project.
   await page.click({
     role: 'button',
     name: '项目',
@@ -70,6 +86,40 @@ try {
     '回到全局值后 max_spawned 是全局值',
     followed?.max_spawned === before.defaults.max_spawned,
     followed?.max_spawned,
+  );
+
+  const commands = { role: 'checkbox', name: COMMANDS, exact: true };
+  check(
+    '前置：main_agent_commands 默认没开',
+    !followed?.main_agent_commands,
+    followed?.main_agent_commands,
+  );
+  await page.click(commands);
+  const allowed = await poll(async () => {
+    const read = await policy();
+    return read.main_agent_commands === true && read;
+  });
+  check(
+    '点开关后 workflow.policy 读回 main_agent_commands = true',
+    allowed,
+    allowed?.main_agent_commands,
+  );
+  check(
+    '界面上开关是开着的',
+    await page.evaluate(
+      `[...document.querySelectorAll('input[type=checkbox]')].find((el) => el.getAttribute('aria-label') === ${JSON.stringify(COMMANDS)})?.checked === true`,
+    ),
+  );
+  check('这个开关没有回到全局值按钮', (await names(`${COMMANDS}回到全局值`)).length === 0);
+  await page.click(commands);
+  const declined = await poll(async () => {
+    const read = await policy();
+    return read.main_agent_commands === false && read;
+  });
+  check(
+    '再点后 workflow.policy 读回 main_agent_commands = false',
+    declined,
+    declined?.main_agent_commands,
   );
 
   await page.click({ role: 'button', name: '加一条路由', exact: true });

@@ -344,6 +344,21 @@ describe('cards for results and failures', () => {
     expect(card(event('session.opened', 'beta-login'))).toBeNull();
   });
 
+  it('leaves the finished turns and checks of a spawned session to its main agent', () => {
+    const spawned = {
+      ...board,
+      sessions: board.sessions.map((s) =>
+        s.id === 'beta-login' ? { ...s, spawned_by: { session_id: 'beta-main' } } : s,
+      ),
+    } as unknown as typeof board;
+    const results = [{ name: 'lint', exit_code: 1 }];
+    expect(eventCard(event('turn.completed', 'turn-login'), spawned, away)).toBeNull();
+    expect(
+      eventCard(event('session.gate_checked', 'beta-login', { results }), spawned, away),
+    ).toBeNull();
+    expect(eventCard(event('turn.failed', 'turn-login'), spawned, away)).not.toBeNull();
+  });
+
   it('waits on a turn whose session the board does not name yet', () => {
     expect(eventCard(event('turn.completed', 'turn-later'), board, away)).toBeUndefined();
   });

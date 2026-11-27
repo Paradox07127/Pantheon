@@ -103,8 +103,10 @@ export interface DecisionRow {
 function decidedText(item: Extract<DecisionForUser, { kind: 'answered_by_main_agent' }>) {
   const reason = item.reason;
   if (reason === undefined) return null;
-  return item.decision === 'reject'
-    ? t({ id: 'trace.approved.refused', defaultMessage: 'Refused: {reason}' }, { reason })
+  if (item.decision === 'reject')
+    return t({ id: 'trace.approved.refused', defaultMessage: 'Refused: {reason}' }, { reason });
+  return item.question === undefined
+    ? t({ id: 'trace.approved.allowed', defaultMessage: 'Allowed: {reason}' }, { reason })
     : t({ id: 'trace.approved.answered', defaultMessage: 'Answered: {reason}' }, { reason });
 }
 

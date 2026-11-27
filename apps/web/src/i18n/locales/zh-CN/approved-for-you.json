@@ -18,6 +18,7 @@
   "trace.approved.answered": "已回答：{reason}",
   "trace.approved.answer": "{question} → {answer}",
   "trace.approved.refused": "已拒绝：{reason}",
+  "trace.approved.allowed": "允许：{reason}",
   "trace.approved.tellMain": "告诉主 agent",
   "trace.approved.tellDraft": "关于你对「{action}」的回答：\n",
   "trace.approved.tellActionDraft": "关于「{task}」的「{action}」：\n",

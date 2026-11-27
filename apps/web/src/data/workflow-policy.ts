@@ -15,6 +15,7 @@ export interface PolicyPatch {
   task_size?: WorkflowPolicy['task_size'] | null;
   verify_timing?: WorkflowPolicy['verify_timing'] | null;
   kind_routes?: WorkflowPolicy['kind_routes'] | null;
+  main_agent_commands?: boolean;
   /** null clears the budget. */
   project_budget?: { input_tokens: number } | null;
 }

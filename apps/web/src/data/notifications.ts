@@ -418,6 +418,8 @@ export function eventNotice(
   const project = board.projects.find((p) => p.id === event.project_id);
   const session = board.sessions.find((s) => s.id === sessionId);
   if (!sessionId || !project || session?.change_story) return null;
+  // The main agent that spawned the session hears of these.
+  if (session?.spawned_by && (kind === 'turn_completed' || kind === 'gate_failed')) return null;
   if (kind === 'merged' && !noticeNow({ decision: 'merged', created_at: Date.now() }, r))
     return null;
   if (kind !== 'merged' && !sessionNoticeNow(sessionId, items, r)) return null;

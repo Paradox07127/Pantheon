@@ -311,6 +311,35 @@ describe('how many sessions the main agent spawns', () => {
     expect(input(() => route(h, 1), spawn('kind'))().props.value).toBe('');
   });
 
+  it("saves the main agent's say over its sessions' commands at once, on and off, with no global value to go back to", async () => {
+    const h = await page();
+    const toggle = input(() => tree(h), spawn('mainAgentCommands'));
+    expect(toggle().props.type).toBe('checkbox');
+    expect(toggle().props.checked).toBe(false);
+    toggle().props.onChange({ target: { checked: true } });
+    await settle(h);
+    expect(toggle().props.checked).toBe(true);
+    toggle().props.onChange({ target: { checked: false } });
+    await settle(h);
+    expect(sent()).toEqual([
+      { project_id: project.id, main_agent_commands: true },
+      { project_id: project.id, main_agent_commands: false },
+    ]);
+    expect(toggle().props.checked).toBe(false);
+    expect(() => button(tree(h), useGlobal(spawn('mainAgentCommands')))).toThrow();
+  });
+
+  it("shows a failed save of the main agent's say over commands in its group, and the switch as saved", async () => {
+    bridge.replies.push({ ok: false, error: { code: 'conflict', message: 'stale revision' } });
+    const h = await page();
+    const toggle = input(() => tree(h), spawn('mainAgentCommands'));
+    toggle().props.onChange({ target: { checked: true } });
+    await settle(h);
+    expect(sent()).toEqual([{ project_id: project.id, main_agent_commands: true }]);
+    expect(alerts(section(h, spawn('title'))).join('')).toContain('stale revision');
+    expect(toggle().props.checked).toBe(false);
+  });
+
   it('shows a failed save in its group and the daemon value again', async () => {
     bridge.replies.push({ ok: false, error: { code: 'conflict', message: 'stale revision' } });
     const h = await page();

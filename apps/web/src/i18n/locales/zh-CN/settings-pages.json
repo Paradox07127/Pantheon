@@ -136,6 +136,7 @@
   "settings.spawn.verifyTiming": "什么时候验收",
   "settings.spawn.verifyTiming.eachSession": "每个会话做完",
   "settings.spawn.verifyTiming.beforeLanding": "落回之前",
+  "settings.spawn.mainAgentCommands": "主 agent 可以批它起的会话跑门禁命令和 package.json 脚本",
   "settings.spawn.routes": "按种类路由",
   "settings.spawn.route": "第 {n} 条路由",
   "settings.spawn.kind": "种类",
