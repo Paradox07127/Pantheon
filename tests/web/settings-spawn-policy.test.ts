@@ -224,6 +224,12 @@ describe('how many sessions the main agent spawns', () => {
       own: { runtime_parallel: { claude: 2 } },
       label: () => spawn('runtimeLimits'),
     },
+    {
+      field: 'runtime_parallel',
+      own: { runtime_parallel: {} as Record<string, number> },
+      label: () => spawn('runtimeLimits'),
+      draftRuntime: 'Codex',
+    },
     { field: 'task_size', own: { task_size: 'small' as const }, label: () => spawn('taskSize') },
     {
       field: 'verify_timing',
@@ -236,14 +242,22 @@ describe('how many sessions the main agent spawns', () => {
       label: () => spawn('routes'),
     },
   ])(
-    'sends null for $field from its own button, gone once it follows the global value',
-    async ({ field, own, label }) => {
+    'returns $own to the global value from its own button',
+    async ({ field, own, label, draftRuntime }) => {
       bridge.answers['workflow.policy'] = policy(own);
       const h = await page();
       if (field === 'max_spawned') expect(input(() => tree(h), LIMIT)().props.value).toBe('4');
+      const limit =
+        draftRuntime && input(() => tree(h), spawn('runtimeLimit', { runtime: draftRuntime }));
+      if (limit) {
+        limit().props.onChange({ target: { value: '3' } });
+        await h.flush();
+        expect(limit().props.value).toBe('3');
+      }
       button(tree(h), useGlobal(label())).props.onClick();
       await settle(h);
       expect(sent()).toEqual([{ project_id: project.id, [field]: null }]);
+      if (limit) expect(limit().props.value).toBe('');
       expect(() => button(tree(h), useGlobal(label()))).toThrow();
     },
   );
@@ -354,6 +368,28 @@ describe('how many sessions the main agent spawns', () => {
 
 describe('routes by kind', () => {
   const PREFERRED = spawn('preferred');
+
+  it('saves a second route edit typed as the first save finishes', async () => {
+    bridge.answers['workflow.policy'] = policy({
+      kind_routes: [{ kind: 'docs', runtime: 'codex' }],
+    });
+    const h = await page();
+    const kind = input(() => route(h, 1), spawn('kind'));
+    kind().props.onChange({ target: { value: 'writing' } });
+    await h.flush();
+    kind().props.onKeyDown({ key: 'Enter' });
+    // Keep editing before the save handler settles, so both edits share the open draft.
+    kind().props.onChange({ target: { value: 'review' } });
+    await settle(h);
+    expect(kind().props.value).toBe('review');
+    kind().props.onBlur();
+    await settle(h);
+    expect(sent()).toEqual([
+      { project_id: project.id, kind_routes: [{ kind: 'writing', runtime: 'codex' }] },
+      { project_id: project.id, kind_routes: [{ kind: 'review', runtime: 'codex' }] },
+    ]);
+    expect(alerts(section(h, spawn('routes')))).not.toContain(spawn('routesChanged'));
+  });
 
   it('sends a route added with a fallback', async () => {
     const h = await page();
