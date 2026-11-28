@@ -4,19 +4,7 @@ import { expect, it, vi } from 'vitest';
 import type { Approval, Landing, Principal, Project, Session, Workspace } from '@pantheon/domain';
 import { briefItemsKey, type SeenCursor } from '../../packages/control/dist/project-brief.js';
 import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
-
-async function idleSession(f: Awaited<ReturnType<typeof workbenchFixture>>, input?: string) {
-  const session = await f.create(input);
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id).every((turn) => turn.state === 'completed') &&
-      f.store.must<Session>('sessions', session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return session;
-}
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 const patch = (
   f: Awaited<ReturnType<typeof workbenchFixture>>,
@@ -33,8 +21,8 @@ const countsOf = (f: Awaited<ReturnType<typeof workbenchFixture>>) =>
 
 it('counts a merging session and a reconciling session as running', async () => {
   const f = await workbenchFixture();
-  const merging = await idleSession(f),
-    reconciling = await idleSession(f);
+  const { session: merging } = await idleSession(f),
+    { session: reconciling } = await idleSession(f);
   patch(f, merging.id, { merge: { state: 'running' } });
   patch(f, reconciling.id, { state: 'reconciling' });
   expect(f.list().find((row) => row.id === merging.id)?.state).toBe('merging');
@@ -43,7 +31,7 @@ it('counts a merging session and a reconciling session as running', async () => 
 
 it('leaves archived sessions out of the counts and removed projects out of the summary', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   patch(f, session.id, { state: 'closed' });
   expect(countsOf(f)).toEqual({ running: 0, waiting: 0, ready: 0, failed: 1 });
   patch(f, session.id, { archived_at: new Date(f.store.now()).toISOString() });
@@ -153,7 +141,7 @@ it('summarizes two projects and limits a planner to its own project', async () =
 
 it("gives each project its waiting decisions by kind, the longest wait and its brief's first sentence", async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f, 'Ship exports');
+  const { session } = await idleSession(f, 'Ship exports');
   const now = f.store.now();
   vi.spyOn(f.store, 'now').mockReturnValue(now);
   f.store.insert<Approval>('approvals', {
@@ -210,7 +198,7 @@ it("gives each project its waiting decisions by kind, the longest wait and its b
 
 it('reads each worktree once per summary', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
   writeFileSync(path.join(workspace.path, 'note.txt'), 'uncommitted\n');
   const gitModule = await import('../../packages/control/dist/git.js');
@@ -226,7 +214,7 @@ it('reads each worktree once per summary', async () => {
 
 it('counts merged sessions since local midnight using the board clock', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const now = new Date(2027, 2, 16, 12).getTime();
   vi.spyOn(f.store, 'now').mockReturnValue(now);
   const midnight = new Date(2027, 2, 16).getTime();

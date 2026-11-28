@@ -13,26 +13,16 @@ import { expect, it } from 'vitest';
 import type { Project, Session, SessionComment, SessionTurn, Workspace } from '@pantheon/domain';
 import type { ControlContext } from '../../packages/control/dist/context.js';
 import { releaseIdleConversation } from '../../packages/control/dist/session.js';
-import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { eventually, user } from '../helpers.js';
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
 const current = (f: Fixture, sessionId: string) => f.store.must<Session>('sessions', sessionId);
 
-async function idleSession(f: Fixture): Promise<Session> {
-  const session = await f.create();
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () => f.turns(session.id)[0]!.state === 'completed' && current(f, session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return current(f, session.id);
-}
-
 it('refuses to copy attachments through a temporary directory the session replaced with a link', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const { writerTempDirectory } = await import('../../packages/control/dist/workspace-removal.js');
   const temporary = writerTempDirectory(session.workspace_id!);
   f.temporaryDirectories.push(temporary);
@@ -61,7 +51,7 @@ it('refuses to copy attachments through a temporary directory the session replac
 
 it('refuses a setting the runtime cannot apply live while an input waits for its idle process', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   expect(
     [...f.control.handles.values()].some((handle) => handle.platform_session_id === session.id),
   ).toBe(true);
@@ -88,7 +78,7 @@ it('refuses a setting the runtime cannot apply live while an input waits for its
 
 it('fails the queued input of a session discarded before its released process starts again', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const ctx = (f.control as unknown as { ctx: ControlContext }).ctx;
   releaseIdleConversation(ctx, session);
   await eventually(
@@ -153,7 +143,7 @@ it('shows a session in the user folder ready after its turn instead of starting'
 
 it('deletes the diff comments of a deleted session', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   f.call<SessionComment>('session.comment.add', {
     session_id: session.id,
     path: 'answer.txt',

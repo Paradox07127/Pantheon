@@ -8,8 +8,8 @@ import {
   type SessionTurn,
   type Workspace,
 } from '@pantheon/domain';
-import { awaitWorkspaceReady, eventually, user, waitOutStatusReuse } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { eventually, user, waitOutStatusReuse } from '../helpers.js';
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
@@ -19,18 +19,6 @@ const patch = (f: Fixture, sessionId: string, fields: Partial<Session>) => {
   const session = current(f, sessionId);
   return f.store.update<Session>('sessions', { ...session, ...fields }, session.revision);
 };
-
-async function idleSession(f: Fixture) {
-  const session = await f.create();
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id).every((turn) => turn.state === 'completed') &&
-      current(f, session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return session;
-}
 
 function pendingRequest(
   f: Fixture,
@@ -124,8 +112,8 @@ async function sendTurn(f: Fixture, sessionId: string) {
 
 it('tells a permission request from a question while the session waits', async () => {
   const f = await workbenchFixture();
-  const asking = await idleSession(f),
-    permitting = await idleSession(f);
+  const { session: asking } = await idleSession(f),
+    { session: permitting } = await idleSession(f);
   expect(listed(f, asking.id)).not.toHaveProperty('waiting_kind');
   pendingRequest(f, asking.id, 'question-request', 'AskUserQuestion');
   pendingRequest(f, permitting.id, 'bash-request', 'Bash');
@@ -137,7 +125,7 @@ it('tells a permission request from a question while the session waits', async (
 
 it('shows the oldest unanswered request with the same detail as needs-you', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   pendingRequest(f, session.id, 'newer-request', 'Edit');
   pendingRequest(f, session.id, 'oldest-request', 'Bash', {
     created_at: f.store.now() - 1000,
@@ -174,7 +162,7 @@ it('shows the oldest unanswered request with the same detail as needs-you', asyn
 
 it('uses the newest turn with context tokens and omits context without its window', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   expect(listed(f, session.id)).not.toHaveProperty('context');
   const turn = f.turns(session.id)[0]!;
   f.store.update<SessionTurn>(
@@ -242,7 +230,7 @@ it('marks a baseline session awaiting review of its submitted baseline', async (
 
 it('flags a reconciling session and a session whose stop is pending', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   expect(listed(f, session.id)).toMatchObject({ reconciling: false, stopping: false });
   patch(f, session.id, { state: 'reconciling' });
   expect(listed(f, session.id)).toMatchObject({
@@ -256,7 +244,7 @@ it('flags a reconciling session and a session whose stop is pending', async () =
 
 it('flags a session whose discard waits for its native process to close', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   f.call('session.discard', { session_id: session.id }, current(f, session.id).revision);
   expect(current(f, session.id)).toMatchObject({ stop_requested: { by: 'user' } });
   expect(current(f, session.id).outcome).toBeUndefined();
@@ -270,7 +258,7 @@ it('flags a session whose discard waits for its native process to close', async 
 
 it('records the stop of a session whose discard waits for its native process', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const before = f.store.events(0, undefined, 100000).at(-1)!.sequence;
   f.call('session.discard', { session_id: session.id }, current(f, session.id).revision);
   expect(current(f, session.id).outcome).toBeUndefined();
@@ -284,7 +272,7 @@ it('records the stop of a session whose discard waits for its native process', a
 
 it('lists a clean worktree whose commits change no file as ready', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
   git(workspace.path, 'commit', '--quiet', '--allow-empty', '-m', 'Empty commit');
   waitOutStatusReuse();
@@ -297,10 +285,10 @@ it('lists a clean worktree whose commits change no file as ready', async () => {
 
 it('leaves the gate out without gate commands or without a run', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   gateChecked(f, session.id, 0);
   expect(listed(f, session.id)).not.toHaveProperty('gate');
-  const unchecked = await idleSession(f);
+  const { session: unchecked } = await idleSession(f);
   await setGate(f);
   expect(listed(f, unchecked.id)).not.toHaveProperty('gate');
   expect(listed(f, session.id)).toHaveProperty('gate');
@@ -308,8 +296,8 @@ it('leaves the gate out without gate commands or without a run', async () => {
 
 it('summarizes the latest gate run as passed or failed with its end time', async () => {
   const f = await workbenchFixture();
-  const passing = await idleSession(f),
-    failing = await idleSession(f);
+  const { session: passing } = await idleSession(f),
+    { session: failing } = await idleSession(f);
   await setGate(f);
   const passed = gateChecked(f, passing.id, 0);
   gateChecked(f, failing.id, 0);
@@ -334,7 +322,7 @@ it('summarizes the latest gate run as passed or failed with its end time', async
 
 it('shows a gate run that is still checking as running', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f);
   await f.call('session.gates.run', { session_id: session.id }, current(f, session.id).revision);
   expect(listed(f, session.id).gate).toEqual({
@@ -353,7 +341,7 @@ it('shows a gate run that is still checking as running', async () => {
 
 it('shows a running session with the failed gate of its previous turn', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f);
   gateChecked(f, session.id, 1);
   patch(f, session.id, { state: 'running' });
@@ -362,7 +350,7 @@ it('shows a running session with the failed gate of its previous turn', async ()
 
 it('marks the gate stale once a turn ends after the run', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f);
   const checked = gateChecked(f, session.id, 0);
   await sendTurn(f, session.id);
@@ -378,7 +366,7 @@ it('marks the gate stale once a turn ends after the run', async () => {
 
 it('marks the gate stale once the worktree head left the commit the run checked', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f);
   const checked = gateChecked(f, session.id, 0);
   expect(listed(f, session.id).gate).toMatchObject({ state: 'passed' });
@@ -398,7 +386,7 @@ it('marks the gate stale once the worktree head left the commit the run checked'
 
 it('moves the last activity time when a turn ends', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const opened = f.store
     .kindEvents(f.project.id, ['session.opened'])
     .find((event) => event.aggregate_id === session.id)!;
@@ -422,7 +410,7 @@ it('moves the last activity time when a turn ends', async () => {
 
 it('moves the last activity time to the discard of a session', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const later = f.store.now() + 60 * 60 * 1000;
   vi.spyOn(f.store, 'now').mockReturnValue(later);
   f.call('session.discard', { session_id: session.id }, current(f, session.id).revision);
@@ -435,7 +423,7 @@ it('moves the last activity time to the discard of a session', async () => {
 
 it('projects a recoverable failed turn without closing its idle session', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const turn = f.turns(session.id)[0]!;
   const failed = f.store.update<SessionTurn>(
     'session_turns',
@@ -459,7 +447,7 @@ it('projects a recoverable failed turn without closing its idle session', async 
 
 it('does not replace the main turn result with a steer or a rolled-back turn', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const turn = f.turns(session.id)[0]!;
   const failed = f.store.update<SessionTurn>(
     'session_turns',
@@ -500,7 +488,7 @@ it('does not replace the main turn result with a steer or a rolled-back turn', a
 
 it('shows the gate of a merge as running until it is checked, and stops counting once the merge is cancelled', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f);
   const passed = gateChecked(f, session.id, 0);
   const merging = patch(f, session.id, { merge: { state: 'running' } });

@@ -4,31 +4,17 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Session, Workspace } from '@pantheon/domain';
-import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
-
-type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
+import { eventually, user } from '../helpers.js';
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
-async function idleSession(f: Fixture) {
-  const session = await f.create('Check the project');
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id).every((turn) => turn.state === 'completed') &&
-      f.store.must<Session>('sessions', session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return f.store.must<Session>('sessions', session.id);
-}
-
 it('counts the lines of a large untracked file without holding the event loop', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
   const lines = 32 * 1024 * 1024;
   writeFileSync(path.join(workspace.path, 'large.log'), Buffer.alloc(lines, 0x0a));
@@ -56,7 +42,7 @@ it('counts the lines of a large untracked file without holding the event loop', 
 
 it('counts no lines of an untracked path that is a named pipe', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
   execFileSync('mkfifo', [path.join(workspace.path, 'pipe')]);
   writeFileSync(path.join(workspace.path, 'note.txt'), 'uncommitted\n');
@@ -91,7 +77,7 @@ it('counts no lines of an untracked path that is a named pipe', async () => {
 /** An idle session with an uncommitted file, whose asynchronous Git reads each take three seconds of the clock. */
 async function slowReads() {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
   writeFileSync(path.join(workspace.path, 'note.txt'), 'uncommitted\n');
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -142,7 +128,7 @@ it('joins a prefetch still running past the reuse window instead of reading agai
 /** An idle session whose worktree a prefetch read, with the results of asynchronous Git reads held from here until release. */
 async function heldReads() {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
   vi.useFakeTimers({ toFake: ['Date'] });
   const prefetch = () => f.control.prefetchWorktreeReads(user, f.project.id);
@@ -200,7 +186,7 @@ it('answers a prefetch only after the reads of a session with new activity', asy
 
 it('reads the worktrees ahead after a restart before any list', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
   writeFileSync(path.join(workspace.path, 'note.txt'), 'uncommitted\n');
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -217,7 +203,7 @@ it('reads the worktree again once a merge rebased it onto a source that moved', 
   const f = await workbenchFixture();
   git(f.source, 'config', 'user.name', 'Source User');
   git(f.source, 'config', 'user.email', 'source@example.invalid');
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
   for (const [repository, name] of [
     [workspace.path, 'session.txt'],
@@ -258,7 +244,7 @@ it('reads the worktree again once a merge rebased it onto a source that moved', 
 
 it('expands only the runs a project gate history with a start returns', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const at = Date.parse('2026-01-01T12:00:00Z');
   const now = vi.spyOn(f.store, 'now');
   const events = Array.from({ length: 50 }, (_, index) => {
@@ -281,7 +267,7 @@ it.skipIf(process.getuid?.() === 0)(
   'keeps a native history folder it cannot remove without an uncaught error',
   async () => {
     const f = await workbenchFixture();
-    const session = await idleSession(f);
+    const { session } = await idleSession(f, 'Check the project');
     const history = path.join(f.root, 'state/native-sessions', f.project.id, 'fixture'),
       locked = path.join(history, 'locked');
     mkdirSync(locked, { recursive: true });

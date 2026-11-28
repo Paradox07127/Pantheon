@@ -2,8 +2,8 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import type { Project, Session, Workspace } from '@pantheon/domain';
-import { awaitWorkspaceReady, eventually, insideSandbox, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { eventually, insideSandbox, user } from '../helpers.js';
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
@@ -12,20 +12,6 @@ async function mergeFixture() {
   git(f.source, 'config', 'user.name', 'Source User');
   git(f.source, 'config', 'user.email', 'source@example.invalid');
   return f;
-}
-
-/** An idle session with its first turn done. */
-async function idleSession(f: Fixture) {
-  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
-  const session = await f.create();
-  const workspace = await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id)[0]!.state === 'completed' &&
-      f.store.must<Session>('sessions', session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return { session, workspace, sourceHead };
 }
 
 function commit(repository: string, name: string, contents: string) {
@@ -104,7 +90,8 @@ it.skipIf(insideSandbox)(
   'reruns a gate that timed out once on the same commit before blocking the merge',
   async () => {
     const f = await mergeFixture();
-    const { session, workspace, sourceHead } = await idleSession(f);
+    const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+    const { session, workspace } = await idleSession(f);
     await setGate(f, [hangsFirst('hangs')]);
     commit(workspace.path, 'answer.txt', 'gated\n');
     merge(f, session.id);
@@ -148,7 +135,8 @@ it.skipIf(insideSandbox)(
   'classifies a failed gate that prints a sandbox refusal as a code failure',
   async () => {
     const f = await mergeFixture();
-    const { session, workspace, sourceHead } = await idleSession(f);
+    const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+    const { session, workspace } = await idleSession(f);
     await setGate(f, [sandboxRefused]);
     commit(workspace.path, 'answer.txt', 'sandbox\n');
     merge(f, session.id);

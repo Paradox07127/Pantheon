@@ -8,22 +8,10 @@ import {
   type SessionComment,
   type Workspace,
 } from '@pantheon/domain';
-import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { user } from '../helpers.js';
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
-
-async function idleSession(f: Fixture) {
-  const session = await f.create();
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id)[0]!.state === 'completed' &&
-      f.store.must<Session>('sessions', session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return f.store.must<Session>('sessions', session.id);
-}
 
 function add(f: Fixture, sessionId: string, extra = {}) {
   return f.call<SessionComment>('session.comment.add', {
@@ -38,8 +26,8 @@ function add(f: Fixture, sessionId: string, extra = {}) {
 
 it('stores all comment fields and lists by path, line and creation time within one session', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
-  const other = await idleSession(f);
+  const { session } = await idleSession(f);
+  const { session: other } = await idleSession(f);
   vi.spyOn(f.store, 'now').mockReturnValue(100);
   const laterPath = add(f, session.id, { path: 'src/z.ts', side: 'old' });
   const laterLine = add(f, session.id, { line: 20 });
@@ -71,7 +59,7 @@ it('stores all comment fields and lists by path, line and creation time within o
 
 it("keeps the commented line's text and the turn whose diff it was made on", async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const turnId = f.turns(session.id)[0]!.id;
   const onTurn = add(f, session.id, { line_text: '  return readToken();', turn_id: turnId });
   const onBranch = add(f, session.id, { line: 20, line_text: '' });
@@ -83,7 +71,7 @@ it("keeps the commented line's text and the turn whose diff it was made on", asy
 
 it('resolves open comments to sent and kept and omits the count once none remain open', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
   writeFileSync(path.join(workspace.path, 'answer.txt'), 'changed\n');
   git(workspace.path, 'add', '.');
@@ -110,7 +98,7 @@ it('resolves open comments to sent and kept and omits the count once none remain
 
 it('deletes a comment from storage and the open count, and refuses a stale revision', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const comment = add(f, session.id);
   expect((await f.control.sessionPreflight(user, session.id)).open_comments).toBe(1);
   for (const [type, input] of [
@@ -129,7 +117,7 @@ it('deletes a comment from storage and the open count, and refuses a stale revis
 
 it('refuses comment mutations by the session credential', async () => {
   const f = await workbenchFixture();
-  const idle = await idleSession(f);
+  const { session: idle } = await idleSession(f);
   // Only a session with Pantheon tools holds a credential; a conductor is one.
   const session = f.store.update<Session>('sessions', { ...idle, conductor: true }, idle.revision);
   const comment = add(f, session.id);
@@ -160,7 +148,7 @@ it.each(['merged', 'discarded', 'closed'] as const)(
   'refuses all comment mutations after the session is %s',
   async (outcome) => {
     const f = await workbenchFixture();
-    const session = await idleSession(f);
+    const { session } = await idleSession(f);
     const comment = add(f, session.id);
     f.store.update<Session>(
       'sessions',
@@ -184,7 +172,7 @@ it.each(['merged', 'discarded', 'closed'] as const)(
 
 it('records exactly one session event for each comment addition, resolution and deletion', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const before = f.store.cursor();
   const comment = add(f, session.id);
   const resolved = f.call<SessionComment>(

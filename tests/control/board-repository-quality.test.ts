@@ -5,8 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { Session, Workspace } from '@pantheon/domain';
 import * as gitCommands from '../../packages/control/dist/git.js';
 import { DISK_REFRESH_MS } from '../../packages/control/dist/workspace-stale.js';
-import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { eventually, user } from '../helpers.js';
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -16,18 +16,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
 afterEach(() => vi.useRealTimers());
-
-async function idleSession(f: Fixture) {
-  const session = await f.create();
-  const workspace = await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id)[0]?.state === 'completed' &&
-      f.store.must<Session>('sessions', session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return { session, workspace };
-}
 
 function commit(directory: string, file: string, text: string) {
   writeFileSync(path.join(directory, file), text);

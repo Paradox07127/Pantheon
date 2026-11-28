@@ -3,7 +3,7 @@ import path from 'node:path';
 import { expect, it } from 'vitest';
 import type { Approval, Principal, Session, SessionTurn, Workspace } from '@pantheon/domain';
 import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
@@ -27,21 +27,9 @@ const unsnoozed = (f: Fixture, sessionId: string) =>
     .filter((event) => event.aggregate_id === sessionId && event.kind === 'session.unsnoozed')
     .map((event) => event.payload);
 
-async function idleSession(f: Fixture, input?: string) {
-  const session = await f.create(input);
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id).every((turn) => turn.state === 'completed') &&
-      current(f, session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return current(f, session.id);
-}
-
 it('snoozes and unsnoozes a session for the user only', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   expect(() => snooze(f, session.id, true, planner(f))).toThrow(
     expect.objectContaining({ code: 'permission_denied' }),
   );
@@ -73,7 +61,7 @@ it('refuses to snooze an archived session', async () => {
 
 it('clears the snooze when the user archives the session', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   snooze(f, session.id);
   const archived = f.call<Session>(
     'session.archive',
@@ -129,7 +117,7 @@ it('brings a snoozed session back when its merge is blocked', async () => {
   const f = await workbenchFixture();
   git(f.source, 'config', 'user.name', 'Source User');
   git(f.source, 'config', 'user.email', 'source@example.invalid');
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
   for (const [repository, text] of [
     [workspace.path, 'session\n'],
@@ -151,7 +139,7 @@ it('brings a snoozed session back when its merge is blocked', async () => {
 
 it('brings a snoozed session back when it ends', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   snooze(f, session.id);
   f.call('session.discard', { session_id: session.id }, current(f, session.id).revision);
   await eventually(
@@ -164,7 +152,7 @@ it('brings a snoozed session back when it ends', async () => {
 
 it('brings a snoozed session back when a daemon restart fails its held input of unknown delivery', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const first = f.call<SessionTurn>(
     'session.send',
     { session_id: session.id, input: 'Continue the export' },
@@ -191,7 +179,7 @@ it('brings a snoozed session back when a daemon restart fails its held input of 
 
 it('brings a snoozed session back when a daemon restart fails the turn ahead of its held input', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const running = f.call<SessionTurn>(
     'session.send',
     { session_id: session.id, input: 'Continue the export' },
@@ -229,7 +217,7 @@ it('brings a snoozed session back when a daemon restart fails the turn ahead of 
 
 it('brings a snoozed session back when a daemon restart fails its turn and nothing continues it', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const running = f.call<SessionTurn>(
     'session.send',
     { session_id: session.id, input: 'Continue the export' },
@@ -259,7 +247,7 @@ it('brings a snoozed session back when a daemon restart fails its turn and nothi
 
 it('brings a snoozed session back when the user sends it a message', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   snooze(f, session.id);
   f.call(
     'session.send',

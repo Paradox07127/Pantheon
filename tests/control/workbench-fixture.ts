@@ -23,7 +23,7 @@ import type {
 } from '@pantheon/domain';
 import { command, type CommandType } from '@pantheon/protocol';
 import { ArtifactFiles, Store } from '@pantheon/store';
-import { user } from '../helpers.js';
+import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
 import type { LocalCommand } from '../../packages/control/src/local-command.js';
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -254,6 +254,24 @@ export async function boundTaskSession(
     { ...opened, task: { lead_session_id: leadId, id: taskId, generation: 1 } },
     opened.revision,
   );
+}
+
+/** A new session whose turns have all completed and that is open again, with its ready worktree. */
+export async function idleSession(f: Awaited<ReturnType<typeof workbenchFixture>>, input?: string) {
+  const created = await f.create(input);
+  const workspace = await awaitWorkspaceReady(f.control, created.workspace_id!);
+  await eventually(
+    () => {
+      const turns = f.turns(created.id);
+      return (
+        turns.length > 0 &&
+        turns.every((turn) => turn.state === 'completed') &&
+        f.store.must<Session>('sessions', created.id).state === 'open'
+      );
+    },
+    () => f.control.tick(),
+  );
+  return { session: f.store.must<Session>('sessions', created.id), workspace };
 }
 
 /** Sends every task a lead starts to a task session, which the default path of t1 tasks does not. */

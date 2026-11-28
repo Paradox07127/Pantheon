@@ -1,23 +1,11 @@
 import { expect, it } from 'vitest';
 import type { Project, Session } from '@pantheon/domain';
-import { awaitWorkspaceReady, eventually, insideSandbox, user } from '../helpers.js';
-import { workbenchFixture } from './workbench-fixture.js';
+import { eventually, insideSandbox, user } from '../helpers.js';
+import { workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
 const current = (f: Fixture, sessionId: string) => f.store.must<Session>('sessions', sessionId);
-
-async function idleSession(f: Fixture) {
-  const session = await f.create();
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id).every((turn) => turn.state === 'completed') &&
-      current(f, session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return session;
-}
 
 async function setGate(f: Fixture, commands: { name: string; argv: string[] }[]) {
   await f.call<Project>(
@@ -55,7 +43,7 @@ function recordGateRun(
 
 it('returns three gate runs newest first with the right commits and durations', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f, [{ name: 'Verify', argv: ['node', '-e', '0'] }]);
 
   const e1 = recordGateRun(f, session.id, '1'.repeat(40), [
@@ -121,7 +109,7 @@ it.each([
   },
 ])('$name', async ({ gate, ran, results }) => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f, gate.map(pnpm));
 
   recordGateRun(f, session.id, 'a'.repeat(40), ran);
@@ -133,7 +121,7 @@ it.each([
 
 it('limits the returned gate run history', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f, [{ name: 'check', argv: ['true'] }]);
 
   recordGateRun(f, session.id, '1'.repeat(40), [
@@ -153,7 +141,7 @@ it('limits the returned gate run history', async () => {
 
 it('refuses access to another project principal', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f, [{ name: 'check', argv: ['true'] }]);
 
   const otherPrincipal = {
@@ -168,7 +156,7 @@ it('refuses access to another project principal', async () => {
 
 it('reads started_at from the gate_started event when recorded', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f, [{ name: 'check', argv: ['true'] }]);
 
   const startEvent = f.store.event('session.gate_started', session, session.project_id, {
@@ -200,7 +188,7 @@ it('reads started_at from the gate_started event when recorded', async () => {
 
 it('reads skipped commands from the current configuration when configuration changed', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   // Run recorded with build (ok) and test (fail)
   recordGateRun(f, session.id, 'd'.repeat(40), [
     { name: 'build', argv: ['pnpm', 'build'], exit_code: 0, duration_ms: 50, timed_out: false },
@@ -227,7 +215,7 @@ it.skipIf(insideSandbox)(
   'lists the skipped commands the run had after its gate commands change',
   async () => {
     const f = await workbenchFixture();
-    const session = await idleSession(f);
+    const { session } = await idleSession(f);
     await setGate(f, [
       { name: 'Fails', argv: [process.execPath, '-e', 'process.exit(1)'] },
       { name: 'Never ran', argv: [process.execPath, '-e', 'process.exit(0)'] },

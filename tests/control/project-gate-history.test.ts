@@ -1,21 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import type { Landing, LandingItem, Project, Session } from '@pantheon/domain';
-import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { workbenchFixture } from './workbench-fixture.js';
+import { eventually, user } from '../helpers.js';
+import { workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
-
-async function idleSession(f: Fixture, input = 'Check the project') {
-  const session = await f.create(input);
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id).every((turn) => turn.state === 'completed') &&
-      f.store.must<Session>('sessions', session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return f.store.must<Session>('sessions', session.id);
-}
 
 function recordGateRun(
   f: Fixture,
@@ -36,8 +24,8 @@ function recordGateRun(
 
 it('merges session runs newest first with listed titles and one project event read', async () => {
   const f = await workbenchFixture();
-  const first = await idleSession(f, 'Check the first session'),
-    second = await idleSession(f, 'Check the second session');
+  const { session: first } = await idleSession(f, 'Check the first session'),
+    { session: second } = await idleSession(f, 'Check the second session');
   const at = Date.parse('2026-01-01T12:00:00Z');
   const now = vi.spyOn(f.store, 'now').mockReturnValue(at);
   const firstStart = f.store.event('session.gate_started', first, f.project.id, {});
@@ -81,8 +69,8 @@ it('merges session runs newest first with listed titles and one project event re
 
 it('applies the limit across sessions and defaults to thirty runs', async () => {
   const f = await workbenchFixture();
-  const first = await idleSession(f),
-    second = await idleSession(f);
+  const { session: first } = await idleSession(f, 'Check the project'),
+    { session: second } = await idleSession(f, 'Check the project');
   const at = Date.parse('2026-01-01T12:00:00Z');
   const events = Array.from({ length: 31 }, (_, index) =>
     recordGateRun(f, index % 2 ? first : second, at + index * 100),
@@ -99,7 +87,7 @@ it('applies the limit across sessions and defaults to thirty runs', async () => 
 
 it('skips a session without a worktree before applying the limit', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const readOnly = f.store.insert<Session>('sessions', {
     id: 'read-only-session',
     revision: 1,
@@ -119,8 +107,8 @@ it('skips a session without a worktree before applying the limit', async () => {
 
 it('leaves out the runs of a deleted session whose events remain', async () => {
   const f = await workbenchFixture();
-  const kept = await idleSession(f, 'Check the kept session'),
-    deleted = await idleSession(f, 'Check the deleted session');
+  const { session: kept } = await idleSession(f, 'Check the kept session'),
+    { session: deleted } = await idleSession(f, 'Check the deleted session');
   const at = Date.parse('2026-01-01T12:00:00Z');
   const keptRun = recordGateRun(f, kept, at);
   recordGateRun(f, deleted, at + 100);
@@ -141,7 +129,7 @@ it('leaves out the runs of a deleted session whose events remain', async () => {
 
 it('lists commands after a failure as skipped just like the session query', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   await f.call<Project>(
     'project.gate.set',
     {
@@ -222,8 +210,8 @@ it('refuses access to another project principal', async () => {
 
 it('filters by the inclusive run start before limiting and orders by start newest first', async () => {
   const f = await workbenchFixture();
-  const first = await idleSession(f),
-    second = await idleSession(f);
+  const { session: first } = await idleSession(f, 'Check the project'),
+    { session: second } = await idleSession(f, 'Check the project');
   const at = new Date(2027, 2, 10, 12).getTime();
   const now = vi.spyOn(f.store, 'now').mockReturnValue(at);
   f.store.event('session.gate_started', first, f.project.id, {});
@@ -259,7 +247,7 @@ function insertLanding(f: Fixture, over: Partial<Landing> & { id: string }) {
 
 it('lists the gate run of a finished branch landing by its branch, among session runs by finish time', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const at = Date.parse('2026-01-01T12:00:00Z');
   const older = recordGateRun(f, session, at + 100),
     newer = recordGateRun(f, session, at + 400);
@@ -347,7 +335,7 @@ it('leaves out a landing still running, one without gate results and another pro
 
 it('filters landing runs by their start and limits them together with session runs', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const at = new Date(2027, 2, 10, 12).getTime();
   const results: NonNullable<LandingItem['gate_results']> = [
     { name: 'check', argv: ['true'], exit_code: 0, duration_ms: 50, timed_out: false, output: '' },
@@ -376,7 +364,7 @@ it('filters landing runs by their start and limits them together with session ru
 
 it('allows more than a hundred runs only when a start is supplied', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const at = new Date(2027, 2, 10, 12).getTime();
   for (let index = 0; index < 101; index++) recordGateRun(f, session, at + index * 100);
   expect(f.control.projectGatesHistory(user, f.project.id, 500, at - 50).runs).toHaveLength(101);
@@ -486,7 +474,7 @@ it('times a landing run from when its gate started, not from when the landing qu
 
 it('marks only the earliest recorded run of each session, and every landing run, as first', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f, 'Check the project');
   const at = Date.parse('2026-01-01T12:00:00Z');
   const failedRun = recordGateRun(f, session, at, [
     {

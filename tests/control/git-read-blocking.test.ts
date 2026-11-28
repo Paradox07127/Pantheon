@@ -12,9 +12,7 @@ import {
 } from '../../packages/control/dist/workbench-session.js';
 import type { Project, Review, Session } from '@pantheon/domain';
 import { awaitWorkspaceReady, eventually, user, waitOutStatusReuse } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
-
-type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 const restores: (() => void)[] = [];
 afterEach(() => {
@@ -64,18 +62,6 @@ function timerFired(): () => boolean {
   const timer = setTimeout(() => (fired = true), 50);
   restores.push(() => clearTimeout(timer));
   return () => fired;
-}
-
-async function idleSession(f: Fixture) {
-  const session = await f.create();
-  const workspace = await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id)[0]!.state === 'completed' &&
-      f.store.must<Session>('sessions', session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return { session: f.store.must<Session>('sessions', session.id), workspace };
 }
 
 function commit(repository: string, name: string) {

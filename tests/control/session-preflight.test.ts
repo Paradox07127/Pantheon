@@ -3,28 +3,10 @@ import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import * as gitCommands from '../../packages/control/dist/git.js';
 import { hash, type Project, type Session } from '@pantheon/domain';
-import {
-  awaitWorkspaceReady,
-  eventually,
-  insideSandbox,
-  user,
-  waitOutStatusReuse,
-} from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { eventually, insideSandbox, user, waitOutStatusReuse } from '../helpers.js';
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
-
-async function idleSession(f: Fixture) {
-  const session = await f.create();
-  const workspace = await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id)[0]!.state === 'completed' &&
-      f.store.must<Session>('sessions', session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return { session: f.store.must<Session>('sessions', session.id), workspace };
-}
 
 function commit(repository: string, name: string, contents: string) {
   writeFileSync(path.join(repository, name), contents);

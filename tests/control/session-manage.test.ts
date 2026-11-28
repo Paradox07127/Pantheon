@@ -11,7 +11,7 @@ import type {
 } from '@pantheon/domain';
 import type { ControlContext } from '../../packages/control/dist/context.js';
 import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
@@ -42,18 +42,6 @@ const kinds = (f: Fixture, sessionId: string) =>
     .events(0, undefined, 100000)
     .filter((event) => event.aggregate_id === sessionId)
     .map((event) => event.kind);
-
-async function idleSession(f: Fixture) {
-  const session = await f.create();
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id).every((turn) => turn.state === 'completed') &&
-      current(f, session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return current(f, session.id);
-}
 
 it('pins and unpins a session for the user only', async () => {
   const f = await workbenchFixture();
@@ -109,7 +97,7 @@ it.each(['idle', 'ready'] as const)(
   'archives a listed %s session without removing its worktree or closing its native session',
   async (state) => {
     const f = await workbenchFixture();
-    const session = await idleSession(f);
+    const { session } = await idleSession(f);
     const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
     if (state === 'ready') {
       writeFileSync(path.join(workspace.path, 'answer.txt'), 'changed\n');
@@ -167,7 +155,7 @@ it.each(['waiting', 'merging', 'reconciling'] as const)(
   'refuses to archive a %s session',
   async (state) => {
     const f = await workbenchFixture();
-    const session = await idleSession(f);
+    const { session } = await idleSession(f);
     if (state === 'waiting')
       f.store.insert<Approval>('approvals', {
         id: 'pending-permission',
@@ -205,7 +193,7 @@ it.each(['session.send', 'session.steer'] as const)(
   '%s restores an archived idle session before queuing the turn',
   async (type) => {
     const f = await workbenchFixture();
-    const session = await idleSession(f);
+    const { session } = await idleSession(f);
     const archived = f.store.update<Session>(
       'sessions',
       { ...session, archived_at: new Date(f.store.now()).toISOString() },

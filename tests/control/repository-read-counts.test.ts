@@ -4,7 +4,7 @@ import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ChangeStory, Principal, Project, Session } from '@pantheon/domain';
 import { awaitWorkspaceReady, countingGit, eventually, gitRunsOf, user } from '../helpers.js';
 import { forgetWorktreeReads } from '../../packages/control/dist/workbench-session.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { git, idleSession, workbenchFixture } from './workbench-fixture.js';
 
 // Landings here count git runs; a gate command passes without a sandbox.
 vi.mock('../../packages/control/dist/validation-executor.js', async (original) => ({
@@ -46,17 +46,10 @@ function writeFiles(repository: string, files: Record<string, string | null>) {
 }
 
 /** A workbench session whose first turn has ended, with its ready worktree. */
-async function idleSession(base: Record<string, string> = {}) {
+async function storySession(base: Record<string, string> = {}) {
   const w = await workbenchFixture();
   if (Object.keys(base).length) writeFiles(w.source, base);
-  const session = await w.create();
-  const workspace = await awaitWorkspaceReady(w.control, session.workspace_id!);
-  await eventually(
-    () =>
-      w.turns(session.id)[0]!.state === 'completed' &&
-      w.store.must<Session>('sessions', session.id).state === 'open',
-    () => w.control.tick(),
-  );
+  const { session, workspace } = await idleSession(w);
   const startStory = () =>
     w.call<ChangeStory | Promise<ChangeStory>>('change_story.start', { session_id: session.id });
   return { w, session, workspace, startStory };
@@ -187,7 +180,7 @@ const rangeHunks = [
 ];
 
 it('reads a committed range with one git diff and returns the files and hunks it returned before', async () => {
-  const { w, workspace, startStory } = await idleSession(rangeBase);
+  const { w, workspace, startStory } = await storySession(rangeBase);
   writeFiles(workspace.path, rangeChange);
   const story = await startStory();
   const runs = counting();
@@ -204,7 +197,7 @@ it('reads a committed range with one git diff and returns the files and hunks it
 });
 
 it('lists change stories without blocking the daemon while it reads worktree heads', async () => {
-  const { w, workspace, startStory } = await idleSession();
+  const { w, workspace, startStory } = await storySession();
   writeFiles(workspace.path, { 'answer.txt': 'explained\n' });
   const story = await startStory();
   const runs = counting();
@@ -328,7 +321,7 @@ const storyPatch =
   'diff --git a/src/types.ts b/src/types.ts\n--- a/src/types.ts\n+++ b/src/types.ts\n@@ -1 +1 @@\n-type A = { a: string };\n+type A = { a: number };\n';
 
 it('starts and checks a story with one diff each and one object read, with the result it had before', async () => {
-  const { w, workspace, startStory } = await idleSession(storyBase);
+  const { w, workspace, startStory } = await storySession(storyBase);
   writeFiles(workspace.path, storyChange);
   const runs = counting();
   const story = await startStory();
@@ -354,7 +347,7 @@ it('starts and checks a story with one diff each and one object read, with the r
 });
 
 it('reads the diff of a card it reverts while other work goes on', async () => {
-  const { w, workspace, startStory } = await idleSession(storyBase);
+  const { w, workspace, startStory } = await storySession(storyBase);
   writeFiles(workspace.path, storyChange);
   const story = await startStory();
   await w.call(
@@ -419,7 +412,7 @@ const statusReads = (runs: string[]) =>
 
 /** An idle session whose merge is blocked, so the needs-you prefetch reads its repositories too. */
 async function blockedSession() {
-  const { w, session: started, workspace } = await idleSession();
+  const { w, session: started, workspace } = await storySession();
   writeFiles(workspace.path, { 'change.txt': 'change\n' });
   const session = w.store.must<Session>('sessions', started.id);
   const blocked = w.store.update<Session>(
@@ -448,7 +441,7 @@ it('shares one status run per repository between the list, needs-you, preflight 
 });
 
 it('reads both repository states afresh to admit a merge after a prefetch read them', async () => {
-  const { w, session, workspace } = await idleSession();
+  const { w, session, workspace } = await storySession();
   writeFiles(workspace.path, { 'change.txt': 'change\n' });
   forgetWorktreeReads(workspace.id);
   await Promise.all([

@@ -12,8 +12,8 @@ import {
   type Workspace,
 } from '@pantheon/domain';
 import type { ControlContext } from '../../packages/control/src/context.js';
-import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { user } from '../helpers.js';
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
@@ -22,18 +22,6 @@ const patch = (f: Fixture, sessionId: string, fields: Partial<Session>) => {
   const session = current(f, sessionId);
   return f.store.update<Session>('sessions', { ...session, ...fields }, session.revision);
 };
-
-async function idleSession(f: Fixture) {
-  const session = await f.create();
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id).every((turn) => turn.state === 'completed') &&
-      current(f, session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return current(f, session.id);
-}
 
 async function setGate(f: Fixture) {
   await f.call<Project>(
@@ -76,7 +64,7 @@ function blockMerge(f: Fixture, sessionId: string) {
 
 it('does not turn a user-cancelled merge into an attention request', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const cancelled = patch(f, session.id, { merge: { state: 'blocked', reason: 'cancelled' } });
   f.store.event('session.merge_cancelled', cancelled, session.project_id, cancelled.merge);
   expect(f.control.needsYou(user, f.project.id).items).not.toContainEqual(
@@ -88,7 +76,7 @@ it.each(['closed', 'failed', 'cancelled'] as const)(
   'lists a failed worktree session after %s with the failure time',
   async (failure) => {
     const f = await workbenchFixture();
-    const session = await idleSession(f);
+    const { session } = await idleSession(f);
     if (failure !== 'closed') {
       const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
       f.store.update<Workspace>(
@@ -118,7 +106,7 @@ it.each(['closed', 'failed', 'cancelled'] as const)(
 
 it('lists the latest failed gate with its event time and clears it after a passing gate', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f);
   gateChecked(f, session.id, 0);
   const event = gateChecked(f, session.id, 1);
@@ -140,7 +128,7 @@ it('lists the latest failed gate with its event time and clears it after a passi
 
 it('lists a blocked merge with its event time and the merge handler retry preconditions', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const event = blockMerge(f, session.id);
   const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
   const items = () => f.control.needsYou(user, f.project.id).items;
@@ -183,7 +171,7 @@ it('lists a blocked merge with its event time and the merge handler retry precon
 
 it('lists a session once, preferring failure to a failed gate and a failed gate to a blocked merge', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f);
   const gate = gateChecked(f, session.id, 1);
   blockMerge(f, session.id);
@@ -201,7 +189,7 @@ it.each(['archived', 'merged', 'discarded'] as const)(
   'leaves out %s sessions even when they have failures and a blocked merge',
   async (state) => {
     const f = await workbenchFixture();
-    const session = await idleSession(f);
+    const { session } = await idleSession(f);
     await setGate(f);
     gateChecked(f, session.id, 1);
     blockMerge(f, session.id);
@@ -217,9 +205,9 @@ it.each(['archived', 'merged', 'discarded'] as const)(
 
 it('leaves all new session items out for a planner', async () => {
   const f = await workbenchFixture();
-  const failed = await idleSession(f),
-    gated = await idleSession(f),
-    blocked = await idleSession(f);
+  const { session: failed } = await idleSession(f),
+    { session: gated } = await idleSession(f),
+    { session: blocked } = await idleSession(f);
   patch(f, failed.id, { state: 'closed' });
   await setGate(f);
   gateChecked(f, gated.id, 1);
@@ -231,7 +219,7 @@ it('leaves all new session items out for a planner', async () => {
 
 it('covers two projects without project_id and isolates an explicit project', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   patch(f, session.id, { state: 'closed' });
   const project = f.store.insert<Project>('projects', { ...f.project, id: 'second-project' });
   const other = f.store.insert<Session>('sessions', {
@@ -320,7 +308,7 @@ it('lists a runtime analysis that closed without a report in a project with no o
 
 it('leaves out the failed sessions of a removed project', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   patch(f, session.id, { state: 'closed' });
   expect(f.control.needsYou(user).items).toHaveLength(1);
   const project = f.store.must<Project>('projects', f.project.id);
@@ -350,7 +338,7 @@ function skewedClock(f: Fixture) {
 
 it('lists a stop whose process is not confirmed stopped after two minutes', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const advance = skewedClock(f);
   const stopping = patch(f, session.id, {
     stop_requested: { reason: 'Discarded by the user', by: 'user', at: f.store.now() },
@@ -376,7 +364,7 @@ it('lists a stop whose process is not confirmed stopped after two minutes', asyn
 
 it('lists a stop as soon as its discard failed', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const stopping = patch(f, session.id, {
     stop_requested: { reason: 'Discarded by the user', by: 'user', at: f.store.now() },
   });
@@ -391,7 +379,7 @@ it('lists a stop as soon as its discard failed', async () => {
 
 it('lists a merge that has run for over 30 minutes without a gate process', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const advance = skewedClock(f);
   const merging = patch(f, session.id, { merge: { state: 'running' } });
   const started = f.store.event('session.merge_started', merging, merging.project_id, {});
@@ -416,7 +404,7 @@ it('lists a merge that has run for over 30 minutes without a gate process', asyn
 
 it('counts a stuck merge from its latest gate event, not from its start', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const advance = skewedClock(f);
   const merging = patch(f, session.id, { merge: { state: 'running' } });
   const started = f.store.event('session.merge_started', merging, merging.project_id, {});
@@ -435,7 +423,7 @@ it('counts a stuck merge from its latest gate event, not from its start', async 
 
 it('records one event when a merge becomes stuck, and another after it progresses and sticks again', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const advance = skewedClock(f);
   const merging = patch(f, session.id, { merge: { state: 'running' } });
   f.store.event('session.merge_started', merging, merging.project_id, {});
@@ -460,7 +448,7 @@ it('records one event when a merge becomes stuck, and another after it progresse
 
 it('escalates an unanswered permission request and records a stuck merge in a project without a plan', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   const advance = skewedClock(f);
   expect(f.store.list('board_plans')).toEqual([]);
   f.store.insert<Approval>('approvals', {
@@ -525,7 +513,7 @@ it('lists a session whose worktree provisioning a restart left reconciling witho
 
 it('does not report a stale failed gate after another turn ends', async () => {
   const f = await workbenchFixture();
-  const session = await idleSession(f);
+  const { session } = await idleSession(f);
   await setGate(f);
   gateChecked(f, session.id, 1);
   f.store.event('turn.completed', f.turns(session.id)[0]!, f.project.id, {});

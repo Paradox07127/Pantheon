@@ -9,7 +9,7 @@ import { runGit } from '../../packages/control/dist/git.js';
 import { BOUND } from '../../packages/control/dist/source-git.js';
 import * as validation from '../../packages/control/dist/validation-executor.js';
 import { insideSandbox, awaitWorkspaceReady, eventually, heldIndexLock, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
@@ -19,20 +19,6 @@ async function mergeFixture(options: Parameters<typeof workbenchFixture>[0] = {}
   git(f.source, 'config', 'user.name', 'Source User');
   git(f.source, 'config', 'user.email', 'source@example.invalid');
   return f;
-}
-
-/** A session whose first turn has ended, with its ready worktree and the source HEAD it started from. */
-async function idleSession(f: Fixture) {
-  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
-  const session = await f.create();
-  const workspace = await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id)[0]!.state === 'completed' &&
-      f.store.must<Session>('sessions', session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return { session, workspace, sourceHead };
 }
 
 function commit(repository: string, name: string, contents: string) {
@@ -87,7 +73,8 @@ async function setGate(f: Fixture, commands: { name: string; argv: string[] }[])
 
 it('attributes all three fast-forwarded commits after removing the session worktree', async () => {
   const f = await mergeFixture();
-  const { session, workspace, sourceHead } = await idleSession(f);
+  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+  const { session, workspace } = await idleSession(f);
   const first = commit(workspace.path, 'answer.txt', 'first\n');
   const second = commit(workspace.path, 'answer.txt', 'second\n');
   writeFileSync(path.join(workspace.path, 'answer.txt'), 'merged\n');
@@ -250,7 +237,8 @@ it('blocks a gated merge whose commit reaches a dependency folder through a symb
     path.join(f.source, 'packages/app/node_modules/pkg/index.js'),
     'module.exports = 42;\n',
   );
-  const { session, workspace, sourceHead } = await idleSession(f);
+  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+  const { session, workspace } = await idleSession(f);
   await setGate(f, [{ name: 'Never reached', argv: [process.execPath, '-e', 'process.exit(0)'] }]);
   rmSync(path.join(workspace.path, 'packages'), { recursive: true });
   symlinkSync('elsewhere', path.join(workspace.path, 'packages'));
@@ -312,7 +300,8 @@ it.skipIf(insideSandbox)(
   'blocks a merge whose project gate fails and leaves the source unchanged',
   async () => {
     const f = await mergeFixture();
-    const { session, workspace, sourceHead } = await idleSession(f);
+    const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+    const { session, workspace } = await idleSession(f);
     await setGate(f, [
       {
         name: 'Always fails',
@@ -590,7 +579,8 @@ it('holds a merge resumed after a restart whose saved gate run passed fewer test
   const gateKey = update.mock.calls
     .map(([, value]) => (value as Session).merge?.landing?.gate_argv)
     .find((saved) => saved !== undefined)!;
-  const { session, workspace, sourceHead } = await idleSession(f);
+  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+  const { session, workspace } = await idleSession(f);
   const head = commit(workspace.path, 'second.txt', 'second\n');
   await merge(f, session.id);
   // An earlier run gated this commit with fewer tests and saved its progress, then the daemon stopped.
@@ -655,7 +645,8 @@ it.skipIf(insideSandbox)(
   'fails the gate when a gate command changes tracked files of the candidate',
   async () => {
     const f = await mergeFixture();
-    const { session, workspace, sourceHead } = await idleSession(f);
+    const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+    const { session, workspace } = await idleSession(f);
     await setGate(f, [
       {
         name: 'Rewrites the answer',
@@ -705,7 +696,8 @@ it.skipIf(insideSandbox)(
   'commits the uncommitted and untracked files of a session the user opened under its title, then gates and merges that commit',
   async () => {
     const f = await mergeFixture();
-    const { session, workspace, sourceHead } = await idleSession(f);
+    const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+    const { session, workspace } = await idleSession(f);
     await setGate(f, [{ name: 'Passes', argv: [process.execPath, '-e', 'process.exit(0)'] }]);
     writeFileSync(path.join(workspace.path, 'answer.txt'), 'edited\n');
     writeFileSync(path.join(workspace.path, 'untracked.txt'), 'new\n');
@@ -1054,7 +1046,8 @@ it.skipIf(insideSandbox)(
   'records the merged range once and skips the gate when a merge reruns after a crash that followed the fast-forward',
   async () => {
     const f = await mergeFixture();
-    const { session, workspace, sourceHead } = await idleSession(f);
+    const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+    const { session, workspace } = await idleSession(f);
     await setGate(f, [{ name: 'Passes', argv: [process.execPath, '-e', 'process.exit(0)'] }]);
     commit(workspace.path, 'first.txt', 'first\n');
     const head = commit(workspace.path, 'second.txt', 'second\n');
@@ -1147,7 +1140,8 @@ const settled = (f: Fixture, sessionId: string) =>
 
 it('refuses a merge after the source repository checked out another branch than the session started from', async () => {
   const f = await mergeFixture();
-  const { session, workspace, sourceHead } = await idleSession(f);
+  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+  const { session, workspace } = await idleSession(f);
   commit(workspace.path, 'answer.txt', 'meant for main\n');
   git(f.source, 'checkout', '--quiet', '-b', 'release');
   await expect(merge(f, session.id)).rejects.toThrow(
@@ -1163,7 +1157,8 @@ it('refuses a merge after the source repository checked out another branch than 
 
 it('blocks a queued merge when the source repository checks out another branch before it lands', async () => {
   const f = await mergeFixture();
-  const { session, workspace, sourceHead } = await idleSession(f);
+  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+  const { session, workspace } = await idleSession(f);
   commit(workspace.path, 'answer.txt', 'meant for main\n');
   await merge(f, session.id);
   git(f.source, 'checkout', '--quiet', '-b', 'release');
@@ -1202,7 +1197,8 @@ it.skipIf(insideSandbox)(
   'gates a merge rerun again when the gate changed after an earlier run gated the same commit',
   async () => {
     const f = await mergeFixture();
-    const { session, workspace, sourceHead } = await idleSession(f);
+    const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+    const { session, workspace } = await idleSession(f);
     await setGate(f, [
       {
         name: 'Changed gate',
@@ -1337,7 +1333,8 @@ it('merges without a commit when adding the uncommitted files stages nothing', a
 
 it('refuses to commit a worktree with unresolved conflicts and leaves its index alone', async () => {
   const f = await mergeFixture();
-  const { session, workspace, sourceHead } = await idleSession(f);
+  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+  const { session, workspace } = await idleSession(f);
   commit(workspace.path, 'answer.txt', 'ours\n');
   git(workspace.path, 'checkout', '--quiet', '-b', 'side', sourceHead);
   commit(workspace.path, 'answer.txt', 'theirs\n');

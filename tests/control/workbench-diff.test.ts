@@ -6,23 +6,9 @@ import type { Principal, Session, Workspace } from '@pantheon/domain';
 import type { SessionDiff } from '@pantheon/protocol';
 import { numstatFiles } from '../../packages/control/dist/source-git.js';
 import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { git, gitRuns, workbenchFixture } from './workbench-fixture.js';
+import { git, gitRuns, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
-
-/** A session whose first turn has ended, with its ready worktree and the source HEAD it started from. */
-async function idleSession(f: Fixture) {
-  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
-  const session = await f.create();
-  const workspace = await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () =>
-      f.turns(session.id)[0]!.state === 'completed' &&
-      f.store.must<Session>('sessions', session.id).state === 'open',
-    () => f.control.tick(),
-  );
-  return { session, workspace, sourceHead };
-}
 
 /** Leaves one uncommitted edit, one untracked file and one committed new file in the worktree. */
 function changeWorktree(work: string) {
@@ -43,7 +29,8 @@ const discard = (f: Fixture, sessionId: string, principal: Principal = user) =>
 
 it('lists committed, uncommitted and untracked changes against the session base commit', async () => {
   const f = await workbenchFixture();
-  const { session, workspace, sourceHead } = await idleSession(f);
+  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
+  const { session, workspace } = await idleSession(f);
   changeWorktree(workspace.path);
   const diff = await f.control.sessionDiff(user, session.id);
   expect(diff).toMatchObject({
