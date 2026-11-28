@@ -518,53 +518,6 @@ async function runChecked(
 }
 export { runChecked as runCandidateCommand };
 
-/**
- * Runs commands on commit in a fresh clone of source as the gate does, without the gate's events
- * or its recorded run; undefined when it stopped early.
- */
-export async function checkCandidate(
-  ctx: ControlContext,
-  input: {
-    key: string;
-    projectId: string;
-    source: string;
-    commit: string;
-    commands: GateCommands;
-    cancelled(): boolean;
-  },
-): Promise<NonNullable<LandingItem['gate_results']> | undefined> {
-  if (ctx.closing || input.cancelled()) return;
-  const key = `gate-process:${input.key}`,
-    results: NonNullable<LandingItem['gate_results']> = [];
-  const temporary = await gateTemporary(ctx);
-  try {
-    const { source, commit } = input;
-    const candidate = await cloneCandidate(
-      ctx,
-      key,
-      source,
-      source,
-      commit,
-      temporary,
-      input.cancelled,
-    );
-    if (!candidate) return;
-    for (const command of input.commands.filter((command) => command.enabled !== false)) {
-      if (ctx.closing || input.cancelled()) return;
-      const run = () => runChecked(ctx, input, key, command, candidate, commit, temporary);
-      let result = await run();
-      // A failure of the machine may not repeat, so the same candidate runs the command once more.
-      if (result?.failure_class === 'environment') result = await run();
-      if (!result) return;
-      results.push(result);
-      if (gateFailed(result)) break;
-    }
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
-  return ctx.closing || input.cancelled() ? undefined : results;
-}
-
 /** Runs the gate on commit in a fresh clone of the workspace; undefined when it stopped early. */
 export async function checkGates(
   ctx: ControlContext,

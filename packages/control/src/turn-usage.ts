@@ -1,7 +1,7 @@
 import type { ControlContext } from './context.js';
 
 /** One ended turn's input tokens and when it ended; a turn whose tokens went unreported counts 0. */
-export interface TurnInputTokens {
+interface TurnInputTokens {
   input_tokens: number;
   ended_at: number;
 }

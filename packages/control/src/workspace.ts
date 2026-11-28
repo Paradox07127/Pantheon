@@ -16,7 +16,7 @@ import { runGit } from './git.js';
 import { assertManagedLocation, protectionListWithoutWorkspace } from './protection.js';
 import { workspaceReady } from './provisioning.js';
 
-export function assertWorkspaceAvailable(workspace: Workspace): void {
+function assertWorkspaceAvailable(workspace: Workspace): void {
   requireThat(
     workspace.removed_at === undefined,
     'invalid_workspace',

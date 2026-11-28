@@ -133,7 +133,7 @@ export async function finishWriteAudit(ctx: ControlContext, sessionId: string): 
 }
 
 /** The roots a reconciled session's audit reads git status in, and whether it lists untracked files; no roots without a status baseline. */
-export function reconciledWriteRoots(
+function reconciledWriteRoots(
   ctx: ControlContext,
   sessionId: string,
 ): { roots: string[]; untracked: boolean } {
@@ -184,7 +184,7 @@ export function finishReconciledWriteAudit(
 }
 
 /** The tool name, by its last segment or its title, of a call that writes files. */
-export function writesFiles(tool: string): boolean {
+function writesFiles(tool: string): boolean {
   const name = tool
     .split(/__|[.:/]/)
     .at(-1)!

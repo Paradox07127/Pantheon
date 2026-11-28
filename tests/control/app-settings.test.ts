@@ -3,8 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import type { NeedsYouItem } from '@pantheon/domain';
-import { NEEDS_YOU_DECISIONS, type AppSettings } from '@pantheon/protocol';
-import { deliveryFor } from '../../packages/control/dist/app-settings.js';
+import { NEEDS_YOU_DECISIONS, deliveryFor, type AppSettings } from '@pantheon/protocol';
 import { fixture } from '../helpers.js';
 
 const cleanups: (() => Promise<void>)[] = [];

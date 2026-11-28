@@ -4,7 +4,7 @@ import type { CodeDependencies } from '@pantheon/domain';
 
 export type { CodeDependencies };
 /** One resolved import: a source file to a file or package directory, both relative to the root. */
-export interface FileEdge {
+interface FileEdge {
   from: string;
   to: string;
   line: number;
@@ -775,7 +775,7 @@ export interface Foundation {
   importers: number;
 }
 /** The measured dependencies a brief shows: package-level edges, foundations and the inner edges of each split package. */
-export interface ReducedCodeDeps {
+interface ReducedCodeDeps {
   modules: ModuleEdge[];
   /** Main-list edges left out by the cap. */
   omitted: number;

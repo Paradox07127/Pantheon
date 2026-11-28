@@ -21,7 +21,7 @@ const UNASSIGNED = 'unassigned';
 // Files handled between yields to the event loop.
 const YIELD_FILES = 200;
 
-export interface TraceIndexOptions {
+interface TraceIndexOptions {
   /** Cache file, for example <data directory>/trace-cache.sqlite. */
   file: string;
   /** Claude configuration directories, each holding projects/. */

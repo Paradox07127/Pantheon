@@ -195,7 +195,6 @@ export {
   PERSONAL_COMMANDS,
   OUTSIDE_PERSONAL_SCOPE,
   personalQuery,
-  personalCommand,
 } from './personal-scope.js';
 export { TraceIndex } from './trace-index.js';
 export { RUNTIME_EVENT_KINDS } from './runtime-findings.js';

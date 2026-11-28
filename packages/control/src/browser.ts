@@ -3,7 +3,7 @@ import { DomainError, requireThat, type Principal } from '@pantheon/domain';
 import type { BrowserPage, BrowserRequest, inputSchemas } from '@pantheon/protocol';
 
 /** How long a browser tool call waits for the desktop window's answer. */
-export const BROWSER_ANSWER_MS = 30_000;
+const BROWSER_ANSWER_MS = 30_000;
 
 type BrowserHost = (request: BrowserRequest) => void;
 type BrowserResult = ReturnType<(typeof inputSchemas)['browser.result']['parse']>;

@@ -266,15 +266,6 @@ export function userOnly(p: Principal) {
   );
 }
 
-/** The user, or the user's personal agent where the personal scope lets it act for the user. */
-export function actsAsUser(p: Principal) {
-  requireThat(
-    (p.role === 'user' || p.role === 'personal') && !p.session_id,
-    'permission_denied',
-    'Authenticated user required',
-  );
-}
-
 /** The only tools of a purpose-bound session; undefined for every other session. */
 export function purposeSessionTools(session: Session): string[] | undefined {
   if (session.runtime_review) return ['trace.evidence', 'trace.report'];
@@ -456,7 +447,3 @@ export function insert<T extends Entity>(
   ctx.store.event(kind, value, project, value, cause);
   return value;
 }
-
-/** The record's own entry for the key; task ids such as `constructor` name prototype properties. */
-export const ownEntry = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
-  record && Object.hasOwn(record, key) ? record[key] : undefined;

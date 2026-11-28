@@ -40,7 +40,7 @@ export function sources(ctx: ControlContext, project: string) {
 export function taskCurrent(r: Pick<MemoryRecord, 'task'>): boolean {
   return !r.task;
 }
-export const NOTE_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
+const NOTE_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
 /** Past its expires_at, or an agent's own note no session read for NOTE_IDLE_MS. */
 export function expired(ctx: ControlContext, r: MemoryRecord): boolean {
   const now = ctx.store.now();

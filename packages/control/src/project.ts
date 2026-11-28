@@ -59,7 +59,7 @@ import {
   writeGlobalPolicyChanges,
 } from './workflow-policy.js';
 
-export const DISABLED = {
+const DISABLED = {
   mcp_server: 'disabled_mcp_servers',
   plugin: 'disabled_plugins',
   skill: 'disabled_skills',

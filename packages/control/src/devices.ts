@@ -16,7 +16,7 @@ import { readUserConfig, writeUserConfig } from './user-config.js';
 type DeviceConfig = NonNullable<UserConfig['devices']>[string];
 type DeviceSave = ReturnType<(typeof inputSchemas)['device.save']['parse']>;
 /** What a probe finds on a device. */
-export type DeviceProbe = Pick<
+type DeviceProbe = Pick<
   DeviceStatus,
   | 'os'
   | 'os_version'
@@ -30,7 +30,7 @@ export type DeviceProbe = Pick<
   | 'runtimes'
   | 'tools'
 >;
-export type DeviceProbeResult = ({ online: true } & DeviceProbe) | { online: false; error: string };
+type DeviceProbeResult = ({ online: true } & DeviceProbe) | { online: false; error: string };
 
 type DeviceObservation = Entity & { last_online_at: string };
 

@@ -3,7 +3,7 @@ import type { ControlContext } from './context.js';
 import { rollbackTransaction } from './workbench-session.js';
 
 /** A returned time keeps the timer pending until then. */
-export type TimerHandler = (ctx: ControlContext, timer: Timer) => number | void;
+type TimerHandler = (ctx: ControlContext, timer: Timer) => number | void;
 export const timerHandlers = new Map<string, TimerHandler>();
 
 export function scheduleTimer(

@@ -1,4 +1,4 @@
-import type { Approval, BackgroundTask, SessionTurn } from '@pantheon/domain';
+import type { Approval, BackgroundTask } from '@pantheon/domain';
 import type { ControlContext } from './context.js';
 import { sessionTasks } from './session-tasks.js';
 
@@ -13,14 +13,6 @@ export const HUNG_CALL_MS = 3 * STALL_MS;
  * background are meant to outlast STALL_MS, and the runtimes catch a task blocked on a prompt sooner.
  */
 export const BACKGROUND_LONG_MS = HUNG_CALL_MS;
-/** Failed calls of one tool with one input in a row that make a loop. */
-export const LOOP_CALLS = 3;
-/** Successful calls of one tool with one input in a row, with no other call between, that make a loop. */
-export const REPEAT_CALLS = 5;
-/** Failed calls taking turns between two tools or inputs that make a loop: LOOP_CALLS of each. */
-export const ALTERNATING_CALLS = 2 * LOOP_CALLS;
-/** Input fields of free text or limits, left out when calls are compared. */
-const FREE_TEXT_FIELDS = ['description', 'timeout'];
 
 // A turn start counts so that a new turn is measured from its start, not from an earlier turn.
 export const PROGRESS_KINDS = [
@@ -154,106 +146,3 @@ export const longBackground = (ctx: ControlContext, sessionId: string): Backgrou
   backgroundTasks(ctx, sessionId).filter(
     (task) => ctx.store.now() - task.started_at >= BACKGROUND_LONG_MS,
   );
-
-/** A loop the turn's latest completed calls make. */
-export interface TurnLoop {
-  form: 'failing' | 'repeating' | 'alternating';
-  /** The loop's latest call. */
-  call: Call;
-  /** The call an alternating loop takes turns with. */
-  other?: Call;
-  /** The completed calls the loop spans, oldest first. */
-  calls: TurnActivity['completed'];
-}
-
-/** The call's tool and input without free-text fields; undefined when the call is not recorded. */
-function callKey(call: Call | undefined): string | undefined {
-  if (call?.name === undefined) return;
-  const input = call.input;
-  return JSON.stringify([
-    call.name,
-    input && typeof input === 'object' && !Array.isArray(input)
-      ? Object.fromEntries(
-          Object.entries(input).filter(([field]) => !FREE_TEXT_FIELDS.includes(field)),
-        )
-      : (input ?? null),
-  ]);
-}
-
-/**
- * The loop of the turn's latest completed calls: one call failing LOOP_CALLS times in a row, two
- * failing calls taking turns ALTERNATING_CALLS times, or one call succeeding REPEAT_CALLS times in a row.
- */
-export function turnLoop(activity: TurnActivity): TurnLoop | undefined {
-  const done = activity.completed,
-    keys = done.map((entry) => callKey(entry.call));
-  // The latest calls, back to the first that breaks a pattern repeating every period calls.
-  const run = (period: number, ok: boolean) => {
-    let start = done.length;
-    while (
-      start > 0 &&
-      keys[start - 1] !== undefined &&
-      done[start - 1]!.ok === ok &&
-      (start - 1 + period >= done.length || keys[start - 1] === keys[start - 1 + period])
-    )
-      start--;
-    return done.slice(start);
-  };
-  const failing = run(1, false);
-  if (failing.length >= LOOP_CALLS)
-    return { form: 'failing', call: failing.at(-1)!.call!, calls: failing };
-  const alternating = run(2, false);
-  if (alternating.length >= ALTERNATING_CALLS)
-    return {
-      form: 'alternating',
-      call: alternating.at(-1)!.call!,
-      other: alternating.at(-2)!.call!,
-      calls: alternating,
-    };
-  const repeating = run(1, true);
-  if (repeating.length >= REPEAT_CALLS)
-    return { form: 'repeating', call: repeating.at(-1)!.call!, calls: repeating };
-}
-
-/** A failing call the session's ended turns repeat. */
-export interface SessionLoop {
-  /** The repeated call as the newest turn last called it. */
-  call: Call;
-  /** The ended turns the loop spans. */
-  turns: number;
-}
-
-/**
- * The call that failed as its last completion in each of the session's last LOOP_CALLS ended turns
- * that ran, the same count of failures that makes a loop within one turn; undefined otherwise.
- */
-export function sessionLoop(
-  ctx: ControlContext,
-  sessionId: string,
-  endedTurns: SessionTurn[],
-): SessionLoop | undefined {
-  const failed: Map<string, Call>[] = [];
-  for (const turn of endedTurns.toReversed()) {
-    if (failed.length === LOOP_CALLS) break;
-    const activity = turnActivity(ctx, sessionId, turn.id);
-    if (!activity) continue;
-    const last = new Map<string, TurnActivity['completed'][number]>();
-    for (const entry of activity.completed) {
-      const key = callKey(entry.call);
-      if (key === undefined) continue;
-      last.delete(key);
-      last.set(key, entry);
-    }
-    failed.push(
-      new Map(
-        [...last]
-          .filter(([, entry]) => entry.ok === false)
-          .map(([key, entry]) => [key, entry.call!]),
-      ),
-    );
-  }
-  if (failed.length < LOOP_CALLS) return;
-  const [newest, ...older] = failed;
-  const key = [...newest!.keys()].findLast((key) => older.every((turn) => turn.has(key)));
-  if (key !== undefined) return { call: newest!.get(key)!, turns: failed.length };
-}

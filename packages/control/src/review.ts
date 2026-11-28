@@ -48,7 +48,7 @@ import { notifySession } from './session-wake.js';
 export const REVIEW_WALL_TIME_MS = 2 * 60 * 60 * 1000;
 /** The most code review rounds a reviewed session gets. */
 const REVIEW_MAX_ROUNDS = 3;
-export const reviewInstruction = `Review these changes against the task goal. Record each problem with review_finding; quote the diff exactly; record one only for a problem in the change. The project's gate runs the commands the goal lists under "Done when" once the change lands, so judge from the code and tests whether the change meets each item; do not fail or block for lack of run results. End the review with one review_verdict call, pass or fail, with a summary of what you checked.`;
+const reviewInstruction = `Review these changes against the task goal. Record each problem with review_finding; quote the diff exactly; record one only for a problem in the change. The project's gate runs the commands the goal lists under "Done when" once the change lands, so judge from the code and tests whether the change meets each item; do not fail or block for lack of run results. End the review with one review_verdict call, pass or fail, with a summary of what you checked.`;
 const rangeInstruction = `${reviewInstruction} Write each finding's location as path:line in the changed file. The checkout in your working directory may not be the reviewed head; changes.diff is the reviewed code.`;
 /** The reviewer's input part naming what to look at closely, after the goal; empty without a focus. */
 const focusPart = (focus: string | undefined) =>
@@ -69,7 +69,7 @@ function reviewTarget(ctx: ControlContext, principal: Principal, command: Comman
 }
 
 /** The text the agent wrote after its last tool call in the turn. */
-export function finalOutput(ctx: ControlContext, sessionId: string, turnId: string): string {
+function finalOutput(ctx: ControlContext, sessionId: string, turnId: string): string {
   const rows = ctx.store.db
     .prepare(
       "SELECT kind, payload ->> '$.text' AS text FROM events WHERE aggregate_id=? AND kind IN ('agent.message.delta', 'agent.tool.started') AND payload ->> '$.turn_id'=? ORDER BY sequence",
@@ -205,13 +205,13 @@ export function requireNoRunningReviewer(
 }
 
 /** A blocking finding nobody resolved; going stale says nothing of whether it was fixed. */
-export const blockingUnresolved = (finding: ReviewFinding) =>
+const blockingUnresolved = (finding: ReviewFinding) =>
   finding.blocking &&
   (finding.status === 'open' || finding.status === 'stale') &&
   !finding.resolution;
 
 /** The session's reviews, oldest first, less those requested before it last landed. */
-export function reviewsSinceLanding(ctx: ControlContext, sessionId: string): Review[] {
+function reviewsSinceLanding(ctx: ControlContext, sessionId: string): Review[] {
   const landed = ctx.store
     .statement(
       "SELECT MAX(sequence) AS sequence FROM events WHERE aggregate_id=? AND kind='session.merged'",
@@ -766,7 +766,7 @@ export function reviewerRuntime(
 }
 
 /** The verdict a reviewer session handed in last. */
-export function reviewerVerdict(
+function reviewerVerdict(
   review: Review,
   sessionId: string,
   runtime: string | undefined,
@@ -779,7 +779,7 @@ export function reviewerVerdict(
 }
 
 /** Reviews the artifact in read-only reviewer sessions; the caller commits the database work. */
-export function startReview(
+function startReview(
   ctx: ControlContext,
   projectId: string,
   names: string[],

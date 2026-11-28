@@ -3,7 +3,7 @@ import path from 'node:path';
 import { linuxStartMicros } from '@pantheon/adapters';
 import { DomainError, type ProcessIdentity } from '@pantheon/domain';
 
-export interface NativeLivenessInput {
+interface NativeLivenessInput {
   runtime: string;
   native_id: string;
   /** The Claude configuration directory, which holds sessions/<pid>.json for each running process. */
@@ -13,8 +13,7 @@ export interface NativeLivenessInput {
   ownPids?: number[];
 }
 
-export type NativeHolder =
-  { state: 'held'; pid: number } | { state: 'free' } | { state: 'unknown' };
+type NativeHolder = { state: 'held'; pid: number } | { state: 'free' } | { state: 'unknown' };
 
 /** A start time in microseconds from Linux clock ticks, a number or string of seconds, milliseconds or microseconds, or a date. */
 function startMicros(value: unknown): number | undefined {

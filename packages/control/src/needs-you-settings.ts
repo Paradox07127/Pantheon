@@ -11,7 +11,7 @@ export const gateRoot = ({ command, input }: ProposedSetting) =>
   command === 'project.gate.set' ? resolvedPath(input.root as string) : undefined;
 
 /** The value the input sets, in the fields its proposal's before holds. */
-export function settingAfter({ command, input }: ProposedSetting): Record<string, unknown> {
+function settingAfter({ command, input }: ProposedSetting): Record<string, unknown> {
   const { project_id: _project, ...fields } = input;
   if (command === 'project.gate.set') {
     const { root: _root, ...rest } = fields;

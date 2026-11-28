@@ -47,10 +47,7 @@ export function autoGitInit(dir: string | undefined): boolean {
   return readUserConfig(dir).auto_git_init ?? true;
 }
 
-export type ProjectDefaults = Omit<
-  NonNullable<UserConfig['project_defaults']>,
-  'workflow_policy'
-> & {
+type ProjectDefaults = Omit<NonNullable<UserConfig['project_defaults']>, 'workflow_policy'> & {
   workflow_policy?: ProjectSettingValues['workflow_policy'];
 };
 

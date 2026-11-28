@@ -13,7 +13,7 @@ import type { LandingDiff } from '@pantheon/protocol';
 
 type StoryTask = { acceptance: readonly string[] };
 
-export interface StoryCheckInput {
+interface StoryCheckInput {
   diff: LandingDiff;
   task: StoryTask;
   gates: NonNullable<LandingItem['gate_results']>;

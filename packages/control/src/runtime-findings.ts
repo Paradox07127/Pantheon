@@ -12,7 +12,7 @@ import type { ControlContext } from './context.js';
 import { backgroundTasks } from './progress.js';
 
 const SECOND = 1000;
-export const RUNTIME_LOOKBACK_MS = 60 * 60 * SECOND;
+const RUNTIME_LOOKBACK_MS = 60 * 60 * SECOND;
 const REACH_MS = 24 * RUNTIME_LOOKBACK_MS;
 const EVENT_LIMIT = 1024;
 const DISPLAY_LIMIT = 24;

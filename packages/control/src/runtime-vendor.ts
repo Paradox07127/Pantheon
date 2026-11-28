@@ -1,11 +1,11 @@
 /** Only runtimes that run a single vendor's models; multi-model clients stay unknown. */
-export const RUNTIME_VENDOR: Record<string, string> = {
+const RUNTIME_VENDOR: Record<string, string> = {
   claude: 'anthropic',
   codex: 'openai',
   gemini: 'google',
 };
 
-export function runtimeVendor(name: string): string {
+function runtimeVendor(name: string): string {
   return Object.hasOwn(RUNTIME_VENDOR, name) ? RUNTIME_VENDOR[name]! : 'unknown';
 }
 

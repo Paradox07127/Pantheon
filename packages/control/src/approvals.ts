@@ -511,7 +511,7 @@ type ApprovalAnswer = Omit<
 >;
 
 /** The user's answer to an approval, as settleApproval writes it. */
-export function answerApproval(
+function answerApproval(
   ctx: ControlContext,
   p: Principal,
   approval: Approval,

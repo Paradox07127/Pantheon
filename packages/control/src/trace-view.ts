@@ -930,7 +930,7 @@ export async function toolCalls(
 }
 
 /** Cache reads / input tokens from turns that report cache reads. */
-export const cacheReadShare = (
+const cacheReadShare = (
   input: number,
   cache: number,
 ): Pick<ProjectTraceStats, 'cache_read_share'> =>

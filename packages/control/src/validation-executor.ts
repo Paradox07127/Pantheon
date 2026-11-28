@@ -7,7 +7,7 @@ import { copyDependencyFolders } from './dependency-folders.js';
 import { textLimit } from './files.js';
 import { GateTestCounts } from './gate-test-counts.js';
 
-export interface ValidationInput {
+interface ValidationInput {
   ctx: ControlContext;
   key: string;
   argv: string[];

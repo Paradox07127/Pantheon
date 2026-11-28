@@ -12,7 +12,7 @@ import {
 import { projectOverBudget } from './workflow-policy.js';
 
 /** One brief item as the side model reads it, under the key its sentences cite it by. */
-export interface BriefFact {
+interface BriefFact {
   key: string;
   ref: ProjectBriefRef;
   text: string;
@@ -63,7 +63,7 @@ export function briefFacts(
   });
 }
 
-export function briefProsePrompt(facts: BriefFact[]): string {
+function briefProsePrompt(facts: BriefFact[]): string {
   return [
     'Write a short paragraph for a user who comes back to a software project, about what happened while they were away.',
     'Reply with one JSON object alone: {"sentences": [{"text": string, "refs": [string]}]}.',
@@ -82,7 +82,7 @@ export function briefProsePrompt(facts: BriefFact[]): string {
  * The cited sentences of the reply: a sentence with no ref, an unknown ref, or a number its cited
  * items do not give is dropped, and so is one past the length; undefined when the reply is no such JSON.
  */
-export function checkBriefProse(
+function checkBriefProse(
   reply: string,
   facts: BriefFact[],
 ): ProjectBriefProse['sentences'] | undefined {

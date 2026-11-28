@@ -32,7 +32,7 @@ function toolTarget(input: unknown): string | undefined {
 }
 
 /** When the session's phases began, epoch milliseconds; a phase without its time counts from the newest progress. */
-export interface RunTimes {
+interface RunTimes {
   /** The session's first event. */
   opened?: number;
   /** The session's newest progress event. */
@@ -41,7 +41,7 @@ export interface RunTimes {
   gate_started?: number;
 }
 
-export interface RunPhase {
+interface RunPhase {
   phase: BoardActivity['phase'];
   since: number;
   tool?: BoardActivity['tool'];
@@ -50,7 +50,7 @@ export interface RunPhase {
 }
 
 /** What the session is doing now as the board's activity phase; `request` is its oldest pending permission request. */
-export function runPhase(
+function runPhase(
   ctx: ControlContext,
   sessionId: string,
   listed: Pick<WorkbenchSession, 'state' | 'gate'>,

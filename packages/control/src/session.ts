@@ -1726,7 +1726,7 @@ function unconfirmedProcess(
   }
 }
 
-export async function finishTurn(
+async function finishTurn(
   ctx: ControlContext,
   key: string,
   state: 'completed' | 'failed' | 'cancelled',

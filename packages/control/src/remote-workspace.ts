@@ -19,7 +19,7 @@ import { runGit } from './git.js';
 import { sourceCommitter } from './landing.js';
 import { readUserConfig } from './user-config.js';
 
-export interface RemoteSession {
+interface RemoteSession {
   device: DeviceStatus;
   link: ReturnType<NonNullable<ControlContext['deviceLink']>>;
   /** The device's bare repository, the session's worktree there, its temporary directory and session tools socket. */

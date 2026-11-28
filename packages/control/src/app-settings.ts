@@ -7,8 +7,6 @@ import {
 import { userOnly, type ControlContext, type Handlers } from './context.js';
 import { readUserConfig, userConfigDirectory, writeUserConfig } from './user-config.js';
 
-export { deliveryFor } from '@pantheon/protocol';
-
 export const appSettingsHandlers: Handlers = {
   'app.settings.set': (ctx, p, c) => {
     userOnly(p);

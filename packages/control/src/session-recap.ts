@@ -16,13 +16,13 @@ export type TurnSummarizer = (
 }>;
 
 /** Why the session is recapped now: its turn ended, or it waits on the user for a request. */
-export type RecapMoment =
+type RecapMoment =
   | { kind: 'turn_ended'; status: 'completed' | 'failed' | 'interrupted'; error?: string }
   | { kind: 'waiting'; request_id: string };
 
 const RECAP_TIMEOUT_MS = 20_000;
 
-export function sessionRecapPrompt(input: string, reply: string, facts: string): string {
+function sessionRecapPrompt(input: string, reply: string, facts: string): string {
   return [
     'Write a recap of where a session between a user and a coding agent stands, so the user can pick it up at a glance.',
     'Reply with one JSON object alone: {"headline": string, "needs_you": string, "happened": string}.',
