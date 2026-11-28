@@ -1,7 +1,9 @@
+import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { nativeEnvironment } from '@pantheon/adapters';
 import {
   DomainError,
@@ -21,7 +23,7 @@ import {
   type ValidationResult,
 } from './validation-executor.js';
 import { gitFailure, retryingIndexLock, runGit } from './git.js';
-import { git, userGit, type GitCall } from './source-git.js';
+import { git, type GitCall } from './source-git.js';
 import { isAncestor } from './merge-preview.js';
 import { workflowPolicy } from './workflow-policy.js';
 import { recordGateSignals } from './signals.js';
@@ -421,8 +423,11 @@ export async function sourceCommitter(
   source: string,
 ): Promise<{ name: string; email: string } | undefined> {
   const read = (key: string) =>
-    userGit(source, ['config', '--get', key]).then((result) =>
-      result.ok ? result.stdout.toString().trim() : '',
+    // The user's whole environment: identity can come from GIT_CONFIG_GLOBAL or XDG_CONFIG_HOME,
+    // which userGit's allowlist drops.
+    promisify(execFile)('git', ['config', '--get', key], { cwd: source, timeout: 120000 }).then(
+      ({ stdout }) => stdout.trim(),
+      () => '',
     );
   const [name, email] = await Promise.all([read('user.name'), read('user.email')]);
   return name && email ? { name, email } : undefined;
