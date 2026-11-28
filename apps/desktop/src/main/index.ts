@@ -1,6 +1,5 @@
 import './socket-tos.js';
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, type Dirent } from 'node:fs';
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -9,7 +8,6 @@ import { pathToFileURL } from 'node:url';
 import {
   app,
   BrowserWindow,
-  WebContentsView,
   protocol,
   clipboard,
   desktopCapturer,
@@ -26,27 +24,22 @@ import {
   shell,
   systemPreferences,
   Tray,
-  type IpcMainEvent,
-  type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
   type Rectangle,
   type Size,
   type WebContents,
 } from 'electron';
 import {
-  BROWSER_TEXT_LIMIT,
   ZOOM_FACTORS,
   type AppInfo,
   type AttachmentMeta,
   type BoardSnapshot,
   type BridgeResult,
-  type BrowserBounds,
   type Command,
   type EventFrame,
   type FileRef,
   type MenuAction,
   type NotificationTarget,
-  type PopupMenuItem,
   type RendererCrash,
   type StaleWorkspaces,
   type WaitingSession,
@@ -105,6 +98,10 @@ import { AppPages } from './mcp-app.js';
 import { shellPath } from './shell-env.js';
 import { cliInstallOffered, installCli } from './cli-install.js';
 import { readVoiceLocale, VoiceRecognizer, type VoiceEvent } from './voice.js';
+import { createIpc } from './ipc.js';
+import { closeBrowser, forgetBrowser, handleBrowser, invalidBrowserInput } from './browser-view.js';
+import { countBitmap, countLabel, readWaitingSessions } from './badge.js';
+import { popupTemplate, readPopupItems } from './popup-menu.js';
 import {
   chooseTerminal,
   commandRuntimeLogin,
@@ -291,7 +288,6 @@ const stopWatchingBuilds = bridge.watchBuilds();
 app.on('will-quit', stopWatchingBuilds);
 /** Every open window and what it shows; there is at most one main window. */
 const windows = new Map<BrowserWindow, WindowContext>();
-const browsers = new Map<BrowserWindow, { id: string; view: WebContentsView }>();
 const visuals = new VisualPages(path.join(import.meta.dirname, '../visual'));
 const appPages = new AppPages();
 const crashes = new WeakMap<BrowserWindow, RendererCrash>();
@@ -361,32 +357,7 @@ const sendLoaded = (target: BrowserWindow, channel: string, value: unknown): voi
   else contents.send(channel, value);
 };
 
-/** The open window whose page sent the call; none for another sender or a frame in the page. */
-const senderWindow = (event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | undefined =>
-  [...windows.keys()].find(
-    (window) =>
-      event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame,
-  );
-const trusted = (event: IpcMainEvent | IpcMainInvokeEvent): boolean =>
-  senderWindow(event) !== undefined;
-const forbidden: BridgeResult<never> = {
-  ok: false,
-  error: { code: 'forbidden_sender', message: 'Only a Pantheon window may use this channel' },
-};
-/** Like handle, with the window that sent the call as the handler's first argument. */
-const handleFrom = (
-  channel: string,
-  handler: (from: BrowserWindow, ...args: any[]) => Promise<BridgeResult<unknown>>,
-): void => {
-  ipcMain.handle(channel, (event, ...args) => {
-    const from = senderWindow(event);
-    return from ? handler(from, ...args) : forbidden;
-  });
-};
-const handle = (
-  channel: string,
-  handler: (...args: any[]) => Promise<BridgeResult<unknown>>,
-): void => handleFrom(channel, (_from, ...args) => handler(...args));
+const { senderWindow, trusted, forbidden, handleFrom, handle } = createIpc(windows);
 /** application is an app name or the full path of a .app bundle. */
 const launcher =
   (application: string) =>
@@ -719,171 +690,7 @@ handle('pantheon:terminals', async () =>
 handle('pantheon:chooseTerminal', async (id: string) =>
   chooseTerminal(id, terminalRoots(), settingsFile, terminalScan),
 );
-const invalidBrowserInput: BridgeResult<never> = {
-  ok: false,
-  error: { code: 'invalid_input', message: 'Invalid browser request' },
-};
-const browserUrl = (value: unknown): string | null => {
-  if (typeof value !== 'string') return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
-  } catch {
-    return null;
-  }
-};
-const browserBounds = (value: unknown): value is BrowserBounds => {
-  if (typeof value !== 'object' || value === null) return false;
-  const bounds = value as BrowserBounds;
-  return (
-    [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isInteger) &&
-    bounds.width >= 0 &&
-    bounds.height >= 0
-  );
-};
-const closeBrowser = (window: BrowserWindow): void => {
-  const browser = browsers.get(window);
-  if (!browser) return;
-  browsers.delete(window);
-  window.contentView.removeChildView(browser.view);
-  browser.view.webContents.close();
-};
-// A screenshot shrinks until its base64 fits well inside the daemon's 1 MiB command limit.
-const CAPTURE_BASE64_MAX = 700_000;
-for (const action of [
-  'Open',
-  'Navigate',
-  'Back',
-  'Forward',
-  'Reload',
-  'SetBounds',
-  'Close',
-  'Read',
-  'Capture',
-]) {
-  handleFrom(`pantheon:browser${action}`, async (from, input: unknown) => {
-    if (typeof input !== 'object' || input === null) return invalidBrowserInput;
-    const request = input as { id?: unknown; url?: unknown; bounds?: unknown };
-    const url = action === 'Open' || action === 'Navigate' ? browserUrl(request.url) : null;
-    if ((action === 'Open' || action === 'Navigate') && url === null) return invalidBrowserInput;
-    if ((action === 'Open' || action === 'SetBounds') && !browserBounds(request.bounds))
-      return invalidBrowserInput;
-    let browser = browsers.get(from);
-    if (action !== 'Open' && (typeof request.id !== 'string' || browser?.id !== request.id))
-      return invalidBrowserInput;
-    if (action === 'Open' && !browser) {
-      // Electron grants any permission a session has no handler for.
-      const browserSession = session.fromPartition('persist:pantheon-browser');
-      browserSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
-      browserSession.setPermissionCheckHandler(() => false);
-      const view = new WebContentsView({
-        webPreferences: {
-          contextIsolation: true,
-          sandbox: true,
-          nodeIntegration: false,
-          partition: 'persist:pantheon-browser',
-        },
-      });
-      browser = { id: randomUUID(), view };
-      browsers.set(from, browser);
-      from.contentView.addChildView(view);
-      const contents = view.webContents;
-      const id = browser.id;
-      const sendState = (): void => {
-        if (browsers.get(from)?.id !== id || from.webContents.isDestroyed()) return;
-        from.webContents.send('pantheon:browser-state', {
-          id,
-          url: contents.getURL(),
-          title: contents.getTitle(),
-          can_go_back: contents.navigationHistory.canGoBack(),
-          can_go_forward: contents.navigationHistory.canGoForward(),
-          loading: contents.isLoading(),
-        });
-      };
-      contents
-        .on('did-start-loading', sendState)
-        .on('did-stop-loading', sendState)
-        .on('did-navigate', sendState)
-        .on('did-navigate-in-page', sendState)
-        .on('page-title-updated', sendState);
-      // Navigation and redirects are separate network entry points from renderer IPC.
-      const stayOnWeb = (event: { url: string; preventDefault: () => void }): void => {
-        if (browserUrl(event.url) === null) event.preventDefault();
-      };
-      contents
-        .on('will-navigate', stayOnWeb)
-        .on('will-redirect', stayOnWeb)
-        .on('will-frame-navigate', stayOnWeb);
-      contents.setWindowOpenHandler(({ url }) => {
-        const link = browserUrl(url);
-        if (link !== null) void openWebLink(link);
-        return { action: 'deny' };
-      });
-    }
-    const { id, view } = browser!;
-    const contents = view.webContents;
-    if (action === 'Open' || action === 'SetBounds') {
-      // The page measures in CSS pixels, which its zoom scales.
-      const zoom = from.webContents.getZoomFactor();
-      const { x, y, width, height } = request.bounds as BrowserBounds;
-      view.setBounds({
-        x: Math.round(x * zoom),
-        y: Math.round(y * zoom),
-        width: Math.round(width * zoom),
-        height: Math.round(height * zoom),
-      });
-    }
-    if (action === 'Open' || action === 'Navigate') {
-      try {
-        await contents.loadURL(url!);
-      } catch (error) {
-        return { ok: false, error: { code: 'browser_load_failed', message: String(error) } };
-      }
-    } else if (action === 'Back' && contents.navigationHistory.canGoBack())
-      contents.navigationHistory.goBack();
-    else if (action === 'Forward' && contents.navigationHistory.canGoForward())
-      contents.navigationHistory.goForward();
-    else if (action === 'Reload') contents.reload();
-    else if (action === 'Close') closeBrowser(from);
-    else if (action === 'Read') {
-      const text = String(
-        await contents.executeJavaScript('document.body ? document.body.innerText : ""'),
-      );
-      return {
-        ok: true,
-        value: {
-          url: contents.getURL(),
-          title: contents.getTitle(),
-          text: text.slice(0, BROWSER_TEXT_LIMIT),
-          truncated: text.length > BROWSER_TEXT_LIMIT,
-        },
-      };
-    } else if (action === 'Capture') {
-      const image = await contents.capturePage();
-      if (image.isEmpty())
-        return {
-          ok: false,
-          error: { code: 'browser_capture_failed', message: 'The page has not painted anything' },
-        };
-      let width = Math.min(image.getSize().width, 1280),
-        png = image.resize({ width }).toPNG().toString('base64');
-      while (png.length > CAPTURE_BASE64_MAX && width > 320) {
-        width = Math.round(width * 0.75);
-        png = image.resize({ width }).toPNG().toString('base64');
-      }
-      if (png.length > CAPTURE_BASE64_MAX)
-        return {
-          ok: false,
-          error: {
-            code: 'browser_capture_failed',
-            message: 'The screenshot is too large even at its narrowest width',
-          },
-        };
-      return { ok: true, value: { url: contents.getURL(), title: contents.getTitle(), png } };
-    }
-    return { ok: true, value: action === 'Open' ? { id } : null };
-  });
-}
+handleBrowser(handleFrom, (link) => openWebLink(link));
 handleFrom('pantheon:visualServe', async (from, input: unknown) => {
   if (
     typeof input !== 'object' ||
@@ -1059,50 +866,6 @@ let tray: Tray | undefined;
 let popover: BrowserWindow | undefined;
 let mini: BrowserWindow | undefined;
 let badgeCount = 0;
-/** The tray tooltip and the taskbar badge's name: the app's name, with the count once there is one. */
-const countLabel = (count: number): string =>
-  count > 0 ? menuText().trayCount(app.name, count) : app.name;
-/** The figures of the taskbar badge, three dots wide; each row's bits, top row first. */
-const FIGURES: Record<string, readonly number[]> = {
-  '0': [7, 5, 5, 5, 7],
-  '1': [2, 6, 2, 2, 7],
-  '2': [7, 1, 7, 4, 7],
-  '3': [7, 1, 7, 1, 7],
-  '4': [5, 5, 7, 1, 1],
-  '5': [7, 4, 7, 1, 7],
-  '6': [7, 4, 7, 5, 7],
-  '7': [7, 1, 1, 1, 1],
-  '8': [7, 5, 7, 5, 7],
-  '9': [7, 5, 7, 1, 7],
-  '+': [0, 2, 7, 2, 0],
-};
-/** A 32 px premultiplied BGRA red disc with the count in white, 99+ past 99. */
-const countBitmap = (count: number): Buffer => {
-  const text = count > 99 ? '99+' : String(count);
-  const dot = text.length > 2 ? 2 : 3;
-  const left = Math.round((32 - (text.length * 4 - 1) * dot) / 2);
-  const top = Math.round((32 - 5 * dot) / 2);
-  const bitmap = Buffer.alloc(32 * 32 * 4);
-  for (let y = 0; y < 32; y++)
-    for (let x = 0; x < 32; x++) {
-      // Sixteen samples a pixel smooth the disc's edge.
-      let inside = 0;
-      for (let i = 0; i < 16; i++)
-        if (Math.hypot(x + (i % 4) / 4 + 0.125 - 16, y + Math.floor(i / 4) / 4 + 0.125 - 16) < 16)
-          inside++;
-      const alpha = (inside / 16) * 255;
-      const column = Math.floor((x - left) / dot);
-      const row = Math.floor((y - top) / dot);
-      const figure = FIGURES[text[Math.floor(column / 4)] ?? ''];
-      const lit = column % 4 < 3 && ((figure?.[row] ?? 0) >> (2 - (column % 4))) & 1;
-      const colour = lit ? [255, 255, 255] : [0x1c, 0x2b, 0xc4];
-      bitmap.set(
-        [...colour.map((value) => Math.round((value * alpha) / 255)), Math.round(alpha)],
-        (y * 32 + x) * 4,
-      );
-    }
-  return bitmap;
-};
 /** Brings forward the window showing the target's session, else the main window with the target. */
 const showTarget = (target: NotificationTarget | undefined): void => {
   const open =
@@ -1157,24 +920,6 @@ handle('pantheon:notify', async (input: unknown) => {
 });
 /** The sessions the main window's page last reported as waiting for the user. */
 let waitingSessions: WaitingSession[] = [];
-/** The reported waiting sessions; null unless at most 5, each with non-empty ids and a title. */
-const readWaitingSessions = (value: unknown): WaitingSession[] | null => {
-  if (!Array.isArray(value) || value.length > 5) return null;
-  const read: WaitingSession[] = [];
-  for (const one of value) {
-    const { project_id, session_id, title } = (one ?? {}) as Record<string, unknown>;
-    if (
-      typeof project_id !== 'string' ||
-      !project_id ||
-      typeof session_id !== 'string' ||
-      !session_id ||
-      typeof title !== 'string'
-    )
-      return null;
-    read.push({ project_id, session_id, title });
-  }
-  return read;
-};
 /** The macOS Dock menu: the waiting sessions, then New Session and Open Project. */
 const applyDockMenu = (): void => {
   if (!app.dock) return;
@@ -1597,9 +1342,7 @@ function createWindow(context: WindowContext): BrowserWindow {
     window.on('close', savePlace.flush);
   }
   window.on('closed', () => {
-    const browser = browsers.get(window);
-    browsers.delete(window);
-    browser?.view.webContents.close();
+    forgetBrowser(window);
     windows.delete(window);
     firstContent.delete(window);
     if (isPopover) popover = undefined;
@@ -2181,58 +1924,6 @@ handleFrom('pantheon:popupAppMenu', async (from, x: unknown, y: unknown) => {
   });
   return { ok: true, value: null };
 });
-/** The entries a page asked popupMenu for; null unless each is a separator or an item with an id, a label and enabled. */
-const readPopupItems = (value: unknown, depth = 0): PopupMenuItem[] | null => {
-  if (!Array.isArray(value) || depth > 2) return null;
-  const read: PopupMenuItem[] = [];
-  for (const one of value) {
-    const { separator, id, label, enabled, checked, danger, items } = (one ?? {}) as Record<
-      string,
-      unknown
-    >;
-    if (separator === true) {
-      read.push({ separator: true });
-      continue;
-    }
-    const submenu = items === undefined ? undefined : readPopupItems(items, depth + 1);
-    if (
-      typeof id !== 'string' ||
-      typeof label !== 'string' ||
-      typeof enabled !== 'boolean' ||
-      (checked !== undefined && typeof checked !== 'boolean') ||
-      (danger !== undefined && typeof danger !== 'boolean') ||
-      submenu === null
-    )
-      return null;
-    read.push({
-      id,
-      label,
-      enabled,
-      ...(checked === undefined ? {} : { checked }),
-      ...(danger === undefined ? {} : { danger }),
-      ...(submenu ? { items: submenu } : {}),
-    });
-  }
-  return read;
-};
-const popupTemplate = (
-  items: PopupMenuItem[],
-  pick: (id: string) => void,
-): MenuItemConstructorOptions[] =>
-  items.map((item) =>
-    'separator' in item
-      ? { type: 'separator' }
-      : {
-          label: item.label,
-          enabled: item.enabled,
-          ...(item.items
-            ? { submenu: popupTemplate(item.items, pick) }
-            : {
-                ...(item.checked === undefined ? {} : { type: 'checkbox', checked: item.checked }),
-                click: () => pick(item.id),
-              }),
-        },
-  );
 handleFrom('pantheon:popupMenu', async (from, items: unknown) => {
   const read = readPopupItems(items);
   if (!read)
