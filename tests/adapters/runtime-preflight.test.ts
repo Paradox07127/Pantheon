@@ -98,7 +98,7 @@ describe('version parsing', () => {
     expect(versionAtLeast('2.1.311', '2.1.312')).toBe(false);
     expect(versionAtLeast('2.10.0', '2.9.99')).toBe(true);
     expect(versionAtLeast('1.0', '0.1.0')).toBe(false);
-    expect(MIN_VERSIONS).toEqual({ claude: '2.1.312', codex: '0.165.0' });
+    expect(MIN_VERSIONS).toEqual({ claude: '2.1.312', codex: '0.165.0', opencode: '2.0.0' });
   });
 });
 

@@ -1,7 +1,7 @@
 import type { Capability } from '@pantheon/domain';
 
 /** The oldest versions the evidence below was observed on. */
-export const MIN_VERSIONS = { claude: '2.1.312', codex: '0.165.0' } as const;
+export const MIN_VERSIONS = { claude: '2.1.312', codex: '0.165.0', opencode: '2.0.0' } as const;
 
 /** platforms lists where the evidence was observed; elsewhere it does not apply. */
 export const verifiedCapabilities: Record<

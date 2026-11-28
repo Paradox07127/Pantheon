@@ -21,15 +21,29 @@ export function versionAtLeast(version: string, minimum: string): boolean {
   return true;
 }
 
-/** The trimmed output of `<binary> --version`; rejects when the binary cannot run. */
+/** The trimmed output of `<binary> --version`; rejects when the binary cannot run or answer in time. */
 export function readVersion(binary: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(
+    let deadline: NodeJS.Timeout | undefined;
+    let done = false;
+    const finish = (error: Error | null, result = '') => {
+      done = true;
+      clearTimeout(deadline);
+      if (error) reject(error);
+      else resolve(result);
+    };
+    const child = execFile(
       binary,
       ['--version'],
-      { encoding: 'utf8', timeout: 5000, env: nativeEnvironment() },
-      (error, stdout) => (error ? reject(error) : resolve(stdout.trim())),
+      { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL', env: nativeEnvironment() },
+      (error, stdout) => finish(error, stdout.trim()),
     );
+    // execFile's own timeout waits for the child to close, which a child ignoring signals never does.
+    if (!done)
+      deadline = setTimeout(() => {
+        child.kill('SIGKILL');
+        finish(new Error(`${binary} --version did not finish in time`));
+      }, 5000);
   });
 }
 

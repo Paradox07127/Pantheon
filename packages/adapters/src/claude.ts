@@ -1,13 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import {
-  existsSync,
-  readFileSync,
-  readdirSync,
-  readlinkSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID, type UUID } from 'node:crypto';
@@ -70,6 +62,7 @@ import {
   groupMembers,
   mergeProcesses,
   realPathsOnDevice,
+  realTarget,
   remoteSpawn,
   sandboxFactsOnDevice,
   report,
@@ -77,6 +70,7 @@ import {
   transportEnvironment,
   validateSessionSpec,
   type DeviceProcess,
+  type EventBody,
   type LeftoverProcess,
 } from './process.js';
 import { MIN_VERSIONS } from './capabilities.js';
@@ -712,25 +706,6 @@ export function buildClaudeOptions(
   };
 }
 
-// Resolve existing ancestors and dangling links before checking a tool's not-yet-created target.
-function toolPath(target: string): string {
-  const absolute = path.resolve(target);
-  try {
-    return realpathSync(absolute);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    try {
-      return toolPath(path.resolve(path.dirname(absolute), readlinkSync(absolute)));
-    } catch (linkError) {
-      if (!['ENOENT', 'EINVAL'].includes((linkError as NodeJS.ErrnoException).code ?? ''))
-        throw linkError;
-    }
-    const parent = path.dirname(absolute);
-    if (parent === absolute) throw error;
-    return path.join(toolPath(parent), path.basename(absolute));
-  }
-}
-
 /** The parts of AskUserQuestion input a question card shows; option previews are left out. */
 function askedQuestions(questions: unknown[]): ApprovalQuestion[] {
   return (questions as Partial<ApprovalQuestion>[]).map((q) => ({
@@ -748,7 +723,7 @@ function toolDenial(
   spec: Pick<SessionSpec, 'cwd' | 'sandbox' | 'user_session'>,
   tool: string,
   input: Record<string, unknown>,
-  resolve: (target: string) => string = toolPath,
+  resolve: (target: string) => string = realTarget,
 ): string | undefined {
   if (!spec.sandbox) return 'Tools are not enabled for the text probe';
   // In a user session the native rules govern these and writes; only read_write entries stay denied.
@@ -863,7 +838,7 @@ async function refuseInheritedReadAllows(
   );
   const real = device
     ? await device.resolve([...unreadable, ...allowed])
-    : [...unreadable, ...allowed].map(toolPath);
+    : [...unreadable, ...allowed].map(realTarget);
   const denied = real.slice(0, unreadable.length);
   if (
     real
@@ -924,7 +899,7 @@ async function refuseInheritedWriteAllows(
   if (!rules.length) return;
   const targeted = rules.filter((entry) => entry.target !== undefined);
   const paths = [...sandbox.writable_roots, ...targeted.map((entry) => entry.target!)];
-  const real = device ? await device.resolve(paths) : paths.map(toolPath);
+  const real = device ? await device.resolve(paths) : paths.map(realTarget);
   const roots = real.slice(0, sandbox.writable_roots.length);
   const outside = new Set(
     targeted.filter((_, index) => !roots.some((root) => within(root, real[roots.length + index]!))),
@@ -1250,8 +1225,7 @@ async function stoppedProcesses(
 
 interface ClaudeSession {
   spec: SessionSpec;
-  emit: AgentEventSink;
-  sequence: number;
+  emit: (event: EventBody) => void;
   started: boolean;
   extensionsApplied: boolean;
   authChecked: boolean;
@@ -1428,8 +1402,6 @@ async function readTitle(
     ).generateSessionTitle(description, { persist: true });
     if (!title?.trim()) return;
     session.emit({
-      key: String(++session.sequence),
-      provider_sequence: session.sequence,
       kind: 'title.generated',
       title,
     });
@@ -2157,8 +2129,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                     const reason = `Claude runtime connection lost: process exited (${signal ?? code})`;
                     session.state = 'exited';
                     session.emit({
-                      key: String(++session.sequence),
-                      provider_sequence: session.sequence,
                       kind: 'runtime.disconnected',
                       reason,
                     });
@@ -2211,8 +2181,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                       session.spec = { ...session.spec, allowed_rules: [...rules, rule] };
                   }
                   session.emit({
-                    key: String(++session.sequence),
-                    provider_sequence: session.sequence,
                     turn_id: turn.id,
                     kind: 'permission.resolved',
                     request_id,
@@ -2262,8 +2230,6 @@ export class ClaudeAdapter implements HarnessAdapter {
               abort.signal.addEventListener('abort', onAbort, { once: true });
               options.signal.addEventListener('abort', onAbort, { once: true });
               session.emit({
-                key: String(++session.sequence),
-                provider_sequence: session.sequence,
                 turn_id: turn.id,
                 kind: 'permission.requested',
                 request_id,
@@ -2310,8 +2276,6 @@ export class ClaudeAdapter implements HarnessAdapter {
       if (!spec.backend && !session.authChecked) {
         session.authChecked = true;
         session.emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
           kind: 'auth.checked',
           channel: 'subscription',
           method: 'claude.ai',
@@ -2390,10 +2354,11 @@ export class ClaudeAdapter implements HarnessAdapter {
           ? nativeSessionTitle(spec)
           : undefined,
     };
+    let sequence = 0;
     const session: ClaudeSession = {
       spec,
-      emit,
-      sequence: 0,
+      emit: (event) =>
+        emit({ key: String(++sequence), provider_sequence: sequence, ...event } as AgentEvent),
       started: false,
       extensionsApplied: false,
       authChecked: false,
@@ -2472,8 +2437,6 @@ export class ClaudeAdapter implements HarnessAdapter {
         // The control layer keeps one usage record per user turn, so native turns are summed.
         if (usage)
           session.emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
             turn_id: turn.turn_id,
             kind: 'usage.updated',
             ...(current.autoCompactAtTokens !== undefined
@@ -2489,8 +2452,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             native_type,
           });
         session.emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
           turn_id: turn.turn_id,
           kind: 'turn.completed',
           ...(current.historyEnd ? { native_history_end: current.historyEnd } : {}),
@@ -2533,8 +2494,6 @@ export class ClaudeAdapter implements HarnessAdapter {
       } catch (error) {
         if (session.state === 'running')
           session.emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
             kind: 'runtime.disconnected',
             reason: `Claude runtime start failed: ${error instanceof Error ? error.message : String(error)}`,
           });
@@ -2725,8 +2684,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     let rateLimitError = false;
     const emitBackground = () =>
       session.emit({
-        key: String(++session.sequence),
-        provider_sequence: session.sequence,
         ...(active() ? { turn_id: active()!.id } : {}),
         kind: 'background.changed',
         tasks: [...prepared.background.values()],
@@ -2799,8 +2756,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           if (seen !== session.fastModeSeen) {
             session.fastModeSeen = seen;
             session.emit({
-              key: String(++session.sequence),
-              provider_sequence: session.sequence,
               kind: 'fast_mode.changed',
               state: message.fast_mode_state,
               ...(reason ? { reason } : {}),
@@ -2835,8 +2790,6 @@ export class ClaudeAdapter implements HarnessAdapter {
         }
         if (message.type === 'system' && message.subtype === 'task_started' && !message.ambient)
           session.emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
             ...(current ? { turn_id: current.id } : {}),
             kind: 'task.started',
             task: {
@@ -2860,8 +2813,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           });
         if (message.type === 'system' && message.subtype === 'task_progress')
           session.emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
             ...(current ? { turn_id: current.id } : {}),
             kind: 'task.progress',
             task_id: message.task_id,
@@ -2875,8 +2826,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           });
         if (message.type === 'system' && message.subtype === 'task_notification')
           session.emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
             ...(current ? { turn_id: current.id } : {}),
             kind: 'task.ended',
             task_id: message.task_id,
@@ -2900,8 +2849,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             (rateLimit.status === 'rejected' || rateLimit.utilization !== undefined)
           )
             session.emit({
-              key: String(++session.sequence),
-              provider_sequence: session.sequence,
               kind: 'quota.updated',
               native_type: message.type,
               windows: [
@@ -2940,8 +2887,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                   : undefined;
           if (reason)
             session.emit({
-              key: String(++session.sequence),
-              provider_sequence: session.sequence,
               turn_id: current.id,
               kind: 'turn.retrying',
               attempt: message.attempt,
@@ -2956,8 +2901,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           message.status === 'compacting'
         )
           session.emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
             turn_id: current.id,
             kind: 'context.compacting',
             trigger: current.compact ? 'manual' : 'auto',
@@ -3007,8 +2950,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           if (!session.started || modelChanged) {
             session.started = true;
             session.emit({
-              key: String(++session.sequence),
-              provider_sequence: session.sequence,
               turn_id: current.id,
               kind: 'session.started',
               native_session_id: handle.native_session_id,
@@ -3050,8 +2991,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             const { plugins, servers, callable } = read;
             session.extensionsApplied = true;
             session.emit({
-              key: String(++session.sequence),
-              provider_sequence: session.sequence,
               turn_id: current.id,
               kind: 'extensions.applied',
               mode: overrides ? 'inherit' : 'none',
@@ -3101,8 +3040,6 @@ export class ClaudeAdapter implements HarnessAdapter {
         if (message.type === 'system' && message.subtype === 'compact_boundary') {
           current.historyEnd = message.uuid;
           session.emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
             turn_id: current.id,
             kind: 'context.compacted',
             trigger: message.compact_metadata.trigger,
@@ -3115,8 +3052,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           ['hook_started', 'hook_progress', 'hook_response'].includes(message.subtype)
         )
           session.emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
             turn_id: current.id,
             kind: 'native',
             native_type: message.subtype,
@@ -3136,8 +3071,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             const report = () => {
               const limits = session.contextLimits;
               session.emit({
-                key: String(++session.sequence),
-                provider_sequence: session.sequence,
                 turn_id: turn.id,
                 kind: 'usage.updated',
                 ...(limits?.autoCompactAtTokens !== undefined
@@ -3199,8 +3132,6 @@ export class ClaudeAdapter implements HarnessAdapter {
               if (now - drawing.emitted_at >= 250) {
                 drawing.emitted_at = now;
                 session.emit({
-                  key: String(++session.sequence),
-                  provider_sequence: session.sequence,
                   turn_id: current.id,
                   kind: 'visual.drawing',
                   tool_call_id: drawing.tool_call_id,
@@ -3214,8 +3145,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             message.event.delta.type === 'text_delta'
           )
             session.emit({
-              key: String(++session.sequence),
-              provider_sequence: session.sequence,
               turn_id: current.id,
               kind: 'message.delta',
               text: message.event.delta.text,
@@ -3228,8 +3157,6 @@ export class ClaudeAdapter implements HarnessAdapter {
               // Subagent text is the subagent's own working, not the main conversation.
               if (!message.parent_tool_use_id && !streamed.has(message.message.id))
                 session.emit({
-                  key: String(++session.sequence),
-                  provider_sequence: session.sequence,
                   turn_id: current.id,
                   kind: 'message.delta',
                   text: content.text,
@@ -3239,8 +3166,6 @@ export class ClaudeAdapter implements HarnessAdapter {
               // The signature only lets the API verify the block; it is not shown.
               if (!message.parent_tool_use_id && content.thinking.trim())
                 session.emit({
-                  key: String(++session.sequence),
-                  provider_sequence: session.sequence,
                   turn_id: current.id,
                   kind: 'reasoning',
                   text: content.thinking,
@@ -3252,8 +3177,6 @@ export class ClaudeAdapter implements HarnessAdapter {
               if (content.name === 'Artifact') artifactCalls.add(content.id);
               if (content.name === 'mcp__pantheon__needs_you') needsYouCalls.add(content.id);
               session.emit({
-                key: String(++session.sequence),
-                provider_sequence: session.sequence,
                 turn_id: current.id,
                 kind: 'tool.started',
                 ...(historyBefore ? { native_history_before: historyBefore } : {}),
@@ -3287,8 +3210,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                   )
                 : [];
               session.emit({
-                key: String(++session.sequence),
-                provider_sequence: session.sequence,
                 turn_id: current.id,
                 kind: 'tool.completed',
                 tool_call_id: content.tool_use_id,
@@ -3404,8 +3325,6 @@ export class ClaudeAdapter implements HarnessAdapter {
       }
       if (active())
         session.emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
           kind: 'runtime.disconnected',
           reason: 'Claude runtime stream ended without a result',
         });
@@ -3413,8 +3332,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     } catch (error) {
       if (!prepared.abort.signal.aborted && session.prepared === prepared)
         session.emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
           kind: 'runtime.disconnected',
           reason: `Claude runtime stream failed: ${error instanceof Error ? error.message : String(error)}`,
         });

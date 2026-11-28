@@ -1,5 +1,5 @@
 import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import type { Readable } from 'node:stream';
@@ -8,6 +8,7 @@ import { verifiedCapabilities } from './capabilities.js';
 import {
   NATIVE_ENV_ALLOWLIST,
   requireThat,
+  type AgentEvent,
   type Capability,
   type CapabilityReport,
   type CancelReceipt,
@@ -20,6 +21,30 @@ export function nativeEnvironment(allowlist = NATIVE_ENV_ALLOWLIST): NodeJS.Proc
   const env: NodeJS.ProcessEnv = {};
   for (const key of allowlist) if (process.env[key] !== undefined) env[key] = process.env[key];
   return env;
+}
+
+/** An event before the adapter session gives it its key and provider sequence. */
+export type EventBody<E = AgentEvent> = E extends AgentEvent
+  ? Omit<E, 'key' | 'provider_sequence'>
+  : never;
+
+/** A path with its symlinks resolved, also for a target that does not exist yet. */
+export function realTarget(target: string): string {
+  const absolute = path.resolve(target);
+  try {
+    return realpathSync(absolute);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    try {
+      return realTarget(path.resolve(path.dirname(absolute), readlinkSync(absolute)));
+    } catch (linkError) {
+      if (!['ENOENT', 'EINVAL'].includes((linkError as NodeJS.ErrnoException).code ?? ''))
+        throw linkError;
+    }
+    const parent = path.dirname(absolute);
+    if (parent === absolute) throw error;
+    return path.join(realTarget(parent), path.basename(absolute));
+  }
 }
 // sysctl {CTL_KERN, KERN_PROC, KERN_PROC_PID} and sizeof(struct kinfo_proc) from <sys/sysctl.h>.
 const KINFO_PROC_SIZE = 648;
@@ -241,7 +266,7 @@ exit 3`;
           : 'Device process stop could not be checked over the device link';
 }
 /**
- * The real paths on the device of absolute paths, a missing tail kept as written, as toolPath does
+ * The real paths on the device of absolute paths, a missing tail kept as written, as realTarget does
  * on this machine. Undefined when the device link fails or the deadline passes.
  */
 export async function realPathsOnDevice(
@@ -795,12 +820,4 @@ export class JsonRpcProcess extends EventEmitter {
       ? { ...receipt, stopped: false, reason: unconfirmed }
       : receipt;
   }
-}
-
-export function versionOf(binary: string): string {
-  return execFileSync(binary, ['--version'], {
-    encoding: 'utf8',
-    timeout: 5000,
-    env: nativeEnvironment(),
-  }).trim();
 }

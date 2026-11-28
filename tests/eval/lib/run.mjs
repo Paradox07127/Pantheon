@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { versionOf } from '@pantheon/adapters';
+import { readVersion } from '@pantheon/adapters';
 import { NATIVE_ENV_ALLOWLIST } from '@pantheon/domain';
 import { startNativeDaemon } from '../../acceptance/lib/daemon.mjs';
 import { materialize } from './check.mjs';
@@ -450,7 +450,7 @@ export async function runOne(spec) {
   const { changed, hidden_passed, hidden_unstable } = hiddenOnTree(spec, repo, tree, base);
   return {
     mode: spec.condition.mode,
-    runtime_version: adapter.binary ? versionOf(adapter.binary) : adapter.report.version,
+    runtime_version: adapter.binary ? await readVersion(adapter.binary) : adapter.report.version,
     outcome: changed ? 'changed' : 'unchanged',
     hidden_passed,
     // true: the hidden check failed once and passed on its second try.

@@ -29,8 +29,8 @@ import {
   report,
   terminate,
   validateSessionSpec,
-  versionOf,
 } from './process.js';
+import { MIN_VERSIONS } from './capabilities.js';
 import { notInstalled, parseVersion, readVersion, type Preflight } from './preflight.js';
 
 type EventBody<E = AgentEvent> = E extends AgentEvent
@@ -209,7 +209,6 @@ interface OpencodeSession {
   turn?: OpencodeTurn;
 }
 
-const MIN_VERSION = '2.0.0';
 const DECLINED = 'The user declined this request.';
 const READ_ONLY = 'This turn may only read files.';
 const READ_ACTIONS = ['read', 'glob', 'grep', 'lsp', 'question', 'todowrite', 'task', 'skill'];
@@ -522,7 +521,7 @@ export class OpencodeAdapter implements HarnessAdapter {
     this.report = report(this.name, version, false, ownCapabilities(version));
   }
   async probe(): Promise<CapabilityReport> {
-    const version = versionOf(this.binary);
+    const version = await readVersion(this.binary);
     this.report = report(this.name, version, false, ownCapabilities(version));
     return this.report;
   }
@@ -532,14 +531,14 @@ export class OpencodeAdapter implements HarnessAdapter {
       version = await readVersion(this.binary);
     } catch (error) {
       this.report = report(this.name, 'unprobed', false, ownCapabilities('unprobed'));
-      return notInstalled(MIN_VERSION, error);
+      return notInstalled(MIN_VERSIONS.opencode, error);
     }
     this.report = report(this.name, version, false, ownCapabilities(version));
     const wrong = wrongVersion(version);
     return {
       installed: true,
       version,
-      min_version: MIN_VERSION,
+      min_version: MIN_VERSIONS.opencode,
       version_ok: majorVersion(version) === undefined ? null : !wrong,
       auth: { state: 'unknown' },
       ...(wrong ? { error: wrong } : {}),

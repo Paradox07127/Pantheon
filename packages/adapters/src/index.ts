@@ -5,10 +5,9 @@ export {
   report,
   terminate,
   JsonRpcProcess,
-  versionOf,
 } from './process.js';
 export { MIN_VERSIONS } from './capabilities.js';
-export { parseVersion, versionAtLeast, withInstallFolders } from './preflight.js';
+export { parseVersion, readVersion, versionAtLeast, withInstallFolders } from './preflight.js';
 export { FixtureAdapter } from './fixture.js';
 export { claudeOneShot, claudeSubscription } from './one-shot.js';
 export { CodexAdapter } from './codex.js';

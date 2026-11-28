@@ -1,4 +1,4 @@
-import { lstatSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
+import { lstatSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -30,11 +30,13 @@ import {
 } from '@pantheon/domain';
 import {
   CLIENT_INFO,
+  type EventBody,
   nativeEnvironment,
   report,
   JsonRpcProcess,
   processIdentity,
   realPathsOnDevice,
+  realTarget,
   sandboxFactsOnDevice,
   validateSessionSpec,
 } from './process.js';
@@ -175,25 +177,6 @@ function readOnlyFilesystem(sandbox: NonNullable<SessionSpec['sandbox']>, onDevi
       access === 'write' ? 'read' : access,
     ]),
   );
-}
-
-/** A path with its symlinks resolved, also for a target that does not exist yet. */
-function realTarget(target: string): string {
-  const absolute = path.resolve(target);
-  try {
-    return realpathSync(absolute);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    try {
-      return realTarget(path.resolve(path.dirname(absolute), readlinkSync(absolute)));
-    } catch (linkError) {
-      if (!['ENOENT', 'EINVAL'].includes((linkError as NodeJS.ErrnoException).code ?? ''))
-        throw linkError;
-    }
-    const parent = path.dirname(absolute);
-    if (parent === absolute) throw error;
-    return path.join(realTarget(parent), path.basename(absolute));
-  }
 }
 
 type PatchChange = { path?: unknown; kind?: { type?: unknown; move_path?: unknown } };
@@ -866,10 +849,9 @@ function inOrder<T>(session: CodexSession, change: () => Promise<T>): Promise<T>
 
 interface CodexSession {
   spec: SessionSpec;
-  emit: AgentEventSink;
+  emit: (event: EventBody) => void;
   rpc: JsonRpcProcess;
   turns: Map<string, string>;
-  sequence: number;
   state: NativeStatus['state'];
   error?: Error;
   stopping?: boolean;
@@ -945,8 +927,6 @@ interface CodexSession {
 /** Reports the commands that outlived the turn that started them. */
 function emitBackground(session: CodexSession): void {
   session.emit({
-    key: String(++session.sequence),
-    provider_sequence: session.sequence,
     kind: 'background.changed',
     tasks: [...session.commands.values()]
       .filter((command) => command.background)
@@ -991,8 +971,6 @@ function emitSubagentEdges(
       if (typeof thread !== 'string' || session.subagents.has(thread)) continue;
       session.subagents.set(thread, { call: item.id });
       session.emit({
-        key: String(++session.sequence),
-        provider_sequence: session.sequence,
         ...edge,
         kind: 'task.started',
         task: {
@@ -1014,8 +992,6 @@ function emitSubagentEdges(
     if (!subagent || subagent.ended || (status !== 'completed' && status !== 'errored')) continue;
     subagent.ended = true;
     session.emit({
-      key: String(++session.sequence),
-      provider_sequence: session.sequence,
       ...edge,
       kind: 'task.ended',
       task_id: thread,
@@ -1400,8 +1376,6 @@ async function nameThread(
       name: title,
     });
     session.emit({
-      key: String(++session.sequence),
-      provider_sequence: session.sequence,
       kind: 'title.generated',
       title,
     });
@@ -1859,12 +1833,13 @@ export class CodexAdapter implements HarnessAdapter {
     let ready = false;
     const pending: Notification[] = [];
     let rateLimits: RateLimitSnapshot | undefined;
+    let sequence = 0;
     const session: CodexSession = {
       spec,
-      emit,
+      emit: (event) =>
+        emit({ key: String(++sequence), provider_sequence: sequence, ...event } as AgentEvent),
       rpc,
       turns: new Map(),
-      sequence: 0,
       state: 'idle',
       commands: new Map(),
       mcpTools: new Map(),
@@ -1899,17 +1874,13 @@ export class CodexAdapter implements HarnessAdapter {
           if (!subagent || !tool) return;
           rememberPatch(current, frame);
           const edge = { native_type: frame.method, ...(current ? { turn_id: current.id } : {}) };
-          emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
+          session.emit({
             ...edge,
             ...tool,
             parent_tool_use_id: subagent.call,
           });
           if (tool.kind === 'tool.started')
-            emit({
-              key: String(++session.sequence),
-              provider_sequence: session.sequence,
+            session.emit({
               ...edge,
               kind: 'task.progress',
               task_id: String(p.threadId),
@@ -2016,9 +1987,7 @@ export class CodexAdapter implements HarnessAdapter {
               : [],
           );
           if (windows.length)
-            emit({
-              key: String(++session.sequence),
-              provider_sequence: session.sequence,
+            session.emit({
               kind: 'quota.updated',
               windows,
               native_type: frame.method,
@@ -2048,18 +2017,14 @@ export class CodexAdapter implements HarnessAdapter {
             usageLimit ? usedUpReset(rateLimits) : undefined,
           );
         } else if (frame.method === 'item/agentMessage/delta') {
-          emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
+          session.emit({
             turn_id,
             kind: 'message.delta',
             text: String(p.delta ?? ''),
             native_type: frame.method,
           });
         } else if (reasoning) {
-          emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
+          session.emit({
             turn_id,
             kind: 'reasoning',
             text: reasoning,
@@ -2071,18 +2036,14 @@ export class CodexAdapter implements HarnessAdapter {
           frame.method === 'item/started' &&
           (p.item as { type?: unknown } | undefined)?.type === 'contextCompaction'
         ) {
-          emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
+          session.emit({
             turn_id,
             kind: 'context.compacting',
             trigger: current.compact ? 'manual' : 'auto',
             native_type: frame.method,
           });
         } else if (compacted) {
-          emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
+          session.emit({
             turn_id,
             kind: 'context.compacted',
             ...(current?.compact ? { trigger: 'manual' as const } : {}),
@@ -2099,9 +2060,7 @@ export class CodexAdapter implements HarnessAdapter {
           if (tool?.kind === 'tool.started' && tool.name === 'commandExecution')
             current?.commands.add(tool.tool_call_id);
           rememberPatch(current, frame);
-          emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
+          session.emit({
             turn_id,
             ...(tool ?? { kind: 'native' }),
             native_type: frame.method,
@@ -2113,9 +2072,7 @@ export class CodexAdapter implements HarnessAdapter {
     };
     const fail = (error: Error): void => {
       if (!session.error && !session.stopping)
-        emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
+        session.emit({
           kind: 'runtime.disconnected',
           reason: `Codex runtime connection lost: ${error.message}`,
         });
@@ -2274,9 +2231,7 @@ export class CodexAdapter implements HarnessAdapter {
         if (!current.permissions.size) current.pauseClock(false);
         // A turn made read-only while the approval waited refuses the patch it would write.
         const refused = decision === 'deny' || (tool === 'fileChange' && current.readOnly);
-        emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
+        session.emit({
           turn_id: current.id,
           kind: 'permission.resolved',
           request_id,
@@ -2292,9 +2247,7 @@ export class CodexAdapter implements HarnessAdapter {
         respond(refused ? 'decline' : 'accept', answers);
       });
       if (current.permissions.size === 1) current.pauseClock(true);
-      emit({
-        key: String(++session.sequence),
-        provider_sequence: session.sequence,
+      session.emit({
         turn_id: current.id,
         kind: 'permission.requested',
         request_id,
@@ -2343,9 +2296,7 @@ export class CodexAdapter implements HarnessAdapter {
       if (auth) {
         // The email stays out of session events.
         const { email: _email, ...summary } = auth;
-        emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
+        session.emit({
           kind: 'auth.checked',
           ...summary,
         });
@@ -2737,9 +2688,7 @@ export class CodexAdapter implements HarnessAdapter {
       this.sessions.set(handle, session);
       // No requested_model: this runs before start returns, so the spec's model would
       // overwrite one the user picked during startup.
-      emit({
-        key: String(++session.sequence),
-        provider_sequence: session.sequence,
+      session.emit({
         kind: 'session.started',
         native_session_id: handle.native_session_id,
         reported_model: handle.reported_model,
@@ -2753,9 +2702,7 @@ export class CodexAdapter implements HarnessAdapter {
           : {}),
       });
       if (extensions && disabled)
-        emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
+        session.emit({
           kind: 'extensions.applied',
           mode: mode ?? 'inherit',
           disabled,
@@ -2797,9 +2744,7 @@ export class CodexAdapter implements HarnessAdapter {
           ...(notApplied.length ? { not_applied: notApplied } : {}),
         });
       if (unread !== undefined)
-        emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
+        session.emit({
           kind: 'extensions.unread',
           reason: unread,
         });
@@ -2867,8 +2812,6 @@ export class CodexAdapter implements HarnessAdapter {
         if (session.state === 'running') session.state = 'idle';
         // A turn ended by cancel, a lost transport or the deadline gets no turn/completed.
         session.emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
           turn_id: turn.turn_id,
           kind: 'usage.updated',
           input_tokens: current.usage?.inputTokens,
@@ -2886,15 +2829,11 @@ export class CodexAdapter implements HarnessAdapter {
           if (current.v2ToolIds.has(tool.tool_call_id)) continue;
           session.emit({
             ...tool,
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
             turn_id: turn.turn_id,
             native_type: 'rawResponseItem/completed',
           });
         }
         session.emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
           turn_id: turn.turn_id,
           kind: 'turn.completed',
           ...(current.native_id ? { native_history_end: current.native_id } : {}),

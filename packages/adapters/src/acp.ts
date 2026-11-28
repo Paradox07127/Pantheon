@@ -41,8 +41,8 @@ import {
   processIdentity,
   report,
   validateSessionSpec,
-  versionOf,
 } from './process.js';
+import { readVersion } from './preflight.js';
 import type { AcpProfile } from './acp-profiles.js';
 import { agySkillDirs, prepareNativeState } from './native-state.js';
 
@@ -496,7 +496,7 @@ export class AcpAdapter implements HarnessAdapter {
   async probe(): Promise<CapabilityReport> {
     this.report = {
       ...this.report,
-      version: versionOf(this.binary),
+      version: await readVersion(this.binary),
       checked_at: new Date().toISOString(),
     };
     return this.report;

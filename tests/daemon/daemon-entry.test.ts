@@ -29,7 +29,7 @@ vi.mock('@pantheon/adapters', async () => ({
   },
   nativeEnvironment: () => ({ PATH: '/stub' }),
   withInstallFolders: (PATH: string) => PATH,
-  versionOf: () => 'synchronous-probe',
+  readVersion: (await import('../../packages/adapters/src/preflight.js')).readVersion,
   ClaudeAdapter: class {
     constructor(...args: unknown[]) {
       mock.constructed.push(['claude', ...args]);

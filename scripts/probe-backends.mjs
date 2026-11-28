@@ -9,7 +9,7 @@ import {
   CodexAdapter,
   JsonRpcProcess,
   nativeEnvironment,
-  versionOf,
+  readVersion,
 } from '@pantheon/adapters';
 
 const { values } = parseArgs({ options: { live: { type: 'boolean' }, out: { type: 'string' } } });
@@ -35,7 +35,7 @@ try {
   for (const adapter of adapters) {
     const item = {
       runtime: adapter.name,
-      version: versionOf(adapter.binary),
+      version: await readVersion(adapter.binary),
       authentication: 'unknown',
       handshake: 'not_run',
       turns: [],

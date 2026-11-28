@@ -1,9 +1,10 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { constants, lstatSync, readlinkSync, realpathSync } from 'node:fs';
+import { constants, lstatSync } from 'node:fs';
 import { lstat, mkdir, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import {
   id,
+  type AgentEvent,
   type HarnessAdapter,
   type SessionSpec,
   type AgentEventSink,
@@ -18,7 +19,9 @@ import {
   permissionRule,
 } from '@pantheon/domain';
 import {
+  type EventBody,
   nativeEnvironment,
+  realTarget,
   report,
   splitLines,
   terminate,
@@ -27,8 +30,7 @@ import {
 
 interface FixtureSession {
   spec: SessionSpec;
-  emit: AgentEventSink;
-  sequence: number;
+  emit: (event: EventBody) => void;
   state: NativeStatus['state'];
   child?: ChildProcessWithoutNullStreams;
   exited?: Promise<void>;
@@ -100,24 +102,6 @@ const within = (base: string, target: string): boolean => {
     !relative.startsWith(`..${path.sep}`) &&
     !path.isAbsolute(relative)
   );
-};
-/** The path with its longest existing ancestor resolved through links. */
-const realTarget = (target: string): string => {
-  const absolute = path.resolve(target);
-  try {
-    return realpathSync(absolute);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    try {
-      return realTarget(path.resolve(path.dirname(absolute), readlinkSync(absolute)));
-    } catch (linkError) {
-      if (!['ENOENT', 'EINVAL'].includes((linkError as NodeJS.ErrnoException).code ?? ''))
-        throw linkError;
-    }
-    const parent = path.dirname(absolute);
-    if (parent === absolute) throw error;
-    return path.join(realTarget(parent), path.basename(absolute));
-  }
 };
 const groupEmpty = (child: ChildProcessWithoutNullStreams): boolean => {
   if (!child.pid) return true;
@@ -263,8 +247,15 @@ export class FixtureAdapter implements HarnessAdapter {
       adapter_version: this.report.version,
       device_id: spec.device_id,
     };
-    this.sessions.set(handle, { spec, emit, sequence: 1, state: 'idle' });
-    emit({ key: '1', provider_sequence: 1, kind: 'session.started', native_session_id });
+    let sequence = 0;
+    const session: FixtureSession = {
+      spec,
+      emit: (event) =>
+        emit({ key: String(++sequence), provider_sequence: sequence, ...event } as AgentEvent),
+      state: 'idle',
+    };
+    this.sessions.set(handle, session);
+    session.emit({ kind: 'session.started', native_session_id });
     return handle;
   }
   async send(handle: SessionHandle, turn: UserTurn): Promise<DeliveryReceipt> {
@@ -284,8 +275,6 @@ export class FixtureAdapter implements HarnessAdapter {
       session.turn = undefined;
       if (session.state === 'running') session.state = 'idle';
       session.emit({
-        key: String(++session.sequence),
-        provider_sequence: session.sequence,
         turn_id: turn.turn_id,
         kind: 'usage.updated',
         cost_source: 'unknown',
@@ -293,8 +282,6 @@ export class FixtureAdapter implements HarnessAdapter {
         ...current.usage,
       });
       session.emit({
-        key: String(++session.sequence),
-        provider_sequence: session.sequence,
         turn_id: turn.turn_id,
         kind: 'turn.completed',
         status:
@@ -339,8 +326,6 @@ export class FixtureAdapter implements HarnessAdapter {
     if (this.traceEvents) {
       const tool_call_id = `${turn.turn_id}:read`;
       session.emit({
-        key: String(++session.sequence),
-        provider_sequence: session.sequence,
         turn_id: turn.turn_id,
         kind: 'tool.started',
         tool_call_id,
@@ -348,8 +333,6 @@ export class FixtureAdapter implements HarnessAdapter {
         input: { path: 'fixture.txt' },
       });
       session.emit({
-        key: String(++session.sequence),
-        provider_sequence: session.sequence,
         turn_id: turn.turn_id,
         kind: 'tool.completed',
         tool_call_id,
@@ -397,8 +380,6 @@ export class FixtureAdapter implements HarnessAdapter {
       child.stdout.on('data', (chunk) => {
         if (session.turn === current)
           session.emit({
-            key: String(++session.sequence),
-            provider_sequence: session.sequence,
             turn_id: turn.turn_id,
             kind: 'message.delta',
             text: String(chunk),
@@ -450,8 +431,6 @@ export class FixtureAdapter implements HarnessAdapter {
     const emit = (event: ScriptEvent): void => {
       if (live())
         session.emit({
-          key: String(++session.sequence),
-          provider_sequence: session.sequence,
           turn_id: turn.turn_id,
           ...event,
         });
@@ -634,8 +613,6 @@ export class FixtureAdapter implements HarnessAdapter {
           // A request withdrawn by stop is still resolved before the turn completes.
           if (session.turn === current)
             session.emit({
-              key: String(++session.sequence),
-              provider_sequence: session.sequence,
               turn_id: turn.turn_id,
               kind: 'permission.resolved',
               request_id,

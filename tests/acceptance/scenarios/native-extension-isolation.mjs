@@ -4,7 +4,13 @@ import { chmod, copyFile, mkdir, rm, symlink, writeFile } from 'node:fs/promises
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ClaudeAdapter, CodexAdapter, FixtureAdapter, report, versionOf } from '@pantheon/adapters';
+import {
+  ClaudeAdapter,
+  CodexAdapter,
+  FixtureAdapter,
+  readVersion,
+  report,
+} from '@pantheon/adapters';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
 import {
   closeDaemon,
@@ -286,8 +292,8 @@ export async function run({ workspace, evidenceDir }) {
       git(repo, 'add', 'README.md');
       git(repo, 'commit', '-q', '-m', 'Initial commit');
 
-      claude = new ClaudeAdapter('claude', versionOf('claude'));
-      codex = new CodexAdapter('codex', versionOf('codex'));
+      claude = new ClaudeAdapter('claude', await readVersion('claude'));
+      codex = new CodexAdapter('codex', await readVersion('codex'));
       unverified = new FixtureAdapter();
       unverified.name = UNVERIFIED;
       unverified.report = report(UNVERIFIED, '1', false, {
