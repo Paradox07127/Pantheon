@@ -15,6 +15,7 @@ import {
   versionNumber,
 } from '../../data/runtime-status';
 import { t } from '../../i18n';
+import { copyText } from '../../lib/clipboard';
 import { shortcutKeys, useShortcut } from '../../lib/shortcuts';
 import { useProjectsView } from '../projects/view';
 import { GithubRow, ServiceRow } from '../settings/ConnectionsPage';
@@ -232,7 +233,7 @@ function RuntimeRow({
                 { id: 'setup.copyCommand', defaultMessage: 'Copy {command}' },
                 { command },
               )}
-              onClick={() => void navigator.clipboard.writeText(command)}
+              onClick={() => void copyText(command)}
             >
               {t({ id: 'setup.copy', defaultMessage: 'Copy' })}
             </button>

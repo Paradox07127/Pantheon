@@ -10,6 +10,7 @@ import { useBaselineRead } from '../../data/baseline-read';
 import { useBoard } from '../../data/board';
 import { startIntro, useIntroRead, type ProjectIntro } from '../../data/intro-read';
 import { currentLocale, t } from '../../i18n';
+import { copyText } from '../../lib/clipboard';
 import { listText } from '../../lib/list-text';
 import { useSize } from '../../components/ChartParts';
 import {
@@ -123,7 +124,7 @@ export function CommandRow({
           type="button"
           className="ib"
           aria-label={copyLabel}
-          onClick={() => void navigator.clipboard.writeText(command)}
+          onClick={() => void copyText(command)}
         >
           <Copy className="ic-sm" aria-hidden="true" />
         </button>

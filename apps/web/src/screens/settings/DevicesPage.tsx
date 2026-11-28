@@ -12,6 +12,7 @@ import { ageText, failureText, useNow } from '../../data/needs-you';
 import { listedRuntime, useRuntimeStatus } from '../../data/runtime-status';
 import { readQuery } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
+import { copyText } from '../../lib/clipboard';
 import { useShell } from '../../store';
 import { Loading } from './parts';
 import { registerPageHeader } from './settings-header';
@@ -176,12 +177,7 @@ export function DevicesPage() {
   };
 
   const copy = async (command: string) => {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopyFailed(null);
-    } catch {
-      setCopyFailed(command);
-    }
+    setCopyFailed((await copyText(command)) ? null : command);
   };
 
   const errorText = (at: string) =>

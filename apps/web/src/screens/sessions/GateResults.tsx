@@ -5,6 +5,7 @@ import { Tip } from '../../components/Tip';
 import type { FeedbackItem } from '../../data/feedback';
 import { elapsedText } from '../../data/transcript';
 import { t } from '../../i18n';
+import { copyText } from '../../lib/clipboard';
 import { GATE_STATES } from '../../lib/gate-model';
 import { checkItem, failedTests, gateOutcome, plainLog as plain } from './model';
 import './gate-results.css';
@@ -376,7 +377,7 @@ function Log(props: {
               type="button"
               className="ib"
               aria-label={copy}
-              onClick={() => void navigator.clipboard.writeText(result.output_tail)}
+              onClick={() => void copyText(result.output_tail)}
             >
               <Copy aria-hidden="true" />
             </button>

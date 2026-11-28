@@ -10,6 +10,7 @@ import { Skeleton } from '../../components/Skeleton';
 import { useMemoryQuery } from '../../data/memory';
 import { useMemoryView } from '../../data/memory-view';
 import { t } from '../../i18n';
+import { inTextField } from '../../lib/shortcuts';
 import { useDelayed } from '../../lib/use-delayed';
 import { useShell } from '../../store';
 import { saveAndSelect } from './EntriesBar';
@@ -36,17 +37,6 @@ const NO_KINDS: MemoryGraph = {
 };
 // The first read shows its skeleton only once it has taken this long.
 const SKELETON_AFTER = 1000;
-
-const inTextField = (target: EventTarget | null) => {
-  const el = target as HTMLElement | null;
-  return (
-    !!el &&
-    (el.tagName === 'INPUT' ||
-      el.tagName === 'TEXTAREA' ||
-      el.tagName === 'SELECT' ||
-      !!el.isContentEditable)
-  );
-};
 
 /** The project's whole graph, laid out with the kinds and tags the top bar asks for. */
 function useGraph(projectId: string) {
@@ -213,7 +203,7 @@ export function MemoryGraphView({ projectId }: { projectId: string }) {
     if (!shown || !empty || creating) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (inTextField(e.target) || e.key.toLowerCase() !== 'n') return;
+      if (inTextField(e.target, true) || e.key.toLowerCase() !== 'n') return;
       e.preventDefault();
       setCreating(true);
     };

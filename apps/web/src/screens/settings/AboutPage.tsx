@@ -6,6 +6,7 @@ import { ageText, useNow } from '../../data/needs-you';
 import { readStatus } from '../../data/runtime-status';
 import { readAppSignals, useAppSignals } from '../../data/signals';
 import { t } from '../../i18n';
+import { copyText } from '../../lib/clipboard';
 import { revealText } from '../../lib/platform-text';
 import { orderSignals, signalCountText, signalStateText } from '../project/signals-model';
 import { diagnosticsText } from './diagnostics';
@@ -40,13 +41,7 @@ export async function gatherDiagnostics(): Promise<string> {
 
 /** Copies the diagnostics; false when the clipboard refused. */
 export async function copyDiagnostics(): Promise<boolean> {
-  const text = await gatherDiagnostics();
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
+  return copyText(await gatherDiagnostics());
 }
 
 /** The versions, the folders on this computer and the diagnostics to copy. */

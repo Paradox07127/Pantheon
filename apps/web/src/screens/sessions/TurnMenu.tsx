@@ -12,6 +12,7 @@ import { runCommand } from '../../data/commands';
 import type { DraftAttachment, GithubRef, SkillRef } from '../../data/drafts';
 import { failureText } from '../../data/needs-you';
 import { t } from '../../i18n';
+import { copyText } from '../../lib/clipboard';
 import { useShell } from '../../store';
 import { usePrefill } from './parts';
 import { fail } from './shared';
@@ -47,13 +48,7 @@ const revisionNow = (sessionId: string) =>
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
   const copy = async () => {
-    try {
-      if (!navigator.clipboard) throw new Error('Clipboard unavailable');
-      await navigator.clipboard.writeText(text);
-      setCopied('ok');
-    } catch {
-      setCopied('failed');
-    }
+    setCopied((await copyText(text)) ? 'ok' : 'failed');
   };
   return (
     <button

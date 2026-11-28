@@ -52,6 +52,7 @@ import { buildTranscript, isSessionEvent, type Session } from '../../data/transc
 import { useSessionPreflight } from '../../data/session-panel';
 import { isUnread, markRead, markUnread, useSeenRecords } from '../../data/unread';
 import { t } from '../../i18n';
+import { copyText } from '../../lib/clipboard';
 import { keyText } from '../../lib/shortcuts';
 import { useShell } from '../../store';
 import { lineCount } from './attachments';
@@ -249,11 +250,8 @@ async function sessionAction(
   command: 'open.editor' | 'open.terminal' | 'open.finder' | 'copy',
   input: Record<string, unknown>,
 ): Promise<BridgeResult<unknown>> {
-  if (command === 'copy') {
-    if (!navigator.clipboard) throw new Error('Clipboard unavailable');
-    await navigator.clipboard.writeText(String(input.text));
-    return done();
-  }
+  if (command === 'copy')
+    return (await copyText(String(input.text))) ? done() : fail(new Error('Clipboard unavailable'));
   const bridge = window.pantheon;
   if (!bridge) return done();
   const { workspace_id, path } = input as { workspace_id: string; path: string };

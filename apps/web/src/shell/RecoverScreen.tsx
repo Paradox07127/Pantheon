@@ -6,6 +6,7 @@ import { useBoard } from '../data/board';
 import { failureText } from '../data/needs-you';
 import type { SyncStatus } from '../data/sync';
 import { t } from '../i18n';
+import { copyText } from '../lib/clipboard';
 import { holdModifier } from '../lib/held-keys';
 import { keyText, pressedKeys } from '../lib/shortcuts';
 import './recover.css';
@@ -98,7 +99,7 @@ export function CrashScreen({
         <button
           type="button"
           className="btn ghost"
-          onClick={() => void navigator.clipboard?.writeText(crashText(error, componentStack))}
+          onClick={() => void copyText(crashText(error, componentStack))}
         >
           <Copy aria-hidden="true" />
           {t({ id: 'recover.crash.copy', defaultMessage: 'Copy error details' })}

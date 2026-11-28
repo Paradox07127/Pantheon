@@ -23,6 +23,7 @@ import { toolLabel, toolOutputText } from '../../data/tool-calls';
 import { elapsedText } from '../../data/transcript';
 import { currentLocale, t } from '../../i18n';
 import { useShell } from '../../store';
+import { copyText } from '../../lib/clipboard';
 import { tokenText, usdText } from '../../lib/number-text';
 import { json } from '../sessions/parts';
 import { callVerb, type CallVerb } from './call-rows';
@@ -130,14 +131,11 @@ const crossed = (text: string) =>
   );
 
 async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
+  if (!(await copyText(text)))
     toast({
       title: t({ id: 'runs.detail.copyFailed', defaultMessage: 'Could not copy the command' }),
       kind: 'failure',
     });
-  }
 }
 
 /** The payload fields of agent.tool.started and agent.tool.completed. */

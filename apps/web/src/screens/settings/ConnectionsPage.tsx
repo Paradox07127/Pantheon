@@ -5,6 +5,7 @@ import type { ConnectionsStatus } from '@pantheon/protocol';
 import { BrandMark, type Brand } from '../../components/BrandMark';
 import { useConnectionsStatus } from '../../data/runtime-status';
 import { t } from '../../i18n';
+import { copyText } from '../../lib/clipboard';
 import { Loading, Section } from './parts';
 import { registerPageHeader } from './settings-header';
 import './about-page.css';
@@ -220,7 +221,7 @@ export function ServiceRow({
               { id: 'setup.copyCommand', defaultMessage: 'Copy {command}' },
               { command },
             )}
-            onClick={() => void navigator.clipboard.writeText(command)}
+            onClick={() => void copyText(command)}
           >
             {t({ id: 'setup.copy', defaultMessage: 'Copy' })}
           </button>

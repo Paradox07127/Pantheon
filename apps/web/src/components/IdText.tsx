@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { shortId } from '../data/format';
 import { t } from '../i18n';
+import { copyText } from '../lib/clipboard';
 
 /** A small Copy button that copies `text`, and says so when the clipboard refuses. */
 export function useCopyButton(copy: {
@@ -11,12 +12,7 @@ export function useCopyButton(copy: {
 }): ReactNode {
   const [failed, setFailed] = useState(false);
   async function write() {
-    try {
-      await navigator.clipboard.writeText(copy.text);
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
+    setFailed(!(await copyText(copy.text)));
   }
   return (
     <>

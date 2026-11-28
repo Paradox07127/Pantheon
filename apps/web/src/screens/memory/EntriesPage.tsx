@@ -17,6 +17,7 @@ import { failureText } from '../../data/needs-you';
 import { STREAM_KINDS } from '../../data/sync';
 import { sessionTitle } from '../../data/transcript';
 import { readQuery, useFocusTick, useRefetchTick } from '../../data/workbench-sessions';
+import { inTextField } from '../../lib/shortcuts';
 import { useShell } from '../../store';
 import { EntriesBar, ENTRIES_SEARCH_ID, saveAndSelect, type EntriesFilters } from './EntriesBar';
 import { EntriesFooter } from './EntriesFooter';
@@ -33,17 +34,6 @@ import './entries-page.css';
 const PAGE = 20;
 
 type Read = 'memory.history' | 'memory.related';
-
-const inTextField = (target: EventTarget | null) => {
-  const el = target as HTMLElement | null;
-  return (
-    !!el &&
-    (el.tagName === 'INPUT' ||
-      el.tagName === 'TEXTAREA' ||
-      el.tagName === 'SELECT' ||
-      !!el.isContentEditable)
-  );
-};
 
 /** Keeps the last answer for the same key on screen while a fresh read of it is out. */
 export function useHeld<T>(key: string | null, data: T | null): T | null {
@@ -266,7 +256,7 @@ export function EntriesPage({ projectId }: { projectId: string }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
       // The top bar's New memory dialog is not the page's own, so `dialogOpen` misses it.
-      if (dialogOpen || inTextField(e.target)) return;
+      if (dialogOpen || inTextField(e.target, true)) return;
       if ((e.target as Element | null)?.closest?.('[role=dialog]')) return;
       const key = e.key.toLowerCase();
       if (key === 'j' || key === 'k') {

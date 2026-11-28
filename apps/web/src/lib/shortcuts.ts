@@ -794,9 +794,16 @@ export const setShortcutOverrides = (next: ShortcutOverrides) => saveOverrides(n
 // The transcript's keys also apply inside a text field, over the field's own use of them.
 const TAKEN_FROM_TEXT_FIELDS: readonly ShortcutId[] = ['transcript'];
 
-const inTextField = (target: EventTarget | null) => {
+/** Whether a key press landed in a text field; `withSelect` counts a select as one too. */
+export const inTextField = (target: EventTarget | null, withSelect = false) => {
   const el = target as HTMLElement | null;
-  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+  return (
+    !!el &&
+    (el.tagName === 'INPUT' ||
+      el.tagName === 'TEXTAREA' ||
+      (withSelect && el.tagName === 'SELECT') ||
+      !!el.isContentEditable)
+  );
 };
 
 // The longest wait between two keys of one sequence.

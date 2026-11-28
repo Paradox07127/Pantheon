@@ -48,6 +48,7 @@ import { useSessionGates } from '../../data/session-panel';
 import { type Session } from '../../data/transcript';
 import { useSessionTrace } from '../../data/trace';
 import { t } from '../../i18n';
+import { copyText } from '../../lib/clipboard';
 import { listText } from '../../lib/list-text';
 import { revealText } from '../../lib/platform-text';
 import { shortcutKeys, useShortcut } from '../../lib/shortcuts';
@@ -837,9 +838,9 @@ const OPEN_ACTIONS: readonly {
       return t({ id: 'sessions.screen.copyPath', defaultMessage: 'Copy path' });
     },
     open: (_bridge, w) =>
-      navigator.clipboard
-        .writeText(w.path)
-        .then((): BridgeResult<null> => ({ ok: true, value: null })),
+      copyText(w.path).then((copied): BridgeResult<unknown> =>
+        copied ? { ok: true, value: null } : fail(new Error('Clipboard unavailable')),
+      ),
   },
 ];
 
