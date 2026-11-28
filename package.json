@@ -32,7 +32,7 @@
     "cli": "node apps/cli/dist/index.js",
     "demo": "node scripts/backend-demo.mjs",
     "probe": "node scripts/probe-backends.mjs",
-    "format:check": "prettier --check \"apps/*/src/**/*.{ts,tsx}\" \"packages/*/src/**/*.ts\" \"tests/**/*.ts\" \"tests/acceptance/**/*.mjs\""
+    "format:check": "prettier --check \"apps/*/src/**/*.{ts,tsx}\" \"packages/*/src/**/*.ts\" \"tests/**/*.ts\" \"tests/acceptance/**/*.mjs\" \"scripts/**/*.mjs\""
   },
   "devDependencies": {
     "@formatjs/cli-lib": "10.2.2",

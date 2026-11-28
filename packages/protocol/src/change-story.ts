@@ -1,3 +1,4 @@
+import type { StorySubmission } from '@pantheon/domain';
 import { z } from 'zod';
 const str = z.string().min(1).max(16384);
 const hunkId = z.string().regex(/^H[1-9]\d*$/);
@@ -77,6 +78,12 @@ export const storySubmission = z.strictObject({
     .max(40),
   noise: z.array(hunkId),
 });
+// Fails to compile when storySubmission and the domain StorySubmission stop describing the same object.
+const storySubmissionMatchesDomain: [z.infer<typeof storySubmission>] extends [StorySubmission]
+  ? [StorySubmission] extends [z.infer<typeof storySubmission>]
+    ? true
+    : false
+  : false = true;
 export const changeStoryInputSchemas = {
   'change_story.start': z.strictObject({ session_id: str }),
   'change_story.submit': storySubmission.extend({ story_id: str }),
