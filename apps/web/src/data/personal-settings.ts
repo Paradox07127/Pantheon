@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react';
 import { chooseLocale, localeChoice, LOCALES, type LocaleChoice } from '../i18n';
 import {
   getOverrides,
@@ -41,6 +40,7 @@ import {
   setSessionDisplay,
   type SessionDisplay,
 } from './session-display';
+import { storedValue } from './stored-value';
 
 /** The settings that belong to the user rather than a project, as one export file holds them. */
 export interface PersonalSettings {
@@ -172,34 +172,19 @@ export function importPersonalSettings(text: string): boolean {
 
 export const SETUP_DONE_KEY = 'pantheon.setup-done.v1';
 
-function loadSetupDone(): boolean {
-  try {
-    return localStorage.getItem(SETUP_DONE_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-let setupDone = loadSetupDone();
-const setupListeners = new Set<() => void>();
-const subscribeSetup = (listener: () => void) => {
-  setupListeners.add(listener);
-  return () => void setupListeners.delete(listener);
-};
-export const getSetupDone = () => setupDone;
+const setupDone = storedValue({
+  key: SETUP_DONE_KEY,
+  read: (raw) => raw === 'true',
+  fallback: false,
+});
+export const getSetupDone = setupDone.get;
 
 /** Records that first-time setup is over; it does not show again. */
 export function finishSetup() {
-  if (setupDone) return;
-  setupDone = true;
-  setupListeners.forEach((listener) => listener());
-  try {
-    localStorage.setItem(SETUP_DONE_KEY, 'true');
-  } catch {
-    // It still holds for this session.
-  }
+  if (setupDone.get()) return;
+  setupDone.set(true);
 }
 
 export function useSetupDone(): boolean {
-  return useSyncExternalStore(subscribeSetup, getSetupDone, getSetupDone);
+  return setupDone.useValue();
 }

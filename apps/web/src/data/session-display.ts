@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { storedValue } from './stored-value';
 
 export const SESSION_DISPLAY_KEY = 'pantheon.session-display.v1';
 
@@ -82,40 +82,18 @@ export function applySessionDisplay(
   dataset.stateMotion = display.state_motion;
 }
 
-function loadSessionDisplay(): SessionDisplay {
-  try {
-    return readSessionDisplay(localStorage.getItem(SESSION_DISPLAY_KEY));
-  } catch {
-    return DEFAULT_SESSION_DISPLAY;
-  }
-}
-
-let display = loadSessionDisplay();
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-export const getSessionDisplay = () => display;
+const stored = storedValue({
+  key: SESSION_DISPLAY_KEY,
+  read: readSessionDisplay,
+  fallback: DEFAULT_SESSION_DISPLAY,
+  follow: true,
+});
+export const getSessionDisplay = stored.get;
 
 export function setSessionDisplay(patch: Partial<SessionDisplay>) {
-  display = { ...display, ...patch };
-  listeners.forEach((listener) => listener());
-  try {
-    localStorage.setItem(SESSION_DISPLAY_KEY, JSON.stringify(display));
-  } catch {
-    // The choice still applies for this session.
-  }
+  stored.set({ ...stored.get(), ...patch });
 }
 
 export function useSessionDisplay(): SessionDisplay {
-  return useSyncExternalStore(subscribe, getSessionDisplay, getSessionDisplay);
+  return stored.useValue();
 }
-
-// Another window stored a change: this one follows it.
-if (typeof window !== 'undefined')
-  window.addEventListener('storage', (e) => {
-    if (e.key !== SESSION_DISPLAY_KEY) return;
-    display = readSessionDisplay(e.newValue);
-    listeners.forEach((listener) => listener());
-  });

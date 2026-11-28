@@ -10,7 +10,7 @@ import type {
 } from '@pantheon/protocol';
 import { useBoard } from './board';
 import { runCommand } from './commands';
-import type { PolicyPatch, WorkflowPolicy } from './workflow-policy';
+import type { WorkflowPolicy } from './workflow-policy';
 import { readQuery, useQuery, type QueryState } from './workbench-sessions';
 
 type Project = BoardSnapshot['projects'][number];
@@ -96,30 +96,6 @@ export async function clearOverride(
 export const addGlobalRule = (rule: string) => send('permission.globalRule.add', { rule }, null);
 export const removeGlobalRule = (rule: string) =>
   send('permission.globalRule.remove', { rule }, null);
-
-/** The global workflow settings over the built-in ones, as a policy the workflow rows read. */
-export function globalPolicy(setting: SettingOverview<'workflow_policy'>): WorkflowPolicy {
-  return {
-    ...(setting.builtin as WorkflowPolicy),
-    ...(setting.global as Partial<WorkflowPolicy>),
-    id: '',
-    revision: 0,
-    project_id: '',
-    policy_version: 0,
-  };
-}
-
-/** The global workflow settings with the patch applied. */
-export function patchedPolicy(
-  global: PolicySettings | undefined,
-  patch: PolicyPatch,
-): PolicySettings {
-  const { project_budget: _budget, ...rest } = patch;
-  // A null setting is dropped, so it follows the built-in value.
-  return Object.fromEntries(
-    Object.entries({ ...global, ...rest }).filter(([, value]) => value !== null),
-  ) as PolicySettings;
-}
 
 /** The project's session defaults, else the global ones whole, as the daemon starts a session with. */
 export const effectiveSessionDefaults = (

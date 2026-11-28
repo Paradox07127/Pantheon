@@ -11,7 +11,6 @@ import {
   autoClosedReason,
   canSave,
   changeLine,
-  closedCount,
   inventoryState,
   loadState,
   missingFromInventory,
@@ -343,13 +342,6 @@ describe('initial state', () => {
       loaded: false,
       lock: { reason: 'machine_off' },
     });
-  });
-});
-
-describe('header count', () => {
-  it('counts every closed item, flags included', () => {
-    expect(closedCount(NONE)).toBe(0);
-    expect(closedCount(saved)).toBe(6);
   });
 });
 

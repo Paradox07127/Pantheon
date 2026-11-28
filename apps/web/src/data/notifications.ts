@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ATTENTION_KINDS,
   DEFAULT_ATTENTION_DELIVERY,
@@ -23,6 +23,7 @@ import { becameReady, needsKey, needsSession, turnEndHold } from './notice-tiers
 import { needRowKey, reasonText, type NeedsYouItem } from './needs-you';
 import { visibleProjects } from './projects';
 import type { DaemonEvent, SyncView } from './sync';
+import { storedValue } from './stored-value';
 import { sessionTitle } from './transcript';
 import { readQuery, useFocusTick, useRefetchTick } from './workbench-sessions';
 
@@ -92,50 +93,26 @@ export function readNotificationPrefs(raw: string | null): NotificationPrefs {
   };
 }
 
-function loadNotificationPrefs(): NotificationPrefs {
-  try {
-    return readNotificationPrefs(
-      localStorage.getItem(NOTIFICATIONS_KEY) ?? localStorage.getItem(EARLIER_NOTIFICATIONS_KEY),
-    );
-  } catch {
-    return DEFAULT_NOTIFICATIONS;
-  }
-}
+const stored = storedValue({
+  key: NOTIFICATIONS_KEY,
+  read: readNotificationPrefs,
+  fallback: DEFAULT_NOTIFICATIONS,
+  earlierKey: EARLIER_NOTIFICATIONS_KEY,
+});
 
-let prefs = loadNotificationPrefs();
-const prefListeners = new Set<() => void>();
-const subscribePrefs = (listener: () => void) => {
-  prefListeners.add(listener);
-  return () => void prefListeners.delete(listener);
-};
-
-export const getNotificationPrefs = () => prefs;
+export const getNotificationPrefs = stored.get;
 
 export function setNotificationPrefs(patch: Partial<NotificationPrefs>) {
-  prefs = { ...prefs, ...patch };
-  prefListeners.forEach((listener) => listener());
-  try {
-    localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(prefs));
-  } catch {
-    // The choice still applies for this session.
-  }
+  stored.set({ ...stored.get(), ...patch });
 }
 
 export function useNotificationPrefs(): NotificationPrefs {
-  return useSyncExternalStore(subscribePrefs, getNotificationPrefs, getNotificationPrefs);
+  return stored.useValue();
 }
 
 /** Takes up the preferences another window stores. */
 function useStoredPrefs() {
-  useEffect(() => {
-    const follow = (e: StorageEvent) => {
-      if (e.key !== NOTIFICATIONS_KEY) return;
-      prefs = readNotificationPrefs(e.newValue);
-      prefListeners.forEach((listener) => listener());
-    };
-    window.addEventListener('storage', follow);
-    return () => window.removeEventListener('storage', follow);
-  }, []);
+  useEffect(() => stored.followStorage(), []);
 }
 
 /** The daemon's rules for how each kind reaches the user, and its quiet hours. */

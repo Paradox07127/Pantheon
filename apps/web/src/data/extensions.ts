@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ExtensionInventory } from '@pantheon/domain';
 import type { BoardSnapshot, BridgeResult, DesktopBridge, McpStatus } from '@pantheon/protocol';
 import { KNOWN_RUNTIMES, runtimeTraits } from '../components/RuntimeGlyph';
 import { t } from '../i18n';
@@ -9,24 +10,7 @@ import { readQuery } from './workbench-sessions';
 type Project = BoardSnapshot['projects'][number];
 export type ExtensionOverrides = NonNullable<Project['extension_overrides']>[string];
 
-/** GET /v1/extensions.inventory: what the runtime finds for the project on this machine. */
-export interface ExtensionInventory {
-  runtime: string;
-  mcp_servers: { name: string; enabled: boolean; plugin?: string; user?: boolean }[];
-  plugins: { id: string; enabled: boolean }[];
-  skills: {
-    id: string;
-    name: string;
-    enabled: boolean;
-    path?: string;
-    plugin?: string;
-    user?: boolean;
-  }[];
-  apps: boolean;
-  connectors: { name: string; enabled: boolean; title?: string }[];
-  hooks: { event: string; plugin?: string }[];
-  hooks_enabled?: boolean;
-}
+export type { ExtensionInventory };
 
 export const RUNTIMES = KNOWN_RUNTIMES.filter((runtime) => runtimeTraits(runtime).extensions);
 export type Runtime = string;
@@ -39,7 +23,6 @@ const LIST_FIELDS: readonly ListField[] = [
   'disabled_plugins',
   'disabled_skills',
 ];
-const FLAG_FIELDS: readonly FlagField[] = ['disable_apps', 'disable_hooks'];
 /** Override fields that list the user-level items the project opens; unset opens none. */
 export type OpenField = 'enabled_user_connectors';
 // Claude denies a connector by its server name, so an opened one leaves the server closing list too.
@@ -92,11 +75,6 @@ export function autoClosedReason(
       item.name === entry,
   )?.reason;
 }
-
-/** How many items the closing list turns off, entries the machine no longer lists included. */
-export const closedCount = (overrides: ExtensionOverrides): number =>
-  LIST_FIELDS.reduce((n, field) => n + overrides[field].length, 0) +
-  FLAG_FIELDS.filter((field) => overrides[field]).length;
 
 /** Why an item cannot be switched for the project. */
 export type Lock = { reason: 'machine_off' } | { reason: 'plugin'; plugin: string };

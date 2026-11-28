@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { storedValue } from './stored-value';
 
 export const DIFF_PREFS_KEY = 'pantheon.diff.v1';
 
@@ -58,40 +58,18 @@ export function readDiffPrefs(raw: string | null): DiffPrefs {
   };
 }
 
-function loadDiffPrefs(): DiffPrefs {
-  try {
-    return readDiffPrefs(localStorage.getItem(DIFF_PREFS_KEY));
-  } catch {
-    return DEFAULT_DIFF_PREFS;
-  }
-}
-
-let prefs = loadDiffPrefs();
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-export const getDiffPrefs = () => prefs;
+const stored = storedValue({
+  key: DIFF_PREFS_KEY,
+  read: readDiffPrefs,
+  fallback: DEFAULT_DIFF_PREFS,
+  follow: true,
+});
+export const getDiffPrefs = stored.get;
 
 export function setDiffPrefs(patch: Partial<DiffPrefs>) {
-  prefs = { ...prefs, ...patch };
-  listeners.forEach((listener) => listener());
-  try {
-    localStorage.setItem(DIFF_PREFS_KEY, JSON.stringify(prefs));
-  } catch {
-    // The choice still applies for this session.
-  }
+  stored.set({ ...stored.get(), ...patch });
 }
 
 export function useDiffPrefs(): DiffPrefs {
-  return useSyncExternalStore(subscribe, getDiffPrefs, getDiffPrefs);
+  return stored.useValue();
 }
-
-// Another window stored a change: this one follows it.
-if (typeof window !== 'undefined')
-  window.addEventListener('storage', (e) => {
-    if (e.key !== DIFF_PREFS_KEY) return;
-    prefs = readDiffPrefs(e.newValue);
-    listeners.forEach((listener) => listener());
-  });

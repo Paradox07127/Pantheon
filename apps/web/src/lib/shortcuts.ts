@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { MenuAction } from '@pantheon/protocol';
 import { getLook } from '../data/layout';
+import { storedValue } from '../data/stored-value';
 import { t } from '../i18n';
 
 export type ShortcutScope = 'app' | 'projects' | 'list' | 'trace' | 'composer' | 'dialog';
@@ -682,31 +683,25 @@ export function readShortcutOverrides(raw: string | null): ShortcutOverrides {
   return overrides;
 }
 
-function loadOverrides(): ShortcutOverrides {
-  try {
-    return readShortcutOverrides(localStorage.getItem(SHORTCUTS_KEY));
-  } catch {
-    return {};
-  }
-}
-
-let overrides = loadOverrides();
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-export const getOverrides = () => overrides;
+const stored = storedValue<ShortcutOverrides>({
+  key: SHORTCUTS_KEY,
+  read: readShortcutOverrides,
+  fallback: {},
+  write: (next) => (Object.keys(next).length > 0 ? JSON.stringify(next) : null),
+  follow: true,
+});
+const subscribe = stored.subscribe;
+export const getOverrides = stored.get;
 
 /** The keys the user recorded, by entry; an entry without one keeps its default. */
 export function useShortcutOverrides(): ShortcutOverrides {
-  return useSyncExternalStore(subscribe, getOverrides, getOverrides);
+  return stored.useValue();
 }
 
 const entry = (id: ShortcutId) => SHORTCUTS.find((s) => s.id === id)!;
 
 /** The entry's keys in aria-keyshortcuts notation: the user's, else the default. */
-export const shortcutKeys = (id: ShortcutId): string => overrides[id] ?? entry(id).keys;
+export const shortcutKeys = (id: ShortcutId): string => stored.get()[id] ?? entry(id).keys;
 
 /** Whether the event presses the entry's keys; for the entries a component answers itself. */
 export const shortcutMatches = (id: ShortcutId, e: KeyEvent): boolean =>
@@ -757,32 +752,17 @@ async function sendMenuShortcuts() {
   const sent = await globalThis.window?.pantheon?.setMenuShortcuts(keys);
   if (!sent || sent.ok === menuHolds) return;
   menuHolds = sent.ok;
-  listeners.forEach((listener) => listener());
+  stored.notify();
 }
 
 // The desktop menu starts with the default keys.
 void sendMenuShortcuts();
 
 function saveOverrides(next: ShortcutOverrides) {
-  const menu = MENU_SHORTCUTS.some((id) => next[id] !== overrides[id]);
-  overrides = next;
-  listeners.forEach((listener) => listener());
-  try {
-    if (Object.keys(next).length > 0) localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(next));
-    else localStorage.removeItem(SHORTCUTS_KEY);
-  } catch {
-    // The keys still apply for this session.
-  }
+  const menu = MENU_SHORTCUTS.some((id) => next[id] !== stored.get()[id]);
+  stored.set(next);
   if (menu) void sendMenuShortcuts();
 }
-
-// Another window recorded keys: this one follows them.
-if (typeof window !== 'undefined')
-  window.addEventListener('storage', (e) => {
-    if (e.key !== SHORTCUTS_KEY) return;
-    overrides = readShortcutOverrides(e.newValue);
-    listeners.forEach((listener) => listener());
-  });
 
 // Global entries answer in every other scope too.
 const inReach = (a: ShortcutScope, b: ShortcutScope) => a === b || a === 'app' || b === 'app';
@@ -800,7 +780,7 @@ export function shortcutConflict(id: ShortcutId, keys: string): ShortcutId | nul
 export function setShortcut(id: ShortcutId, keys: string): ShortcutId | null {
   const holder = shortcutConflict(id, keys);
   if (holder) return holder;
-  const next = { ...overrides, [id]: keys };
+  const next = { ...stored.get(), [id]: keys };
   if (keys === entry(id).keys) delete next[id];
   saveOverrides(next);
   return null;
