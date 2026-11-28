@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { sshAgentEnvironment } from '@pantheon/adapters';
 import {
   NATIVE_ENV_ALLOWLIST,
   requireThat,
@@ -180,9 +181,7 @@ async function localGit(
   const result = await runGit(cwd, args, undefined, true, {
     env: {
       GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o ConnectTimeout=8',
-      ...(process.env.SSH_AUTH_SOCK === undefined
-        ? {}
-        : { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK }),
+      ...sshAgentEnvironment(),
       ...env,
     },
   });

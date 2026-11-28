@@ -365,14 +365,15 @@ async function runOnDevice(
     });
   });
 }
+/** The SSH agent socket a process that runs ssh passes on, when this one has it. */
+export function sshAgentEnvironment(): { SSH_AUTH_SOCK?: string } {
+  return process.env.SSH_AUTH_SOCK !== undefined
+    ? { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK }
+    : {};
+}
 /** The local environment of a transport process: the allowlist plus the SSH agent socket. */
 export function transportEnvironment(allowlist: readonly string[]): NodeJS.ProcessEnv {
-  return {
-    ...nativeEnvironment(allowlist),
-    ...(process.env.SSH_AUTH_SOCK !== undefined
-      ? { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK }
-      : {}),
-  };
+  return { ...nativeEnvironment(allowlist), ...sshAgentEnvironment() };
 }
 /** own holds capabilities that follow from the adapter's code rather than from a probe of the runtime. */
 export function report(

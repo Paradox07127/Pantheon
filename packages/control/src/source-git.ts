@@ -246,6 +246,27 @@ export function numstatFiles(
   return files;
 }
 
+/**
+ * The paths a linked worktree changed since `base`, committed or not, untracked included;
+ * `excludes` is globalExcludes(), passed in because checkpoint.ts imports this file.
+ */
+export async function changedSinceBase(
+  run: (args: string[]) => Promise<GitResult>,
+  base: string,
+  excludes: string[],
+): Promise<string[]> {
+  const untracked = ['ls-files', '--others', '--exclude-standard', '--full-name', '-z'];
+  const results = await Promise.all([
+    // A rename reported as one path would hide its deleted source.
+    run(['diff', '--name-only', '--no-renames', '-z', base, '--']),
+    run([...excludes, ...untracked]),
+  ]);
+  for (const result of results)
+    if (result.exit_code !== 0)
+      throw new DomainError('workspace_read_failed', result.error ?? result.stderr.toString());
+  return results.flatMap((result) => result.stdout.toString().split('\0').filter(Boolean));
+}
+
 export function remoteOf(root: string): Promise<Remote> {
   let found = remotes.get(root);
   if (!found) {

@@ -4,7 +4,7 @@ import type { ProjectOverlap } from '@pantheon/protocol';
 import { globalExcludes } from './checkpoint.js';
 import { projectAccess, type ControlContext } from './context.js';
 import { workspaceReady } from './provisioning.js';
-import { BOUND } from './source-git.js';
+import { BOUND, changedSinceBase } from './source-git.js';
 import { workspaceReadAccess } from './workspace.js';
 
 export async function projectOverlap(
@@ -38,14 +38,7 @@ export async function projectOverlap(
   const pairs: ProjectOverlap['pairs'] = [];
   for (const sessions of repositories.values()) {
     if (sessions.length < 2) continue;
-    const untracked = [
-      ...(await globalExcludes()),
-      'ls-files',
-      '--others',
-      '--exclude-standard',
-      '--full-name',
-      '-z',
-    ];
+    const excludes = await globalExcludes();
     sessions.sort((a, b) => a.session_id.localeCompare(b.session_id));
     const changes = await Promise.all(
       sessions.map(async ({ workspace, base, session_id }) => {
@@ -55,20 +48,8 @@ export async function projectOverlap(
         }
         const git = workspaceReadAccess(ctx, principal, workspace).git;
         requireThat(git, 'workspace_unavailable', 'Workspace is not a Git checkout');
-        const paths = new Set<string>();
-        for (const args of [
-          ['diff', '--name-only', '--no-renames', '-z', base!, '--'],
-          untracked,
-        ]) {
-          const result = await git(args, BOUND);
-          requireThat(
-            result.exit_code === 0,
-            'workspace_read_failed',
-            result.error ?? result.stderr.toString(),
-          );
-          for (const name of result.stdout.toString().split('\0')) if (name) paths.add(name);
-        }
-        return { session_id, paths };
+        const paths = await changedSinceBase((args) => git(args, BOUND), base!, excludes);
+        return { session_id, paths: new Set(paths) };
       }),
     );
     for (const [index, first] of changes.entries()) {

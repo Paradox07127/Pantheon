@@ -32,6 +32,7 @@ import {
   type Preparers,
 } from './context.js';
 import { runGit } from './git.js';
+import { changedSinceBase } from './source-git.js';
 import { runtime as admittedRuntime } from './admission.js';
 import { delegableCommand } from './main-agent-command.js';
 import { settleApproval } from './approvals.js';
@@ -869,32 +870,16 @@ async function ownedSessionChanges(
         !session.outcome,
     );
   if (!owning.length) return new Map();
-  const untracked = [
-    ...(await globalExcludes()),
-    'ls-files',
-    '--others',
-    '--exclude-standard',
-    '-z',
-  ];
+  const excludes = await globalExcludes();
   const reads = owning.map(async (session): Promise<[string, string[] | null]> => {
     const workspace = ctx.store.get<Workspace>('workspaces', session.workspace_id!);
     if (!workspace?.base_sha) return [session.id, null];
-    const results = await Promise.all([
-      runGit(
-        workspace.path,
-        // A rename reported as one path would hide its deleted source.
-        ['diff', '--name-only', '-z', '--no-ext-diff', '--no-renames', workspace.base_sha, '--'],
-        undefined,
-        true,
-      ),
-      runGit(workspace.path, untracked, undefined, true),
-    ]);
-    return [
-      session.id,
-      results.every((result) => result.exit_code === 0)
-        ? results.flatMap((result) => result.stdout.toString().split('\0').filter(Boolean))
-        : null,
-    ];
+    const paths = await changedSinceBase(
+      (args) => runGit(workspace.path, args, undefined, true),
+      workspace.base_sha,
+      excludes,
+    ).catch(() => null);
+    return [session.id, paths];
   });
   return new Map(await Promise.all(reads));
 }

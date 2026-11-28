@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sshAgentEnvironment } from '@pantheon/adapters';
 import {
   requireThat,
   type Principal,
@@ -474,9 +475,7 @@ export async function preparePullRequest(
       {
         env: {
           GIT_SSH_COMMAND: 'ssh -o BatchMode=yes',
-          ...(process.env.SSH_AUTH_SOCK === undefined
-            ? {}
-            : { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK }),
+          ...sshAgentEnvironment(),
         },
       },
     );

@@ -8,9 +8,8 @@ import {
   type ProjectBrief,
   type Session,
   type SessionSpec,
-  type Workspace,
 } from '@pantheon/domain';
-import { inside, type ControlContext } from './context.js';
+import { inside, sessionWorkspaceKind, type ControlContext } from './context.js';
 import { backendKey, backendProfile } from './user-config.js';
 
 function title(ctx: ControlContext, session: Session): string {
@@ -98,9 +97,7 @@ export function managedSessionSpec(ctx: ControlContext, spec: SessionSpec): Sess
   const segment = (value: string) => (/^[a-zA-Z0-9_-]+$/.test(value) ? value : hash(value));
   // A session in the user's own folder continues the user's native session in the provider home,
   // under the user's own title.
-  const inPlace =
-    session.workspace_id !== undefined &&
-    ctx.store.get<Workspace>('workspaces', session.workspace_id)?.kind === 'in_place';
+  const inPlace = sessionWorkspaceKind(ctx, session) === 'in_place';
   // A session the user opened starts in the provider home, so the CLI's own resume finds it.
   const native_state_dir = inPlace
     ? undefined

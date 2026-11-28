@@ -4,6 +4,7 @@ export {
   linuxStartMicros,
   readProcessIdentity,
   report,
+  sshAgentEnvironment,
   terminate,
   JsonRpcProcess,
 } from './process.js';
