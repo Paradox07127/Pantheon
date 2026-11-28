@@ -35,15 +35,17 @@ export function storedValue<T>({
   earlierKey,
   follow = false,
 }: StoredValueOptions<T>): StoredValue<T> {
-  const load = (): T => {
+  const readOr = (raw: () => string | null): T => {
     try {
-      const raw = localStorage.getItem(key);
-      return read(raw === null && earlierKey ? localStorage.getItem(earlierKey) : raw);
+      return read(raw());
     } catch {
       return fallback;
     }
   };
-  let value = load();
+  let value = readOr(() => {
+    const raw = localStorage.getItem(key);
+    return raw === null && earlierKey ? localStorage.getItem(earlierKey) : raw;
+  });
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
   const subscribe = (listener: () => void) => {
@@ -53,7 +55,6 @@ export function storedValue<T>({
   const get = () => value;
   const set = (next: T) => {
     value = next;
-    notify();
     try {
       const text = write(next);
       if (text === null) localStorage.removeItem(key);
@@ -61,12 +62,13 @@ export function storedValue<T>({
     } catch {
       // The value still applies for this session.
     }
+    notify();
   };
   const followStorage = () => {
     if (typeof window === 'undefined') return () => {};
     const take = (e: StorageEvent) => {
       if (e.key !== key) return;
-      value = read(e.newValue);
+      value = readOr(() => e.newValue);
       notify();
     };
     window.addEventListener('storage', take);

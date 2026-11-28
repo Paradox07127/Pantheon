@@ -60,4 +60,21 @@ describe('a value kept in localStorage', () => {
     expect(value.get()).toEqual({ on: true });
     expect(listener).toHaveBeenCalledTimes(1);
   });
+
+  it('takes the fallback when another window stores text it cannot read', () => {
+    const value = storedValue({ key: KEY, read, fallback: { on: false }, follow: true });
+    value.set({ on: true });
+    storageListeners.forEach((l) => l({ key: KEY, newValue: '{not json' }));
+    expect(value.get()).toEqual({ on: false });
+  });
+
+  it('stores the newest value when a listener sets another one', () => {
+    const value = storedValue({ key: KEY, read, fallback: { on: false } });
+    value.subscribe(() => {
+      if (value.get().on) value.set({ on: false });
+    });
+    value.set({ on: true });
+    expect(value.get()).toEqual({ on: false });
+    expect(stored.get(KEY)).toBe('{"on":false}');
+  });
 });
