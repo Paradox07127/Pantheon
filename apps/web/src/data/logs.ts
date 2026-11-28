@@ -6,6 +6,7 @@ import { listedTitle } from '../lib/daemon-text';
 import { listText } from '../lib/list-text';
 import { reasonText } from './needs-you';
 import type { DaemonEvent } from './sync';
+import { ipcFailed, NO_BRIDGE } from './workbench-sessions';
 import { toolLabel } from './tool-calls';
 
 /** Both lists' events once each, by event_id, in sequence order. */
@@ -191,15 +192,7 @@ export async function readEventHistory(
   for (;;) {
     const params: Record<string, string> = { after: String(after), limit: '2000' };
     if (options.project_id) params.project_id = options.project_id;
-    const result = await bridge
-      .query('events', params)
-      .catch((reason: unknown): BridgeResult<unknown> => ({
-        ok: false,
-        error: {
-          code: 'ipc_failed',
-          message: reason instanceof Error ? reason.message : String(reason),
-        },
-      }));
+    const result = await bridge.query('events', params).catch(ipcFailed);
     if (!result.ok) return result;
     const value = result.value as {
       events?: unknown;
@@ -407,10 +400,7 @@ export function useEventHistory(options: {
     void (
       bridge
         ? sharedRead(bridge, project_id, after, resync)
-        : Promise.resolve<HistoryRead>({
-            ok: false,
-            error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-          })
+        : Promise.resolve<HistoryRead>({ ok: false, error: NO_BRIDGE })
     ).then((result) => {
       if (!current) return;
       if (!result.ok) {

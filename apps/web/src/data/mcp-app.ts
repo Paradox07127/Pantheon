@@ -2,6 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/client';
 import type { BridgeResult, McpAppResource } from '@pantheon/protocol';
 import { messageCommand } from '../screens/sessions/thread-model';
 import { runCommand } from './commands';
+import { readQuery } from './workbench-sessions';
 
 /** GET /v1/mcp.app.resource: the HTML and sandbox settings of a ui:// interface, read through the live session. */
 export async function readAppResource(
@@ -9,21 +10,7 @@ export async function readAppResource(
   server: string,
   uri: string,
 ): Promise<BridgeResult<McpAppResource>> {
-  const bridge = window.pantheon;
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    };
-  const result = await bridge
-    .query('mcp.app.resource', { session_id, server, uri })
-    .catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: {
-        code: 'ipc_failed',
-        message: reason instanceof Error ? reason.message : String(reason),
-      },
-    }));
+  const result = await readQuery('mcp.app.resource', { session_id, server, uri });
   if (!result.ok) return result;
   const value = result.value as Partial<McpAppResource> | null;
   if (typeof value?.html !== 'string')

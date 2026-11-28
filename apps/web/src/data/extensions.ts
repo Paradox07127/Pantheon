@@ -5,7 +5,7 @@ import { KNOWN_RUNTIMES, runtimeTraits } from '../components/RuntimeGlyph';
 import { t } from '../i18n';
 import { useBoard } from './board';
 import { runCommand } from './commands';
-import { readQuery } from './workbench-sessions';
+import { ipcFailed, NO_BRIDGE, readQuery } from './workbench-sessions';
 
 type Project = BoardSnapshot['projects'][number];
 export type ExtensionOverrides = NonNullable<Project['extension_overrides']>[string];
@@ -303,20 +303,10 @@ export async function readInventory(
   project_id: string,
   runtime: string,
 ): Promise<BridgeResult<ExtensionInventory>> {
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    };
+  if (!bridge) return { ok: false, error: NO_BRIDGE };
   const result = await bridge
     .query('extensions.inventory', { project_id, runtime })
-    .catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: {
-        code: 'ipc_failed',
-        message: reason instanceof Error ? reason.message : String(reason),
-      },
-    }));
+    .catch(ipcFailed);
   if (!result.ok) return result;
   const value = result.value as Partial<ExtensionInventory> | null;
   if (
@@ -374,24 +364,10 @@ export function useInventories(project_id: string, refresh = 0) {
 export type McpServerState = NonNullable<McpStatus['servers']>[number];
 
 export async function readMcpStatus(
-  bridge: Pick<DesktopBridge, 'query'> | undefined,
   project_id: string,
   runtime: string,
 ): Promise<BridgeResult<McpStatus>> {
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    };
-  const result = await bridge
-    .query('mcp.status', { project_id, runtime })
-    .catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: {
-        code: 'ipc_failed',
-        message: reason instanceof Error ? reason.message : String(reason),
-      },
-    }));
+  const result = await readQuery('mcp.status', { project_id, runtime });
   if (!result.ok) return result;
   const value = result.value as Partial<McpStatus> | null;
   if (
@@ -414,7 +390,7 @@ export function useMcpStatus(project_id: string, runtime: Runtime) {
   useEffect(() => {
     let current = true;
     setServers(NO_SERVERS);
-    void readMcpStatus(window.pantheon, project_id, runtime).then((result) => {
+    void readMcpStatus(project_id, runtime).then((result) => {
       if (current && result.ok && result.value.servers)
         setServers(new Map(result.value.servers.map((s) => [s.name, s])));
     });

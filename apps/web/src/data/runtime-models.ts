@@ -10,6 +10,7 @@ import {
 } from './extensions';
 import { failureText } from './needs-you';
 import { REPOSITORY_KINDS, useProjectQuery } from './project-read';
+import { ipcFailed, NO_BRIDGE, readQuery } from './workbench-sessions';
 
 export type ModelsState =
   | { state: 'loading' }
@@ -21,20 +22,8 @@ export async function readModels(
   project_id: string,
   runtime: string,
 ): Promise<BridgeResult<RuntimeModel[]>> {
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    };
-  const result = await bridge
-    .query('runtime.models', { project_id, runtime })
-    .catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: {
-        code: 'ipc_failed',
-        message: reason instanceof Error ? reason.message : String(reason),
-      },
-    }));
+  if (!bridge) return { ok: false, error: NO_BRIDGE };
+  const result = await bridge.query('runtime.models', { project_id, runtime }).catch(ipcFailed);
   if (!result.ok)
     return result.error.code === 'unsupported_capability' ? { ok: true, value: [] } : result;
   const value = result.value as Partial<RuntimeModel>[] | null;
@@ -132,21 +121,11 @@ export async function searchFiles(
   session_id: string | null,
   q: string,
 ): Promise<BridgeResult<string[]>> {
-  const bridge = window.pantheon;
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    };
-  const result = await bridge
-    .query('files.search', { project_id, ...(session_id ? { session_id } : {}), q })
-    .catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: {
-        code: 'ipc_failed',
-        message: reason instanceof Error ? reason.message : String(reason),
-      },
-    }));
+  const result = await readQuery('files.search', {
+    project_id,
+    ...(session_id ? { session_id } : {}),
+    q,
+  });
   if (!result.ok) return result;
   const value = result.value;
   if (!Array.isArray(value) || !value.every((path) => typeof path === 'string'))

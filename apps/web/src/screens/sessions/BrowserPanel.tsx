@@ -12,9 +12,9 @@ import {
 } from '@pantheon/protocol';
 import { toast } from '../../components/Toast';
 import { failureText } from '../../data/needs-you';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { useShell } from '../../store';
-import { ipcFailed } from './attachments';
 import './browser-panel.css';
 
 /** The page the conversation last asked a session's browser panel to show, until the panel goes to it. */

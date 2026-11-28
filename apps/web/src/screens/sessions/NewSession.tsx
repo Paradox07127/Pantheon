@@ -300,7 +300,7 @@ export function NewSession(props: {
   // Read on each opening of the start menu; a list already read stays while it is read again.
   const listBranches = () => {
     if (branchRead?.state !== 'ready') setBranchRead({ state: 'loading' });
-    void readBranches(window.pantheon, props.projectId, projectFolder).then((result) =>
+    void readBranches(props.projectId, projectFolder).then((result) =>
       setBranchRead(
         result.ok
           ? { state: 'ready', branches: result.value }

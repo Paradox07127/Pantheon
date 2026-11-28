@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { MemoryItem, MemorySummary } from '@pantheon/domain';
-import { command, USER_PRINCIPAL_ID, type BridgeResult } from '@pantheon/protocol';
+import type { BridgeResult } from '@pantheon/protocol';
 import { RuntimeGlyph } from '../../components/RuntimeGlyph';
 import { Skeleton } from '../../components/Skeleton';
 import { toast } from '../../components/Toast';
@@ -606,19 +606,10 @@ export async function readHistory(
   projectId: string,
   key: string,
 ): Promise<BridgeResult<{ items: MemoryItem[] }>> {
-  const bridge = window.pantheon;
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    };
-  return bridge
-    .command(command(USER_PRINCIPAL_ID, 'memory.history', { project_id: projectId, key }))
-    .then((result) => result as BridgeResult<{ items: MemoryItem[] }>)
-    .catch((error: unknown) => ({
-      ok: false as const,
-      error: { code: 'ipc_failed', message: String(error) },
-    }));
+  const result = await runCommand('memory.history', { project_id: projectId, key }, null, {
+    refresh: false,
+  });
+  return result as BridgeResult<{ items: MemoryItem[] }>;
 }
 
 /**

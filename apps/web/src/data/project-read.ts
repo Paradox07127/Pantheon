@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProjectRead } from '@pantheon/domain';
-import type { BridgeResult, CommandType, DesktopBridge } from '@pantheon/protocol';
+import type { BridgeResult, CommandType } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { useBoard } from './board';
 import { runCommand } from './commands';
 import { failureText } from './needs-you';
 import { cachedQuery, noteResync, readCached, storeQuery } from './query-cache';
 import { SLOW_CODES, SLOW_RETRY_MS, type DaemonEvent } from './sync';
+import { readQuery } from './workbench-sessions';
 
 export type { ProjectRead };
 export type ProjectBrief = NonNullable<ProjectRead['brief']>;
@@ -60,22 +61,6 @@ function newestOf(
   }
   return 0;
 }
-
-const readQuery = (
-  bridge: Pick<DesktopBridge, 'query'>,
-  method: string,
-  project_id: string,
-  extra: Record<string, string> = {},
-): Promise<BridgeResult<unknown>> =>
-  bridge
-    .query(method, { project_id, ...extra })
-    .catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: {
-        code: 'ipc_failed',
-        message: reason instanceof Error ? reason.message : String(reason),
-      },
-    }));
 
 function checked<T>(
   result: BridgeResult<unknown>,
@@ -191,14 +176,11 @@ export function useProjectQuery<T>(
       ? readCached(
           method,
           cacheKey(project_id),
-          () => readQuery(bridge, method, project_id, extra),
+          () => readQuery(method, { project_id, ...extra }),
           share,
           trigger,
         )
-      : Promise.resolve<BridgeResult<unknown>>({
-          ok: false,
-          error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-        });
+      : readQuery(method, { project_id, ...extra });
     void reading.then((answer) => {
       const result = checked<T>(answer, method, valid);
       // A slow read of the same project still lands unless a newer answer was already taken.

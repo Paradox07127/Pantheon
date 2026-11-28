@@ -1,23 +1,8 @@
 import type { BridgeResult, GithubItems, SymbolsSearchResult } from '@pantheon/protocol';
+import { readQuery } from './workbench-sessions';
 
 export type CodeSymbol = SymbolsSearchResult['symbols'][number];
 export type GithubItem = GithubItems['items'][number];
-
-async function query(method: string, params: Record<string, string>) {
-  const bridge = window.pantheon;
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    } as const;
-  return bridge.query(method, params).catch((reason: unknown): BridgeResult<unknown> => ({
-    ok: false,
-    error: {
-      code: 'ipc_failed',
-      message: reason instanceof Error ? reason.message : String(reason),
-    },
-  }));
-}
 
 /** GET /v1/symbols.search: up to 50 code symbols whose names hold q, in the session's worktree if given. */
 export async function searchSymbols(
@@ -25,7 +10,7 @@ export async function searchSymbols(
   session_id: string | null,
   q: string,
 ): Promise<BridgeResult<CodeSymbol[]>> {
-  const result = await query('symbols.search', {
+  const result = await readQuery('symbols.search', {
     project_id,
     ...(session_id ? { session_id } : {}),
     q,
@@ -46,7 +31,7 @@ export async function listGithubItems(
   kind: 'pr' | 'issue',
   assigned?: 'me',
 ): Promise<BridgeResult<GithubItem[]>> {
-  const result = await query('github.items', {
+  const result = await readQuery('github.items', {
     project_id,
     kind,
     ...(assigned ? { assigned } : {}),

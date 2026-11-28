@@ -14,6 +14,7 @@ import { useImportCandidates } from '../../data/import';
 import { failureText, useNow } from '../../data/needs-you';
 import { nameFromPath } from '../../data/projects';
 import { offeredRuntimes, unavailableReason, useRuntimeStatus } from '../../data/runtime-status';
+import { ipcFailed, NO_BRIDGE } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { keyText, shortcutKeys } from '../../lib/shortcuts';
 import {
@@ -195,11 +196,8 @@ function RuntimeRows() {
     setActionError(null);
     const bridge = window.pantheon;
     const result: BridgeResult<unknown> = bridge
-      ? await call(bridge).catch((reason: unknown): BridgeResult<unknown> => ({
-          ok: false,
-          error: { code: 'ipc_failed', message: String(reason) },
-        }))
-      : { ok: false, error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' } };
+      ? await call(bridge).catch(ipcFailed)
+      : { ok: false, error: NO_BRIDGE };
     if (!result.ok) setActionError(failureText(result.error));
   }
 

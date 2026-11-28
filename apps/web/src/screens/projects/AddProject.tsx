@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { ArrowUp, CircleAlert, Folder } from 'lucide-react';
-import type { BoardSnapshot, BridgeResult, ImportCandidate } from '@pantheon/protocol';
+import type { BoardSnapshot, ImportCandidate } from '@pantheon/protocol';
 import { ProjectMonogram } from '../../components/ProjectMonogram';
 import { compareRuntimes, RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { useBoard } from '../../data/board';
@@ -9,6 +9,7 @@ import { runCommand } from '../../data/commands';
 import { useImportCandidates } from '../../data/import';
 import { ageText, failureText, reasonText, useNow } from '../../data/needs-you';
 import { nameFromPath, openRejectText } from '../../data/projects';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { useShortcut } from '../../lib/shortcuts';
 import { scrimFlag } from '../../lib/root-flag';
@@ -73,12 +74,7 @@ export function parseFolderInput(
 async function browse(dir: string): Promise<DirRead> {
   const bridge = window.pantheon;
   if (!bridge) return { ok: false, missing: false, text: reasonText('bridge_unavailable') };
-  const result = await bridge
-    .browseDirectory(dir)
-    .catch((reason: unknown): BridgeResult<Listing> => ({
-      ok: false,
-      error: { code: 'ipc_failed', message: String(reason) },
-    }));
+  const result = await bridge.browseDirectory(dir).catch(ipcFailed);
   if (result.ok) return { ok: true, listing: result.value };
   return {
     ok: false,
@@ -256,10 +252,7 @@ export function AddProject({ projects, onOpened }: AddProjectProps) {
       'project.open',
       { name: nameFromPath(path), roots: [path] },
       null,
-    ).catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: { code: 'ipc_failed', message: String(reason) },
-    }));
+    ).catch(ipcFailed);
     if (mine !== opening.current) return;
     setBusy(false);
     if (!result.ok) {
@@ -278,12 +271,7 @@ export function AddProject({ projects, onOpened }: AddProjectProps) {
       return;
     }
     const mine = opening.current;
-    const result = await bridge
-      .chooseDirectories()
-      .catch((reason: unknown): BridgeResult<string[]> => ({
-        ok: false,
-        error: { code: 'ipc_failed', message: String(reason) },
-      }));
+    const result = await bridge.chooseDirectories().catch(ipcFailed);
     if (mine !== opening.current) return;
     if (!result.ok) setError(failureText(result.error));
     else if (result.value[0]) void add(result.value[0]);

@@ -41,6 +41,7 @@ import {
 } from '../../data/drafts';
 import { type FeedbackItem } from '../../data/feedback';
 import { failureText } from '../../data/needs-you';
+import { ipcFailed, NO_BRIDGE } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { sessionRow } from './model';
 import './attachments.css';
@@ -60,11 +61,6 @@ const tooMany = () =>
     },
     { max: MAX_ATTACHMENTS },
   );
-export const NO_BRIDGE = { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' };
-export const ipcFailed = (reason: unknown): BridgeResult<never> => ({
-  ok: false,
-  error: { code: 'ipc_failed', message: String(reason) },
-});
 
 /** A pasted or dropped file that is uploading or whose upload failed. */
 export interface PendingFile {

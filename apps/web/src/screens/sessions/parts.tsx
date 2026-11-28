@@ -1,11 +1,12 @@
 import { useState } from 'react';
 // The discard confirmation is this file's one dialog, and an alert dialog.
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { type BridgeResult, type WorkbenchSession } from '@pantheon/protocol';
+import { type WorkbenchSession } from '@pantheon/protocol';
 import { DiffCounts } from '../../components/DiffCounts';
 import { Tip } from '../../components/Tip';
 import { runCommand } from '../../data/commands';
 import { failureText, reasonText, type NeedsYouItem } from '../../data/needs-you';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 export {
   AnsweredRequest,
@@ -61,10 +62,7 @@ export function ResolveButtons({ item, title }: { item: NeedsYouItem; title: str
       'session.resolve',
       { session_id: item.source.id, choice },
       item.source.revision,
-    ).catch((cause: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: { code: 'ipc_failed', message: String(cause) },
-    }));
+    ).catch(ipcFailed);
     setBusy(false);
     if (!result.ok) setError(failureText(result.error));
   }
@@ -141,10 +139,7 @@ export function DiscardDialog(props: {
       'session.discard',
       { session_id: props.sessionId },
       props.revision,
-    ).catch((cause: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: { code: 'ipc_failed', message: String(cause) },
-    }));
+    ).catch(ipcFailed);
     setBusy(false);
     if (!result.ok) {
       setError(failureText(result.error));

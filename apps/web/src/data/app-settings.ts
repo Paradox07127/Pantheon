@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppSettings } from '@pantheon/protocol';
-import { ipcFailure } from '../screens/settings/editors';
 import { useBoard } from './board';
 import { runCommand } from './commands';
 import { failureText, reasonText } from './needs-you';
+import { readQuery } from './workbench-sessions';
 
 /** The settings a save sends: some delivery rules, and null quiet hours to clear them. */
 export type AppSettingsPatch = Partial<Omit<AppSettings, 'attention_delivery' | 'quiet_hours'>> & {
@@ -29,18 +29,14 @@ export function useAppSettings() {
   const [failedSaves, setFailedSaves] = useState(0);
 
   useEffect(() => {
-    const bridge = window.pantheon;
-    if (!bridge) {
+    if (!window.pantheon) {
       setError(reasonText('bridge_unavailable'));
       return;
     }
-    void bridge
-      .query('app.settings')
-      .catch(ipcFailure)
-      .then((result) => {
-        if (result.ok) setSettings(result.value as AppSettings);
-        else setError(failureText(result.error));
-      });
+    void readQuery('app.settings', {}).then((result) => {
+      if (result.ok) setSettings(result.value as AppSettings);
+      else setError(failureText(result.error));
+    });
   }, [changed, resync, failedSaves]);
 
   const save = async (patch: AppSettingsPatch) => {

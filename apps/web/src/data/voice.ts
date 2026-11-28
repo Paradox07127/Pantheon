@@ -3,6 +3,7 @@ import type { BridgeResult, DesktopBridge } from '@pantheon/protocol';
 import { currentLocale } from '../i18n';
 import { useDelayed } from '../lib/use-delayed';
 import { failureText } from './needs-you';
+import { ipcFailed } from './workbench-sessions';
 
 /** One event of the voice engine the shell runs. */
 export type VoiceEvent = Parameters<Parameters<DesktopBridge['voiceStart']>[1]>[0];
@@ -262,12 +263,7 @@ export function useVoice(onText: (text: string) => void) {
     const bridge = window.pantheon;
     const pane = current.current.denied;
     if (!bridge || pane === null) return;
-    const result: BridgeResult<null> = await bridge
-      .openPrivacySettings(pane)
-      .catch((reason: unknown) => ({
-        ok: false as const,
-        error: { code: 'ipc_failed', message: String(reason) },
-      }));
+    const result: BridgeResult<null> = await bridge.openPrivacySettings(pane).catch(ipcFailed);
     if (!result.ok)
       dispatch({ type: 'settings_failed', message: failureText(result.error), at: Date.now() });
   }

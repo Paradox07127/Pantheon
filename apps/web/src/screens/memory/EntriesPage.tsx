@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { MemoryDirectory, MemoryItem, MemorySummary } from '@pantheon/domain';
-import {
-  command,
-  USER_PRINCIPAL_ID,
-  type BridgeResult,
-  type CommandType,
-  type MemoryArchiveResult,
-} from '@pantheon/protocol';
+import type { CommandType, MemoryArchiveResult } from '@pantheon/protocol';
 import { toast } from '../../components/Toast';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
@@ -65,27 +59,14 @@ function useMemoryRead<T>(type: Read, projectId: string, input: Record<string, u
   useEffect(() => {
     if (!key) return;
     let current = true;
-    const bridge = window.pantheon;
-    void (
-      bridge
-        ? bridge.command(command(USER_PRINCIPAL_ID, type, JSON.parse(key)))
-        : Promise.resolve<BridgeResult<unknown>>({
-            ok: false,
-            error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-          })
-    )
-      .catch((error: unknown): BridgeResult<unknown> => ({
-        ok: false,
-        error: { code: 'ipc_failed', message: String(error) },
-      }))
-      .then((result) => {
-        if (!current) return;
-        setState(
-          result.ok
-            ? { key, data: result.value as T, error: null }
-            : { key, data: null, error: failureText(result.error) },
-        );
-      });
+    void runCommand(type, JSON.parse(key), null, { refresh: false }).then((result) => {
+      if (!current) return;
+      setState(
+        result.ok
+          ? { key, data: result.value as T, error: null }
+          : { key, data: null, error: failureText(result.error) },
+      );
+    });
     return () => {
       current = false;
     };

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, X } from 'lucide-react';
-import type { BridgeResult } from '@pantheon/protocol';
 import { PathText } from '../../components/PathText';
 import { reasonText } from '../../data/needs-you';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { addEnvRow, addRoots, checkEnvironment, rootErrors, type EnvRow } from './environment';
 import './project-setup.css';
@@ -38,12 +38,7 @@ export function FolderFields({
       setErrors([{ text: reasonText('bridge_unavailable'), detail: '' }]);
       return;
     }
-    const result = await bridge
-      .chooseDirectories()
-      .catch((reason: unknown): BridgeResult<string[]> => ({
-        ok: false,
-        error: { code: 'ipc_failed', message: String(reason) },
-      }));
+    const result = await bridge.chooseDirectories().catch(ipcFailed);
     if (!alive.current) return;
     if (!result.ok) {
       setErrors([{ text: reasonText(result.error.code), detail: result.error.message }]);

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
-import type { BridgeResult, ImportCandidate } from '@pantheon/protocol';
+import type { ImportCandidate } from '@pantheon/protocol';
 import { compareRuntimes, RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { runCommand } from '../../data/commands';
 import { ageText, useNow } from '../../data/needs-you';
 import { openRejectText } from '../../data/projects';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { scrimFlag } from '../../lib/root-flag';
 import './welcome.css';
@@ -68,10 +69,7 @@ export function useFolderImport(
         'project.open',
         { name: c.name, roots: [c.root] },
         null,
-      ).catch((reason: unknown): BridgeResult<unknown> => ({
-        ok: false,
-        error: { code: 'ipc_failed', message: String(reason) },
-      }));
+      ).catch(ipcFailed);
       if (result.ok) opened.push({ root: c.root, id: (result.value as { id: string }).id });
       else
         failed.push({

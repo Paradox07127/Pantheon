@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { BridgeResult, SignalIssues } from '@pantheon/protocol';
 import { failureText } from './needs-you';
 import { useProjectQuery } from './project-read';
+import { readQuery } from './workbench-sessions';
 
 export type { SignalIssues };
 export type SignalIssue = SignalIssues['issues'][number];
@@ -33,22 +34,7 @@ export function useProjectSignals(projectId: string | null) {
 
 /** GET /v1/app.signals: the errors Pantheon's daemon recorded. */
 export async function readAppSignals(): Promise<BridgeResult<SignalIssues>> {
-  const bridge = window.pantheon;
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    };
-  // Through then, so a bridge that throws instead of rejecting fails the read the same way.
-  const result = await Promise.resolve()
-    .then(() => bridge.query('app.signals', {}))
-    .catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: {
-        code: 'ipc_failed',
-        message: reason instanceof Error ? reason.message : String(reason),
-      },
-    }));
+  const result = await readQuery('app.signals', {});
   if (!result.ok) return result;
   if (!isSignals(result.value))
     return { ok: false, error: { code: 'bad_response', message: 'app.signals shape' } };

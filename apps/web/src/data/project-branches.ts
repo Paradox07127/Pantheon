@@ -1,27 +1,17 @@
-import type { BridgeResult, DesktopBridge, ProjectBranch } from '@pantheon/protocol';
+import type { BridgeResult, ProjectBranch } from '@pantheon/protocol';
+import { readQuery } from './workbench-sessions';
 
 export type { ProjectBranch };
 
 /** GET /v1/project.branches for one project folder, with the checked-out branch moved first. */
 export async function readBranches(
-  bridge: Pick<DesktopBridge, 'query'> | undefined,
   project_id: string,
   root: string | undefined,
 ): Promise<BridgeResult<ProjectBranch[]>> {
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    };
-  const result = await bridge
-    .query('project.branches', { project_id, ...(root !== undefined ? { root } : {}) })
-    .catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: {
-        code: 'ipc_failed',
-        message: reason instanceof Error ? reason.message : String(reason),
-      },
-    }));
+  const result = await readQuery('project.branches', {
+    project_id,
+    ...(root !== undefined ? { root } : {}),
+  });
   if (!result.ok) return result;
   if (!Array.isArray(result.value))
     return {

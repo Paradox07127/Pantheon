@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MemoryContext, MemoryDirectory, MemoryRecord } from '@pantheon/domain';
-import { command, USER_PRINCIPAL_ID, type BridgeResult } from '@pantheon/protocol';
+import type { BridgeResult } from '@pantheon/protocol';
 import { useBoard } from './board';
+import { runCommand } from './commands';
 import { useMemoryQuery } from './memory';
 import { sendProjectCommand, type MutationResult } from './project-read';
 import { STREAM_KINDS } from './sync';
@@ -47,20 +48,8 @@ export interface Waiting {
 }
 
 async function readContext(project_id: string): Promise<BridgeResult<MemoryContext>> {
-  const bridge = window.pantheon;
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    };
-  // A read: unlike runCommand it does not refresh the board afterwards.
-  return bridge
-    .command(command(USER_PRINCIPAL_ID, 'memory.context', { project_id }))
-    .then((result) => result as BridgeResult<MemoryContext>)
-    .catch((error: unknown) => ({
-      ok: false as const,
-      error: { code: 'ipc_failed', message: String(error) },
-    }));
+  const result = await runCommand('memory.context', { project_id }, null, { refresh: false });
+  return result as BridgeResult<MemoryContext>;
 }
 
 /** What agents of the project get now, read again when the project's events move or the stream comes back. */

@@ -219,23 +219,29 @@ let sent = 0;
 /** Counts the reads sent, so answers of two hooks can be ordered by when they were asked. */
 const nextRead = (): number => ++sent;
 
+/** The error of a bridge call made outside the desktop app. */
+export const NO_BRIDGE = { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' };
+
+/** The result of a bridge call that threw or rejected. */
+export const ipcFailed = (reason: unknown): BridgeResult<never> => ({
+  ok: false,
+  error: { code: 'ipc_failed', message: reason instanceof Error ? reason.message : String(reason) },
+});
+
 export async function readQuery(
   method: string,
   params: Record<string, string | string[]>,
 ): Promise<BridgeResult<unknown>> {
   const bridge = window.pantheon;
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    };
-  return bridge.query(method, params).catch((reason: unknown): BridgeResult<unknown> => ({
-    ok: false,
-    error: {
-      code: 'ipc_failed',
-      message: reason instanceof Error ? reason.message : String(reason),
-    },
-  }));
+  if (!bridge) return { ok: false, error: NO_BRIDGE };
+  // A bridge that throws instead of rejecting fails the read the same way.
+  let read: Promise<BridgeResult<unknown>>;
+  try {
+    read = bridge.query(method, params);
+  } catch (reason) {
+    return ipcFailed(reason);
+  }
+  return read.catch(ipcFailed);
 }
 
 /** GET method for key; refetch after ticks, reconnect, resync and reload. Retention is display-only. */

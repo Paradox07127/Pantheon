@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BackendSummary } from '@pantheon/protocol';
 import { useBoard } from './board';
+import { readQuery } from './workbench-sessions';
 
 const NONE: readonly BackendSummary[] = [];
 
 /** The backends, or null when the read failed or its result is incomplete. */
 async function readBackends(): Promise<BackendSummary[] | null> {
-  const result = await window.pantheon?.query('backend.list', {}).catch(() => null);
-  if (!result?.ok) return null;
+  const result = await readQuery('backend.list', {});
+  if (!result.ok) return null;
   const value = result.value as Partial<BackendSummary>[] | null;
   return Array.isArray(value) &&
     value.every(

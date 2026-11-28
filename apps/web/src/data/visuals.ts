@@ -1,11 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Visual } from '@pantheon/domain';
-import {
-  command,
-  USER_PRINCIPAL_ID,
-  type BridgeResult,
-  type CommandType,
-} from '@pantheon/protocol';
+import type { CommandType } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { useBoard } from './board';
 import { runCommand } from './commands';
@@ -31,25 +26,6 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 const writeCount = () => writes;
-
-// Visuals are read through commands; unlike runCommand a read leaves the board alone.
-async function send(
-  type: CommandType,
-  input: Record<string, unknown>,
-): Promise<BridgeResult<unknown>> {
-  const bridge = window.pantheon;
-  if (!bridge)
-    return {
-      ok: false,
-      error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-    };
-  return bridge
-    .command(command(USER_PRINCIPAL_ID, type, input))
-    .catch((error: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: { code: 'ipc_failed', message: String(error) },
-    }));
-}
 
 const field = (payload: unknown, key: string): unknown =>
   payload && typeof payload === 'object' ? (payload as Record<string, unknown>)[key] : undefined;
@@ -92,7 +68,8 @@ function useVisualRead<T>(
         ? { ...s, loading: true }
         : { key, data: null, loading: true, error: null, gone: false },
     );
-    void send(type, input(key)).then((result) => {
+    // Visuals are read through commands; a read leaves the board alone.
+    void runCommand(type, input(key), null, { refresh: false }).then((result) => {
       if (run !== runs.current) return;
       const data = result.ok ? accept(result.value) : null;
       setState({

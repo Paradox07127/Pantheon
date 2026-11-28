@@ -51,6 +51,7 @@ import type { DaemonEvent } from '../../data/sync';
 import { buildTranscript, isSessionEvent, type Session } from '../../data/transcript';
 import { useSessionPreflight } from '../../data/session-panel';
 import { isUnread, markRead, markUnread, useSeenRecords } from '../../data/unread';
+import { ipcFailed, NO_BRIDGE } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { copyText } from '../../lib/clipboard';
 import { keyText } from '../../lib/shortcuts';
@@ -71,10 +72,7 @@ import { DiscardDialog } from './parts';
 import { shownTurns } from './trace';
 import './row-menu.css';
 
-export const fail = (reason: unknown): BridgeResult<unknown> => ({
-  ok: false,
-  error: { code: 'ipc_failed', message: String(reason) },
-});
+export const fail: (reason: unknown) => BridgeResult<unknown> = ipcFailed;
 
 /** The newest session this screen created and opened; it may open before the list or board has it. */
 export let createdHere: string | null = null;
@@ -267,11 +265,7 @@ async function sessionExport(session: WorkbenchSession): Promise<BridgeResult<st
   let turns = shownTurns(session.id);
   if (!turns) {
     const bridge = window.pantheon;
-    if (!bridge)
-      return {
-        ok: false,
-        error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
-      };
+    if (!bridge) return { ok: false, error: NO_BRIDGE };
     const own = board?.session_turns.filter((turn) => turn.session_id === session.id) ?? [];
     const ids = new Set(own.map((turn) => turn.id));
     const keep = (e: DaemonEvent) =>

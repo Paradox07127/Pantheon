@@ -5,6 +5,7 @@ import { useBoard } from '../../data/board';
 import { appSender, appToolCaller, readAppResource } from '../../data/mcp-app';
 import { failureText } from '../../data/needs-you';
 import type { ToolItem, ToolState } from '../../data/transcript';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { currentLocale, t } from '../../i18n';
 import { LoadError } from '../LoadError';
 import { createAppHost, loadAppHost, type AppHostContext } from './host';
@@ -157,10 +158,7 @@ export function AppFrame(props: {
         return setPage({ attempt, resource, src: { doc: appSrcdoc(resource.html, resource.csp) } });
       const result = await bridge
         .appServe({ html: resource.html, csp: resource.csp })
-        .catch((reason: unknown): BridgeResult<string> => ({
-          ok: false,
-          error: { code: 'ipc_failed', message: String(reason) },
-        }));
+        .catch(ipcFailed);
       if (!result.ok) {
         if (live) setPage({ attempt, error: failureText(result.error) });
         return;

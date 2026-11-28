@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BridgeResult, ConnectionsStatus, RuntimeStatus } from '@pantheon/protocol';
+import type { ConnectionsStatus, RuntimeStatus } from '@pantheon/protocol';
 import { compareRuntimes } from '../components/RuntimeGlyph';
 import { t } from '../i18n';
 import { useBoard } from './board';
 import { failureText, reasonText } from './needs-you';
+import { readQuery } from './workbench-sessions';
 import type { DaemonEvent } from './sync';
 
 export type RuntimeStatusRead =
@@ -72,18 +73,8 @@ export const sessionKinds = (status: RuntimeStatus): SessionKind[] =>
     : [];
 
 export async function readStatus(refresh: boolean): Promise<RuntimeStatusRead> {
-  const bridge = window.pantheon;
-  if (!bridge) return { state: 'failed', text: reasonText('bridge_unavailable') };
-  // Through then, so a bridge that throws instead of rejecting fails the read the same way.
-  const result = await Promise.resolve()
-    .then(() => bridge.query('runtime.status', refresh ? { refresh: 'true' } : {}))
-    .catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: {
-        code: 'ipc_failed',
-        message: reason instanceof Error ? reason.message : String(reason),
-      },
-    }));
+  if (!window.pantheon) return { state: 'failed', text: reasonText('bridge_unavailable') };
+  const result = await readQuery('runtime.status', refresh ? { refresh: 'true' } : {});
   if (!result.ok) return { state: 'failed', text: failureText(result.error) };
   const value = result.value as Partial<RuntimeStatus>[] | null;
   if (
@@ -235,17 +226,8 @@ export type ConnectionsRead =
   | { state: 'failed'; text: string };
 
 export async function readConnections(refresh: boolean): Promise<ConnectionsRead> {
-  const bridge = window.pantheon;
-  if (!bridge) return { state: 'failed', text: reasonText('bridge_unavailable') };
-  const result = await Promise.resolve()
-    .then(() => bridge.query('connections.status', refresh ? { refresh: 'true' } : {}))
-    .catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: {
-        code: 'ipc_failed',
-        message: reason instanceof Error ? reason.message : String(reason),
-      },
-    }));
+  if (!window.pantheon) return { state: 'failed', text: reasonText('bridge_unavailable') };
+  const result = await readQuery('connections.status', refresh ? { refresh: 'true' } : {});
   if (!result.ok) return { state: 'failed', text: failureText(result.error) };
   const value = result.value as Partial<ConnectionsStatus> | null;
   const github = value?.github;

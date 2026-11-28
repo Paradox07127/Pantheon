@@ -41,6 +41,7 @@ import { resolveComment } from '../../data/session-comments';
 import { compactSession } from '../../data/session-compact';
 import { getSessionDisplay } from '../../data/session-display';
 import { composeState, sessionPurpose, type Session } from '../../data/transcript';
+import { ipcFailed, NO_BRIDGE } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import {
   keyText,
@@ -49,7 +50,7 @@ import {
   shortcutMatches,
   type ShortcutId,
 } from '../../lib/shortcuts';
-import { ipcFailed, markSend, NO_BRIDGE } from './attachments';
+import { markSend } from './attachments';
 import { applyCompletion, completionAt, matchSkills, removeCompletion } from './completion';
 import './completion.css';
 
@@ -546,10 +547,7 @@ export function useCompose(
             },
             session.revision,
           )
-    ).catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: { code: 'ipc_failed', message: String(reason) },
-    }));
+    ).catch(ipcFailed);
     setBusy(null);
     sending.current = false;
     if (result.ok) {
@@ -591,10 +589,7 @@ export function useCompose(
       'session.interrupt',
       { session_id: session.id },
       session.revision,
-    ).catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: { code: 'ipc_failed', message: String(reason) },
-    }));
+    ).catch(ipcFailed);
     setBusy(null);
     sending.current = false;
     if (result.ok) note('interrupted', INTERRUPTED_MS);

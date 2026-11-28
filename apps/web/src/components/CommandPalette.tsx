@@ -252,16 +252,7 @@ function PaletteBody({
     if (messageQuery === null) return;
     let current = true;
     const timer = setTimeout(() => {
-      const pantheon = window.pantheon;
-      // session.search takes a project, which searchSessions leaves to its bridge to add.
-      const via =
-        pantheon && scopedId !== null
-          ? {
-              query: (method: string, params?: Record<string, string | string[]>) =>
-                pantheon.query(method, { ...params, project_id: scopedId }),
-            }
-          : pantheon;
-      void searchSessions(via, messageQuery).then((result) => {
+      void searchSessions(messageQuery, scopedId).then((result) => {
         if (current)
           setSaid({
             for: messageSearch,

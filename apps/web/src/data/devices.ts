@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BridgeResult, DeviceListItem } from '@pantheon/protocol';
+import type { DeviceListItem } from '@pantheon/protocol';
 import { useBoard } from './board';
 import { failureText, reasonText } from './needs-you';
 import type { DaemonEvent } from './sync';
+import { readQuery } from './workbench-sessions';
 
 export type DevicesRead =
   | { state: 'loading' }
@@ -10,18 +11,8 @@ export type DevicesRead =
   | { state: 'failed'; text: string };
 
 async function readDevices(refresh: boolean): Promise<DevicesRead> {
-  const bridge = window.pantheon;
-  if (!bridge) return { state: 'failed', text: reasonText('bridge_unavailable') };
-  // Through then, so a bridge that throws instead of rejecting fails the read the same way.
-  const result = await Promise.resolve()
-    .then(() => bridge.query('device.list', refresh ? { refresh: 'true' } : {}))
-    .catch((reason: unknown): BridgeResult<unknown> => ({
-      ok: false,
-      error: {
-        code: 'ipc_failed',
-        message: reason instanceof Error ? reason.message : String(reason),
-      },
-    }));
+  if (!window.pantheon) return { state: 'failed', text: reasonText('bridge_unavailable') };
+  const result = await readQuery('device.list', refresh ? { refresh: 'true' } : {});
   if (!result.ok) return { state: 'failed', text: failureText(result.error) };
   const value = result.value as Partial<DeviceListItem>[] | null;
   if (
