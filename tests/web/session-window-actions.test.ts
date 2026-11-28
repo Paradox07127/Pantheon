@@ -25,10 +25,9 @@ const mock = vi.hoisted(() => {
   });
   return state;
 });
-vi.mock('react', async (actual) => {
-  const { hooks } = await import('./web-hook-host.js');
-  return { ...(await actual<object>()), ...hooks, useLayoutEffect: () => {} };
-});
+vi.mock('react', async (actual) =>
+  (await import('./web-hook-host.js')).reactMock(actual, { layoutEffect: 'skip' }),
+);
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
   (await import('./web-live-stores.js')).liveStores(actual as never),
 );

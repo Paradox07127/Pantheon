@@ -44,11 +44,10 @@ const mock = vi.hoisted(() => {
   });
   return state;
 });
-vi.mock('react', async (actual) => {
-  const { hooks } = await import('./web-hook-host.js');
-  // The page look effects write to the document, which these tests leave out.
-  return { ...(await actual<object>()), ...hooks, useLayoutEffect: () => {} };
-});
+// The page look effects write to the document, which these tests leave out.
+vi.mock('react', async (actual) =>
+  (await import('./web-hook-host.js')).reactMock(actual, { layoutEffect: 'skip' }),
+);
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
   (await import('./web-live-stores.js')).liveStores(actual as never),
 );

@@ -9,10 +9,9 @@ vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMoc
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
   (await import('./web-live-stores.js')).liveStores(actual as never),
 );
-import { ToastStore } from '../../apps/web/node_modules/@base-ui/react/toast/store.mjs';
 import { BackgroundHooks } from '@/components/BackgroundHooks';
 import { NoticeFeed } from '@/components/NoticeFeed';
-import { Toasts, noticeNeeds, toastManager } from '@/components/Toast';
+import { noticeNeeds, toastManager } from '@/components/Toast';
 import { useBoard } from '@/data/board';
 import { failureText, reasonText, type NeedsYouItem } from '@/data/needs-you';
 import {
@@ -32,6 +31,7 @@ import type { DaemonEvent } from '@/data/sync';
 import { useShell } from '@/store';
 import { zh } from './i18n-setup.js';
 import { find, HookHost, mount } from './web-hook-host.js';
+import { mountToastStore } from './web-toast-store.js';
 
 const NOW = new Date(2026, 10, 13, 9).getTime();
 
@@ -453,41 +453,14 @@ describe('cards for results and failures', () => {
   });
 });
 
-// The parts of Base UI's store the viewport drives; its base class's types do not resolve from here.
-interface StoreView {
-  state: {
-    toasts: {
-      id: string;
-      title?: unknown;
-      transitionStatus?: string;
-      data?: { card?: Record<string, unknown> };
-    }[];
-  };
-  addToast(options: object): string;
-  closeToast(id?: string): void;
-}
-
-function mountStore() {
-  const provider = Toasts() as ReactElement<{ limit: number; timeout: number }>;
-  const store: StoreView = new ToastStore({
-    timeout: provider.props.timeout,
-    limit: 10,
-    viewport: null,
-    toasts: [],
-    hovering: false,
-    focused: false,
-    isWindowFocused: true,
-    prevFocusElement: null,
-  }) as unknown as StoreView;
-  const stop = toastManager[' subscribe'](({ action, options }) =>
-    action === 'close' ? store.closeToast(options.id) : store.addToast(options),
-  );
-  const live = () => store.state.toasts.filter((one) => one.transitionStatus !== 'ending');
-  return { stop, live, shown: () => live().map((one) => one.title) };
-}
+type ShownToast = { title?: unknown; transitionStatus?: string; data?: { card?: unknown } };
 
 describe('the notice feed', () => {
-  let mounted: ReturnType<typeof mountStore>;
+  let mounted: ReturnType<typeof mountToastStore>;
+  // Every notice the feed sent, including those beyond the viewport's limit.
+  const live = () =>
+    (mounted.store.state.toasts as ShownToast[]).filter((one) => one.transitionStatus !== 'ending');
+  const visible = () => live().map((one) => one.title);
   let focused: boolean;
   let command: ReturnType<typeof vi.fn>;
   let props: Parameters<typeof NoticeFeed>[0];
@@ -498,7 +471,7 @@ describe('the notice feed', () => {
     host.render();
   };
   const card = (heading: string) =>
-    mounted.live().find((one) => one.title === heading)?.data?.card as
+    live().find((one) => one.title === heading)?.data?.card as
       | { actions?: { label: string; run: () => void }[]; open?: () => void; summary?: string }
       | undefined;
 
@@ -510,7 +483,7 @@ describe('the notice feed', () => {
     command = vi.fn(async () => ({ ok: true, value: {} }));
     vi.stubGlobal('window', { pantheon: { command } });
     useBoard.setState({ board, events: [], resync: 0 });
-    mounted = mountStore();
+    mounted = mountToastStore();
     props = { projectId: 'beta', sessions: null, allNeeds: null };
     host = new HookHost(() => NoticeFeed(props));
   });
@@ -527,7 +500,7 @@ describe('the notice feed', () => {
   it('replaces a card shown again under the same id', () => {
     noticeNeeds({ id: 'approval-1', heading: 'first' });
     noticeNeeds({ id: 'approval-1', heading: 'second' });
-    expect(mounted.shown()).toEqual(['second']);
+    expect(visible()).toEqual(['second']);
   });
 
   it('is mounted with the app-wide hooks', () => {
@@ -611,13 +584,13 @@ describe('the notice feed', () => {
     render({
       allNeeds: [approval('approval-1', 'beta-login'), askUser('approval-2', 'beta-docs')],
     });
-    expect(mounted.shown()).toEqual(['Write docs', 'Fix login']);
+    expect(visible()).toEqual(['Write docs', 'Fix login']);
     render({
       allNeeds: [approval('approval-1', 'beta-login'), askUser('approval-2', 'beta-docs')],
     });
     useBoard.setState({ events: [...useBoard.getState().events] });
     render();
-    expect(mounted.shown()).toEqual(['Write docs', 'Fix login']);
+    expect(visible()).toEqual(['Write docs', 'Fix login']);
   });
 
   it('shows nothing for the session in front of the user', () => {
@@ -626,7 +599,7 @@ describe('the notice feed', () => {
     render();
     useBoard.setState({ events: [event('turn.completed', 'turn-login')] });
     render();
-    expect(mounted.shown()).toEqual([]);
+    expect(visible()).toEqual([]);
   });
 
   it('shows nothing for the session a session window shows in front, and keeps the cards shown before its word', async () => {
@@ -635,7 +608,7 @@ describe('the notice feed', () => {
     vi.stubGlobal('window', { pantheon: { command, appFocused } });
     focused = false;
     render({ allNeeds: [approval('approval-1', 'beta-login')] });
-    expect(mounted.shown()).toEqual(['Fix login']);
+    expect(visible()).toEqual(['Fix login']);
     const sessionWindow = new LocalChannel(WATCH_CHANNEL);
     sessionWindow.postMessage({ window: 'window-1', session_id: 'beta-login' });
     render();
@@ -650,10 +623,10 @@ describe('the notice feed', () => {
     });
     render();
     await host.flush();
-    expect(mounted.shown()).toEqual(['Write docs', 'Write docs', 'Fix login']);
+    expect(visible()).toEqual(['Write docs', 'Write docs', 'Fix login']);
     sessionWindow.postMessage({ window: 'window-1', session_id: null });
     render({ allNeeds: [...later, approval('approval-5', 'beta-login')] });
-    expect(mounted.shown()).toEqual(['Fix login', 'Write docs', 'Write docs', 'Fix login']);
+    expect(visible()).toEqual(['Fix login', 'Write docs', 'Write docs', 'Fix login']);
     sessionWindow.close();
   });
 
@@ -671,22 +644,22 @@ describe('the notice feed', () => {
   ])('%s', (_name, followed, shown) => {
     useShell.setState({ screen: 'sessions', sessionId: null, followed });
     render({ allNeeds: [approval('approval-1', 'beta-login')] });
-    expect(mounted.shown()).toEqual([]);
+    expect(visible()).toEqual([]);
     render({ sessions: [session('beta-login', 'waiting'), session('beta-docs', 'running')] });
-    expect(mounted.shown()).toEqual(shown);
+    expect(visible()).toEqual(shown);
   });
 
   it('keeps the cards while the needs-you group is open, which lists sessions and answers nothing', () => {
     useShell.setState({ screen: 'sessions', sessionId: null, sessionGroup: 'inbox' });
     render({ sessions: [], allNeeds: [approval('approval-1', 'beta-login'), alphaApproval] });
-    expect(mounted.shown()).toEqual(['Alpha app', 'Fix login']);
+    expect(visible()).toEqual(['Alpha app', 'Fix login']);
   });
 
   it("shows only another project's waits while the runs tab shows the runs going now", () => {
     const waits = [approval('approval-1', 'beta-login'), alphaApproval];
     useShell.setState({ screen: 'trace', traceTab: 'runs', runsView: 'now' });
     render({ allNeeds: waits });
-    expect(mounted.shown()).toEqual(['Alpha app']);
+    expect(visible()).toEqual(['Alpha app']);
     useShell.setState({ screen: 'trace', traceTab: 'timeline', runsView: 'now' });
     render({ allNeeds: [...waits, approval('approval-3', 'beta-docs')] });
     useShell.setState({ screen: 'trace', traceTab: 'runs', runsView: 'history' });
@@ -697,7 +670,7 @@ describe('the notice feed', () => {
         approval('approval-4', 'beta-lead'),
       ],
     });
-    expect(mounted.shown()).toEqual(['Lead', 'Write docs', 'Alpha app']);
+    expect(visible()).toEqual(['Lead', 'Write docs', 'Alpha app']);
   });
 
   it('takes a card away on arriving where its wait is in view, and does not show it again after', () => {
@@ -708,16 +681,16 @@ describe('the notice feed', () => {
       alphaApproval,
     ];
     render({ allNeeds: waits });
-    expect(mounted.shown()).toEqual(['Alpha app', 'Lead', 'Write docs', 'Fix login']);
+    expect(visible()).toEqual(['Alpha app', 'Lead', 'Write docs', 'Fix login']);
     useShell.setState({ screen: 'sessions', sessionId: 'beta-login' });
     render();
-    expect(mounted.shown()).toEqual(['Alpha app', 'Lead', 'Write docs']);
+    expect(visible()).toEqual(['Alpha app', 'Lead', 'Write docs']);
     useShell.setState({ screen: 'trace', traceTab: 'runs', runsView: 'now' });
     render();
-    expect(mounted.shown()).toEqual(['Alpha app']);
+    expect(visible()).toEqual(['Alpha app']);
     useShell.setState({ screen: 'memory' });
     render({ allNeeds: [...waits] });
-    expect(mounted.shown()).toEqual(['Alpha app']);
+    expect(visible()).toEqual(['Alpha app']);
   });
 
   it('answers an approval from its card and tells why when the answer fails', async () => {
@@ -747,11 +720,11 @@ describe('the notice feed', () => {
       sessions: [session('beta-login', 'waiting'), session('beta-docs', 'waiting')],
       allNeeds: [approval('approval-1', 'beta-login'), askUser('approval-2', 'beta-docs')],
     });
-    expect(mounted.shown()).toEqual(['Write docs', 'Fix login']);
+    expect(visible()).toEqual(['Write docs', 'Fix login']);
     render({ allNeeds: [askUser('approval-2', 'beta-docs')] });
-    expect(mounted.shown()).toEqual(['Write docs']);
+    expect(visible()).toEqual(['Write docs']);
     render({ sessions: [session('beta-login', 'running'), session('beta-docs', 'running')] });
-    expect(mounted.shown()).toEqual([]);
+    expect(visible()).toEqual([]);
   });
 
   it("folds a third result of one kind into one card, counts the next, and opens the project's group", () => {
@@ -766,12 +739,12 @@ describe('the notice feed', () => {
       });
     ready(1);
     ready(2);
-    expect(mounted.shown()).toEqual(['title of b', 'title of a']);
+    expect(visible()).toEqual(['title of b', 'title of a']);
     ready(3);
-    expect(mounted.shown()).toEqual(['3 个会话可以审阅']);
+    expect(visible()).toEqual(['3 个会话可以审阅']);
     expect(card('3 个会话可以审阅')?.summary).toBe(zh('data.noticeTiers.allPassed'));
     ready(4);
-    expect(mounted.shown()).toEqual(['4 个会话可以审阅']);
+    expect(visible()).toEqual(['4 个会话可以审阅']);
     useCurrentProject.setState({ projectId: 'alpha' });
     card('4 个会话可以审阅')!.open!();
     expect(useCurrentProject.getState().projectId).toBe('beta');
@@ -779,16 +752,16 @@ describe('the notice feed', () => {
     useBoard.setState({ events: [event('turn.completed', 'turn-login')] });
     render();
     vi.advanceTimersByTime(TURN_END_HOLD_MS);
-    expect(mounted.shown()).toEqual(['Fix login', '4 个会话可以审阅']);
+    expect(visible()).toEqual(['Fix login', '4 个会话可以审阅']);
   });
 
   it('shows the card of a wait again when it leaves the list and comes back', () => {
     render({ allNeeds: [approval('approval-1', 'beta-login')] });
-    expect(mounted.shown()).toEqual(['Fix login']);
+    expect(visible()).toEqual(['Fix login']);
     render({ allNeeds: [] });
-    expect(mounted.shown()).toEqual([]);
+    expect(visible()).toEqual([]);
     render({ allNeeds: [approval('approval-1', 'beta-login')] });
-    expect(mounted.shown()).toEqual(['Fix login']);
+    expect(visible()).toEqual(['Fix login']);
   });
 
   it('folds only the results of one project together', () => {
@@ -811,7 +784,7 @@ describe('the notice feed', () => {
     render();
     useBoard.setState({ events: [...events, merged('alpha-api', 'alpha')] });
     render();
-    expect(mounted.shown()).toEqual(['Ship API', 'Write docs', 'Fix login']);
+    expect(visible()).toEqual(['Ship API', 'Write docs', 'Fix login']);
   });
 
   it('shows no card in the quiet hours', async () => {
@@ -842,7 +815,7 @@ describe('the notice feed', () => {
     });
     useBoard.setState({ events: [event('turn.completed', 'turn-login')] });
     render({ sessions: [session('a', 'ready')] });
-    expect(mounted.shown()).toEqual([]);
+    expect(visible()).toEqual([]);
     notices.unmount();
   });
 });

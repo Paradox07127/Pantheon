@@ -160,17 +160,22 @@ export function deferred<T>() {
 /**
  * React with its hooks run by `HookHost`, for `vi.mock('react', async (actual) =>
  * (await import('./web-hook-host.js')).reactMock(actual))`; `layoutEffect` runs
- * `useLayoutEffect` as `useEffect`; `useId` makes every `useId()` return that string.
+ * `useLayoutEffect` as `useEffect`, or never with `'skip'`; `useId` makes every `useId()` return
+ * that string.
  */
 export async function reactMock(
   actual: () => Promise<object>,
-  options: { layoutEffect?: boolean; useId?: string } = {},
+  options: { layoutEffect?: boolean | 'skip'; useId?: string } = {},
 ) {
   const { useId } = options;
   return {
     ...(await actual()),
     ...hooks,
-    ...(options.layoutEffect ? { useLayoutEffect: hooks.useEffect } : {}),
+    ...(options.layoutEffect === 'skip'
+      ? { useLayoutEffect: () => {} }
+      : options.layoutEffect
+        ? { useLayoutEffect: hooks.useEffect }
+        : {}),
     ...(useId === undefined ? {} : { useId: () => useId }),
   };
 }
