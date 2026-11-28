@@ -20,7 +20,7 @@ export function isDevProcess(command, repo) {
 
 /** Whether a `ps` command line is the daemon the desktop bridge starts for this repo and dataDir. */
 export const ownsDaemon = (command, repo, dataDir) => {
-  const line = `node ${path.join(repo, 'apps/daemon/dist/main.js')} --data-dir ${dataDir}`;
+  const line = `node ${path.join(repo, 'apps/daemon/dist/main.js')} --data-dir ${path.resolve(dataDir)}`;
   return command === line || command === `${line} --allow-fixture`;
 };
 

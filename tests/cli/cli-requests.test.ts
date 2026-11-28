@@ -63,6 +63,12 @@ it.each([
     url: '/v1/commands',
     body: '{"type":"session.rename","from_session_id":"shell-session"}',
   },
+  {
+    args: ['command', '--json', '{"type": "session.rename",'],
+    method: 'POST',
+    url: '/v1/commands',
+    body: '{"type": "session.rename",',
+  },
 ])('sends $method $url for cli $args', async ({ args, session, method, url, body }) => {
   requests.length = 0;
   await run('node', [path.resolve('apps/cli/dist/index.js'), ...args, '--data-dir', dataDir], {

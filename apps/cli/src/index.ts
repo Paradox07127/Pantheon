@@ -142,14 +142,13 @@ try {
     }
     if (method === 'command' && !values.file && !values.json)
       throw new Error('--file or --json required');
-    let body: Record<string, unknown> | undefined;
+    let body: Record<string, unknown> | string | undefined;
     if (method === 'command') {
-      body = JSON.parse(values.json ?? readFileSync(values.file!, 'utf8')) as Record<
-        string,
-        unknown
-      >;
+      body = values.json ?? readFileSync(values.file!, 'utf8');
       const from_session_id = process.env.PANTHEON_SESSION_ID;
-      if (from_session_id !== undefined) body = { ...body, from_session_id };
+      // Without a session the bytes go unchanged, so the daemon reports invalid JSON itself.
+      if (from_session_id !== undefined)
+        body = { ...(JSON.parse(body) as Record<string, unknown>), from_session_id };
     }
     const response = await daemonRequest(daemon.url, url, {
       token: daemon.token,

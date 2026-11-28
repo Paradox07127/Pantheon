@@ -192,7 +192,7 @@ export async function daemonRequest<T = Record<string, unknown>>(
         ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }),
         'Content-Type': 'application/json',
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || typeof body === 'string' ? body : JSON.stringify(body),
       redirect: 'error',
       signal: AbortSignal.timeout(timeout),
     });

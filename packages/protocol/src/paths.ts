@@ -37,11 +37,13 @@ export function defaultDesktopUserDataDirectory(
 export const resolveDataDirectory = (given?: string): string =>
   path.resolve(given ?? process.env.PANTHEON_DATA_DIR ?? defaultDataDirectory());
 
-/** The desktop app's userData folder; inside PANTHEON_DATA_DIR when that is set. */
+/** The desktop app's userData folder; inside PANTHEON_DATA_DIR when that is set, unless Linux names it in PANTHEON_DESKTOP_DATA_DIR. */
 export const resolveDesktopUserDataDirectory = (): string =>
-  process.env.PANTHEON_DATA_DIR
-    ? path.join(path.resolve(process.env.PANTHEON_DATA_DIR), 'desktop')
-    : defaultDesktopUserDataDirectory();
+  process.platform === 'linux' && process.env.PANTHEON_DESKTOP_DATA_DIR
+    ? process.env.PANTHEON_DESKTOP_DATA_DIR
+    : process.env.PANTHEON_DATA_DIR
+      ? path.join(path.resolve(process.env.PANTHEON_DATA_DIR), 'desktop')
+      : defaultDesktopUserDataDirectory();
 
 /** What the running daemon writes to daemon.json in its data directory. */
 export interface DaemonManifest {

@@ -68,4 +68,18 @@ describe('resolved data directories', () => {
     vi.stubEnv('PANTHEON_DATA_DIR', undefined);
     expect(resolveDesktopUserDataDirectory()).toBe(defaultDesktopUserDataDirectory());
   });
+
+  it.runIf(process.platform === 'linux')(
+    'prefers PANTHEON_DESKTOP_DATA_DIR over PANTHEON_DATA_DIR on Linux',
+    () => {
+      vi.stubEnv('PANTHEON_DATA_DIR', '/scenario/state');
+      vi.stubEnv(
+        'PANTHEON_DESKTOP_DATA_DIR',
+        '/mnt/c/Users/someone/AppData/Roaming/Pantheon Desktop',
+      );
+      expect(resolveDesktopUserDataDirectory()).toBe(
+        '/mnt/c/Users/someone/AppData/Roaming/Pantheon Desktop',
+      );
+    },
+  );
 });

@@ -10,7 +10,9 @@ const mock = vi.hoisted(() => ({
   constructed: [] as unknown[][],
   home: '',
 }));
-vi.mock('node:child_process', () => ({ execFile: mock.exec }));
+vi.mock('node:child_process', () => ({
+  execFile: (...args: unknown[]) => (mock.exec(...args), {}),
+}));
 vi.mock('node:os', async (actual) => {
   const real = await actual<typeof import('node:os')>();
   const homedir = () => mock.home;

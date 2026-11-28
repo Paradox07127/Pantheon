@@ -86,6 +86,23 @@ it('owns only the daemon this repo starts for the given data directory', () => {
   ).toBe(false);
 });
 
+it('matches the resolved data directory the desktop passes to the daemon', () => {
+  expect(
+    ownsDaemon(
+      `node ${repo}/apps/daemon/dist/main.js --data-dir /data/state`,
+      repo,
+      '/data/state/',
+    ),
+  ).toBe(true);
+  expect(
+    ownsDaemon(
+      `node ${repo}/apps/daemon/dist/main.js --data-dir ${process.cwd()}/state`,
+      repo,
+      'state',
+    ),
+  ).toBe(true);
+});
+
 it('counts the sessions a restart would cut off', () => {
   expect(
     activeSessions({

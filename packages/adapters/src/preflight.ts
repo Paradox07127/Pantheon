@@ -35,15 +35,17 @@ export function readVersion(binary: string): Promise<string> {
     const child = execFile(
       binary,
       ['--version'],
-      { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL', env: nativeEnvironment() },
+      { encoding: 'utf8', timeout: 5000, env: nativeEnvironment() },
       (error, stdout) => finish(error, stdout.trim()),
     );
+    // A binary that reads stdin would otherwise wait for input that never comes.
+    child.stdin?.end();
     // execFile's own timeout waits for the child to close, which a child ignoring signals never does.
     if (!done)
       deadline = setTimeout(() => {
         child.kill('SIGKILL');
         finish(new Error(`${binary} --version did not finish in time`));
-      }, 5000);
+      }, 7000);
   });
 }
 
