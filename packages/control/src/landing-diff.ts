@@ -14,7 +14,7 @@ import {
 } from '@pantheon/domain';
 import type { DiffHunk, LandingDiff, LandingDiffFile } from '@pantheon/protocol';
 import type { ControlContext } from './context.js';
-import { PATCH_BOUND, checkedSource } from './source-git.js';
+import { PATCH_BOUND, checkedSource, numstatFiles } from './source-git.js';
 import { runGit, type GitResult } from './git.js';
 
 // Lockfiles are not here: a lockfile change can change what gets installed.
@@ -105,42 +105,43 @@ function splitListing(output: Buffer): [Buffer, Buffer | undefined] {
   return end === -1 ? [output, undefined] : [output.subarray(0, end + 1), output.subarray(end + 2)];
 }
 
-function landingFiles(listing: string): LandingDiffFile[] {
-  const tokens = listing.split('\0');
-  const files: LandingDiffFile[] = [];
-  let counted = 0;
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i]!;
-    if (token.startsWith(':')) {
-      const letter = token.split(' ').at(-1)![0];
-      const filePath = tokens[++i]!;
-      if (letter === 'R') {
-        files.push({
-          path: tokens[++i]!,
-          old_path: filePath,
-          status: 'renamed',
-          additions: null,
-          deletions: null,
-        });
-      } else {
-        files.push({
-          path: filePath,
-          status: letter === 'A' ? 'added' : letter === 'D' ? 'deleted' : 'modified',
-          additions: null,
-          deletions: null,
-        });
-      }
-      continue;
-    }
-    const [additions, deletions, name] = token.split('\t');
-    if (deletions === undefined) continue;
-    // A rename leaves the path empty and is followed by the old and the new path.
-    if (!name) i += 2;
-    const file = files[counted++]!;
-    file.additions = additions === '-' ? null : Number(additions);
-    file.deletions = deletions === '-' ? null : Number(deletions);
+/** The files of a `diff --raw --numstat -z` output and the text after its listing. */
+export function listedFiles(output: string): { files: LandingDiffFile[]; patch: string } {
+  // Raw entries, then numstat entries, then a NUL and the patch.
+  const tokens = output.split('\0');
+  let index = 0;
+  const raw: { letter: string; old_path: string | undefined; file: string }[] = [];
+  for (; tokens[index]?.startsWith(':'); index++) {
+    const letter = tokens[index]!.split(' ')[4]![0]!;
+    const old_path = letter === 'R' ? tokens[++index]! : undefined;
+    raw.push({ letter, old_path, file: tokens[++index]! });
   }
-  return files;
+  const numstatStart = index;
+  for (; /^(\d+|-)\t(\d+|-)\t/.test(tokens[index] ?? ''); index++)
+    // A rename leaves the path empty and is followed by the old and the new path.
+    if (/^(\d+|-)\t(\d+|-)\t$/.test(tokens[index]!)) index += 2;
+  const numstat = tokens.slice(numstatStart, index).join('\0');
+  const counts = new Map(
+    numstatFiles(Buffer.from(numstat)).map((file) => [file.path, file] as const),
+  );
+  const files = raw.map(({ letter, old_path, file }): LandingDiffFile => {
+    const counted = counts.get(file);
+    return {
+      path: file,
+      ...(letter === 'R' ? { old_path } : {}),
+      status:
+        letter === 'A'
+          ? 'added'
+          : letter === 'D'
+            ? 'deleted'
+            : letter === 'R'
+              ? 'renamed'
+              : 'modified',
+      additions: counted ? counted.additions : null,
+      deletions: counted ? counted.deletions : null,
+    };
+  });
+  return { files, patch: tokens.slice(index + 1).join('\0') };
 }
 
 const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
@@ -170,7 +171,7 @@ function patchPath(line: string): string | undefined {
 
 /** A null patch is a truncated one. */
 function landingResult(range: DiffRange, listing: string, patch: string | null): LandingDiff {
-  const files = landingFiles(listing);
+  const { files } = listedFiles(listing);
   const paths = new Set(files.map((file) => file.path));
   const truncated = patch === null;
   const hunks: DiffHunk[] = [];

@@ -25,6 +25,7 @@ import {
 } from '@pantheon/protocol';
 import { inside, projectAccess, userOnly, type ControlContext, type Handler } from './context.js';
 import { runGit } from './git.js';
+import { listedFiles } from './landing-diff.js';
 import {
   BOUND,
   PATCH_BOUND,
@@ -730,48 +731,15 @@ export async function repoWorkingDiff(
     output = await userRead(root, tracked());
     truncated = true;
   } else requireThat(whole.ok, 'workspace_read_failed', whole.output);
-  // Raw entries, then numstat entries, then a NUL and the patch.
-  const tokens = output.split('\0');
-  let index = 0;
-  const raw: { letter: string; old_path: string | undefined; file: string }[] = [];
-  for (; tokens[index]?.startsWith(':'); index++) {
-    const letter = tokens[index]!.split(' ')[4]![0]!;
-    const old_path = letter === 'R' ? tokens[++index]! : undefined;
-    raw.push({ letter, old_path, file: tokens[++index]! });
-  }
-  const numstatStart = index;
-  for (; /^(\d+|-)\t(\d+|-)\t/.test(tokens[index] ?? ''); index++)
-    // A rename leaves the path empty and is followed by the old and the new path.
-    if (/^(\d+|-)\t(\d+|-)\t$/.test(tokens[index]!)) index += 2;
-  const numstat = tokens.slice(numstatStart, index).join('\0');
+  const listing = listedFiles(output);
   if (!truncated) {
-    patch = tokens.slice(index + 1).join('\0');
+    patch = listing.patch;
     if (Buffer.byteLength(patch) > PATCH_BOUND) {
       patch = '';
       truncated = true;
     }
   }
-  const counts = new Map(
-    numstatFiles(Buffer.from(numstat)).map((file) => [file.path, file] as const),
-  );
-  const files: RepoWorkingDiffFile[] = [];
-  for (const { letter, old_path, file } of raw) {
-    const counted = counts.get(file);
-    files.push({
-      path: file,
-      ...(letter === 'R' ? { old_path } : {}),
-      status:
-        letter === 'A'
-          ? 'added'
-          : letter === 'D'
-            ? 'deleted'
-            : letter === 'R'
-              ? 'renamed'
-              : 'modified',
-      additions: counted ? counted.additions : null,
-      deletions: counted ? counted.deletions : null,
-    });
-  }
+  const files: RepoWorkingDiffFile[] = listing.files;
   if (untracked) {
     // An index holding only the untracked files, as intent to add, diffs them all as new files in one run.
     const scratch = mkdtempSync(path.join(tmpdir(), 'pantheon-untracked-'));
