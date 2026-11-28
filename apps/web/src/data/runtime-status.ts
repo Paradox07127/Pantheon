@@ -7,7 +7,7 @@ import { failureText, reasonText } from './needs-you';
 import { readQuery } from './workbench-sessions';
 import type { DaemonEvent } from './sync';
 
-export type RuntimeStatusRead =
+type RuntimeStatusRead =
   | { state: 'loading' }
   | { state: 'ready'; statuses: RuntimeStatus[] }
   | { state: 'failed'; text: string };
@@ -43,7 +43,7 @@ export const supports = (status: RuntimeStatus, capability: string) =>
   status.capabilities?.[capability]?.status === 'supported';
 
 /** Why the runtime cannot hold a session of this kind; null when it can, the status lists no capabilities or isolation is waived. */
-export function kindReason(status: RuntimeStatus, kind: SessionKind): string | null {
+function kindReason(status: RuntimeStatus, kind: SessionKind): string | null {
   // The daemon's admission skips the isolation checks for a runtime its settings allow without them.
   if (!status.capabilities || status.unverified_isolation === true) return null;
   if (kind === 'writer')
@@ -139,7 +139,7 @@ let statusForced: Promise<void> | null = null;
 let statusPlain: { done: Promise<void>; seen: number } | null = null;
 
 /** The runtimes a read lists, in display order, and why each cannot start a session (of `kind` when given). */
-export function runtimeChoices(
+function runtimeChoices(
   read: RuntimeStatusRead,
   kind?: SessionKind,
 ): { runtimes: readonly string[]; unavailable: Readonly<Record<string, string>> } {
@@ -219,13 +219,13 @@ export function useRuntimeStatus(kind?: SessionKind) {
   };
 }
 
-export type ConnectionsRead =
+type ConnectionsRead =
   | { state: 'loading' }
   | ({ state: 'ready' } & Pick<ConnectionsStatus, 'github'> &
       Partial<Omit<ConnectionsStatus, 'github'>>)
   | { state: 'failed'; text: string };
 
-export async function readConnections(refresh: boolean): Promise<ConnectionsRead> {
+async function readConnections(refresh: boolean): Promise<ConnectionsRead> {
   if (!window.pantheon) return { state: 'failed', text: reasonText('bridge_unavailable') };
   const result = await readQuery('connections.status', refresh ? { refresh: 'true' } : {});
   if (!result.ok) return { state: 'failed', text: failureText(result.error) };

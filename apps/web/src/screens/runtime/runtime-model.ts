@@ -66,7 +66,7 @@ export function sessionFacts(
   return facts;
 }
 
-export interface EndedSession {
+interface EndedSession {
   node: RunNode;
   /** Its last activity, epoch ms. */
   at: number;

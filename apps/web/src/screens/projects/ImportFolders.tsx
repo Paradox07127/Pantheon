@@ -41,7 +41,7 @@ export const EXCLUDED_TEXT: Record<NonNullable<ImportCandidate['excluded']>, str
   },
 };
 
-export type FolderImport = ReturnType<typeof useFolderImport>;
+type FolderImport = ReturnType<typeof useFolderImport>;
 
 /** Which found folders are checked, and opening folders as projects one at a time. */
 export function useFolderImport(

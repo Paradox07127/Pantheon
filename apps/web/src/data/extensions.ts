@@ -17,7 +17,7 @@ export type Runtime = string;
 
 /** Override fields that list identifiers; skill IDs are runtime-specific. */
 export type ListField = 'disabled_mcp_servers' | 'disabled_plugins' | 'disabled_skills';
-export type FlagField = 'disable_apps' | 'disable_hooks';
+type FlagField = 'disable_apps' | 'disable_hooks';
 const LIST_FIELDS: readonly ListField[] = [
   'disabled_mcp_servers',
   'disabled_plugins',
@@ -82,7 +82,7 @@ export type Lock = { reason: 'machine_off' } | { reason: 'plugin'; plugin: strin
 /** An inventory item and whether the project's sessions load it. */
 export type Loaded<T> = T & { loaded: boolean; lock: Lock | null };
 
-export interface LoadState {
+interface LoadState {
   mcp_servers: Loaded<ExtensionInventory['mcp_servers'][number]>[];
   plugins: Loaded<ExtensionInventory['plugins'][number]>[];
   skills: Loaded<ExtensionInventory['skills'][number]>[];
@@ -215,7 +215,7 @@ export function setFlag(
 }
 
 /** One difference between two closing lists; entry is null for disable_apps and disable_hooks. */
-export interface SelectionChange {
+interface SelectionChange {
   field: ListField | FlagField | OpenField;
   entry: string | null;
   closed: boolean;
@@ -363,7 +363,7 @@ export function useInventories(project_id: string, refresh = 0) {
 
 export type McpServerState = NonNullable<McpStatus['servers']>[number];
 
-export async function readMcpStatus(
+async function readMcpStatus(
   project_id: string,
   runtime: string,
 ): Promise<BridgeResult<McpStatus>> {

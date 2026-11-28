@@ -64,7 +64,7 @@ const SURFACE: Record<StorySurface, string> = {
 
 const findingsTitle = () =>
   t({ id: 'sessions.panel.story.findings', defaultMessage: 'Review findings' });
-export const outOfScopeText = () =>
+const outOfScopeText = () =>
   t({ id: 'sessions.panel.story.outOfScope', defaultMessage: 'Out of scope' });
 const expandText = (id: string) =>
   t({ id: 'sessions.panel.story.expand', defaultMessage: 'Expand {id}' }, { id });

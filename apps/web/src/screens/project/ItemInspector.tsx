@@ -40,7 +40,7 @@ import {
 type Plan = NonNullable<ProjectPlanView['plan']>;
 
 /** The overlap read as the inspector needs it. */
-export interface OverlapRead {
+interface OverlapRead {
   read: ProjectOverlap | null;
   error: string | null;
   reload: () => void;

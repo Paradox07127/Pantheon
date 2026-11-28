@@ -3,7 +3,7 @@ import { t } from '../../i18n';
 import { stepZoom, ZOOM_MAX, ZOOM_MIN } from './graph-focus';
 import './memory-graph-interact.css';
 
-export interface GraphZoomProps {
+interface GraphZoomProps {
   zoom: number;
   onZoom(zoom: number): void;
   onFit(): void;

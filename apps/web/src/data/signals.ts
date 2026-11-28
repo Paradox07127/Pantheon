@@ -15,7 +15,7 @@ const isSignals = (value: unknown): boolean =>
  * without changing its state. A branch landing writes no event of its own; its worktree's removal
  * follows its end.
  */
-export const SIGNAL_KINDS: ReadonlySet<string> = new Set([
+const SIGNAL_KINDS: ReadonlySet<string> = new Set([
   'signal.opened',
   'signal.escalated',
   'signal.resolved',

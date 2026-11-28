@@ -95,7 +95,7 @@ function groupOf(s: WorkbenchSession, unread: (s: WorkbenchSession) => boolean):
   return 'ended';
 }
 
-export type SessionSort = 'activity' | 'created' | 'title';
+type SessionSort = 'activity' | 'created' | 'title';
 
 /**
  * What a listed session is to the list's type filter: a main agent, one a session spawned, a
@@ -127,7 +127,7 @@ export interface SessionListView {
 export const keptByView = (s: WorkbenchSession, view: SessionListView): boolean =>
   !view.hiddenTypes?.includes(sessionType(s)) && !view.hiddenRuntimes?.includes(s.runtime);
 
-export const DEFAULT_SESSION_VIEW: SessionListView = {
+const DEFAULT_SESSION_VIEW: SessionListView = {
   grouping: 'lead',
   sort: 'activity',
   archived: false,
@@ -239,14 +239,14 @@ export interface SessionMenuItem {
   reason?: string;
 }
 
-export interface SessionSubmenu {
+interface SessionSubmenu {
   label: string;
   items: SessionMenuItem[];
 }
 
 export type SessionMenuEntry = SessionMenuItem | SessionSubmenu;
 
-export interface SessionMenuContext {
+interface SessionMenuContext {
   unread?: boolean;
   /** The session's worktree on the board; null when the board names none. */
   workspace?: { id: string; path: string; base_sha?: string; removed_at?: number } | null;
@@ -595,7 +595,7 @@ export function worktreeReason(
   return null;
 }
 
-export interface SidebarRow {
+interface SidebarRow {
   session: WorkbenchSession;
   /** The sessions opened or forked from this one and from those, depth first, siblings sorted. */
   children: WorkbenchSession[];

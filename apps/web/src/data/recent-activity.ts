@@ -4,7 +4,7 @@ import type { SessionTurn } from './transcript';
 
 export type ActivityKind = 'merged' | 'merge_blocked' | 'failed' | 'completed' | 'cancelled';
 
-export interface ActivityRow {
+interface ActivityRow {
   id: string;
   session_id: string;
   kind: ActivityKind;

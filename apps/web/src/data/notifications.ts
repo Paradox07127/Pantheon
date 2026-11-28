@@ -121,10 +121,10 @@ export type DeliveryRules = Pick<AppSettings, 'attention_delivery' | 'quiet_hour
 // The rules the notices last read; none before the first read.
 let rules: DeliveryRules | null = null;
 
-export const getDeliveryRules = () => rules;
+const getDeliveryRules = () => rules;
 
 /** Whether a needs-you item or a notice of a kind sends its system notice now; every one does before the rules are read. */
-export const noticeNow = (
+const noticeNow = (
   item: { decision?: AttentionKind; created_at: number },
   r: DeliveryRules | null = rules,
   now = Date.now(),
@@ -134,7 +134,7 @@ export const noticeNow = (
     'now';
 
 /** Whether a notice about the session sends now: by the rule of its needs-you item, else of other. */
-export const sessionNoticeNow = (
+const sessionNoticeNow = (
   sessionId: string,
   items: readonly NeedsYouItem[] | null,
   r: DeliveryRules | null = rules,
@@ -186,7 +186,7 @@ function readEarlier(raw: string) {
  * The earlier per-event switches as the daemon's rules: a switched-off event waits for the brief;
  * turn ends and reviews follow other only when both were off.
  */
-export function earlierRules(raw: string): AppSettingsPatch {
+function earlierRules(raw: string): AppSettingsPatch {
   const earlier = readEarlier(raw);
   const on = (event: NoticeEvent) => earlier?.events?.[event]?.system !== false;
   const rule = (now: boolean): AttentionDelivery => (now ? 'now' : 'brief');
@@ -515,7 +515,7 @@ export function requestNotices(
  * One notice for the sessions of every project that became ready for review and whose rule is
  * now, naming the session when it is one; it opens that session, or else the first one's project.
  */
-export function reviewNotice(
+function reviewNotice(
   became: readonly { project_id: string; session: WorkbenchSession }[],
   board: BoardSnapshot | null,
   p: NotificationPrefs = getNotificationPrefs(),

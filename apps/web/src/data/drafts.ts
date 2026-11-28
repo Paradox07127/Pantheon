@@ -46,7 +46,7 @@ export type DraftWorkspace = 'worktree' | 'in_place';
 export type DraftStart = { branch: string } | { session_id: string };
 
 /** The runtime, backend, model and effort the new-session composer chose. */
-export interface DraftModel {
+interface DraftModel {
   runtime: string;
   backend: string | null;
   model: string | null;

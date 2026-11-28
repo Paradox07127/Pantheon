@@ -271,7 +271,7 @@ export interface SeqSegment extends Box {
   /** The `else`, `and` or `option` branches, each with the y of its divider. */
   branches: { label: string; y: number }[];
 }
-export interface SeqNote extends Box {
+interface SeqNote extends Box {
   lines: string[];
 }
 export interface SeqLayout {
@@ -614,7 +614,7 @@ export interface ClassLine {
   points: Point[];
   label_box?: Box;
 }
-export interface ClassNamespace extends Box {
+interface ClassNamespace extends Box {
   label: string;
   /** 0 for a top-level namespace. */
   depth: number;

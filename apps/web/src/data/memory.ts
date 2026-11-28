@@ -34,7 +34,7 @@ export function useMemoryQuery<T>(
 }
 
 /** One memory entry a turn was given; `version` counts committed versions of its key, none for a draft. */
-export interface MemoryTurnItem {
+interface MemoryTurnItem {
   id: string;
   key: string;
   title: string;

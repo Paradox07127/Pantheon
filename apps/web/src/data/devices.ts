@@ -5,7 +5,7 @@ import { failureText, reasonText } from './needs-you';
 import type { DaemonEvent } from './sync';
 import { readQuery } from './workbench-sessions';
 
-export type DevicesRead =
+type DevicesRead =
   | { state: 'loading' }
   | { state: 'ready'; devices: DeviceListItem[] }
   | { state: 'failed'; text: string };

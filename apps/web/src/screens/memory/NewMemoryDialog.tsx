@@ -53,7 +53,7 @@ export interface MemoryProposal {
 
 type SavedDraft = { id: string; revision: number | null };
 
-export type SaveOutcome =
+type SaveOutcome =
   | { ok: true; id: string }
   /** `id` and `revision` are the draft that was saved when only the confirmation failed. */
   | ({ ok: false; error: string } & Partial<SavedDraft>);

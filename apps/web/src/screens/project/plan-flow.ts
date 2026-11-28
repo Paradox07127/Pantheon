@@ -16,8 +16,8 @@ const BUCKET_STATUS: Partial<Record<PlanBucket, GraphStatus>> = {
 };
 
 /** An edge from a landed item is solid, one from an item still to land dashed. */
-export const LANDED_EDGE = 'main';
-export const PENDING_EDGE = 'async';
+const LANDED_EDGE = 'main';
+const PENDING_EDGE = 'async';
 
 /** The legend's names of the two edge styles. */
 export const flowEdgeNames = () => ({

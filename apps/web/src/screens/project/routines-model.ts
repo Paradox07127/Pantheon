@@ -45,7 +45,7 @@ export function draftOf(routine: RoutineInput | null): RoutineDraft {
 }
 
 // The daemon puts the routine's last wake, or its save time, in place of {since}; jq fails on an empty list, so no new issue wakes no one.
-export const GITHUB_ISSUES_ARGV = [
+const GITHUB_ISSUES_ARGV = [
   'gh',
   'issue',
   'list',
@@ -79,7 +79,7 @@ export function githubIssuesDraft(): RoutineDraft {
 }
 
 /** One argument per line, as typed; only the empty line after a final newline is dropped. */
-export const argvOf = (text: string): string[] => {
+const argvOf = (text: string): string[] => {
   const lines = text.split('\n');
   if (lines.at(-1) === '') lines.pop();
   return lines;

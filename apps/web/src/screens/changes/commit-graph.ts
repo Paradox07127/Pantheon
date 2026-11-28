@@ -1,7 +1,7 @@
 import type { RepoCommit } from '@pantheon/protocol';
 
 /** Columns past this many share the last one. */
-export const MAX_COLUMNS = 8;
+const MAX_COLUMNS = 8;
 
 /** A line from a commit's row down to one of its parents. */
 export interface GraphEdge {

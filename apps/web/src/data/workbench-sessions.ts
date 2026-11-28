@@ -456,7 +456,7 @@ export function sessionScope(
  * The current list with the sessions in `ids` (null: all) taken from the fresh read; other rows take
  * it only where it differs, as outside edits send no event. Rows the fresh read lacks are dropped.
  */
-export function mergeSessions(
+function mergeSessions(
   current: readonly WorkbenchSession[],
   fresh: readonly WorkbenchSession[],
   ids: ReadonlySet<string> | null,

@@ -24,7 +24,7 @@ export const useRepoWorkingDiff = (projectId: string | null) =>
 // Their message is git's own output: a failed hook, a rejected push.
 const GIT_OUTPUT = ['commit_failed', 'push_rejected', 'push_failed'];
 
-export function localErrorText(error: { code: string; message: string }): string {
+function localErrorText(error: { code: string; message: string }): string {
   if (GIT_OUTPUT.includes(error.code)) return error.message;
   if (error.code === 'no_remote')
     return t({

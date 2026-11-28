@@ -39,7 +39,7 @@ export const ROLE_LABEL: Record<SessionRole, string> = {
 
 export const roleColor = (role: SessionRole): string => `var(--series-${ROLES.indexOf(role) + 1})`;
 
-export interface RoleBar {
+interface RoleBar {
   role: SessionRole;
   label: string;
   /** Shares of the longest bar. */
@@ -74,7 +74,7 @@ export type UsageMetric = 'tokens' | 'turns';
 export const metricValue = (row: RoleUsage, metric: UsageMetric): number =>
   metric === 'tokens' ? tokens(row) : row.turns;
 
-export interface StackPart {
+interface StackPart {
   role: SessionRole;
   value: number;
 }

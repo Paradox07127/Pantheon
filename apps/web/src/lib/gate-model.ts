@@ -54,7 +54,7 @@ export interface TrackCell {
   exit_code: number | null;
 }
 
-export interface TrackRow {
+interface TrackRow {
   /** The name and its occurrence in a run, so commands that share a name keep their own rows. */
   key: string;
   name: string;

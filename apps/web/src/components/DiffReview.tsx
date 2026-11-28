@@ -61,7 +61,7 @@ const bare = (lines: DiffLine[], kind: DiffLine['kind']) =>
     .filter((text) => text !== '');
 
 /** The hunk's removed and added lines are the same once whitespace and blank lines are dropped. */
-export function onlyWhitespace(hunk: DiffHunk): boolean {
+function onlyWhitespace(hunk: DiffHunk): boolean {
   const del = bare(hunk.lines, 'del'),
     add = bare(hunk.lines, 'add');
   return del.length === add.length && del.every((text, i) => text === add[i]);
@@ -116,7 +116,7 @@ export function DiffStat({ additions, deletions }: { additions: number; deletion
 }
 
 /** Split view rows by line index: a run of removed lines beside the added run after it, context on both sides. */
-export function sideBySide(lines: NumberedLine[]) {
+function sideBySide(lines: NumberedLine[]) {
   const rows: { old: number | null; new: number | null }[] = [];
   for (let i = 0; i < lines.length;) {
     if (lines[i]!.kind === 'ctx') {

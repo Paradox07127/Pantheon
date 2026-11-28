@@ -705,7 +705,7 @@ const NO_PANELS: readonly Panel[] = [];
 const SPLIT_PANE_MIN = 480;
 
 /** Whether the main area has room for two sessions side by side. */
-export const splitFits = (main: number): boolean => main >= 2 * SPLIT_PANE_MIN;
+const splitFits = (main: number): boolean => main >= 2 * SPLIT_PANE_MIN;
 
 /** The head of a pane of two sessions side by side: its state, source, title, actions and close. */
 function SplitHead(props: {

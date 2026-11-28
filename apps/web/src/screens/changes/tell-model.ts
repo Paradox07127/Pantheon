@@ -4,7 +4,7 @@ import { composeState } from '../../data/transcript';
 import { t } from '../../i18n';
 import { messageCommand } from '../sessions/thread-model';
 
-export interface TellState {
+interface TellState {
   type: 'session.send' | 'session.steer';
   enabled: boolean;
   reason: string | null;

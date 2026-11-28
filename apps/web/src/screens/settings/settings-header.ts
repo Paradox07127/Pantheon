@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import type { SettingsPage } from './view';
 
-export interface PageHeader {
+interface PageHeader {
   /** The page's own controls at the header's end, before the close. */
   tools?: ComponentType;
 }

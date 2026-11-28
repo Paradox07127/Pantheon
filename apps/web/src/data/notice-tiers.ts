@@ -33,7 +33,7 @@ export interface WatchWord {
 export type Decision = 'approve' | 'reject';
 
 /** A card that needs the user, named by what it waits on. */
-export interface NeedsCard {
+interface NeedsCard {
   /** The event whose in-app choice the card follows. */
   event: NoticeEvent;
   session_id: string | null;
@@ -41,7 +41,7 @@ export interface NeedsCard {
 }
 
 /** The results that fold into one card when they pile up. */
-export type ResultGroup = 'done' | 'review' | 'merged';
+type ResultGroup = 'done' | 'review' | 'merged';
 
 export interface ResultCard {
   /** null for a failure, which never folds. */

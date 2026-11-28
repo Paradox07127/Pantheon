@@ -11,7 +11,7 @@ export type GraphSpec = Omit<DrawnSpec, 'nodes'> & {
 type GraphNode = GraphSpec['nodes'][number];
 export type NodeKind = NonNullable<GraphNode['kind']>;
 export type EdgeStyle = NonNullable<GraphSpec['edges'][number]['style']>;
-export type Direction = NonNullable<GraphSpec['direction']>;
+type Direction = NonNullable<GraphSpec['direction']>;
 
 export interface Point {
   x: number;
@@ -86,7 +86,7 @@ const textWidth = (text: string, size: number, narrow: number): number =>
   [...text].reduce((width, c) => width + (c.charCodeAt(0) > 0x2e7f ? size : narrow), 0);
 
 /** A detail line's height, and the room a status dot and its gap take before the title. */
-export const DETAIL_LINE = 16;
+const DETAIL_LINE = 16;
 const STATUS_DOT = 8 + 4;
 
 /** The title's width, with the status dot before it. */

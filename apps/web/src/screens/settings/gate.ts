@@ -22,9 +22,9 @@ export type GateRow = {
   skippable: boolean;
 };
 
-export type RowCheck = { argv: string[] | null; errors: string[] };
+type RowCheck = { argv: string[] | null; errors: string[] };
 
-export type GateCheck = {
+type GateCheck = {
   rows: RowCheck[];
   status: 'invalid' | 'unchanged' | 'ready';
   commands: GateCommand[] | null;

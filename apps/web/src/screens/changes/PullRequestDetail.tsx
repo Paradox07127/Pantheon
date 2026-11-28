@@ -83,14 +83,14 @@ function checkCountText(state: Check['state'], count: number): string {
 }
 
 /** Failed checks first, then running, passed and skipped; GitHub's order within each. */
-export const orderedChecks = (checks: readonly Check[]) =>
+const orderedChecks = (checks: readonly Check[]) =>
   CHECK_ORDER.flatMap((state) => checks.filter((c) => c.state === state));
 
 const where = (thread: Thread) =>
   thread.line === null ? thread.path : `${thread.path}:${thread.line}`;
 
 // Prompts stay in English whatever the interface language is.
-export const reviewPrompt = (pull: GithubPullDetail, threads: readonly Thread[]) =>
+const reviewPrompt = (pull: GithubPullDetail, threads: readonly Thread[]) =>
   [
     `Address these unresolved review comments on pull request #${pull.number} (${pull.head} into ${pull.base}):`,
     ...threads.map(

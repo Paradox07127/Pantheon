@@ -55,9 +55,7 @@ const slashed = (path: string): string => (path.endsWith('/') ? path : `${path}/
 const parentOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || '/';
 
 /** The folder the field names and the filter on its folders; `~/work/pa` browses `~/work` for `pa`. */
-export function parseFolderInput(
-  input: string,
-): { dir: string; prefix: string; filter: string } | null {
+function parseFolderInput(input: string): { dir: string; prefix: string; filter: string } | null {
   if (input.trim() === '') return null;
   const at = input.lastIndexOf('/');
   if (at < 0)

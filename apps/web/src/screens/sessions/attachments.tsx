@@ -63,7 +63,7 @@ const tooMany = () =>
   );
 
 /** A pasted or dropped file that is uploading or whose upload failed. */
-export interface PendingFile {
+interface PendingFile {
   id: string;
   file: File;
   state: 'uploading' | 'failed';

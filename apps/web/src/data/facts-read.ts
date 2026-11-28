@@ -44,7 +44,7 @@ export function factsRefresher(send: (project_id: string) => Promise<BridgeResul
 }
 
 /** Measures the project now; the result comes back once the new snapshot is stored. */
-export const measureFacts = (project_id: string) =>
+const measureFacts = (project_id: string) =>
   runCommand('project.facts.refresh', { project_id }, null);
 
 const refreshOnOpen = factsRefresher(measureFacts);

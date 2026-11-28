@@ -74,7 +74,7 @@ async function send(
   return result.ok ? { value: result.value } : { failure: reasonText(result.error.code) };
 }
 
-export interface ReviewRecordsProps {
+interface ReviewRecordsProps {
   reviews: RuntimeReviewHistory[];
   /** The findings of the shown window; a cited finding outside it is left out. */
   findings: RuntimeFinding[];

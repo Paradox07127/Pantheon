@@ -15,7 +15,7 @@ export const quotaWindowName = (window: string) => {
 /** The used share kept within 0 to 100, for the bar. */
 export const quotaUsed = (w: QuotaWindow) => Math.min(Math.max(w.used_percent, 0), 100);
 
-export interface RuntimeQuota {
+interface RuntimeQuota {
   runtime: string;
   /** The share used of its most used window, rounded. */
   percent: number;

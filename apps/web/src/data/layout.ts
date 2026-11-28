@@ -12,7 +12,7 @@ export const TERMINAL_HEIGHT_KEY = 'pantheon.terminal-height';
 /** The thread keeps at least this much beside the inspector column, else the inspector is a sheet. */
 export const THREAD_MIN = 360;
 
-export interface SidebarLayout {
+interface SidebarLayout {
   collapsed: boolean;
   width: number;
 }
@@ -78,7 +78,7 @@ export function sidebarDrag(width: number, now: SidebarLayout): SidebarLayout {
 }
 
 /** The widest the inspector gets beside a main area this wide; the thread keeps THREAD_MIN. */
-export function inspectorMax(main: number): number {
+function inspectorMax(main: number): number {
   return Math.max(INSPECTOR.min, Math.min(INSPECTOR.max, Math.floor(main / 2), main - THREAD_MIN));
 }
 
@@ -179,7 +179,7 @@ export type ReadingWidth = 680 | 760 | 960 | 'none';
 export const TEXT_SIZE = { min: 11, max: 20, initial: 13 } as const;
 /** The named text sizes, in px. */
 export const TEXT_PRESETS = { small: 12, standard: 13, large: 15 } as const;
-export const LINE_HEIGHTS: readonly LineHeight[] = ['compact', 'standard', 'relaxed'];
+const LINE_HEIGHTS: readonly LineHeight[] = ['compact', 'standard', 'relaxed'];
 export const READING_WIDTHS: readonly ReadingWidth[] = [680, 760, 960, 'none'];
 
 const sizeIn = (value: unknown, range: { min: number; max: number }): value is number =>
@@ -442,7 +442,7 @@ export function accentCss(accent: Accent, system: string | null = systemAccent):
 }
 
 /** Puts the accent's tokens in one style element; the default takes it away. */
-export function applyAccent(accent: Accent, doc: Document = document) {
+function applyAccent(accent: Accent, doc: Document = document) {
   const css = accentCss(accent);
   let style = doc.getElementById('pt-accent');
   if (css === null) {

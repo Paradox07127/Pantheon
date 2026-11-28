@@ -31,7 +31,7 @@ export function useChangeStoryDiff(
   );
 }
 
-export type RevertPatchResult =
+type RevertPatchResult =
   { ok: true; path: string; commands: string[] } | { ok: false; error: string };
 
 /** Writes the card's hunks as a patch and returns the commands that reverse it in the source. */

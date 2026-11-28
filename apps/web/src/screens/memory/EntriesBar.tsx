@@ -15,7 +15,7 @@ import {
 } from './NewMemoryDialog';
 import './entries-page.css';
 
-export type EntriesState = 'active' | 'draft' | 'archived';
+type EntriesState = 'active' | 'draft' | 'archived';
 
 export interface EntriesFilters {
   state: EntriesState;

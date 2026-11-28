@@ -6,7 +6,7 @@ import { t } from '../i18n';
 
 export type ShortcutScope = 'app' | 'projects' | 'list' | 'trace' | 'composer' | 'dialog';
 
-export interface Shortcut {
+interface Shortcut {
   id: string;
   /** In aria-keyshortcuts notation; Meta is ⌘ on macOS and Ctrl elsewhere. '' is no keys. */
   keys: string;
@@ -711,7 +711,7 @@ export const shortcutMatches = (id: ShortcutId, e: KeyEvent): boolean =>
  * The desktop app's menu owns these keys and sends them as menu actions instead.
  * The shortcut sheet's ? has no modifier, so no menu accelerator can hold it and the page keeps it.
  */
-export const MENU_SHORTCUTS: readonly ShortcutId[] = [
+const MENU_SHORTCUTS: readonly ShortcutId[] = [
   'new',
   'open-project',
   'settings',

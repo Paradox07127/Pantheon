@@ -74,7 +74,7 @@ const NO_PROJECTS: readonly never[] = [];
 const KEPT: readonly Screen[] = ['sessions', 'project', 'changes', 'trace', 'memory', 'projects'];
 
 /** Whether the screen belongs to a project that is not there. */
-export function showsMissingProject(screen: Screen, current: string | null): boolean {
+function showsMissingProject(screen: Screen, current: string | null): boolean {
   if (screen === 'projects') return false;
   return current === null;
 }

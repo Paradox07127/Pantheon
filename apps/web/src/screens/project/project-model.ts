@@ -53,7 +53,7 @@ export const takingTurns = (sessions: readonly WorkbenchSession[]): number =>
       s.last_turn?.state === 'running',
   ).length;
 
-export interface StatusCount {
+interface StatusCount {
   key: 'running' | 'waiting' | 'ready' | 'failed' | 'today';
   label: string;
   /** null until the summary is read. */
@@ -173,7 +173,7 @@ export function planBucket(item: ShownPlanItem): PlanBucket {
   return 'active';
 }
 
-export interface MilestoneCount {
+interface MilestoneCount {
   landed: number;
   total: number;
   /** The non-zero parts of the bar, in bar order. */
@@ -271,9 +271,9 @@ const STAGE_NAME: Record<ShownPlanItem['stage'], () => string> = {
   abandoned: () => t({ id: 'project.plan.stage.abandoned', defaultMessage: 'Abandoned' }),
 };
 
-export type StageCell = 'done' | 'current' | 'empty';
+type StageCell = 'done' | 'current' | 'empty';
 
-export interface PlanStage {
+interface PlanStage {
   name: string;
   label: string;
   /** One per stage from plan to merge. */
@@ -351,7 +351,7 @@ export const dependencyLabel = (ups: readonly Upstream[]): string =>
     },
   );
 
-export interface Overlap {
+interface Overlap {
   sessionId: string;
   paths: readonly string[];
 }
@@ -396,7 +396,7 @@ export function overlapText(
 /** How many of an overlap's files the inspector lists before it counts the rest. */
 export const SHOWN_PATHS = 5;
 
-export interface AcceptAction {
+interface AcceptAction {
   /** What the button sends as accepted. */
   accepted: boolean;
   label: string;

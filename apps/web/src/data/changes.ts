@@ -46,15 +46,15 @@ export function useReview(reviewId: string | null) {
 }
 
 /** The files the guide lists by risk. */
-export const GUIDE_FILES = 8;
+const GUIDE_FILES = 8;
 
-export interface FileRisk {
+interface FileRisk {
   path: string;
   blocking: number;
   reports: number;
 }
 
-export interface ReviewGuideModel {
+interface ReviewGuideModel {
   /** Open blocking findings, in the review's order. */
   blocking: ReviewFinding[];
   /** Open findings that do not block. */
@@ -69,8 +69,7 @@ const isOpen = (finding: ReviewFinding): boolean =>
   (finding.status === 'open' || finding.status === 'stale') && !finding.resolution;
 
 /** The path of a `path:N`, `path:N:M` or `path:N-M` location; the whole location when it has no line. */
-export const locationPath = (location: string): string =>
-  location.replace(/:\d+(?::\d+|-\d+)?$/, '');
+const locationPath = (location: string): string => location.replace(/:\d+(?::\d+|-\d+)?$/, '');
 
 /** What to read first: open blocking findings, the count of reports, and the riskiest files. */
 export function reviewGuide(review: Pick<Review, 'findings'>): ReviewGuideModel {

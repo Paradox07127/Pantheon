@@ -25,7 +25,7 @@ export function useSize() {
   return [setEl, size] as const;
 }
 
-export interface TipRow {
+interface TipRow {
   label: string;
   value: string;
   swatch?: ReactNode;

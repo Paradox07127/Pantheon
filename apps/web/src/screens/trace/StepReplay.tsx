@@ -24,7 +24,7 @@ import { ReplayKeys, useReplayKeys } from './Replay';
 import { EmptyState } from '../../components/EmptyState';
 import './step-replay.css';
 
-export interface StepReplayProps {
+interface StepReplayProps {
   /** A Pantheon session; its id is its trace lane's key. */
   sessionId: string;
   projectId: string;

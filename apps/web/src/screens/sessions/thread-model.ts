@@ -38,7 +38,7 @@ export function turnLogin(s: WorkbenchSession): 'claude' | 'codex' | null {
   return s.runtime === 'claude' || s.runtime === 'codex' ? s.runtime : null;
 }
 
-export const PERMISSION_MODES: readonly {
+const PERMISSION_MODES: readonly {
   value: WorkbenchSession['permission_mode'];
   label: string;
 }[] = [
@@ -325,7 +325,7 @@ export type TurnStatusKind =
   | 'compacting'
   | 'ended';
 
-export type RetryReason = 'rate_limit' | 'overloaded' | 'network';
+type RetryReason = 'rate_limit' | 'overloaded' | 'network';
 
 export interface TurnStatus {
   kind: TurnStatusKind;
@@ -348,7 +348,7 @@ export interface TurnStatus {
 }
 
 /** The last sentence of the text's last line, which may still be growing. */
-export function newestSentence(text: string): string {
+function newestSentence(text: string): string {
   const line =
     text
       .split('\n')

@@ -113,7 +113,7 @@ function shortcutsSection(given: unknown): ShortcutOverrides | null {
 }
 
 /** The settings an export file holds; null when it is unreadable or any store in it is invalid. */
-export function readPersonalSettings(text: string): PersonalSettings | null {
+function readPersonalSettings(text: string): PersonalSettings | null {
   let file: unknown;
   try {
     file = JSON.parse(text);
@@ -170,7 +170,7 @@ export function importPersonalSettings(text: string): boolean {
   return true;
 }
 
-export const SETUP_DONE_KEY = 'pantheon.setup-done.v1';
+const SETUP_DONE_KEY = 'pantheon.setup-done.v1';
 
 const setupDone = storedValue({
   key: SETUP_DONE_KEY,

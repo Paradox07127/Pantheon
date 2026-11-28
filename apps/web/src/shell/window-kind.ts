@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 /** What this window shows: the whole app, one project, or one session alone. */
-export type ShownWindow =
+type ShownWindow =
   { kind: 'main' | 'project' } | { kind: 'session'; project_id: string; session_id: string };
 
 /** The desktop shell's context of this window; a page outside the desktop app is the main window. */

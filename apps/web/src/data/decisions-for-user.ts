@@ -24,7 +24,7 @@ const DECISION_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Local midnight of the range's first day, in Unix milliseconds. */
-export function rangeSince(range: DecisionRange, now: number): number {
+function rangeSince(range: DecisionRange, now: number): number {
   const day = new Date(now);
   return new Date(
     day.getFullYear(),
@@ -80,7 +80,7 @@ export function useDecisionsToday(projectIds: readonly string[]): Readonly<Recor
 }
 
 /** One row of the list, as text. */
-export interface DecisionRow {
+interface DecisionRow {
   key: string;
   kind: DecisionForUser['kind'];
   at: number;

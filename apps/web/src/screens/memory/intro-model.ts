@@ -1,6 +1,6 @@
 import type { ProjectIntro } from '@pantheon/domain';
 
-export interface TreeCell {
+interface TreeCell {
   /** The value's index in the input. */
   index: number;
   x: number;
@@ -70,9 +70,9 @@ export function squarify(values: readonly number[], width: number, height: numbe
 }
 
 /** The lowest commit count of each shade step: none, 1–3, 4–9, 10–19, 20 or more. */
-export const COMMIT_STEPS = [0, 1, 4, 10, 20] as const;
+const COMMIT_STEPS = [0, 1, 4, 10, 20] as const;
 
-export const commitStep = (commits: number): number =>
+const commitStep = (commits: number): number =>
   COMMIT_STEPS.filter((min) => commits >= min).length - 1;
 
 /** The share of the text colour mixed into the track at each step, in percent. */
@@ -90,7 +90,7 @@ export function stepRange(step: number): string {
   return next - 1 === min ? String(min) : `${min}–${next - 1}`;
 }
 
-export interface LanguagePart {
+interface LanguagePart {
   /** null stands for every language folded into the last part. */
   name: string | null;
   lines: number;
@@ -126,7 +126,7 @@ export const shellLine = (argv: readonly string[]): string =>
 
 type ArchSpec = NonNullable<ProjectIntro['architecture']>;
 
-export interface ArchEdge {
+interface ArchEdge {
   from: string;
   to: string;
   /** The graph also has the edge back; it is drawn with a head at each end. */
@@ -146,11 +146,11 @@ export function mergeEdges(edges: readonly { from: string; to: string }[]): Arch
 }
 
 /** Architecture node size, the gaps between columns and rows, and the space above and below. */
-export const ARCH_NODE = { w: 140, h: 44 } as const;
+const ARCH_NODE = { w: 140, h: 44 } as const;
 const ARCH_GAP = { x: 40, y: 22 } as const;
 const ARCH_PAD = 12;
 
-export interface ArchLayout {
+interface ArchLayout {
   width: number;
   height: number;
   nodes: (ArchSpec['nodes'][number] & { x: number; y: number })[];

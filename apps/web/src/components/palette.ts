@@ -23,7 +23,7 @@ export interface PaletteItem {
 /** The named groups of an empty search, in their order; actions and screens are both commands. */
 export type PaletteGroup = 'session' | 'project' | 'command' | 'file' | 'message';
 
-export interface Excerpt {
+interface Excerpt {
   before: string;
   match: string;
   after: string;
@@ -104,7 +104,7 @@ export function fileItem(path: string, open: (path: string) => void): PaletteIte
 }
 
 /** The excerpt on one line, from 16 characters before the match, with `…` where it was cut. */
-export function excerptAround(
+function excerptAround(
   excerpt: string,
   { start, length }: { start: number; length: number },
 ): Excerpt {

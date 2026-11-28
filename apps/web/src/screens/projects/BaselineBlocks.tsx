@@ -50,7 +50,7 @@ export function FindGate({ project_id }: { project_id: string }) {
 }
 
 /** What the daemon checks of a folder: its gate without the commands turned off. */
-export const baselinePlanned = (baseline: ProjectBaseline): PlannedCommands =>
+const baselinePlanned = (baseline: ProjectBaseline): PlannedCommands =>
   (baseline.result?.folders ?? []).map((folder) => ({
     root: folder.root,
     commands: folder.gate

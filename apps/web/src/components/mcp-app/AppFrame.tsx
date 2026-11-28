@@ -12,7 +12,7 @@ import { createAppHost, loadAppHost, type AppHostContext } from './host';
 import { hostStyles } from './host-styles';
 import './app-frame.css';
 
-export type AppDisplayMode = AppHostContext['displayMode'];
+type AppDisplayMode = AppHostContext['displayMode'];
 
 const MODES: AppDisplayMode[] = ['inline', 'fullscreen', 'pip'];
 const INLINE = { min: 120, initial: 240, max: 800 } as const;

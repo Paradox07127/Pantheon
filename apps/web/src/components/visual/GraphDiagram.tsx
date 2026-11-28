@@ -249,7 +249,7 @@ function StatusDot({ status, className }: { status: GraphStatus; className: stri
  * Counts of the node kinds, the colours given a meaning, the statuses and the edge styles the spec
  * uses, in legend order.
  */
-export function legendItems(spec: GraphSpec) {
+function legendItems(spec: GraphSpec) {
   const count = <T,>(
     values: readonly T[],
     of: (node: GraphSpec['nodes'][number]) => T | undefined,

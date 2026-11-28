@@ -3,12 +3,12 @@ import type { WorkbenchSession } from '@pantheon/protocol';
 import { useShell } from '../store';
 
 /** What the viewer has seen of one session. */
-export interface SeenRecord {
+interface SeenRecord {
   seen_at: string;
   manual_unread: boolean;
 }
 
-export type SeenRecords = Readonly<Record<string, SeenRecord>>;
+type SeenRecords = Readonly<Record<string, SeenRecord>>;
 
 const KEY = 'pantheon.unread.';
 

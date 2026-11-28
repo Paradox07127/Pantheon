@@ -25,7 +25,7 @@ import { layoutCommitGraph, type CommitGraphLayout } from './commit-graph';
 import './commit-history.css';
 
 /** Commits read per page of the log. */
-export const LOG_PAGE = 50;
+const LOG_PAGE = 50;
 
 const ROW = 30;
 const STEP = 14;

@@ -25,7 +25,7 @@ export function lines(text: string): string[] {
     .filter(Boolean);
 }
 
-export interface BriefDraft {
+interface BriefDraft {
   goal: string;
   goals: string;
   non_goals: string;

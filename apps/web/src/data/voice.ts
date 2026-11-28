@@ -17,11 +17,11 @@ export const VOICE_SILENCE_MS = 2000;
 /** A recording that has given no new text for this long finishes as if stopped. */
 export const VOICE_NO_TEXT_MS = 60_000;
 /** The engine says preparing even with its model in place; the row names it only after this. */
-export const VOICE_PREPARING_DELAY_MS = 400;
+const VOICE_PREPARING_DELAY_MS = 400;
 /** An engine level at or above this fills a bar. */
 const VOICE_LEVEL_FULL = 0.2;
 
-export type VoicePhase =
+type VoicePhase =
   | 'idle'
   | 'preparing'
   | 'listening'
@@ -49,7 +49,7 @@ export interface VoiceState {
   settingsError: string | null;
 }
 
-export type VoiceAction =
+type VoiceAction =
   | { type: 'start' }
   | { type: 'stop' }
   | { type: 'cancel' }

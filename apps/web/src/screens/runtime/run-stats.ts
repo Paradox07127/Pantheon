@@ -22,8 +22,8 @@ export interface RunFigures {
 }
 
 /** The now view's spark: calls per minute over the last ten minutes. */
-export const SPARK_BUCKETS = 10;
-export const SPARK_BUCKET_MS = 60_000;
+const SPARK_BUCKETS = 10;
+const SPARK_BUCKET_MS = 60_000;
 
 const CALL_KINDS = new Set<TraceSpan['kind']>(['llm', 'tool', 'subagent']);
 

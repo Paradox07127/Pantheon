@@ -2,7 +2,7 @@ import type { SignalIssue } from '../../data/signals';
 import { t } from '../../i18n';
 
 /** Resolved issues listed under the unresolved ones. */
-export const SHOWN_RESOLVED = 5;
+const SHOWN_RESOLVED = 5;
 
 const RANK: Record<SignalIssue['state'], number> = { escalated: 0, open: 1, resolved: 2 };
 

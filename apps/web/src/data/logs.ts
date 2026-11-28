@@ -28,7 +28,7 @@ function clip(value: string, max = 120): string {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
-export interface ContextShare {
+interface ContextShare {
   used: number;
   window: number | null;
   /** used / window, not capped at 1. */
@@ -44,7 +44,7 @@ export function contextShare(payload: unknown): ContextShare | null {
 }
 
 /** Token counts and cost of an agent.usage.updated payload; missing values are "—". */
-export function usageText(payload: unknown): string {
+function usageText(payload: unknown): string {
   const n = (key: string) => {
     const value = number(field(payload, key));
     return value === null ? '—' : value.toLocaleString(currentLocale());
@@ -227,7 +227,7 @@ export async function readEventHistory(
   }
 }
 
-export interface EventHistory {
+interface EventHistory {
   /** null until the first read succeeds for this key. */
   events: DaemonEvent[] | null;
   error: string | null;

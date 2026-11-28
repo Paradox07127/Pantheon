@@ -2,10 +2,10 @@ import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { toolState, type ToolItem, type ToolState, type Transcript } from '../../data/transcript';
 
-export type AppMode = 'inline' | 'pip' | 'fullscreen';
+type AppMode = 'inline' | 'pip' | 'fullscreen';
 
 /** The one interface of a session that shows outside the conversation. */
-export interface AppPlace {
+interface AppPlace {
   call: string;
   mode: 'pip' | 'fullscreen';
   /** A docked interface put back in the conversation; the session bar's switch docks it again. */

@@ -43,7 +43,7 @@ export interface RunForest {
   adhoc: RunNode[];
 }
 
-export interface RunStats {
+interface RunStats {
   duration_ms: number;
   tokens: number;
   /** Ended turns that reported no tokens; tokens leaves them out. */

@@ -14,7 +14,7 @@ import { useShell } from '../../store';
 import { sessionRow } from '../sessions/model';
 
 /** How many wakes show before the list is expanded. */
-export const SHOWN_WAKES = 5;
+const SHOWN_WAKES = 5;
 
 type Wake = ProjectResident['wakes'][number];
 
@@ -29,7 +29,7 @@ const wakeText = (wake: Wake) =>
         });
 
 /** The budget line: used against the limit, or that it ran out and stops the wakes. */
-export function budgetText(budget: ProjectResident['budget']): string {
+function budgetText(budget: ProjectResident['budget']): string {
   if (!budget) return t({ id: 'project.resident.noBudget', defaultMessage: 'No limit' });
   if (budget.reached_at !== undefined)
     return t({

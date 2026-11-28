@@ -16,7 +16,7 @@ const isRoutines = (value: unknown): boolean =>
   Array.isArray((value as Partial<ProjectRoutines> | null)?.routines);
 
 /** Events that change the routines, their last runs or their state; budget and resident set the state, and turns spend the budget while sessions closing end the resident. */
-export const ROUTINE_KINDS: ReadonlySet<string> = new Set([
+const ROUTINE_KINDS: ReadonlySet<string> = new Set([
   'routine.saved',
   'routine.removed',
   'routine.ran',

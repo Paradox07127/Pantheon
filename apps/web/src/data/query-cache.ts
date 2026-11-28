@@ -1,7 +1,7 @@
 import type { BridgeResult } from '@pantheon/protocol';
 
 /** The last accepted answer of one query and the read of it still out, if any. */
-export interface CachedQuery {
+interface CachedQuery {
   data: unknown;
   readAt: number | null;
   inflight?: Promise<BridgeResult<unknown>>;

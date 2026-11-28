@@ -2,7 +2,7 @@ import type { VisualContent } from '@pantheon/domain';
 import { currentLocale } from '../../i18n';
 
 export type TimelineSpec = Extract<VisualContent, { kind: 'timeline' }>['spec'];
-export type TimelineItem = TimelineSpec['items'][number];
+type TimelineItem = TimelineSpec['items'][number];
 
 export interface Box {
   x: number;
@@ -16,13 +16,13 @@ export interface TextLine {
   text: string;
   anchor: 'start' | 'middle' | 'end';
 }
-export interface LaidLane {
+interface LaidLane {
   id: string;
   label: TextLine;
   y: number;
   height: number;
 }
-export interface LaidEvent {
+interface LaidEvent {
   item: TimelineItem;
   /** The series colour, 1-6; 0 for an item outside every declared group. */
   series: number;
@@ -34,7 +34,7 @@ export interface LaidEvent {
   box: Box;
   at: string;
 }
-export interface LaidSpan {
+interface LaidSpan {
   item: TimelineItem;
   series: number;
   depth: number;

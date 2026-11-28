@@ -69,7 +69,7 @@ const STATE_LABEL: Record<CallState, string> = {
   },
 };
 
-export const VERB: Record<CallVerb, { icon: LucideIcon; label: string }> = {
+const VERB: Record<CallVerb, { icon: LucideIcon; label: string }> = {
   read: {
     icon: FileText,
     get label() {

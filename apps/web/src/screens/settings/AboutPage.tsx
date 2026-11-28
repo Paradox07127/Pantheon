@@ -14,7 +14,7 @@ import { ipcFailure } from './editors';
 import './about-page.css';
 
 /** The diagnostics as the desktop app and the daemon answer them now. */
-export async function gatherDiagnostics(): Promise<string> {
+async function gatherDiagnostics(): Promise<string> {
   const bridge = window.pantheon;
   const quiet = <T,>(read: () => Promise<T>) =>
     bridge

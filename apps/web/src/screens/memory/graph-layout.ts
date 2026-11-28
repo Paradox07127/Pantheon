@@ -5,7 +5,7 @@ export type GraphEdge = MemoryGraph['edges'][number];
 /** What the kind filter can hide: the three memory kinds and the three source kinds. */
 export type GraphKind = 'decision' | 'report' | 'note' | 'file' | 'url' | 'session';
 
-export interface GraphLayoutOptions {
+interface GraphLayoutOptions {
   /** The kinds to draw; null draws every kind. */
   kinds: ReadonlySet<GraphKind> | null;
   tags: boolean;

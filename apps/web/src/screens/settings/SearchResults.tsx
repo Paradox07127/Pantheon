@@ -7,7 +7,7 @@ import { SETTINGS_PAGES, useSettingsView } from './view';
 import { EmptyState } from '../../components/EmptyState';
 
 /** The text with each [start, end) range set in a <mark>. */
-export function HighlightText({ text, ranges }: { text: string; ranges: [number, number][] }) {
+function HighlightText({ text, ranges }: { text: string; ranges: [number, number][] }) {
   const parts: ReactNode[] = [];
   let at = 0;
   for (const [start, end] of ranges) {

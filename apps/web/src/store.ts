@@ -28,13 +28,13 @@ export type SplitPane = 'left' | 'right';
 export type ProjectScreen = Exclude<Screen, 'projects'>;
 
 /** Where the viewer last was in one project. */
-export interface ProjectPlace {
+interface ProjectPlace {
   screen: ProjectScreen;
   sessionId: string | null;
 }
 
 /** One step of back and forward. */
-export interface ShellLocation {
+interface ShellLocation {
   projectId: string | null;
   screen: Screen;
   sessionId: string | null;

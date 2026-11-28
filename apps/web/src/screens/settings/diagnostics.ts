@@ -2,7 +2,7 @@ import type { AppInfo, DaemonInfo, RuntimeStatus } from '@pantheon/protocol';
 import type { SignalIssue } from '../../data/signals';
 
 /** What the diagnostics can name; a fact left out is not known. */
-export interface DiagnosticsFacts {
+interface DiagnosticsFacts {
   app?: AppInfo;
   daemon?: Pick<DaemonInfo, 'version' | 'protocol_version' | 'data_dir'>;
   /** The protocol version the interface speaks, named when the daemon's is not known. */

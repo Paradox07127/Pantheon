@@ -17,7 +17,7 @@ export type TraceSpan = SessionTrace['spans'][number];
 export type TraceSubagent = ProjectCollab['subagents'][number];
 export type HeatCommit = ProjectHeatmap['commits'][number];
 
-export interface HeatCell {
+interface HeatCell {
   day: string;
   /** Model plus tool calls. */
   calls: number;
@@ -28,7 +28,7 @@ export interface HeatCell {
   commits: number;
 }
 
-export interface HourCell {
+interface HourCell {
   /** Local hour, 0 to 23. */
   hour: number;
   calls: number;
@@ -36,7 +36,7 @@ export interface HourCell {
   level: HeatCell['level'];
 }
 
-export interface LaneAnalysis {
+interface LaneAnalysis {
   tools: { name: string; count: number }[];
   files: { path: string; count: number }[];
   /** Newest first. */
@@ -237,7 +237,7 @@ const EVENT_KIND: Record<string, TraceEventKind> = {
   'session.closed': 'session',
 };
 
-export const isTraceEvent = (event: Pick<DaemonEvent, 'kind'>): boolean =>
+const isTraceEvent = (event: Pick<DaemonEvent, 'kind'>): boolean =>
   Object.hasOwn(EVENT_KIND, event.kind);
 
 /** The events the trace keeps: those it lists, and the reviews that name untitled sessions. */
@@ -266,7 +266,7 @@ export function sessionPurposes(events: readonly DaemonEvent[]): Map<string, Ses
 }
 
 /** The name of a session without a title, from what it was opened for and its runtime. */
-export function purposeTitle(purpose: SessionPurpose, runtime: string): string {
+function purposeTitle(purpose: SessionPurpose, runtime: string): string {
   switch (purpose) {
     case 'plan_review':
       return t(
@@ -617,7 +617,7 @@ export function eventReplayStep(
 }
 
 /** The playhead's view of the trace's numbers. */
-export interface ReplayTotals {
+interface ReplayTotals {
   /** Length of the union of the turns up to the time, ms. */
   activeMs: number;
   /** Lanes with a turn running at the time. */

@@ -6,7 +6,7 @@ import { listText } from '../../lib/list-text';
 import { shownInput } from './thread-model';
 
 /** What a session's Markdown export is made of. */
-export interface MarkdownSource {
+interface MarkdownSource {
   title: string;
   project?: string | null;
   branch?: string | null;

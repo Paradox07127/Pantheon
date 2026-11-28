@@ -10,7 +10,7 @@ const failing = (r: ProjectGateRun['results'][number]) => {
   return state === 'failed' || state === 'timed_out';
 };
 
-export interface FlakyStep {
+interface FlakyStep {
   key: string;
   name: string;
   /** Commits on which the step both passed and failed. */
@@ -73,14 +73,14 @@ const MATRIX_COUNT: Record<MatrixKey, (r: ReviewMetrics) => number> = {
   invalid: (r) => r.invalid,
 };
 
-export const MATRIX_COLUMNS: readonly { key: MatrixKey; color: string }[] = [
+const MATRIX_COLUMNS: readonly { key: MatrixKey; color: string }[] = [
   { key: 'unresolved', color: 'var(--wait)' },
   { key: 'adopted', color: 'var(--ok)' },
   { key: 'dismissed', color: 'var(--idle)' },
   { key: 'invalid', color: 'var(--bad)' },
 ];
 
-export interface MatrixRow {
+interface MatrixRow {
   runtime: string;
   findings: number;
   /** Adopted findings as a share of all this runtime recorded; null without findings. */

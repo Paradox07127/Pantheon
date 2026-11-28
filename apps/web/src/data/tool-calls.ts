@@ -235,7 +235,7 @@ export function orchestrationResult(name: string, output: unknown, ok: boolean):
 }
 
 /** One line of an orchestration call's folded-out detail: a word and code. */
-export interface OrchestrationEntry {
+interface OrchestrationEntry {
   name: string;
   code: string;
   /** Text in words, shown over a few lines instead of as one line of code. */

@@ -1,5 +1,5 @@
 /** A token the caret is completing: `@` a file path, `/` a command or skill at the start. */
-export interface CompletionAt {
+interface CompletionAt {
   kind: '@' | '/';
   query: string;
   /** Where the trigger character is. */

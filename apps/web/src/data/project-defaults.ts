@@ -16,10 +16,7 @@ import { readQuery, useQuery, type QueryState } from './workbench-sessions';
 type Project = BoardSnapshot['projects'][number];
 export type { ProjectDefaultsRead, ProjectSettingKey };
 export type PolicySettings = ProjectSettingValues['workflow_policy'];
-export type SettingOverview<K extends ProjectSettingKey> = Extract<
-  ProjectSettingOverview,
-  { key: K }
->;
+type SettingOverview<K extends ProjectSettingKey> = Extract<ProjectSettingOverview, { key: K }>;
 
 /** Counts the writes made here, so every reader of the global values reads them again. */
 const useDefaultsWrites = create<{ count: number }>(() => ({ count: 0 }));

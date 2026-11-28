@@ -16,7 +16,7 @@ export function turnTone(view: TurnView): RunTone {
   return 'idle';
 }
 
-export interface PackSpan {
+interface PackSpan {
   id: string;
   parent?: string;
   from: number;
@@ -54,7 +54,7 @@ export function packRows(spans: readonly PackSpan[]): number[] {
   return rows;
 }
 
-export interface RunSpan {
+interface RunSpan {
   id: string;
   name: string;
   row: number;
@@ -65,7 +65,7 @@ export interface RunSpan {
   ok: boolean | undefined;
 }
 
-export interface RunLane {
+interface RunLane {
   id: string;
   tone: RunTone;
   from: number;
@@ -77,14 +77,14 @@ export interface RunLane {
 }
 
 /** An idle stretch cut out of the axis, drawn as a break mark `BREAK_SHARE` wide. */
-export interface AxisBreak {
+interface AxisBreak {
   /** Share of the axis where the mark starts. */
   at: number;
   /** The idle time it stands for. */
   ms: number;
 }
 
-export interface RunWaterfall {
+interface RunWaterfall {
   from: number;
   to: number;
   lanes: RunLane[];
@@ -96,7 +96,7 @@ export interface RunWaterfall {
 /** Narrowest span as a share of the axis; spans are packed at least this wide. */
 export const MIN_SHARE = 0.01;
 /** Idle stretches between turns longer than this are cut from the axis. */
-export const GAP_MS = 5 * 60_000;
+const GAP_MS = 5 * 60_000;
 export { BREAK_SHARE };
 
 const known = (values: (number | null | undefined)[]) =>
@@ -192,7 +192,7 @@ export function sparkBars(
   return { max, heights: values.map((v) => (max ? (v / max) * height : 0)) };
 }
 
-export type RingTone = 'none' | 'ac2' | 'wait' | 'bad';
+type RingTone = 'none' | 'ac2' | 'wait' | 'bad';
 
 export function ringTone(ratio: number | null): RingTone {
   if (ratio === null) return 'none';
@@ -201,7 +201,7 @@ export function ringTone(ratio: number | null): RingTone {
   return 'ac2';
 }
 
-export interface RingView {
+interface RingView {
   tone: RingTone;
   /** Share of the ring to fill, capped at 1. */
   sweep: number;

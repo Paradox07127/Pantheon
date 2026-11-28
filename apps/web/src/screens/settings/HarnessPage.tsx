@@ -34,7 +34,7 @@ import { EmptyState } from '../../components/EmptyState';
 import './harness-page.css';
 
 type LoginRuntime = Parameters<DesktopBridge['runtimeLogin']>[0];
-export const loginRuntime = (runtime: string): runtime is LoginRuntime =>
+const loginRuntime = (runtime: string): runtime is LoginRuntime =>
   runtime === 'claude' || runtime === 'codex';
 
 /** Runs the runtime's own login through the desktop app. */

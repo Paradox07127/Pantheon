@@ -49,7 +49,7 @@ type Defaults = {
 };
 
 /** The header's projects with session defaults of their own. */
-export function DefaultsOverrides() {
+function DefaultsOverrides() {
   const defaults = useProjectDefaults();
   const global = settingOf(defaults.data, 'session_defaults')?.global;
   return (

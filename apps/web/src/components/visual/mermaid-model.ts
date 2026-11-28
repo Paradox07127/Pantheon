@@ -6,7 +6,7 @@ import type { EdgeStyle, GraphSpec, NodeKind, NodeShape } from './graph-layout';
 export type Cardinality = 'one' | 'zero-or-one' | 'one-or-more' | 'zero-or-more';
 export type KeyKind = 'PK' | 'FK' | 'UK';
 
-export interface ErAttribute {
+interface ErAttribute {
   type: string;
   name: string;
   keys: KeyKind[];
@@ -47,7 +47,7 @@ export interface Participant {
   /** Absent for a plain participant. */
   type?: ParticipantType;
 }
-export interface SequenceBox {
+interface SequenceBox {
   label: string;
   participants: string[];
 }
@@ -114,13 +114,13 @@ export interface UmlRelation {
   fromCardinality?: string;
   toCardinality?: string;
 }
-export interface UmlNote {
+interface UmlNote {
   lines: string[];
   /** The class it is attached to; a note without one stands alone. */
   for?: string;
   namespace?: string;
 }
-export interface UmlNamespace {
+interface UmlNamespace {
   id: string;
   label: string;
   parent?: string;
@@ -134,7 +134,7 @@ export interface ClassModel {
   direction?: 'LR' | 'RL' | 'TB' | 'BT';
 }
 
-export type MermaidModel =
+type MermaidModel =
   | { type: 'er'; model: ErModel }
   | { type: 'sequence'; model: SequenceModel }
   | { type: 'class'; model: ClassModel }

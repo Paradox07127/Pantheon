@@ -50,7 +50,7 @@ import { EmptyState } from '../../components/EmptyState';
 import './agent-context.css';
 import './memory-overview.css';
 
-export interface PendingDraft {
+interface PendingDraft {
   item: MemoryItem;
   /** Every record with the draft's key and task. */
   versions: MemoryItem[];
@@ -86,7 +86,7 @@ export interface OverviewMemoryData {
   maintaining?: boolean;
 }
 
-export interface OverviewMemoryActions {
+interface OverviewMemoryActions {
   onPreview: () => void;
   onEntries: () => void;
   /** Opens the entries tab with `memoryId` selected, or with nothing selected. */

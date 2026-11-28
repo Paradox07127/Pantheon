@@ -40,7 +40,7 @@ export interface PlanPending {
   added: { group: GroupKey; title: string }[];
 }
 
-export interface EditRow {
+interface EditRow {
   id: string;
   /** The title in the plan now. */
   was: string;
@@ -52,7 +52,7 @@ export interface EditRow {
   changed: boolean;
 }
 
-export interface EditGroup {
+interface EditGroup {
   key: GroupKey;
   title: string;
   rows: EditRow[];
@@ -210,7 +210,7 @@ export const turnEnded = (pending: PlanPending, session: Session): boolean =>
   session.state !== 'running' && session.turn_count >= pending.turn;
 
 /** Whether the main agent wrote the plan since the edits went to it, or the turn carrying them ended. */
-export function pendingOver(pending: PlanPending, plan: Plan, session: Session): boolean {
+function pendingOver(pending: PlanPending, plan: Plan, session: Session): boolean {
   return turnEnded(pending, session) || planContent(plan) !== pending.content;
 }
 

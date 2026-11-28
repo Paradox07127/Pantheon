@@ -39,7 +39,7 @@ type Axis = ReturnType<typeof traceAxis>;
 
 const SPEEDS: ReplaySpeed[] = [1, 4, 16];
 /** Scrubber steps across the axis. */
-export const SCRUB_MAX = 1000;
+const SCRUB_MAX = 1000;
 /** Shortest wait between two times a playing replay by time tells its numbers. */
 const MOMENT_MS = 250;
 /** Tallest column of the activity track, px, under its 2px error mark. */
@@ -107,7 +107,7 @@ const positionText = (time: number, steps: readonly number[], to: number) => {
   );
 };
 
-export interface TraceReplay {
+interface TraceReplay {
   /** The playhead's share of the lanes' axis; null at now. */
   share: number | null;
   /** The playhead's time; null at now. */

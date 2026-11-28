@@ -15,7 +15,7 @@ export type ProjectBrief = NonNullable<ProjectRead['brief']>;
 /** Error codes meaning the daemon does not have the query or command at all. */
 const UNAVAILABLE: readonly string[] = ['unknown_route', 'unsupported_command'];
 
-export const isUnavailable = (code: string): boolean => UNAVAILABLE.includes(code);
+const isUnavailable = (code: string): boolean => UNAVAILABLE.includes(code);
 
 export interface ProjectReadState {
   /** The last read of this project; kept while a newer read is in flight or after it fails. */

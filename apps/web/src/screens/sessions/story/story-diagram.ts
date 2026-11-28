@@ -10,14 +10,14 @@ const COLUMN_GAP = 36;
 const ROW_GAP = 16;
 const LANE_PADDING = 24;
 
-export interface FlowLayout {
+interface FlowLayout {
   nodes: { id: string; x: number; y: number; width: number; height: number }[];
   lanes: { name: string; y: number; height: number }[];
   width: number;
   height: number;
 }
 
-export interface TypeRow {
+interface TypeRow {
   name: string;
   before?: string;
   after?: string;

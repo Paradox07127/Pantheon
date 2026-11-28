@@ -34,7 +34,7 @@ function gateTimes(history: readonly DaemonEvent[] | null): ReadonlyMap<string, 
   return times;
 }
 
-export interface EventTableProps {
+interface EventTableProps {
   /** Newest first; null until the history is read. */
   rows: readonly TraceEvent[] | null;
   error: string | null;

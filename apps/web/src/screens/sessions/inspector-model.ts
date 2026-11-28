@@ -120,7 +120,7 @@ export function sourceBranch(facts: ProjectFacts | null, source: string | null):
 }
 
 /** A branch chip: the branch, null for a detached worktree of an unknown source, and the commits ahead and behind. */
-export interface SessionBranch {
+interface SessionBranch {
   name: string | null;
   ahead: number;
   behind: number;

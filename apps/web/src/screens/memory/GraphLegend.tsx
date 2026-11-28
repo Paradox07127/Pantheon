@@ -15,7 +15,7 @@ import './memory-graph-side.css';
 type GraphNode = MemoryGraph['nodes'][number];
 
 /** A node's kind as drawn: memories by kind, sources by what they point at. */
-export type LegendKind = 'decision' | 'report' | 'note' | 'file' | 'url' | 'session' | 'tag';
+type LegendKind = 'decision' | 'report' | 'note' | 'file' | 'url' | 'session' | 'tag';
 
 const KINDS: LegendKind[] = ['decision', 'report', 'note', 'file', 'url', 'session', 'tag'];
 

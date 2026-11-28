@@ -5,7 +5,7 @@ import { BrandMark, type Brand } from './BrandMark';
 import './runtime-glyph.css';
 
 /** What the UI does differently for a runtime. */
-export interface RuntimeTraits {
+interface RuntimeTraits {
   /** Permission modes a session can switch between; empty when the runtime has no switch. */
   modes: readonly WorkbenchSession['permission_mode'][];
   /** The runtime's own names of permission modes, where they differ from the shared ones. */

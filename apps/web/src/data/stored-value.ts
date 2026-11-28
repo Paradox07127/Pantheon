@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 /** A value this computer keeps under one localStorage key, with the listeners that read it. */
-export interface StoredValue<T> {
+interface StoredValue<T> {
   get: () => T;
   /** Takes the value, tells the listeners, then stores it; it still applies when storage is out of reach. */
   set: (next: T) => void;
@@ -13,7 +13,7 @@ export interface StoredValue<T> {
   followStorage: () => () => void;
 }
 
-export interface StoredValueOptions<T> {
+interface StoredValueOptions<T> {
   key: string;
   /** The value from the stored text, null when none is stored. */
   read: (raw: string | null) => T;

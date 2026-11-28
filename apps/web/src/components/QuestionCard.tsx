@@ -22,7 +22,7 @@ interface CommonProps {
   note?: ReactNode;
 }
 
-export interface QuestionCardProps extends CommonProps {
+interface QuestionCardProps extends CommonProps {
   /** Why the card takes no answer now; null while it does. */
   reason: string | null;
   busy: boolean;

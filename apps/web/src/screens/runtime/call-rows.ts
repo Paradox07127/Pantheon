@@ -7,10 +7,10 @@ export type CallView = 'now' | 'history';
 export type CallVerb =
   'read' | 'edit' | 'run' | 'search' | 'think' | 'subagent' | 'compact' | 'tool';
 export type CallState = 'run' | 'wait' | 'ok' | 'bad' | 'ready' | 'idle';
-export type BarTone = 'run' | 'wait' | 'bad' | 'idle' | `series-${1 | 2 | 3 | 4 | 5}`;
+type BarTone = 'run' | 'wait' | 'bad' | 'idle' | `series-${1 | 2 | 3 | 4 | 5}`;
 
 /** One bar of a row's waterfall, in percent of the table's scale from the start of its turn. */
-export interface WaterfallBar {
+interface WaterfallBar {
   left: number;
   width: number;
   tone: BarTone;
@@ -23,7 +23,7 @@ export interface WaterfallBar {
 }
 
 /** The permission request a session waits on. */
-export interface SessionWaiting {
+interface SessionWaiting {
   /** input: every unanswered request is a question. */
   kind: 'approval' | 'input';
   /** The request input, at most 140 characters. */
@@ -78,14 +78,14 @@ export interface CallLine extends RowBase {
   more: number;
 }
 
-export interface SubagentRow extends RowBase {
+interface SubagentRow extends RowBase {
   type: 'subagent';
   node: RunNode;
   target: string | null;
   open: boolean;
 }
 
-export interface ApprovalRow extends RowBase {
+interface ApprovalRow extends RowBase {
   type: 'approval';
   /** The request asks questions rather than leave to run a tool. */
   asks: boolean;

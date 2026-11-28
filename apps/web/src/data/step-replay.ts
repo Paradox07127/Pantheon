@@ -10,7 +10,7 @@ type TraceSpan = SessionTrace['spans'][number];
 export type StepKind = 'read' | 'search' | 'edit' | 'run' | 'other';
 
 /** One tool call of a session, in the order it started. */
-export interface ReplayStep {
+interface ReplayStep {
   span: TraceSpan & { start: number };
   kind: StepKind;
   /** The path, command or query the call acted on; the tool's name without one. */
@@ -31,7 +31,7 @@ export interface StepMoment {
 
 const SEARCHES = ['Glob', 'Grep', 'glob', 'grep'];
 
-export function stepKind(name: string): StepKind {
+function stepKind(name: string): StepKind {
   if (name === 'Read' || name === 'read') return 'read';
   if (SEARCHES.includes(name)) return 'search';
   if (EDITS.includes(name)) return 'edit';

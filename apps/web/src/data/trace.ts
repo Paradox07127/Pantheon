@@ -32,7 +32,7 @@ const changesTrace = (kind: string): boolean =>
   TRACE_KINDS.has(kind) || TRACE_PREFIXES.some((prefix) => kind.startsWith(prefix));
 
 /** Spans per session, with the sessions whose last read failed. */
-export type RunSpans = ReadonlyMap<string, TraceSpan[]> & {
+type RunSpans = ReadonlyMap<string, TraceSpan[]> & {
   readonly failed: ReadonlySet<string>;
   readonly loading: boolean;
   readonly stale: boolean;
@@ -56,7 +56,7 @@ const runSpans = (
 const NO_SPANS: RunSpans = runSpans([], []);
 
 /** Epoch ms bounds of a trace read; to null reads up to now. */
-export interface TraceFetch {
+interface TraceFetch {
   from: number;
   to: number | null;
   bucketMs: number;

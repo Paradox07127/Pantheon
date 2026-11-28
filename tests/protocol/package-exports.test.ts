@@ -8,7 +8,8 @@ const SELF = relative(ROOT, fileURLToPath(import.meta.url))
   .split(sep)
   .join('/');
 
-// workbench-session.ts: another change owns it. MemoryOrigin: control's declaration files name it.
+// workbench-session.ts, NeedsPopover.tsx, need-actions.ts, panel.tsx: another change owns them.
+// MemoryOrigin, ProjectReadState: declaration files of other modules name them.
 const ALLOWED = [
   'packages/control/src/workbench-session.ts WORKBENCH_TURN_MS',
   'packages/control/src/workbench-session.ts prefetchedPaths',
@@ -18,6 +19,11 @@ const ALLOWED = [
   'packages/control/src/workbench-session.ts SessionOpening',
   'packages/control/src/workbench-session.ts changeModel',
   'packages/domain/src/memory.ts MemoryOrigin',
+  'apps/web/src/components/NeedsPopover.tsx needsGlyph',
+  'apps/web/src/data/need-actions.ts CONTINUE_INPUT',
+  'apps/web/src/data/need-actions.ts needSession',
+  'apps/web/src/data/project-read.ts ProjectReadState',
+  'apps/web/src/screens/sessions/panel.tsx storyByText',
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -62,7 +68,7 @@ function exportsOf(file: string): Exported[] {
   return found;
 }
 
-it('every export of every package and app (except web) has a user outside its own file', () => {
+it('every export of every package and app has a user outside its own file', () => {
   const searched = [...subdirs('packages'), ...subdirs('apps'), 'tests', 'scripts']
     .flatMap((dir) => sourceFiles(join(ROOT, dir)))
     .map((path) => relative(ROOT, path).split(sep).join('/'))
@@ -75,10 +81,7 @@ it('every export of every package and app (except web) has a user outside its ow
   );
   const unused = searched
     .filter((file) => /^(packages|apps)\/[^/]+\/src\/.+\.(ts|tsx|mts|cts)$/.test(file))
-    .filter(
-      (file) =>
-        !file.startsWith('apps/web/src/') && !/^packages\/[^/]+\/src\/index\.ts$/.test(file),
-    )
+    .filter((file) => !/^packages\/[^/]+\/src\/index\.ts$/.test(file))
     .flatMap(exportsOf)
     .filter(({ file, name }) =>
       [...identifiers].every(([other, names]) => other === file || !names.has(name)),

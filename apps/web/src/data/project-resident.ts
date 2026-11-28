@@ -15,7 +15,7 @@ const isResident = (value: unknown): boolean => {
 };
 
 /** Events that change the resident, its turn counts, its budget or its wakes; a closed, discarded or deleted session is no longer resident. */
-export const RESIDENT_KINDS: ReadonlySet<string> = new Set([
+const RESIDENT_KINDS: ReadonlySet<string> = new Set([
   'project.resident_set',
   'resident.woken',
   'resident.wake_skipped',

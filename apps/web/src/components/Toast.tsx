@@ -13,12 +13,12 @@ import './notice-card.css';
 export const toastManager = Toast.createToastManager();
 
 /** A result of what the user did, a failure, or something only the user can settle. */
-export type ToastKind = 'result' | 'failure' | 'needs';
+type ToastKind = 'result' | 'failure' | 'needs';
 
 // Zero keeps the toast until it is handled.
 const TIMEOUTS: Record<ToastKind, number> = { result: 5000, failure: 10_000, needs: 0 };
 
-export interface ToastOptions {
+interface ToastOptions {
   title: string;
   /** One button, such as undo; pressing it also closes the toast. */
   action?: { label: string; run: () => void };
@@ -28,7 +28,7 @@ export interface ToastOptions {
 }
 
 /** A button on a notice card; pressing it also closes the card. */
-export interface NoticeAction {
+interface NoticeAction {
   label: string;
   run: () => void;
   /** The step the card asks for, drawn in ink. */

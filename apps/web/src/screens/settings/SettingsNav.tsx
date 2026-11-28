@@ -58,7 +58,7 @@ const PAGE_ICONS: Record<SettingsPage, LucideIcon> = {
 export const thisComputer = () => t({ id: 'settings.nav.app', defaultMessage: 'This computer' });
 export const allProjects = () => t({ id: 'settings.nav.projects', defaultMessage: 'All projects' });
 
-export const matchCount = (count: number) =>
+const matchCount = (count: number) =>
   t(
     {
       id: 'settings.nav.matches',

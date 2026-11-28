@@ -13,7 +13,7 @@ export interface LandedPoint {
   at: number;
 }
 
-export interface PointFacts {
+interface PointFacts {
   /** Counts from a ready interpretation; null until one is ready. */
   story: {
     cards: number;

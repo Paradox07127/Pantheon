@@ -81,7 +81,7 @@ export function EventCard({
   );
 }
 
-export interface LaneOverlayProps {
+interface LaneOverlayProps {
   /** The mounted rows; the first sits at index first. */
   rows: readonly TraceRow[];
   first: number;

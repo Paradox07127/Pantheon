@@ -25,7 +25,7 @@ const STATES = {
   },
 };
 
-export function reviewCoverage(review: Pick<Review, 'state' | 'executions'>) {
+function reviewCoverage(review: Pick<Review, 'state' | 'executions'>) {
   const executions = review.executions ?? [];
   const completed = executions.filter((item) => item.state === 'completed').length;
   const failed = executions.filter(

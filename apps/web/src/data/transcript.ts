@@ -14,7 +14,7 @@ export type SessionTurn = BoardSnapshot['session_turns'][number];
 export type SessionPurpose = 'conversation' | 'reviewer';
 
 // Labels are getters, so each is read in the language loaded by then.
-export const PURPOSE: Record<SessionPurpose, string> = {
+const PURPOSE: Record<SessionPurpose, string> = {
   get conversation() {
     return t({
       id: 'data.transcript.purpose.conversation',
@@ -32,7 +32,7 @@ export function sessionPurpose(session: Pick<Session, 'review_id'>): SessionPurp
 }
 
 /** Board tables that give a session a readable title; each is optional. */
-export interface TitleContext {
+interface TitleContext {
   projects?: readonly Pick<BoardSnapshot['projects'][number], 'id' | 'name'>[];
   session_turns?: readonly Pick<SessionTurn, 'session_id' | 'input' | 'origin'>[];
 }
@@ -174,7 +174,7 @@ export interface ToolItem {
 
 export type ToolImage = { mime: string } & ({ hash: string; size: number } | { data: string });
 
-export type RequestOutcome = 'approve' | 'approve_session' | 'reject' | 'interrupted' | 'void';
+type RequestOutcome = 'approve' | 'approve_session' | 'reject' | 'interrupted' | 'void';
 
 /** A permission request or question of the agent, paired with its approval by request_id. */
 export interface RequestItem {
@@ -200,7 +200,7 @@ export interface ReasoningItem {
 }
 
 /** A visual the session drew, at the revision of its newest visual.drawn event. */
-export interface VisualItem {
+interface VisualItem {
   kind: 'visual';
   visual_id: string;
   revision: number;
@@ -271,7 +271,7 @@ export function elapsedText(ms: number): string {
 }
 
 /** Two or more tool calls in a row, shown as one folded row. */
-export interface ToolGroup {
+interface ToolGroup {
   kind: 'group';
   calls: ToolItem[];
 }

@@ -227,7 +227,7 @@ export const baselineDiscard = () =>
       "Deletes this baseline session's record and its worktree, if any, and keeps the baseline results. This can't be undone.",
   });
 
-export const folderDiscard = () =>
+const folderDiscard = () =>
   t({
     id: 'sessions.screen.folderDiscard',
     defaultMessage: 'Closes the session. Its files stay in the project folder.',

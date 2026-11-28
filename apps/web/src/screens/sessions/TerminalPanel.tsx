@@ -56,7 +56,7 @@ const pieces = (data: string) => {
   return out;
 };
 
-export interface TerminalPanelProps {
+interface TerminalPanelProps {
   projectId: string;
   /** The session whose worktree the shell starts in; null starts it in the project. */
   sessionId: string | null;

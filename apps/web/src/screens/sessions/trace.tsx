@@ -22,7 +22,7 @@ export interface TraceRow {
   output: number | null;
 }
 
-export interface TraceTotal {
+interface TraceTotal {
   duration: number | null;
   tools: number;
   input: number | null;

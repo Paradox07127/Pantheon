@@ -17,7 +17,7 @@ import './memory-graph-side.css';
 type GraphNode = MemoryGraph['nodes'][number];
 type GraphEdge = MemoryGraph['edges'][number];
 
-export interface GraphDetailProps {
+interface GraphDetailProps {
   projectId: string;
   memoryId: string;
   /** The whole graph, to find what rests on the memory and what it replaced. */

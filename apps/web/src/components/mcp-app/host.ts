@@ -50,7 +50,7 @@ export interface AppHostContext {
   styles: { variables: Record<string, string> };
 }
 
-export interface AppHostOptions {
+interface AppHostOptions {
   toolCallId: string;
   toolName: string;
   server: string;
@@ -62,7 +62,7 @@ export interface AppHostOptions {
 }
 
 /** What the session's events say about the tool call so far. */
-export interface AppToolUpdate {
+interface AppToolUpdate {
   input?: Record<string, unknown>;
   result?: {
     ok: boolean;

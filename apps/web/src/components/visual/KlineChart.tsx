@@ -6,7 +6,7 @@ import type { CandlestickData, Time, UTCTimestamp } from 'lightweight-charts';
 import { currentLocale, t } from '../../i18n';
 import { Drawing, token, useDraw, useThemeTick } from './shared';
 
-export type KlineSpec = Extract<VisualContent, { kind: 'kline' }>['spec'];
+type KlineSpec = Extract<VisualContent, { kind: 'kline' }>['spec'];
 type SpecTime = KlineSpec['candles'][number]['time'];
 type KlineRange = '1m' | '3m' | '1y';
 
