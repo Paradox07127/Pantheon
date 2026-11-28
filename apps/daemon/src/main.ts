@@ -8,7 +8,7 @@ const { startDaemon } = await import('./index.js');
 const { acpProfiles, claudeOneShot, FixtureAdapter, nativeRuntimes, withInstallFolders } =
   await import('@pantheon/adapters');
 const { runtimeConfig } = await import('@pantheon/control');
-const { defaultDataDirectory, defaultDesktopUserDataDirectory } =
+const { resolveDataDirectory, resolveDesktopUserDataDirectory } =
   await import('@pantheon/protocol/paths');
 const { createRuntimeAdapter } = await import('./runtime-registry.js');
 
@@ -20,9 +20,7 @@ const { values } = parseArgs({
   },
 });
 process.env.PATH = withInstallFolders(process.env.PATH);
-const directory = path.resolve(
-  values['data-dir'] ?? process.env.PANTHEON_DATA_DIR ?? defaultDataDirectory(),
-);
+const directory = resolveDataDirectory(values['data-dir']);
 const userConfigDir = path.join(os.homedir(), '.pantheon');
 const formerWorkspaceRoot = path.join(path.dirname(directory), 'Pantheon Workspaces');
 type RuntimeConfig = ReturnType<typeof runtimeConfig>;
@@ -59,8 +57,8 @@ const daemon = await startDaemon({
   formerWorkspaceRoots: [formerWorkspaceRoot],
   protectionPaths: {
     dataDir: directory,
-    // Electron's appData, whatever --data-dir says.
-    desktopUserDataDir: defaultDesktopUserDataDirectory(),
+    // The desktop app's userData, whatever --data-dir says.
+    desktopUserDataDir: resolveDesktopUserDataDirectory(),
     backupDir: path.join(path.dirname(directory), 'Pantheon Backups'),
     home: os.homedir(),
     // The native environment allowlist drops CODEX_HOME, so Codex always uses this one.

@@ -22,15 +22,8 @@ import {
   type EventFrame,
   type TerminalFrame,
 } from '@pantheon/protocol';
-import { defaultDataDirectory } from '@pantheon/protocol/paths';
+import { readDaemonManifest, type DaemonManifest } from '@pantheon/protocol/paths';
 import { INTERACTIVE_PATH_SCRIPT, runWsl, type RunWsl } from './wsl.js';
-
-export const dataDirectory = (): string => process.env.PANTHEON_DATA_DIR ?? defaultDataDirectory();
-
-export const userDataDirectory = (appData: string): string =>
-  process.env.PANTHEON_DATA_DIR
-    ? path.join(process.env.PANTHEON_DATA_DIR, 'desktop')
-    : path.join(appData, 'Pantheon Desktop');
 
 /** How a packaged app starts the daemon it bundles. */
 export interface DaemonLaunch {
@@ -430,13 +423,7 @@ export class DaemonBridge {
           .map((file) => statSync(path.join(root, file)).mtimeMs),
       ),
     );
-    let started = NaN;
-    try {
-      started = Date.parse(
-        JSON.parse(readFileSync(path.join(this.options.directory, 'daemon.json'), 'utf8'))
-          .started_at,
-      );
-    } catch {}
+    const started = Date.parse(readDaemonManifest(this.options.directory)?.started_at ?? '');
     if (built > started) void reload();
     return () => {
       stopped = true;
@@ -472,7 +459,7 @@ export class DaemonBridge {
     try {
       pid = this.options.wsl
         ? (await this.wslManifest()).manifest.pid
-        : JSON.parse(readFileSync(path.join(this.options.directory, 'daemon.json'), 'utf8')).pid;
+        : readDaemonManifest(this.options.directory)?.pid;
     } catch {
       return undefined;
     }
@@ -687,13 +674,14 @@ export class DaemonBridge {
     | { ok: true; url: string; token: string; pid: number }
     | { ok: false; reason: string; busy?: boolean }
   > {
-    let manifest: { url: string; token_file: string; pid: number }, token: string;
+    let manifest: Pick<DaemonManifest, 'url' | 'token_file' | 'pid'>, token: string;
     try {
       if (this.options.wsl) ({ manifest, token } = await this.wslManifest());
       else {
-        manifest = JSON.parse(
-          readFileSync(path.join(this.options.directory, 'daemon.json'), 'utf8'),
-        );
+        const read = readDaemonManifest(this.options.directory);
+        if (!read)
+          return { ok: false, reason: `no readable daemon.json in ${this.options.directory}` };
+        manifest = read;
         token = readFileSync(manifest.token_file, 'utf8').trim();
       }
     } catch (error) {

@@ -39,6 +39,7 @@ import {
   USER_PRINCIPAL_ID,
   type QueryMethod,
 } from '@pantheon/protocol';
+import { daemonManifestFile, replaceFile, type DaemonManifest } from '@pantheon/protocol/paths';
 import { readProcessIdentity } from '@pantheon/adapters';
 import { Store, ArtifactFiles } from '@pantheon/store';
 import {
@@ -304,9 +305,9 @@ export async function startDaemon(options: DaemonOptions) {
           store?.close();
         } finally {
           await new Promise<void>((resolve) => lock.close(() => resolve()));
-          for (const name of ['daemon.json', 'user.token'])
+          for (const file of [daemonManifestFile(directory), path.join(directory, 'user.token')])
             try {
-              unlinkSync(path.join(directory, name));
+              unlinkSync(file);
             } catch {}
         }
       }
@@ -384,13 +385,8 @@ export async function startDaemon(options: DaemonOptions) {
         issueSessionCredential: (sessionId, role) => {
           requireThat(daemonUrl, 'daemon_unavailable', 'Daemon address is not ready');
           const session = openedStore.must<Session>('sessions', sessionId);
-          const tokenFile = path.join(sessionTokens, sessionId),
-            partial = `${tokenFile}.${randomBytes(6).toString('hex')}.tmp`;
-          writeFileSync(partial, registry.issueSession(session, role), {
-            mode: 0o600,
-            flag: 'wx',
-          });
-          renameSync(partial, tokenFile);
+          const tokenFile = path.join(sessionTokens, sessionId);
+          replaceFile(tokenFile, registry.issueSession(session, role), { mode: 0o600 });
           return { token_file: tokenFile, daemon_url: daemonUrl };
         },
         revokeSessionCredential: (sessionId) => {
@@ -400,10 +396,8 @@ export async function startDaemon(options: DaemonOptions) {
         issuePersonalKey: (keyId) => {
           const personalToken = randomBytes(32).toString('base64url'),
             tokenDigest = digest(personalToken),
-            tokenFile = path.join(personalKeys, keyId),
-            partial = `${tokenFile}.${randomBytes(6).toString('hex')}.tmp`;
-          writeFileSync(partial, personalToken, { mode: 0o600, flag: 'wx' });
-          renameSync(partial, tokenFile);
+            tokenFile = path.join(personalKeys, keyId);
+          replaceFile(tokenFile, personalToken, { mode: 0o600 });
           registry.addDigest(tokenDigest, personalPrincipal(keyId));
           return { token_file: tokenFile, digest: tokenDigest };
         },
@@ -881,7 +875,7 @@ export async function startDaemon(options: DaemonOptions) {
         detachBrowser?.();
       });
     });
-    const manifest = {
+    const manifest: DaemonManifest = {
       protocol_version: PROTOCOL_VERSION,
       pid: process.pid,
       started_at: new Date().toISOString(),
@@ -891,7 +885,7 @@ export async function startDaemon(options: DaemonOptions) {
     daemonUrl = manifest.url;
     writeFileSync(manifest.token_file, token, { mode: 0o600 });
     chmodSync(manifest.token_file, 0o600);
-    writeFileSync(path.join(directory, 'daemon.json'), JSON.stringify(manifest, null, 2) + '\n', {
+    replaceFile(daemonManifestFile(directory), JSON.stringify(manifest, null, 2) + '\n', {
       mode: 0o600,
     });
     await control.reconcile();

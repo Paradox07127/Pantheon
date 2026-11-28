@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { daemonBuildTime, PANTHEON_VERSION } from '@pantheon/domain/version';
-import { defaultDataDirectory } from '@pantheon/protocol/paths';
+import { readDaemonManifest, resolveDataDirectory } from '@pantheon/protocol/paths';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { createMcpServer } from './mcp.js';
+import { createMcpServer, daemonRequest } from './mcp.js';
 import { createPersonalMcpServer } from './personal-tools.js';
 import { land, landUsage } from './land.js';
 import {
@@ -55,16 +54,13 @@ if (values.help) {
   console.log(usage);
   process.exit(0);
 }
-const directory = values['data-dir'] ?? process.env.PANTHEON_DATA_DIR ?? defaultDataDirectory();
+const directory = resolveDataDirectory(values['data-dir']);
 if (!positionals[0]) {
   console.error(usage);
   process.exit(64);
 }
 const connect = () => {
-  const manifest = JSON.parse(readFileSync(path.join(directory, 'daemon.json'), 'utf8')) as {
-    url: string;
-    token_file: string;
-  };
+  const manifest = readDaemonManifest(directory) ?? notRunning(directory);
   return { url: manifest.url, token: readFileSync(manifest.token_file, 'utf8').trim() };
 };
 let warnedAboutBuild = false;
@@ -74,14 +70,8 @@ let warnedAboutBuild = false;
  */
 const running = async (stopsOnly = false) => {
   const stopped = () => notRunning(directory);
-  let manifest: { url: string; token_file: string; pid?: number };
-  try {
-    manifest = JSON.parse(
-      readFileSync(path.join(directory, 'daemon.json'), 'utf8'),
-    ) as typeof manifest;
-  } catch {
-    return stopped();
-  }
+  const manifest = readDaemonManifest(directory);
+  if (!manifest) return stopped();
   try {
     if (manifest.pid !== undefined) process.kill(manifest.pid, 0);
   } catch (error) {
@@ -123,8 +113,7 @@ try {
     const token = readFileSync(tokenFile, 'utf8');
     const url =
       process.env.PANTHEON_DAEMON_URL ??
-      (JSON.parse(readFileSync(path.join(directory, 'daemon.json'), 'utf8')) as { url: string })
-        .url;
+      (readDaemonManifest(directory) ?? notRunning(directory)).url;
     // The daemon names each personal key's token file by the key id.
     const server = values.personal
       ? await createPersonalMcpServer(url, token)
@@ -139,12 +128,11 @@ try {
       values,
     );
   } else {
-    const manifest = connect(),
-      token = manifest.token,
+    const daemon = connect(),
       method = positionals[0];
     const route =
       method === 'health' ? '/health' : method === 'command' ? '/v1/commands' : `/v1/${method}`;
-    const url = new URL(route, manifest.url);
+    const url = new URL(route, daemon.url);
     if (values.project) url.searchParams.set('project_id', values.project);
     if (values.after) url.searchParams.set('after', values.after);
     for (const pair of values.param ?? []) {
@@ -154,23 +142,21 @@ try {
     }
     if (method === 'command' && !values.file && !values.json)
       throw new Error('--file or --json required');
-    let body: string | undefined;
+    let body: Record<string, unknown> | undefined;
     if (method === 'command') {
-      body = values.json ?? readFileSync(values.file!, 'utf8');
+      body = JSON.parse(values.json ?? readFileSync(values.file!, 'utf8')) as Record<
+        string,
+        unknown
+      >;
       const from_session_id = process.env.PANTHEON_SESSION_ID;
-      if (from_session_id !== undefined)
-        body = JSON.stringify({ ...JSON.parse(body), from_session_id });
+      if (from_session_id !== undefined) body = { ...body, from_session_id };
     }
-    const response = await fetch(url, {
-      method: method === 'command' ? 'POST' : 'GET',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    const response = await daemonRequest(daemon.url, url, {
+      token: daemon.token,
       body,
-      signal: AbortSignal.timeout(
-        method === 'extensions.inventory' || method === 'runtime.models' ? 15_000 : 5000,
-      ),
+      timeout: method === 'extensions.inventory' || method === 'runtime.models' ? 15_000 : 5000,
     });
-    const result = await response.json();
-    console.log(JSON.stringify(result, null, 2));
+    console.log(JSON.stringify(response.body, null, 2));
     if (!response.ok) process.exitCode = 1;
   }
 } catch (error) {

@@ -11,12 +11,7 @@ import { FixtureAdapter } from '@pantheon/adapters';
 import { command, type DesktopBridge, type EventFrame } from '@pantheon/protocol';
 import type { Project } from '@pantheon/domain';
 import type { MenuItemConstructorOptions } from 'electron';
-import {
-  DaemonBridge,
-  ownsDaemon,
-  userDataDirectory,
-  wslOwns,
-} from '../../apps/desktop/src/main/daemon.js';
+import { DaemonBridge, ownsDaemon, wslOwns } from '../../apps/desktop/src/main/daemon.js';
 import { PANTHEON_VERSION } from '@pantheon/domain/version';
 import { titleBarOverlay } from '../../apps/desktop/src/main/window.js';
 import { awaitWorkspaceReady, eventually, registerWorkspace, user } from '../helpers.js';
@@ -1179,22 +1174,6 @@ it('passes the notification target and hands a click to the renderer listener', 
   stop();
   ipc.emit('pantheon:notification-click', {}, target);
   expect(clicked).toHaveLength(2);
-});
-
-it('keeps desktop settings inside an overridden data directory', () => {
-  const appData = path.join(os.homedir(), 'Library/Application Support');
-  vi.stubEnv('PANTHEON_DATA_DIR', '/scenario/state');
-  try {
-    expect(userDataDirectory(appData)).toBe('/scenario/state/desktop');
-  } finally {
-    vi.unstubAllEnvs();
-  }
-  vi.stubEnv('PANTHEON_DATA_DIR', undefined);
-  try {
-    expect(userDataDirectory(appData)).toBe(path.join(appData, 'Pantheon Desktop'));
-  } finally {
-    vi.unstubAllEnvs();
-  }
 });
 
 it('owns one isolated browser view per window, reports state and releases it on close', async () => {

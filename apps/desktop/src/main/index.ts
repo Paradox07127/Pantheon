@@ -52,12 +52,15 @@ import {
   type WaitingSession,
 } from '@pantheon/protocol';
 import {
+  replaceFile,
+  resolveDataDirectory,
+  resolveDesktopUserDataDirectory,
+} from '@pantheon/protocol/paths';
+import {
   attachmentLimit,
   attachmentMime,
   DaemonBridge,
-  dataDirectory,
   packagedLaunch,
-  userDataDirectory,
   type BridgeOptions,
 } from './daemon.js';
 import {
@@ -93,7 +96,6 @@ import {
   readSettings,
   readShellPrefs,
   readShellPrefsPatch,
-  replaceFile,
   saveChoice,
   saveShellPrefs,
 } from './settings.js';
@@ -179,7 +181,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 // Electron would otherwise use ~/Library/Application Support/Pantheon, the daemon's data directory.
-app.setPath('userData', userDataDirectory(app.getPath('appData')));
+app.setPath('userData', resolveDesktopUserDataDirectory());
 // The lock follows userData, which a dev app shares, so only a packaged app takes it.
 const primary = !app.isPackaged || app.requestSingleInstanceLock();
 if (!primary) app.quit();
@@ -247,7 +249,7 @@ const wsl = windowsResources ? await wslSetup(windowsResources, distro) : undefi
 const logFile = path.join(app.getPath('userData'), 'logs/daemon.log');
 const repoRoot = path.resolve(app.getAppPath(), '../..');
 const bridge = new DaemonBridge({
-  directory: dataDirectory(),
+  directory: resolveDataDirectory(),
   packaged: app.isPackaged,
   repo: repoRoot,
   logFile,

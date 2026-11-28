@@ -9,6 +9,7 @@ import {
   type CommandType,
   type RuntimeStatus,
 } from '@pantheon/protocol';
+import { daemonRequest } from './mcp.js';
 
 export interface Daemon {
   url: string;
@@ -209,22 +210,18 @@ export const sendCommand = async (
   expectedRevision: number | null = null,
 ) => {
   try {
-    const response = await fetch(new URL('/v1/commands', daemon.url), {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${daemon.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        command(
-          USER_PRINCIPAL_ID,
-          type,
-          input,
-          expectedRevision,
-          undefined,
-          process.env.PANTHEON_SESSION_ID,
-        ),
+    return await daemonRequest<{ receipt: unknown }>(daemon.url, '/v1/commands', {
+      token: daemon.token,
+      body: command(
+        USER_PRINCIPAL_ID,
+        type,
+        input,
+        expectedRevision,
+        undefined,
+        process.env.PANTHEON_SESSION_ID,
       ),
-      signal: AbortSignal.timeout(timeout),
+      timeout,
     });
-    return { ok: response.ok, body: (await response.json()) as { receipt: unknown } };
   } catch (error) {
     if (daemon.dataDir !== undefined && !(await readHealth(daemon.url))) notRunning(daemon.dataDir);
     throw error;
@@ -247,18 +244,15 @@ export const poll = async <T>(
   url.searchParams.set(key, id);
   for (;;) {
     await delay(1000);
-    let response: Response, value: T;
+    let response: { ok: boolean; body: T };
     try {
-      response = await fetch(url, {
-        headers: { Authorization: `Bearer ${daemon.token}` },
-        signal: AbortSignal.timeout(5000),
-      });
-      value = (await response.json()) as T;
+      response = await daemonRequest<T>(daemon.url, url, { token: daemon.token, timeout: 5000 });
     } catch (error) {
       if (daemon.dataDir !== undefined && !(await readHealth(daemon.url)))
         notRunning(daemon.dataDir);
       throw error;
     }
+    const value = response.body;
     if (!response.ok) throw new Error(JSON.stringify(value));
     await each(value);
     if (done(value)) return value;
@@ -268,13 +262,13 @@ export const poll = async <T>(
 /** The /health of the daemon at the url; undefined when no Pantheon daemon answers it. */
 export const readHealth = async (url: string) => {
   try {
-    const response = await fetch(new URL('/health', url), { signal: AbortSignal.timeout(3000) });
-    const health = (await response.json()) as {
+    const response = await daemonRequest<{
       service?: string;
       version?: string;
       build_time_ms?: unknown;
       restart_required?: string;
-    };
+    }>(url, '/health', { timeout: 3000 });
+    const health = response.body;
     if (!response.ok || health.service !== 'pantheon') return;
     return {
       ...health,
@@ -307,12 +301,11 @@ export const watchRuntimes = (daemon: Daemon) => {
     readAt = Date.now();
     const [health, statuses] = await Promise.all([
       readHealth(daemon.url),
-      fetch(new URL('/v1/runtime.status', daemon.url), {
-        headers: { Authorization: `Bearer ${daemon.token}` },
-        signal: AbortSignal.timeout(5000),
+      daemonRequest<unknown>(daemon.url, '/v1/runtime.status', {
+        token: daemon.token,
+        timeout: 5000,
       })
-        .then(async (response) => (response.ok ? ((await response.json()) as unknown) : undefined))
-        .then((body) => (Array.isArray(body) ? (body as RuntimeStatus[]) : undefined))
+        .then(({ ok, body }) => (ok && Array.isArray(body) ? (body as RuntimeStatus[]) : undefined))
         .catch(() => undefined),
     ]);
     stopForRestart(health);
@@ -359,11 +352,11 @@ const resolve = async (
     const daemon = await connect();
     const url = new URL('/v1/review.read', daemon.url);
     url.searchParams.set('review_id', reviewId!);
-    const read = await fetch(url, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-      signal: AbortSignal.timeout(5000),
+    const read = await daemonRequest<Review>(daemon.url, url, {
+      token: daemon.token,
+      timeout: 5000,
     });
-    const current = (await read.json()) as Review;
+    const current = read.body;
     if (!read.ok) throw new Error(JSON.stringify(current));
     const sent = await sendCommand(
       daemon,

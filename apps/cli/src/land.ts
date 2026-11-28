@@ -13,6 +13,7 @@ import {
   usageError,
   type Daemon,
 } from './review.js';
+import { daemonRequest } from './mcp.js';
 
 export const landUsage = 'land [BRANCH] [--message TEXT] [--allow-gate-change] [--cancel]';
 
@@ -36,11 +37,11 @@ const cancel = async (daemon: Daemon, root: string, branch: string) => {
   const url = new URL('/v1/project.landing.find', daemon.url);
   url.searchParams.set('root', root);
   url.searchParams.set('branch', branch);
-  const found = await fetch(url, {
-    headers: { Authorization: `Bearer ${daemon.token}` },
-    signal: AbortSignal.timeout(5000),
+  const found = await daemonRequest<Landing & { error?: string }>(daemon.url, url, {
+    token: daemon.token,
+    timeout: 5000,
   });
-  const body = (await found.json()) as Landing & { error?: string };
+  const body = found.body;
   if (!found.ok) {
     console.error(
       body.error === 'not_found'

@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { DesktopBridge } from '@pantheon/protocol';
+import { replaceFile } from '@pantheon/protocol/paths';
 import { LOCALE_CHOICES, type LocaleChoice } from './locales.js';
 
 export function readSettings(settingsFile: string): Record<string, unknown> {
@@ -14,14 +15,6 @@ export function readSettings(settingsFile: string): Record<string, unknown> {
       return {};
     throw error;
   }
-}
-
-/** Writes text to file through a temporary file beside it, so a failed write leaves the old file whole. */
-export function replaceFile(file: string, text: string): void {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const temporary = `${file}.tmp`;
-  writeFileSync(temporary, text);
-  renameSync(temporary, file);
 }
 
 /** The saved language choice; 'system' when none is saved. */

@@ -8,8 +8,8 @@ import type {
   Task,
 } from 'electron';
 import { ZOOM_FACTORS, type DesktopBridge, type MenuAction } from '@pantheon/protocol';
+import { replaceFile } from '@pantheon/protocol/paths';
 import { menuText } from './locales.js';
-import { replaceFile } from './settings.js';
 
 export type WindowContext = ReturnType<DesktopBridge['windowContext']>;
 export type WindowRequest = Parameters<DesktopBridge['openWindow']>[0];

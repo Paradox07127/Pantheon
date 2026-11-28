@@ -179,6 +179,30 @@ const LANDING_COMMANDS = new Set<string>(['conductor.ready', 'conductor.review']
 // As long as the desktop app waits for session.merge.
 const LANDING_WAIT_MS = 250_000;
 
+/** One request to the daemon at base, GET without a body and POST with one; throws daemon_unavailable when no reply arrives. */
+export async function daemonRequest<T = Record<string, unknown>>(
+  base: string | URL,
+  route: string | URL,
+  { token, body, timeout }: { token?: string; body?: unknown; timeout: number },
+): Promise<{ ok: boolean; body: T }> {
+  try {
+    const response = await fetch(new URL(route, base), {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }),
+        'Content-Type': 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeout),
+    });
+    // The timeout also covers reading the body, which can break off like the request.
+    return { ok: response.ok, body: (await response.json()) as T };
+  } catch {
+    throw new CommandError('daemon_unavailable');
+  }
+}
+
 /** Requests to the local daemon with token, resending those whose reply did not arrive. */
 export function daemonClient(daemonUrl: string, token: string) {
   const address = new URL(daemonUrl);
@@ -197,20 +221,8 @@ export function daemonClient(daemonUrl: string, token: string) {
     body?: unknown,
     timeout = 5000,
   ): Promise<Record<string, unknown>> => {
-    let response: Response, result: Record<string, unknown>;
-    try {
-      response = await fetch(new URL(route, address), {
-        method: body === undefined ? 'GET' : 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: 'error',
-        signal: AbortSignal.timeout(timeout),
-      });
-      // The timeout also covers reading the body, which can break off like the request.
-      result = (await response.json()) as Record<string, unknown>;
-    } catch {
-      throw new CommandError('daemon_unavailable');
-    }
+    const response = await daemonRequest(address, route, { token, body, timeout }),
+      result = response.body;
     if (!response.ok || result.error)
       throw new CommandError(
         typeof result.error === 'string' ? result.error : 'command_refused',
