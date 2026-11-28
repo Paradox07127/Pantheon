@@ -100,6 +100,8 @@ import {
   workbenchSessionSpec,
 } from './workbench-session.js';
 
+type EndedTurnState = Exclude<SessionTurn['state'], 'queued' | 'running'>;
+
 const queues = new WeakMap<SessionHandle, ReturnType<typeof createTurnQueue>>();
 const stopRetryAfter = new WeakMap<SessionHandle, number>();
 /**
@@ -790,11 +792,11 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
     adapter: HarnessAdapter,
     handle: SessionHandle,
     spec: SessionSpec | undefined;
-  let lastState: 'completed' | 'failed' | 'cancelled' = 'failed';
-  let resolveTurn: ((state: 'completed' | 'failed' | 'cancelled') => void) | undefined;
-  let resolveDone!: (state: 'completed' | 'failed' | 'cancelled') => void;
+  let lastState: EndedTurnState = 'failed';
+  let resolveTurn: ((state: EndedTurnState) => void) | undefined;
+  let resolveDone!: (state: EndedTurnState) => void;
   let rejectDone!: (error: unknown) => void;
-  const done = new Promise<'completed' | 'failed' | 'cancelled'>((resolve, reject) => {
+  const done = new Promise<EndedTurnState>((resolve, reject) => {
     resolveDone = resolve;
     rejectDone = reject;
   });
@@ -907,7 +909,7 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
     current = turn;
     failure = undefined;
     inProgress = true;
-    const completed = new Promise<'completed' | 'failed' | 'cancelled'>((resolve) => {
+    const completed = new Promise<EndedTurnState>((resolve) => {
       resolveTurn = resolve;
     });
     const ready = (async () => {
@@ -1062,7 +1064,7 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
   };
   /** Settles `done` when the handle should close; an idle direct conversation leaves it open. */
   const drain = async (sent: ReturnType<typeof send>): Promise<void> => {
-    let result: 'completed' | 'failed' | 'cancelled' = 'completed';
+    let result: EndedTurnState = 'completed';
     for (;;) {
       await sent.ready;
       const state = await sent.completed;
@@ -1729,7 +1731,7 @@ function unconfirmedProcess(
 async function finishTurn(
   ctx: ControlContext,
   key: string,
-  state: 'completed' | 'failed' | 'cancelled',
+  state: EndedTurnState,
   error?: string,
   stop?: { receipt?: CancelReceipt; error?: string; reason?: string },
   turnState = state,

@@ -296,7 +296,7 @@ export async function githubItems(
         .map((item) => {
           const checks = kind === 'pr' ? item.statusCheckRollup : undefined;
           const states = checks?.map(checkState);
-          let summary: 'passing' | 'failing' | 'pending' | undefined;
+          let summary: GithubItems['items'][number]['checks'];
           if (states?.length) {
             summary = states.includes('failed')
               ? 'failing'
