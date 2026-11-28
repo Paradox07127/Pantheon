@@ -13,7 +13,7 @@ export interface MemorySessionTurnsResult {
 }
 const id = z.string().min(1).max(200);
 const tag = z.string().trim().min(1).max(60);
-export const memoryFilterShape = {
+const memoryFilterShape = {
   state: z
     .enum(['active', 'draft', 'archived', 'all'])
     .default('active')

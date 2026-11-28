@@ -1,14 +1,14 @@
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-export interface Distro {
+interface Distro {
   name: string;
   state: string;
   version: 1 | 2;
   isDefault: boolean;
 }
 
-export interface Prerequisites {
+interface Prerequisites {
   home: string;
   git: string;
   bwrap: string;

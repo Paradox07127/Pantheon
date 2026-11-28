@@ -48,7 +48,7 @@ export const APP_ICONS: readonly ShellPrefs['app_icon'][] = [
   'sigma-lapis',
 ];
 /** The menu bar icons a user may choose. */
-export const TRAY_ICONS: readonly ShellPrefs['tray_icon'][] = ['pantheon', 'monad', 'sigma'];
+const TRAY_ICONS: readonly ShellPrefs['tray_icon'][] = ['pantheon', 'monad', 'sigma'];
 const isEngine = (value: unknown): value is string | null =>
   value === null || (typeof value === 'string' && path.isAbsolute(value));
 

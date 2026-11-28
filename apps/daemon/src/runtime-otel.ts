@@ -30,7 +30,7 @@ const integer = (key: string, value: number): Attribute => ({
 });
 
 /** Allowlisted lifecycle metadata. Inputs, outputs, native transcript text and paths stay local. */
-export function runtimeLogBatch(events: readonly Event[]) {
+function runtimeLogBatch(events: readonly Event[]) {
   const logRecords = events
     .filter((event) => KINDS.has(event.kind))
     .map((event) => {

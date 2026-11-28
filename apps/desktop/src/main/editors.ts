@@ -5,7 +5,7 @@ import type { BridgeResult } from '@pantheon/protocol';
 import { readSettings, saveChoice } from './settings.js';
 
 /** In default order; each id is its .app name without `.app`. */
-export const KNOWN_EDITORS = [
+const KNOWN_EDITORS = [
   'Visual Studio Code',
   'Cursor',
   'Visual Studio Code - Insiders',

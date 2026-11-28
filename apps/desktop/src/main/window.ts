@@ -16,7 +16,7 @@ export type WindowRequest = Parameters<DesktopBridge['openWindow']>[0];
 export type WindowPlace = Parameters<DesktopBridge['showInMainWindow']>[0];
 
 /** The window's size and place as last saved; x and y are absent until the window first moves. */
-export interface WindowState {
+interface WindowState {
   x?: number;
   y?: number;
   width: number;
@@ -402,7 +402,7 @@ export function jumpListTasks(
 export const trayTitle = (count: number): string => (count > 0 ? String(count) : '');
 
 /** The mini window's menu item, checked while it is shown. */
-export interface MiniWindowItem {
+interface MiniWindowItem {
   shown: boolean;
   toggle: () => void;
 }
@@ -444,7 +444,7 @@ export function trayMenuTemplate(options: {
   ];
 }
 
-export interface AppMenuOptions {
+interface AppMenuOptions {
   platform: NodeJS.Platform;
   name: string;
   dev: boolean;

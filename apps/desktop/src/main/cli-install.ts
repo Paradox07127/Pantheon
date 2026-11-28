@@ -4,7 +4,7 @@ import path from 'node:path';
 /** The second line of the launcher; a `pantheon` file without it is someone else's. */
 export const CLI_MARKER = '# Pantheon Desktop command line launcher';
 
-export type CliInstall =
+type CliInstall =
   { status: 'installed'; file: string; pathLine?: string } | { status: 'occupied'; file: string };
 
 const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;

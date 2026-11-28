@@ -5,7 +5,7 @@ import { applicationRoots, type Lookup } from './editors.js';
 import { cmdQuoted, type Launch } from './open-target.js';
 import { readSettings, saveChoice } from './settings.js';
 
-export const KNOWN_TERMINALS = ['Terminal', 'iTerm', 'Warp', 'Ghostty'];
+const KNOWN_TERMINALS = ['Terminal', 'iTerm', 'Warp', 'Ghostty'];
 
 export const terminalRoots = (): string[] => [
   ...applicationRoots(),

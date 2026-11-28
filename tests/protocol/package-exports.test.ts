@@ -7,9 +7,8 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SELF = relative(ROOT, fileURLToPath(import.meta.url))
   .split(sep)
   .join('/');
-const CONTROL = 'packages/control/src';
 
-// Files another change owns; their unused exports wait for it.
+// workbench-session.ts: another change owns it. MemoryOrigin: control's declaration files name it.
 const ALLOWED = [
   'packages/control/src/workbench-session.ts WORKBENCH_TURN_MS',
   'packages/control/src/workbench-session.ts prefetchedPaths',
@@ -18,6 +17,7 @@ const ALLOWED = [
   'packages/control/src/workbench-session.ts admitMerge',
   'packages/control/src/workbench-session.ts SessionOpening',
   'packages/control/src/workbench-session.ts changeModel',
+  'packages/domain/src/memory.ts MemoryOrigin',
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -62,7 +62,7 @@ function exportsOf(file: string): Exported[] {
   return found;
 }
 
-it('every export of the control package has a user outside its own file', () => {
+it('every export of every package and app (except web) has a user outside its own file', () => {
   const searched = [...subdirs('packages'), ...subdirs('apps'), 'tests', 'scripts']
     .flatMap((dir) => sourceFiles(join(ROOT, dir)))
     .map((path) => relative(ROOT, path).split(sep).join('/'))
@@ -74,10 +74,11 @@ it('every export of the control package has a user outside its own file', () => 
     ]),
   );
   const unused = searched
+    .filter((file) => /^(packages|apps)\/[^/]+\/src\/.+\.(ts|tsx|mts|cts)$/.test(file))
     .filter(
-      (file) => file.startsWith(`${CONTROL}/`) && !file.slice(CONTROL.length + 1).includes('/'),
+      (file) =>
+        !file.startsWith('apps/web/src/') && !/^packages\/[^/]+\/src\/index\.ts$/.test(file),
     )
-    .filter((file) => file !== `${CONTROL}/index.ts`)
     .flatMap(exportsOf)
     .filter(({ file, name }) =>
       [...identifiers].every(([other, names]) => other === file || !names.has(name)),

@@ -135,9 +135,9 @@ export interface WindowPlace {
   session_id?: string;
 }
 /** The drawings an app or menu bar icon may show. */
-export type AppIconShape = 'pantheon' | 'monad' | 'sigma';
+type AppIconShape = 'pantheon' | 'monad' | 'sigma';
 /** The colours an app icon may come in; the temple has only travertine, black and white. */
-export type AppIconColour = 'travertine' | 'black' | 'white' | 'dusk' | 'terracotta' | 'lapis';
+type AppIconColour = 'travertine' | 'black' | 'white' | 'dusk' | 'terracotta' | 'lapis';
 /** This machine's settings of the desktop shell. */
 export interface ShellPrefs {
   /** Closing the main window only hides it, so the app and its sessions keep running. */

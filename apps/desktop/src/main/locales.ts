@@ -22,7 +22,7 @@ export function resolveLocale(choice: LocaleChoice, preferred: readonly string[]
   return 'en';
 }
 
-export interface MenuText {
+interface MenuText {
   about: (name: string) => string;
   settings: string;
   installCli: string;
@@ -88,7 +88,7 @@ export interface MenuText {
   reveal: (platform: NodeJS.Platform) => string;
 }
 
-export const MENU_TEXT: Record<Locale, MenuText> = {
+const MENU_TEXT: Record<Locale, MenuText> = {
   en: {
     about: (name) => `About ${name}`,
     settings: 'Settings…',

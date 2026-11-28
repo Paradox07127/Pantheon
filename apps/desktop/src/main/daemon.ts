@@ -26,7 +26,7 @@ import { readDaemonManifest, type DaemonManifest } from '@pantheon/protocol/path
 import { INTERACTIVE_PATH_SCRIPT, runWsl, type RunWsl } from './wsl.js';
 
 /** How a packaged app starts the daemon it bundles. */
-export interface DaemonLaunch {
+interface DaemonLaunch {
   node: string;
   entry: string;
   env: Record<string, string>;

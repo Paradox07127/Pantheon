@@ -184,7 +184,7 @@ export interface RuntimeReview {
   };
 }
 
-export interface RuntimeReviewReport {
+interface RuntimeReviewReport {
   summary: string;
   finding_ids: string[];
   evidence_ids?: string[];

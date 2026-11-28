@@ -433,7 +433,7 @@ export interface LeftoverProcess {
   start_time_us: number;
   command: string;
 }
-export type TerminateReceipt = CancelReceipt & { leftovers: LeftoverProcess[] };
+type TerminateReceipt = CancelReceipt & { leftovers: LeftoverProcess[] };
 export function descendants(root: number): LeftoverProcess[] {
   let listing: string;
   try {

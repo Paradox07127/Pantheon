@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserWindow } from 'electron';
 
-export interface AppCspInput {
+interface AppCspInput {
   connectDomains?: string[];
   resourceDomains?: string[];
   frameDomains?: string[];

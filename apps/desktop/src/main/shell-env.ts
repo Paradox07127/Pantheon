@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-export interface ShellOptions {
+interface ShellOptions {
   shell?: string;
   timeout?: number;
 }
