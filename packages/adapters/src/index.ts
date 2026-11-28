@@ -1,5 +1,6 @@
 export {
   nativeEnvironment,
+  realTarget,
   linuxStartMicros,
   readProcessIdentity,
   report,

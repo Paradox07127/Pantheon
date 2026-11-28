@@ -74,6 +74,7 @@ import {
   type LeftoverProcess,
 } from './process.js';
 import { MIN_VERSIONS } from './capabilities.js';
+import { deniedMcpServers, sessionMcpServers } from './mcp.js';
 import { installedFields, notInstalled, readVersion, type Preflight } from './preflight.js';
 
 import { imageLimit, needsYouLimit, tracePayload } from './trace.js';
@@ -378,7 +379,7 @@ export function buildClaudeOptions(
 ): Options {
   const overrides = spec.extensions?.mode === 'inherit' ? spec.extensions.overrides : undefined;
   const deniedSkills = (overrides?.disabled_skills ?? []).map((name) => `Skill(${name})`);
-  const mcpServers = spec.mcp_servers ?? [];
+  const mcpServers = sessionMcpServers(spec);
   const settings = {
     ...(spec.fast || spec.permission_mode ? { fastMode: spec.fast === true } : {}),
     ...(spec.ultracode ? { ultracode: true } : {}),
@@ -387,10 +388,9 @@ export function buildClaudeOptions(
       ? {
           ...(overrides.disabled_mcp_servers.length
             ? {
-                deniedMcpServers: overrides.disabled_mcp_servers
-                  .filter((name) => !spec.pantheon_mcp || name !== 'pantheon')
-                  .filter((name) => !mcpServers.some((server) => server.name === name))
-                  .map((serverName) => ({ serverName })),
+                deniedMcpServers: deniedMcpServers(spec, overrides.disabled_mcp_servers).map(
+                  (serverName) => ({ serverName }),
+                ),
               }
             : {}),
           ...(overrides.disabled_plugins.length
@@ -476,26 +476,14 @@ export function buildClaudeOptions(
         }
       : { settingSources: [], mcpServers: {}, strictMcpConfig: true }),
     ...(Object.keys(settings).length ? { settings } : {}),
-    ...(spec.pantheon_mcp || mcpServers.length
+    ...(mcpServers.length
       ? {
-          mcpServers: {
-            ...(spec.pantheon_mcp
-              ? {
-                  pantheon: {
-                    type: 'stdio' as const,
-                    command: spec.pantheon_mcp.command,
-                    args: spec.pantheon_mcp.args,
-                    env: spec.pantheon_mcp.env,
-                  },
-                }
-              : {}),
-            ...Object.fromEntries(
-              mcpServers.map(({ name, command, args, env }) => [
-                name,
-                { type: 'stdio' as const, command, args, env },
-              ]),
-            ),
-          },
+          mcpServers: Object.fromEntries(
+            mcpServers.map(({ name, command, args, env }) => [
+              name,
+              { type: 'stdio' as const, command, args, env },
+            ]),
+          ),
         }
       : {}),
     ...(spec.sandbox
@@ -2995,9 +2983,7 @@ export class ClaudeAdapter implements HarnessAdapter {
               kind: 'extensions.applied',
               mode: overrides ? 'inherit' : 'none',
               disabled: {
-                mcp_servers: (overrides?.disabled_mcp_servers ?? []).filter(
-                  (name) => !spec.pantheon_mcp || name !== 'pantheon',
-                ),
+                mcp_servers: deniedMcpServers(spec, overrides?.disabled_mcp_servers ?? []),
                 plugins: overrides?.disabled_plugins ?? [],
                 skills: overrides?.disabled_skills ?? [],
                 apps: overrides?.disable_apps ?? true,

@@ -43,6 +43,7 @@ import {
   validateSessionSpec,
 } from './process.js';
 import { readVersion } from './preflight.js';
+import { sessionMcpServers } from './mcp.js';
 import type { AcpProfile } from './acp-profiles.js';
 import { agySkillDirs, prepareNativeState } from './native-state.js';
 
@@ -966,10 +967,7 @@ export class AcpAdapter implements HarnessAdapter {
         session.emit({ kind: 'session.exited', code: exit?.code, signal: exit?.signal });
     });
     // ACP stdio MCP servers take env as name/value pairs.
-    const mcpServers = [
-      ...(spec.pantheon_mcp ? [{ name: 'pantheon', ...spec.pantheon_mcp }] : []),
-      ...spec.mcp_servers,
-    ].map(({ name, command, args, env }) => ({
+    const mcpServers = sessionMcpServers(spec).map(({ name, command, args, env }) => ({
       name,
       command,
       args,

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { constants, lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+import { constants, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import {
   credentialRole,
   requireThat,
@@ -113,23 +113,7 @@ export const inside = (root: string, file: string): boolean => {
 };
 
 // Resolve existing ancestors too, so a not-yet-created directory cannot hide behind a symlink.
-export function resolvedPath(target: string): string {
-  const absolute = path.resolve(target);
-  try {
-    return realpathSync(absolute);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    try {
-      return resolvedPath(path.resolve(path.dirname(absolute), readlinkSync(absolute)));
-    } catch (linkError) {
-      if (!['ENOENT', 'EINVAL'].includes((linkError as NodeJS.ErrnoException).code ?? ''))
-        throw linkError;
-    }
-    const parent = path.dirname(absolute);
-    if (parent === absolute) throw error;
-    return path.join(resolvedPath(parent), path.basename(absolute));
-  }
-}
+export { realTarget as resolvedPath } from '@pantheon/adapters';
 /** A folder name a person can read: the slug of the name, then the start of the id. */
 export function readableFolderName(name: string | undefined, id: string): string {
   const slug = (name ?? '')

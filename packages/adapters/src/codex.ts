@@ -41,6 +41,7 @@ import {
   validateSessionSpec,
 } from './process.js';
 import { MIN_VERSIONS } from './capabilities.js';
+import { deniedMcpServers, sessionMcpServers } from './mcp.js';
 import { installedFields, notInstalled, readVersion, type Preflight } from './preflight.js';
 
 import { imageLimit, needsYouLimit, tracePayload } from './trace.js';
@@ -2391,12 +2392,7 @@ export class CodexAdapter implements HarnessAdapter {
               .map((server) => server.name),
           ]),
         ];
-      if (spec.pantheon_mcp && disabled)
-        disabled.mcp_servers = disabled.mcp_servers.filter((name) => name !== 'pantheon');
-      if (disabled)
-        disabled.mcp_servers = disabled.mcp_servers.filter(
-          (name) => !spec.mcp_servers.some((server) => server.name === name),
-        );
+      if (disabled) disabled.mcp_servers = deniedMcpServers(spec, disabled.mcp_servers);
       // skills.config replaces an array. Keep existing disables so an override cannot
       // turn a skill back on that the user disabled in the harness.
       const disabledSkills = [
@@ -2542,25 +2538,25 @@ export class CodexAdapter implements HarnessAdapter {
             ),
           };
       }
-      if (spec.pantheon_mcp) {
-        const { ask_tools, ...server } = spec.pantheon_mcp;
-        config.mcp_servers = {
-          ...(config.mcp_servers as Record<string, unknown> | undefined),
-          pantheon: {
-            ...server,
-            enabled: true,
-            default_tools_approval_mode: 'approve',
-            // Codex otherwise gives up on a tool call after 60 s, while a landing command commits through the user's hooks first.
-            tool_timeout_sec: 250,
-            ...(ask_tools?.length ? { tools: promptTools(ask_tools) } : {}),
-          },
-        };
-      }
-      if (spec.mcp_servers.length)
+      const sessionServers = sessionMcpServers(spec);
+      if (sessionServers.length)
         config.mcp_servers = {
           ...(config.mcp_servers as Record<string, unknown> | undefined),
           ...Object.fromEntries(
-            spec.mcp_servers.map(({ name, ...server }) => [name, { ...server, enabled: true }]),
+            sessionServers.map(({ name, ask_tools, ...server }, index) => [
+              name,
+              // The Pantheon channel is the first entry, when the session has one.
+              index === 0 && spec.pantheon_mcp
+                ? {
+                    ...server,
+                    enabled: true,
+                    default_tools_approval_mode: 'approve',
+                    // Codex otherwise gives up on a tool call after 60 s, while a landing command commits through the user's hooks first.
+                    tool_timeout_sec: 250,
+                    ...(ask_tools?.length ? { tools: promptTools(ask_tools) } : {}),
+                  }
+                : { ...server, enabled: true },
+            ]),
           ),
         };
       if (planning) {

@@ -1169,3 +1169,28 @@ it('mounts the MCP servers a session names next to the Pantheon channel and does
   });
   expect(options.settings).toMatchObject({ deniedMcpServers: [{ serverName: 'blocked' }] });
 });
+
+it('does not report a disabled MCP server the session itself names as disabled', async () => {
+  const input = spec({
+    mode: 'inherit',
+    overrides: { ...empty, disabled_mcp_servers: ['chrome_devtools', 'blocked'] },
+  });
+  input.mcp_servers = [
+    { name: 'chrome_devtools', command: 'npx', args: ['-y', 'devtools'], env: { A: '1' } },
+  ];
+  const f = fakeQuery();
+  const events: AgentEvent[] = [];
+  const handle = await f.adapter.start(input, (event) => events.push(event));
+  try {
+    await f.adapter.send(handle, { turn_id: 'session-server-turn', input: 'hello' });
+    await vi.waitFor(() =>
+      expect(events.some((event) => event.kind === 'extensions.applied')).toBe(true),
+    );
+    const applied = events.find((event) => event.kind === 'extensions.applied');
+    expect(applied?.kind === 'extensions.applied' ? applied.disabled.mcp_servers : []).toEqual([
+      'blocked',
+    ]);
+  } finally {
+    await f.adapter.close(handle, Date.now() + 1000);
+  }
+});

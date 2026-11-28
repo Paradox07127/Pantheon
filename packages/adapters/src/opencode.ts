@@ -31,6 +31,7 @@ import {
   validateSessionSpec,
 } from './process.js';
 import { MIN_VERSIONS } from './capabilities.js';
+import { sessionMcpServers } from './mcp.js';
 import { notInstalled, parseVersion, readVersion, type Preflight } from './preflight.js';
 
 type EventBody<E = AgentEvent> = E extends AgentEvent
@@ -623,10 +624,7 @@ export class OpencodeAdapter implements HarnessAdapter {
         `OpenCode model ids take the form provider/model, not ${spec.model}`,
       );
     const servers = Object.fromEntries(
-      [
-        ...(spec.pantheon_mcp ? [{ name: 'pantheon', ...spec.pantheon_mcp }] : []),
-        ...spec.mcp_servers,
-      ].map(({ name, command, args, env }) => [
+      sessionMcpServers(spec).map(({ name, command, args, env }) => [
         name,
         { type: 'local', command: [command, ...args], environment: env },
       ]),
