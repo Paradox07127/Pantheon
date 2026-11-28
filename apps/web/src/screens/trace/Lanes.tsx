@@ -140,7 +140,6 @@ const DOING_TEXT: Record<SegmentKind, string> = {
     return STATUS_TEXT.error;
   },
 };
-/** Sessions whose title the lanes grey out. */
 /** Moments the lanes' head names, from the view's start to its end. */
 const TICKS = 6;
 const SHARES = Array.from({ length: TICKS }, (_, i) => i / (TICKS - 1));

@@ -240,7 +240,6 @@ const periodWindow = (period: Period, now: number): { from: number; bucketMs: nu
       ? { from: new Date(now).setHours(0, 0, 0, 0), bucketMs: DAY_BUCKET_MS }
       : { from: 0, bucketMs: ALL_BUCKET_MS };
 type RunsView = 'now' | 'history';
-/** Sessions a listing counts as running now. */
 
 /** Git commits a session is known to have made within the trace's window. */
 const sessionCommits = (
