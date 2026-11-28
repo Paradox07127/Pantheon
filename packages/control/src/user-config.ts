@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { replaceFile } from '@pantheon/protocol/paths';
 import { DomainError, requireThat, type Project, type SessionDefaults } from '@pantheon/domain';
 import {
   RETIRED_POLICY_SETTINGS,
@@ -97,14 +97,7 @@ export function writeUserConfig(dir: string, patch: Partial<UserConfig>): void {
   if (!checked.success)
     throw new DomainError('invalid_user_config', `Invalid ${file}: ${checked.error.message}`);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temporary, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
-    renameSync(temporary, file);
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
-  }
+  replaceFile(file, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
 }
 
 /** The runtime a model belongs to: the longest matching configured prefix, then the built-in families. */

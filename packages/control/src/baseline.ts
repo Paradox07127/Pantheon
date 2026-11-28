@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { replaceFile } from '@pantheon/protocol/paths';
 import {
   existsSync,
   lstatSync,
@@ -6,10 +7,8 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  renameSync,
   rmdirSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import {
   DomainError,
@@ -118,13 +117,6 @@ export function baselineRuntime(ctx: ControlContext, project: Project, requested
   const runtimeName = [sessionDefaults(ctx, project)?.runtime, ...ctx.adapters.keys()].find(fits);
   requireThat(runtimeName, 'unsupported_capability', 'No installed runtime can run a baseline');
   return runtimeName;
-}
-
-/** Writes a sibling file and renames it over the target, so a reader never sees half a file. */
-function replaceFile(file: string, text: string): void {
-  const temporary = `${file}.${id()}.tmp`;
-  writeFileSync(temporary, text, { flag: 'wx' });
-  renameSync(temporary, file);
 }
 
 /** Replaces only the keys this confirmation owns and keeps the rest of an existing file. */
