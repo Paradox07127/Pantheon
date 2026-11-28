@@ -1,6 +1,6 @@
 import type { Session, SessionTurn } from '@pantheon/domain';
 import type { ControlContext } from './context.js';
-import { latestEvent } from './needs-you.js';
+import { latestEvent } from './needs-you-item.js';
 import { HUNG_CALL_MS, STALL_MS, stalled, turnActivity } from './progress.js';
 
 /** When the running turn of a session began to stall; undefined while it does not stall. */

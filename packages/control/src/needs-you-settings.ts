@@ -1,6 +1,6 @@
 import type { SettingProposal } from '@pantheon/domain';
 import { resolvedPath, userOnly, type ControlContext } from './context.js';
-import { action, type NeedsYouDraft, type NeedsYouScope } from './needs-you.js';
+import { action, type NeedsYouDraft, type NeedsYouScope } from './needs-you-item.js';
 
 export const SETTING_PROPOSALS = 'setting_change_proposals';
 

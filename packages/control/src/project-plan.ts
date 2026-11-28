@@ -31,7 +31,8 @@ import {
 } from './context.js';
 import { planItemEvidence } from './evidence-level.js';
 import { gateFailed } from './landing.js';
-import { latestEvent, needsYou } from './needs-you.js';
+import { latestEvent } from './needs-you-item.js';
+import { needsYou } from './needs-you.js';
 import { landedSince } from './project-brief.js';
 import { openBlockingFinding } from './review.js';
 import { blockedWait } from './run-state.js';

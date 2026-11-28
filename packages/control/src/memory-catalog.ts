@@ -277,6 +277,22 @@ function matches(ctx: ControlContext, project: string, q: string, candidates: Me
     return reasons.length ? [{ record, reasons, score }] : [];
   });
 }
+/** The candidates' summaries, in order, until their JSON would pass 16000 bytes. */
+function summariesWithinBytes<T>(
+  candidates: T[],
+  summarize: (candidate: T) => MemorySummary,
+): MemorySummary[] {
+  const items: MemorySummary[] = [];
+  let bytes = 0;
+  for (const candidate of candidates) {
+    const item = summarize(candidate),
+      size = Buffer.byteLength(JSON.stringify(item));
+    if (bytes + size > 16000) break;
+    items.push(item);
+    bytes += size;
+  }
+  return items;
+}
 const newest = (a: MemoryRecord, b: MemoryRecord) =>
   b.created_at - a.created_at || b.id.localeCompare(a.id);
 export function searchMemory(
@@ -288,15 +304,9 @@ export function searchMemory(
   const ranked = matches(ctx, input.project_id, input.q ?? '', selected.chosen).sort(
     (a, b) => b.score - a.score || newest(a.record, b.record),
   );
-  const items: MemorySummary[] = [];
-  let bytes = 0;
-  for (const hit of ranked.slice(0, input.limit)) {
-    const item = summary(ctx, hit.record, hit.reasons),
-      size = Buffer.byteLength(JSON.stringify(item));
-    if (bytes + size > 16000) break;
-    items.push(item);
-    bytes += size;
-  }
+  const items = summariesWithinBytes(ranked.slice(0, input.limit), (hit) =>
+    summary(ctx, hit.record, hit.reasons),
+  );
   return {
     items,
     signature: selected.signature,
@@ -687,15 +697,9 @@ export function relatedMemory(
     }
   }
   const byId = new Map(selected.matched.map((r) => [r.id, r]));
-  let bytes = 0;
-  const items: MemorySummary[] = [];
-  for (const [id, reasons] of [...found].slice(0, input.limit)) {
-    const item = summary(ctx, byId.get(id)!, [...reasons]),
-      size = Buffer.byteLength(JSON.stringify(item));
-    if (bytes + size > 16000) break;
-    items.push(item);
-    bytes += size;
-  }
+  const items = summariesWithinBytes([...found].slice(0, input.limit), ([id, reasons]) =>
+    summary(ctx, byId.get(id)!, [...reasons]),
+  );
   return {
     items,
     signature: selected.signature,

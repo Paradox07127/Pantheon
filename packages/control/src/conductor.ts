@@ -37,7 +37,8 @@ import { delegableCommand } from './main-agent-command.js';
 import { settleApproval } from './approvals.js';
 import { gateCommands, inScope } from './landing.js';
 import { sessionGoal } from './landing-diff.js';
-import { executed, latestEvent, needsYou } from './needs-you.js';
+import { executed, latestEvent } from './needs-you-item.js';
+import { needsYou } from './needs-you.js';
 import { SETTING_PROPOSALS } from './needs-you-settings.js';
 import {
   requireCrossReview,

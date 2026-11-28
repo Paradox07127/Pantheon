@@ -1,6 +1,6 @@
 import type { Approval, Session } from '@pantheon/domain';
 import type { ControlContext } from './context.js';
-import { latestEvent, stuckMerge } from './needs-you.js';
+import { latestEvent, stuckMerge } from './needs-you-item.js';
 import { advanceQueuedHandoffs } from './session.js';
 import { finishStops } from './workbench-session.js';
 

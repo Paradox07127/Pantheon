@@ -6,7 +6,7 @@ import {
   lostRequestOpen,
   type NeedsYouDraft,
   type NeedsYouScope,
-} from './needs-you.js';
+} from './needs-you-item.js';
 
 /** Pending permission requests and questions. */
 export function pendingApprovalItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouDraft[] {

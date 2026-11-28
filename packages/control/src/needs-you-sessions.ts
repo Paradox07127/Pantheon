@@ -20,7 +20,7 @@ import {
   type NeedsYouDraft,
   type NeedsYouScope,
   type SessionAttention,
-} from './needs-you.js';
+} from './needs-you-item.js';
 
 /** The listed sessions' failures, stuck merges, alerts of running turns and long background tasks. */
 export function sessionItems(
