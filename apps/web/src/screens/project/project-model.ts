@@ -11,6 +11,7 @@ import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
 import { STATUS_GLYPH } from '../changes/ChangesScreen';
 import { sessionRow } from '../sessions/model';
+import { TURN_HOLDING_STATES } from '../sessions/session-groups';
 import { spawnedOf } from '../sessions/RunMap';
 
 // A listed session in one of these states no longer takes messages.
@@ -42,13 +43,12 @@ export const agentRows = (
 ): readonly WorkbenchSession[] => [main, ...spawnedOf(main, sessions)];
 
 // A steer turn is not last_turn; a session in these states holds a queued or running turn.
-const TAKING: readonly WorkbenchSession['state'][] = ['starting', 'running', 'waiting'];
 
 /** How many of the sessions hold a queued or running turn, as the spawned-session limit counts them. */
 export const takingTurns = (sessions: readonly WorkbenchSession[]): number =>
   sessions.filter(
     (s) =>
-      TAKING.includes(s.state) ||
+      TURN_HOLDING_STATES.has(s.state) ||
       s.last_turn?.state === 'queued' ||
       s.last_turn?.state === 'running',
   ).length;

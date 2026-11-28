@@ -42,7 +42,7 @@ import { toast } from '../../components/Toast';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
 import { useFactsRead } from '../../data/facts-read';
-import { failureText } from '../../data/needs-you';
+import { failureText, useNow } from '../../data/needs-you';
 import { useSessionDisplay } from '../../data/session-display';
 import { useSessionGates } from '../../data/session-panel';
 import { type Session } from '../../data/transcript';
@@ -77,7 +77,7 @@ import {
 } from './inspector-model';
 import { MemoryDelivery } from './MemoryUsed';
 import { DiscardDialog } from './parts';
-import { conductorLabel, liveWorktree } from './session-groups';
+import { conductorLabel, liveWorktree, LIVE_STATES } from './session-groups';
 import {
   baselineDiscard,
   discardDescription,
@@ -85,7 +85,6 @@ import {
   fail,
   FIT_MENU,
   menuEntry,
-  useSecondTick,
   useSessionMenu,
 } from './shared';
 import { useThreadFind } from './ThreadFind';
@@ -623,8 +622,7 @@ export function GateSeg(props: {
 }
 
 /** Whether the session is at work or waiting on the user, as the list preview counts its time. */
-const working = (s: WorkbenchSession): boolean =>
-  s.stopping || ['starting', 'running', 'waiting', 'merging'].includes(s.state);
+const working = (s: WorkbenchSession): boolean => s.stopping || LIVE_STATES.has(s.state);
 
 /** When the running turn started, or when the session opened if no running turn says. */
 export const runSince = (s: WorkbenchSession): number =>
@@ -632,7 +630,7 @@ export const runSince = (s: WorkbenchSession): number =>
 
 /** The session's time so far; only it re-renders as the seconds pass. */
 function RunClock({ since }: { since: number }) {
-  useSecondTick(true);
+  useNow(1000);
   return <span className="sh-clock">{durationText(Date.now() - since)}</span>;
 }
 

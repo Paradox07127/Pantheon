@@ -35,7 +35,7 @@ import {
   type SkillRef,
 } from '../../data/drafts';
 import { useFeedback, withFeedback, type FeedbackItem } from '../../data/feedback';
-import { failureText } from '../../data/needs-you';
+import { failureText, useNow } from '../../data/needs-you';
 import { useBackends } from '../../data/backends';
 import { getLook } from '../../data/layout';
 import { useConnectors, useRuntimeModels, useSkills } from '../../data/runtime-models';
@@ -74,7 +74,7 @@ import {
 import { commentSent, refsInput, type ComposeNotice } from './compose';
 import { QueueDock } from './QueueDock';
 import { contextRing } from './run-model';
-import { fail, FIT_MENU, NO_FEEDBACK, ON, useFileInput, useSecondTick } from './shared';
+import { fail, FIT_MENU, NO_FEEDBACK, ON, useFileInput } from './shared';
 import { statusTicks, turnStatusLabel } from './thread-model';
 import { VoiceBar } from './VoiceBar';
 import './compose.css';
@@ -145,7 +145,7 @@ function ComposeStatus(props: {
   const steerFirst = useSessionDisplay().running_send === 'steer';
   const ticking = notice === null && status !== null && statusTicks(status.kind);
   const retryAt = notice === null ? (status?.retry?.at ?? null) : null;
-  useSecondTick(ticking || retryAt !== null);
+  useNow(1000, ticking || retryAt !== null);
   const waiting =
     status?.kind === 'approval' || status?.kind === 'question' || status?.kind === 'retrying';
   const shown = notice === null ? status : null;

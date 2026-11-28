@@ -27,7 +27,7 @@ import { mergeEvents, useEventHistory } from '../../data/logs';
 import { supports, useRuntimeStatus } from '../../data/runtime-status';
 import { useMemorySessionTurns } from '../../data/memory';
 import { reducedMotion } from '../../lib/motion';
-import { failureText, type NeedsYouState } from '../../data/needs-you';
+import { failureText, useNow, type NeedsYouState } from '../../data/needs-you';
 import type { DaemonEvent } from '../../data/sync';
 import {
   buildTranscript,
@@ -75,7 +75,7 @@ import {
   type TerminalToggle,
 } from './SessionHeader';
 import { SessionCompose } from './SessionCompose';
-import { fail, useSecondTick } from './shared';
+import { fail } from './shared';
 import { CheckpointBack, ReplyActions, TurnActions } from './TurnMenu';
 import '../../components/state-icon.css';
 
@@ -821,7 +821,7 @@ const MemoThreadTurn = memo(ThreadTurn, (a, b) =>
 /** The status line of a working turn; only it re-renders as the seconds pass. */
 function TurnStatusLine({ status }: { status: TurnStatus }) {
   const ticking = statusTicks(status.kind);
-  useSecondTick(ticking);
+  useNow(1000, ticking);
   const text = turnStatusText(status, Date.now());
   if (!text) return null;
   const waiting = status.kind === 'approval' || status.kind === 'question';

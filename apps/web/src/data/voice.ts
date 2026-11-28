@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { BridgeResult, DesktopBridge } from '@pantheon/protocol';
 import { currentLocale } from '../i18n';
 import { useDelayed } from '../lib/use-delayed';
-import { failureText } from './needs-you';
+import { failureText, useNow } from './needs-you';
 import { ipcFailed } from './workbench-sessions';
 
 /** One event of the voice engine the shell runs. */
@@ -165,7 +165,6 @@ export function useVoice(onText: (text: string) => void) {
   const [state, setState] = useState<VoiceState>(VOICE_IDLE);
   const [available, setAvailable] = useState(false);
   const [settingsRevision, setSettingsRevision] = useState(0);
-  const [, setTick] = useState(0);
   // Events of a recognition started before the newest start or cancel are dropped.
   const run = useRef(0);
   const current = useRef(state);
@@ -182,6 +181,7 @@ export function useVoice(onText: (text: string) => void) {
   const owns = () => voiceOwner === owner;
   const active = state.phase !== 'idle';
   const ticking = recording(state);
+  useNow(1000, ticking);
   const slow = useDelayed(state.phase === 'preparing', VOICE_PREPARING_DELAY_MS);
 
   useEffect(() => {
@@ -213,12 +213,6 @@ export function useVoice(onText: (text: string) => void) {
     },
     [],
   );
-
-  useEffect(() => {
-    if (!ticking) return;
-    const timer = setInterval(() => setTick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, [ticking]);
 
   useEffect(() => {
     if (!ticking) return;

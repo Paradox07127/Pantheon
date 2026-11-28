@@ -575,16 +575,6 @@ export function useSessionMenu(
   };
 }
 
-/** Re-renders the caller every second while `on`. */
-export function useSecondTick(on: boolean) {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (!on) return;
-    const timer = setInterval(() => setTick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, [on]);
-}
-
 export const NO_FEEDBACK: readonly FeedbackItem[] = [];
 
 /** Pasted text longer than this, in characters or lines, becomes an attachment. */

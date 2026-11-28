@@ -693,13 +693,14 @@ export function useNeedsYou(project_id: string | null): NeedsYouState {
     : { items: null, loading: true, error: null, reload };
 }
 
-/** The current time, updated every interval milliseconds. */
-export function useNow(interval = 1000): number {
+/** The current time, updated every interval milliseconds while `on`. */
+export function useNow(interval = 1000, on = true): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (!on) return;
     const id = setInterval(() => setNow(Date.now()), interval);
     return () => clearInterval(id);
-  }, [interval]);
+  }, [interval, on]);
   return now;
 }
 

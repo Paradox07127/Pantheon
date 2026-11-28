@@ -22,6 +22,7 @@ import { Empty, useSize } from '../../components/ChartParts';
 import { dayText, durationText } from '../../lib/time-text';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { eventText, eventTone } from './ActivityList';
+import { FINISHED_STATES } from '../sessions/session-groups';
 import {
   MIN_VIEW_MS,
   panWindow,
@@ -140,7 +141,6 @@ const DOING_TEXT: Record<SegmentKind, string> = {
   },
 };
 /** Sessions whose title the lanes grey out. */
-const ENDED: readonly WorkbenchSession['state'][] = ['done', 'merged', 'discarded'];
 /** Moments the lanes' head names, from the view's start to its end. */
 const TICKS = 6;
 const SHARES = Array.from({ length: TICKS }, (_, i) => i / (TICKS - 1));
@@ -636,7 +636,7 @@ const Row = memo(function Row({
             )}
             <span
               className="trc-title"
-              data-ended={(session && ENDED.includes(session.state)) || undefined}
+              data-ended={(session && FINISHED_STATES.has(session.state)) || undefined}
             >
               {lane.title || untitledText()}
             </span>

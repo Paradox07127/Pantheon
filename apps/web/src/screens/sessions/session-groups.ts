@@ -89,7 +89,7 @@ function groupOf(s: WorkbenchSession, unread: (s: WorkbenchSession) => boolean):
   if (s.archived_at) return 'archived';
   if (s.snoozed_at) return 'snoozed';
   if (needsAttention(s)) return 'waiting';
-  if (s.stopping || ['starting', 'running', 'merging'].includes(s.state)) return 'working';
+  if (s.stopping || WORKING_STATES.has(s.state)) return 'working';
   if (s.state === 'ready' || (s.state === 'idle' && unread(s))) return 'review';
   if (s.state === 'merged') return 'merged';
   return 'ended';
@@ -646,7 +646,34 @@ const TIME_GROUPS = [
 export const parentOf = (s: WorkbenchSession): string | undefined =>
   s.forked_from?.session_id ?? s.spawned_by?.session_id;
 
-const FINISHED: ReadonlySet<WorkbenchSession['state']> = new Set(['merged', 'discarded', 'done']);
+/** States of a session that has ended without failing. */
+export const FINISHED_STATES: ReadonlySet<WorkbenchSession['state']> = new Set([
+  'merged',
+  'discarded',
+  'done',
+]);
+
+/** States of a session at work or waiting on the user, including while it merges. */
+export const LIVE_STATES: ReadonlySet<WorkbenchSession['state']> = new Set([
+  'starting',
+  'running',
+  'waiting',
+  'merging',
+]);
+
+/** States of a session that holds a queued or running turn. */
+export const TURN_HOLDING_STATES: ReadonlySet<WorkbenchSession['state']> = new Set([
+  'starting',
+  'running',
+  'waiting',
+]);
+
+/** States of a session at work and not waiting on the user. */
+export const WORKING_STATES: ReadonlySet<WorkbenchSession['state']> = new Set([
+  'starting',
+  'running',
+  'merging',
+]);
 
 /**
  * By state, pinned first; by lead, as trees of who opened or forked whom; by time, per local day.
@@ -697,7 +724,7 @@ export function sidebarGroups(
     view.sort,
   );
   // A baseline session ends once confirmed but stays with the open ones until archived.
-  const finished = (s: WorkbenchSession) => FINISHED.has(s.state) && !baselineRow(s);
+  const finished = (s: WorkbenchSession) => FINISHED_STATES.has(s.state) && !baselineRow(s);
   const going = top.filter((s) => !s.archived_at && !finished(s));
   const rows = (sessions: WorkbenchSession[]) =>
     sessions.map((session) => ({ session, children: descendants(session) }));

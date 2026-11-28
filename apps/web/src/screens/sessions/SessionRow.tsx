@@ -47,7 +47,7 @@ import { aheadText, gateCounts, sessionBranch } from './inspector-model';
 import { ringTone } from './run-model';
 import { runningModel } from './thread-model';
 import { GATE_NAME, GateSeg, UNCOUNTED_GATE, runSince } from './SessionHeader';
-import { conductorLabel } from './session-groups';
+import { conductorLabel, LIVE_STATES, WORKING_STATES } from './session-groups';
 import { FIT_MENU, useSessionMenu } from './shared';
 import './session-row.css';
 
@@ -82,7 +82,7 @@ function badgeOf(s: WorkbenchSession, unread: boolean): Badge | null {
       label: t({ id: 'sessions.row.badge.failed', defaultMessage: 'Failed' }),
       tone: '--bad',
     };
-  if (['starting', 'running', 'merging'].includes(s.state)) return state;
+  if (WORKING_STATES.has(s.state)) return state;
   if (s.last_turn?.state === 'queued')
     return {
       kind: 'queued',
@@ -288,8 +288,6 @@ export function SessionRowButton(props: {
   );
 }
 
-const LIVE = ['starting', 'running', 'waiting', 'merging'];
-
 const CONTEXT_TONE = { none: '--run', ac2: '--run', wait: '--wait', bad: '--bad' };
 
 /**
@@ -308,7 +306,7 @@ export function SessionPreview(props: {
   const changed = s.changes && s.changes.files > 0 ? s.changes : null;
   const mode = permissionModeLabel(s.runtime, s.permission_mode);
   const turn = s.last_turn?.state === 'failed' ? (turnErrorText(s) ?? lastTurnLabel(s)) : null;
-  const end = LIVE.includes(s.state) || s.stopping ? props.now : Date.parse(s.last_activity_at);
+  const end = LIVE_STATES.has(s.state) || s.stopping ? props.now : Date.parse(s.last_activity_at);
   // The preview reads no folder facts: a detached worktree shows only how far it is ahead and behind.
   const branch = sessionBranch(s, null);
   const branchText =

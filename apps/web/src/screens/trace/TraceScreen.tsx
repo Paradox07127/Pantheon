@@ -30,6 +30,7 @@ import {
 import { runCommand } from '../../data/commands';
 import { useDecisionsToday } from '../../data/decisions-for-user';
 import { reasonText, useNow } from '../../data/needs-you';
+import { TURN_HOLDING_STATES } from '../sessions/session-groups';
 import { useSessionList } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { listedTitle } from '../../lib/daemon-text';
@@ -240,7 +241,6 @@ const periodWindow = (period: Period, now: number): { from: number; bucketMs: nu
       : { from: 0, bucketMs: ALL_BUCKET_MS };
 type RunsView = 'now' | 'history';
 /** Sessions a listing counts as running now. */
-const RUNNING: readonly WorkbenchSession['state'][] = ['starting', 'running', 'waiting'];
 
 /** Git commits a session is known to have made within the trace's window. */
 const sessionCommits = (
@@ -648,7 +648,7 @@ function TraceView({
       showOnDay({ ...finding, lane_key: laneKey });
     else if (!laneKey.startsWith('native:')) useShell.getState().openSession(laneKey);
   };
-  const runningNow = listed?.filter((s) => RUNNING.includes(s.state)).length ?? 0;
+  const runningNow = listed?.filter((s) => TURN_HOLDING_STATES.has(s.state)).length ?? 0;
   // The range applies to the runs tab's history view only.
   const periodHeld = tab === 'runs' && runsView === 'now';
   const setRunsView = (view: RunsView) => useShell.setState({ runsView: view });

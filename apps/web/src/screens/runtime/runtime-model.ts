@@ -1,17 +1,10 @@
 import type { WorkbenchSession } from '@pantheon/protocol';
 import type { SessionFacts } from './call-rows';
+import { FINISHED_STATES, LIVE_STATES } from '../sessions/session-groups';
 import type { RunForest, RunNode } from './run-tree';
 
 /** How long a session without live work stays on the runtime page after its last activity, ms. */
 export const RECENT_MS = 60 * 60_000;
-
-const LIVE: ReadonlySet<WorkbenchSession['state']> = new Set([
-  'starting',
-  'running',
-  'waiting',
-  'merging',
-]);
-const ENDED: ReadonlySet<WorkbenchSession['state']> = new Set(['merged', 'discarded', 'done']);
 
 type Listed = Pick<WorkbenchSession, 'id' | 'state' | 'last_activity_at'>;
 
@@ -26,7 +19,7 @@ export function runtimeSessions<S extends Listed>(
 ): S[] {
   const shown = new Set(
     sessions
-      .filter((s) => LIVE.has(s.state) || Date.parse(s.last_activity_at) >= now - RECENT_MS)
+      .filter((s) => LIVE_STATES.has(s.state) || Date.parse(s.last_activity_at) >= now - RECENT_MS)
       .map((s) => s.id),
   );
   for (const id of [...shown])
@@ -88,7 +81,9 @@ export function splitEnded(
   sessions: readonly Listed[],
 ): { live: RunForest; ended: EndedSession[] } {
   const endedAt = new Map(
-    sessions.flatMap((s) => (ENDED.has(s.state) ? [[s.id, Date.parse(s.last_activity_at)]] : [])),
+    sessions.flatMap((s) =>
+      FINISHED_STATES.has(s.state) ? [[s.id, Date.parse(s.last_activity_at)]] : [],
+    ),
   );
   const ended: EndedSession[] = [];
   const keep = (nodes: readonly RunNode[]): RunNode[] =>
