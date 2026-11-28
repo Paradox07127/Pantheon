@@ -968,3 +968,16 @@ export function dayName(day: string): string {
     new Date(y, m - 1, d),
   );
 }
+
+/** A lane picked for the analysis. */
+export interface Picked {
+  key: string;
+  title: string;
+}
+
+export type Lane = ProjectTrace['lanes'][number]['lane'];
+
+export const untitledText = () =>
+  t({ id: 'trace.session.untitled', defaultMessage: 'Untitled session' });
+
+export const NO_SUBAGENTS: TraceSubagent[] = [];

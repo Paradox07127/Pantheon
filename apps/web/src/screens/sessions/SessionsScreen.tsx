@@ -61,7 +61,8 @@ import {
   useSessionMenu,
 } from './shared';
 import { DiscardDialog } from './parts';
-import { SessionCard, SessionInspector } from './SessionCard';
+import { SessionCard } from './SessionCard';
+import { SessionInspector } from './SessionInspector';
 import { MoreMenu, PANELS, parentLink, type TerminalToggle } from './SessionHeader';
 import { conductorLabel, parentOf } from './session-groups';
 import { TerminalPanel } from './TerminalPanel';
@@ -81,7 +82,8 @@ export { useTurnScope } from './TurnMenu';
 export { SessionHeader } from './SessionHeader';
 export { SessionCompose } from './SessionCompose';
 export { NewSession } from './NewSession';
-export { SessionCard, SessionInspector } from './SessionCard';
+export { SessionCard } from './SessionCard';
+export { SessionInspector } from './SessionInspector';
 
 /**
  * The session the sessions screen shows: the chosen one, else the followed one until it is
