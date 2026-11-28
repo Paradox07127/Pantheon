@@ -13,8 +13,7 @@ import type {
 import { projectAccess, type ControlContext } from './context.js';
 import type { GitResult } from './git.js';
 import { rangeDiffWithSyncBounds } from './landing-diff.js';
-import { mergeBase, mergePreview } from './merge-preview.js';
-import { commitOf } from './review.js';
+import { commitOf, mergeBase, mergePreview } from './merge-preview.js';
 import {
   BOUND,
   PATCH_BOUND,
@@ -87,7 +86,7 @@ function loggedCommit(fields: string[]): RepoCommit {
   };
 }
 
-const PARSED_DIFF = ['--no-color', '--no-ext-diff'];
+const PARSED_DIFF = ['--no-color'];
 
 export async function repoLog(
   ctx: ControlContext,

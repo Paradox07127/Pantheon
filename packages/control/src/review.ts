@@ -34,10 +34,10 @@ import {
   type Handlers,
 } from './context.js';
 import { sessionDefaults } from './user-config.js';
-import { runGit, type GitExecutionOptions } from './git.js';
+import { runGit } from './git.js';
 import { git } from './source-git.js';
 import type { CommitRange } from './folder-changes.js';
-import { mergeBase } from './merge-preview.js';
+import { commitOf, mergeBase } from './merge-preview.js';
 import { sessionGoal, sessionRangeAsync, type DiffRange } from './landing-diff.js';
 import { confirmTermination } from './process.js';
 import type { WrittenState } from './non-writer-audit.js';
@@ -165,15 +165,7 @@ async function reviewPatches(
   for (const segment of ranges) {
     const diff = await runGit(
       root,
-      [
-        'diff',
-        '--no-color',
-        '--no-ext-diff',
-        ...filter,
-        segment.from_sha,
-        segment.to_sha,
-        ...paths,
-      ],
+      ['diff', '--no-color', ...filter, segment.from_sha, segment.to_sha, ...paths],
       undefined,
       true,
     );
@@ -359,22 +351,6 @@ function rangeTarget(ctx: ControlContext, principal: Principal, command: Command
   const { root, project } = projectAtRoot(ctx, principal, input.root, command.type);
   revision(ctx, command);
   return { input, root, project };
-}
-
-export async function commitOf(
-  root: string,
-  ref: string,
-  bounds?: Pick<GitExecutionOptions, 'timeout_ms' | 'max_buffer'>,
-): Promise<string> {
-  const result = await runGit(
-    root,
-    ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`],
-    undefined,
-    true,
-    bounds,
-  );
-  requireThat(result.exit_code === 0, 'invalid_input', `Not a commit: ${ref}`);
-  return result.stdout.toString().trim();
 }
 
 /** review.range; the refs, their merge base, the diff and the commit messages are read before the transaction. */
@@ -1131,7 +1107,6 @@ async function staleFindings(ctx: ControlContext, session: Session): Promise<voi
         '--literal-pathspecs',
         'diff',
         '--no-color',
-        '--no-ext-diff',
         segment.from_sha,
         segment.to_sha,
         ...(files ? ['--', ...files] : []),

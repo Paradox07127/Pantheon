@@ -81,7 +81,7 @@ export interface DiffRange {
 }
 
 function diffRange(range: DiffRange): string[] {
-  return ['--no-ext-diff', '--no-textconv', '--find-renames', range.from_sha, range.to_sha, '--'];
+  return ['--find-renames', range.from_sha, range.to_sha, '--'];
 }
 
 // --raw gives each file's status; -z keeps paths unquoted. Both lists come in patch order, then a

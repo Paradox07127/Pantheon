@@ -17,6 +17,11 @@ export interface GitResult {
   error?: string;
 }
 
+/** The first line of a failed run's error output. */
+export function gitFailure(result: GitResult): string {
+  return (result.stderr.toString().trim() || result.error || 'Git command failed').split('\n')[0]!;
+}
+
 export interface GitExecutionOptions {
   before_spawn?: () => void;
   on_spawn?: (child: ChildProcess) => void;

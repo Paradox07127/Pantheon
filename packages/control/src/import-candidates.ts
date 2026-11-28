@@ -6,6 +6,7 @@ import { requireThat, type Project } from '@pantheon/domain';
 import type { ImportCandidate, ImportCandidates, ImportableSession } from '@pantheon/protocol';
 import { inside, resolvedPath, type ControlContext } from './context.js';
 import { runGit } from './git.js';
+import { remoteOf } from './source-git.js';
 import { traceProjects } from './trace-view.js';
 
 const SCAN_MS = 300;
@@ -15,11 +16,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const GIT_CONCURRENCY = 4;
 const TEMPORARY_ROOTS = ['/tmp', '/private/tmp', '/private/var/folders', os.tmpdir()];
 
-type Remote = ImportCandidate['remote'];
-
 // Git answers per folder, kept for the life of the daemon.
 const toplevels = new Map<string, Promise<string | null>>();
-const remotes = new Map<string, Promise<Remote>>();
 
 function toplevel(dir: string): Promise<string | null> {
   let found = toplevels.get(dir);
@@ -30,32 +28,6 @@ function toplevel(dir: string): Promise<string | null> {
     toplevels.set(dir, found);
   }
   return found;
-}
-
-export function remoteOf(root: string): Promise<Remote> {
-  let found = remotes.get(root);
-  if (!found) {
-    found = runGit(root, ['remote', 'get-url', 'origin'], undefined, true).then((result) =>
-      result.exit_code === 0 ? parseRemote(result.stdout.toString().trim()) : null,
-    );
-    remotes.set(root, found);
-  }
-  return found;
-}
-
-/** host, owner and name of an https, ssh or scp-style remote URL. */
-function parseRemote(url: string): Remote {
-  const match =
-    /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(url) ??
-    /^(?:[^@/]+@)?([^/:]+):(?!\/)(.+)$/.exec(url);
-  if (!match) return null;
-  const parts = match[2]!
-    .replace(/\/+$/, '')
-    .replace(/\.git$/, '')
-    .split('/')
-    .filter(Boolean);
-  if (parts.length < 2) return null;
-  return { host: match[1]!, owner: parts.slice(0, -1).join('/'), name: parts.at(-1)! };
 }
 
 async function mtimeOf(file: string): Promise<number | null> {

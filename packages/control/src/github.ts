@@ -15,9 +15,8 @@ import type {
 } from '@pantheon/protocol';
 import { projectAccess, userOnly, type ControlContext, type Handler } from './context.js';
 import { githubConnection, githubJson } from './connections-status.js';
-import { remoteOf } from './import-candidates.js';
 import { runGit } from './git.js';
-import { listedWorktrees, sessionWorktrees } from './source-git.js';
+import { listedWorktrees, remoteOf, sessionWorktrees } from './source-git.js';
 
 const cached = new WeakMap<ControlContext, Map<string, { at: number; value: GithubItems }>>();
 const details = new WeakMap<ControlContext, Map<string, { at: number; value: GithubPullDetail }>>();

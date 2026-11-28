@@ -22,7 +22,8 @@ import {
   runValidationCommand,
   type ValidationResult,
 } from './validation-executor.js';
-import { retryingIndexLock, runGit } from './git.js';
+import { gitFailure, retryingIndexLock, runGit } from './git.js';
+import { isAncestor } from './merge-preview.js';
 import { workflowPolicy } from './workflow-policy.js';
 import { recordGateSignals } from './signals.js';
 import { onDevice } from './remote-workspace.js';
@@ -233,10 +234,6 @@ export function afterSourceLandings(
   return completion;
 }
 
-function gitFailure(result: Awaited<ReturnType<typeof runGit>>): string {
-  return (result.stderr.toString().trim() || result.error || 'Git command failed').split('\n')[0]!;
-}
-
 async function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
   const result = await runGit(cwd, args, undefined, true, { env });
   if (result.exit_code !== 0) throw new Error(gitFailure(result));
@@ -398,24 +395,6 @@ function within(file: string, entry: string): boolean {
   const inner = segments(file),
     outer = segments(entry);
   return outer.length <= inner.length && outer.every((segment, index) => segment === inner[index]);
-}
-
-async function isAncestor(
-  cwd: string,
-  ancestor: string,
-  descendant: string,
-  env?: NodeJS.ProcessEnv,
-): Promise<boolean> {
-  const result = await runGit(
-    cwd,
-    ['merge-base', '--is-ancestor', ancestor, descendant],
-    undefined,
-    true,
-    { env },
-  );
-  if (result.exit_code === 0) return true;
-  if (result.exit_code === 1) return false;
-  throw new Error(gitFailure(result));
 }
 
 /**

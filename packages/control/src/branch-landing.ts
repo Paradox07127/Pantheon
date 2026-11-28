@@ -34,8 +34,8 @@ import {
   recordEndSequence,
 } from './project-landings.js';
 import { recordGateSignals } from './signals.js';
-import { mergeBase } from './merge-preview.js';
-import { commitOf, projectAtRoot } from './review.js';
+import { commitOf, isAncestor, mergeBase } from './merge-preview.js';
+import { projectAtRoot } from './review.js';
 import { userGit } from './source-git.js';
 import { registerWorkspace } from './workspace.js';
 
@@ -299,9 +299,9 @@ async function squashedAncestor(
   row: Landing,
   worktree: string,
 ): Promise<string | undefined> {
-  const holds = async (cwd: string, ancestor: string, descendant: string) =>
-    (await runGit(cwd, ['merge-base', '--is-ancestor', ancestor, descendant], undefined, true))
-      .exit_code === 0;
+  // A git failure counts as not an ancestor.
+  const holds = (cwd: string, ancestor: string, descendant: string) =>
+    isAncestor(cwd, ancestor, descendant).catch(() => false);
   const target = `refs/heads/${row.target_branch}`;
   const cuts: string[] = [];
   for (const other of ctx.store.list<Landing>('landings'))

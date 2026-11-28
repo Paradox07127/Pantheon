@@ -9,6 +9,7 @@ import {
   type Session,
   type Workspace,
 } from '@pantheon/domain';
+import type { ImportCandidate } from '@pantheon/protocol';
 import { checkedPath, projectAccess, resolvedPath, type ControlContext } from './context.js';
 import { retryingIndexLock, runGit } from './git.js';
 import { onWslAutomount } from './wsl-mount.js';
@@ -19,6 +20,11 @@ export const BOUND = { max_buffer: 4 * PATCH_BOUND, timeout_ms: TIME_BOUND };
 // Paths name files, never pathspec patterns.
 const LITERAL = '--literal-pathspecs';
 const COMMIT_TIMEOUT_MS = 120000;
+
+type Remote = ImportCandidate['remote'];
+
+// Origin per folder, kept for the life of the daemon.
+const remotes = new Map<string, Promise<Remote>>();
 
 export async function git(cwd: string, args: string[], bound = BOUND): Promise<string> {
   const result = await runGit(cwd, args, undefined, true, bound);
@@ -224,4 +230,30 @@ export function numstatFiles(
     });
   }
   return files;
+}
+
+export function remoteOf(root: string): Promise<Remote> {
+  let found = remotes.get(root);
+  if (!found) {
+    found = runGit(root, ['remote', 'get-url', 'origin'], undefined, true).then((result) =>
+      result.exit_code === 0 ? parseRemote(result.stdout.toString().trim()) : null,
+    );
+    remotes.set(root, found);
+  }
+  return found;
+}
+
+/** host, owner and name of an https, ssh or scp-style remote URL. */
+function parseRemote(url: string): Remote {
+  const match =
+    /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(url) ??
+    /^(?:[^@/]+@)?([^/:]+):(?!\/)(.+)$/.exec(url);
+  if (!match) return null;
+  const parts = match[2]!
+    .replace(/\/+$/, '')
+    .replace(/\.git$/, '')
+    .split('/')
+    .filter(Boolean);
+  if (parts.length < 2) return null;
+  return { host: match[1]!, owner: parts.slice(0, -1).join('/'), name: parts.at(-1)! };
 }

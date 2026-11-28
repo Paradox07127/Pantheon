@@ -1,5 +1,5 @@
 import { requireThat } from '@pantheon/domain';
-import { runGit, type GitExecutionOptions, type GitResult } from './git.js';
+import { gitFailure, runGit, type GitExecutionOptions, type GitResult } from './git.js';
 
 /** The merge base of two commits; undefined when they share no history. */
 export async function mergeBase(
@@ -32,4 +32,38 @@ export function mergePreview(
     true,
     bounds,
   );
+}
+
+export async function commitOf(
+  root: string,
+  ref: string,
+  bounds?: Pick<GitExecutionOptions, 'timeout_ms' | 'max_buffer'>,
+): Promise<string> {
+  const result = await runGit(
+    root,
+    ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`],
+    undefined,
+    true,
+    bounds,
+  );
+  requireThat(result.exit_code === 0, 'invalid_input', `Not a commit: ${ref}`);
+  return result.stdout.toString().trim();
+}
+
+export async function isAncestor(
+  cwd: string,
+  ancestor: string,
+  descendant: string,
+  env?: NodeJS.ProcessEnv,
+): Promise<boolean> {
+  const result = await runGit(
+    cwd,
+    ['merge-base', '--is-ancestor', ancestor, descendant],
+    undefined,
+    true,
+    { env },
+  );
+  if (result.exit_code === 0) return true;
+  if (result.exit_code === 1) return false;
+  throw new Error(gitFailure(result));
 }

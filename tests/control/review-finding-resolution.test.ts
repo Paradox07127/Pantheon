@@ -309,7 +309,7 @@ it('reads the diff for stale findings without blocking the daemon, only for the 
   git(f.workspace.path, 'add', '-A');
   git(f.workspace.path, 'commit', '--quiet', '-m', 'Change slugify');
   const head = git(f.workspace.path, 'rev-parse', 'HEAD');
-  const range = `--no-color --no-ext-diff ${f.workspace.base_sha} ${head}`;
+  const range = `--no-color ${f.workspace.base_sha} ${head}`;
   const runs = countingGit();
   try {
     runs.slowOn(range);
