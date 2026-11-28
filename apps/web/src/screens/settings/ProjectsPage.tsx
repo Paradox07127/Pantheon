@@ -1,6 +1,6 @@
 import { useAppSettings } from '../../data/app-settings';
 import { t } from '../../i18n';
-import { Row } from './ProjectSettingsScreen';
+import { Row } from './parts';
 
 /** Whether Pantheon runs git init in a folder it opens as a project; the same for every project. */
 export function AutoGitInitRow() {

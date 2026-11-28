@@ -9,7 +9,7 @@ import {
   type TabSize,
 } from '../../data/diff-prefs';
 import { t } from '../../i18n';
-import { Row, Section } from './ProjectSettingsScreen';
+import { Row, Section } from './parts';
 
 // Indented with a tab and long enough to wrap, so the preview shows both choices.
 const PREVIEW = [

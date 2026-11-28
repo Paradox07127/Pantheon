@@ -1,29 +1,32 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LoadError } from '../../components/LoadError';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { BoardSnapshot, ProjectSettingValues } from '@pantheon/protocol';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { useBoard } from '../../data/board';
+import { runCommand } from '../../data/commands';
+import { useCurrentProject } from '../../data/current-project';
 import {
   clearOverride,
   useProjectDefaults,
   type ProjectSettingKey,
 } from '../../data/project-defaults';
-import { visibleProjects } from '../../data/projects';
+import { removeProject, removeRejectText, visibleProjects } from '../../data/projects';
 import { PARAM_LABEL } from '../../data/workflow-policy';
 import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
+import { FolderFields, VariableFields } from '../projects/EnvironmentFields';
+import {
+  checkEnvironment,
+  draftOf,
+  environmentSetRequest,
+  sameEnvironment,
+  type EnvironmentDraft,
+} from '../projects/environment';
 import { ExtensionsPage } from './ExtensionsPage';
 import { ProjectGate } from './GatesPage';
-import {
-  failureText,
-  Loading,
-  ProjectEnvironment,
-  RemoveProject,
-  Row,
-  Section,
-  type Failure,
-} from './ProjectSettingsScreen';
+import { failureText, Loading, Row, saveLabel, Section, type Failure } from './parts';
 import { allProjects } from './SettingsNav';
 import { UsagePage } from './UsagePage';
 import { useSettingsView } from './view';
@@ -168,6 +171,161 @@ function ProjectDetail({ project }: { project: Project }) {
       <ExtensionsPage project={project} />
       <ProjectEnvironment project={project} />
       <RemoveProject project={project} />
+    </div>
+  );
+}
+
+export function ProjectEnvironment({ project }: { project: Project }) {
+  // from: the project revision the rows were numbered at; draftOf numbers them afresh.
+  const [edit, setEdit] = useState<{
+    name: string;
+    draft: EnvironmentDraft;
+    from: number;
+  } | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [saving, setSaving] = useState(false);
+  const sending = useRef(false);
+  // Keep the submitted edit until the board catches up; edits made meanwhile stay drafts.
+  const [savedAt, setSavedAt] = useState<{ revision: number; edit: typeof edit } | null>(null);
+
+  useEffect(() => {
+    if (!savedAt || project.revision < savedAt.revision) return;
+    setEdit((e) => (e === savedAt.edit ? null : e));
+    setSavedAt(null);
+  }, [project.revision, savedAt]);
+
+  const current = edit ?? { name: project.name, draft: draftOf(project), from: project.revision };
+  const name = current.name.trim();
+  const { environment } = checkEnvironment(current.draft);
+  const busy = saving || savedAt !== null;
+  const ready =
+    !busy && !!name && environment !== null && !sameEnvironment(project, name, environment);
+
+  const save = async () => {
+    if (sending.current || savedAt || !ready || !environment) return;
+    sending.current = true;
+    setSaving(true);
+    const request = environmentSetRequest(project, name, environment);
+    const result = await runCommand(request.type, request.input, request.expected_revision);
+    sending.current = false;
+    setSaving(false);
+    setFailure(result.ok ? null : result.error);
+    if (result.ok)
+      setSavedAt({
+        revision: (result.value as Project).revision ?? request.expected_revision + 1,
+        edit,
+      });
+  };
+
+  return (
+    <Section
+      title={t({ id: 'settings.environment.title', defaultMessage: 'Environment' })}
+      footer={
+        <>
+          <span style={{ flex: 1 }} />
+          <button
+            type="button"
+            className="btn pri"
+            disabled={!ready}
+            aria-disabled={!ready}
+            onClick={ready ? () => void save() : undefined}
+          >
+            {saveLabel(busy)}
+          </button>
+        </>
+      }
+    >
+      {failure && (
+        <div className="ps-err" role="alert">
+          {failureText(failure)}
+        </div>
+      )}
+      <div className="ev">
+        <label className="pj-lb" htmlFor="ps-env-name">
+          {t({ id: 'settings.environment.name', defaultMessage: 'Project name' })}
+        </label>
+        <span className="pj-inp" data-setting-id="project.name">
+          <input
+            id="ps-env-name"
+            disabled={busy}
+            value={current.name}
+            onChange={(e) => setEdit({ ...current, name: e.target.value })}
+          />
+        </span>
+        <div data-setting-id="project.folders">
+          <FolderFields
+            value={current.draft.roots}
+            onChange={(roots) => setEdit({ ...current, draft: { ...current.draft, roots } })}
+            disabled={busy}
+          />
+        </div>
+        <div data-setting-id="project.variables">
+          {/* Row ids name other rows once renumbered, so values shown before stay hidden. */}
+          <VariableFields
+            key={current.from}
+            value={current.draft.env}
+            onChange={(env) => setEdit({ ...current, draft: { ...current.draft, env } })}
+            disabled={busy}
+          />
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+/** Removes the project from Pantheon once confirmed, then closes the settings; its folders stay on disk. */
+export function RemoveProject({ project }: { project: Project }) {
+  const close = useSettingsView((s) => s.close);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const label = t({ id: 'settings.general.remove', defaultMessage: 'Remove project' });
+
+  const remove = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const result = await removeProject(project);
+    setBusy(false);
+    if (!result.ok) {
+      setError(removeRejectText(result.error));
+      return;
+    }
+    if (useCurrentProject.getState().projectId === project.id) useCurrentProject.getState().clear();
+    setOpen(false);
+    close();
+  };
+
+  return (
+    <div className="ps-end" data-setting-id="project.remove">
+      <button type="button" className="btn dng" onClick={() => setOpen(true)}>
+        {label}
+      </button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={(next) => {
+          if (next) return;
+          setError(null);
+          setOpen(false);
+        }}
+        title={t(
+          { id: 'projects.remove.title', defaultMessage: 'Remove “{name}”' },
+          { name: project.name },
+        )}
+        description={t({
+          id: 'settings.general.removeBody',
+          defaultMessage:
+            'Pantheon stops listing the project; its folders and files on disk stay as they are.',
+        })}
+        error={error}
+        cancelClassName="btn ghost"
+        cancelLabel={t({ id: 'projects.cancel', defaultMessage: 'Cancel' })}
+        confirmClassName="btn dng"
+        confirmLabel={t({ id: 'projects.remove.confirm', defaultMessage: 'Remove' })}
+        onConfirm={() => void remove()}
+        disabled={busy}
+        ariaDisabled
+      />
     </div>
   );
 }

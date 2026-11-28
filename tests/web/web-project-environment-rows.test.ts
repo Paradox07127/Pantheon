@@ -3,7 +3,7 @@ vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMoc
 import type { ReactElement } from 'react';
 import type { BoardSnapshot } from '@pantheon/protocol';
 import { VariableFields } from '@/screens/projects/EnvironmentFields';
-import { ProjectEnvironment } from '@/screens/settings/ProjectSettingsScreen';
+import { ProjectEnvironment } from '@/screens/settings/ProjectListPage';
 import { find, HookHost, named, nodes, text } from './web-hook-host.js';
 import { zh, zhf } from './i18n-setup.js';
 

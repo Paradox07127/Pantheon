@@ -1,11 +1,12 @@
 import type { ProjectPlanView, ProjectSummary, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
+import { shortSha } from '../../data/format';
 import { ageText, useNow } from '../../data/needs-you';
 import { t } from '../../i18n';
 import { durationText } from '../../lib/time-text';
 import { sessionRow } from '../sessions/model';
-import { shortSha, statusCounts } from './project-model';
+import { statusCounts } from './project-model';
 
 /** The project's state: what the main agent says, the summary's counts and the newest landing. */
 export function StatusPanel({

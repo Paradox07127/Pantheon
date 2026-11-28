@@ -327,13 +327,6 @@ export function matchProjects<P extends Project>(projects: readonly P[], query: 
   return projects.filter((p) => p.name.toLowerCase().includes(q));
 }
 
-/** One of the six series colours, the same for a project every time. */
-export function projectColor(id: string): string {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return `var(--series-${(hash % 6) + 1})`;
-}
-
 const CONNECTION = {
   get live() {
     return t({ id: 'components.sidebar.connectionLive', defaultMessage: 'Connected' });

@@ -5,7 +5,7 @@ import { exportPersonalSettings, importPersonalSettings } from '../../data/perso
 import { t } from '../../i18n';
 import { revealText } from '../../lib/platform-text';
 import { ipcFailure } from './editors';
-import { Row, Section } from './ProjectSettingsScreen';
+import { Row, Section } from './parts';
 import './data-page.css';
 
 export function DataPage() {

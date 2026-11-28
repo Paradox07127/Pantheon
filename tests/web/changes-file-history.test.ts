@@ -67,7 +67,8 @@ vi.mock('@/data/repo', async (actual) => ({
 import { Failure } from '@/components/PanelBoundary';
 import { Select } from '@/components/Select';
 import { BranchCompare } from '@/screens/changes/BranchCompare';
-import { CommitAttribution, CommitDetail } from '@/screens/changes/CommitDetail';
+import { CommitAttribution } from '@/screens/changes/CommitAttribution';
+import { CommitDetail } from '@/screens/changes/CommitDetail';
 import { CommitHistory } from '@/screens/changes/CommitHistory';
 import { FileHistory } from '@/screens/changes/FileHistory';
 import { HunkLines } from '@/screens/sessions/story/parts';

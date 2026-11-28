@@ -5,7 +5,7 @@ import type { ConnectionsStatus } from '@pantheon/protocol';
 import { BrandMark, type Brand } from '../../components/BrandMark';
 import { useConnectionsStatus } from '../../data/runtime-status';
 import { t } from '../../i18n';
-import { Loading, Section } from './ProjectSettingsScreen';
+import { Loading, Section } from './parts';
 import { registerPageHeader } from './settings-header';
 import './about-page.css';
 import './harness-page.css';

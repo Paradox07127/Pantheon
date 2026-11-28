@@ -145,29 +145,6 @@ const KNOWN_CYCLES: Record<string, string[][]> = {
   ],
   'apps/web/src': [
     [
-      'screens/settings/AppearancePage.tsx',
-      'screens/settings/ConnectionsPage.tsx',
-      'screens/settings/DataPage.tsx',
-      'screens/settings/DevicesPage.tsx',
-      'screens/settings/DiffPage.tsx',
-      'screens/settings/EditorPage.tsx',
-      'screens/settings/ExtensionsPage.tsx',
-      'screens/settings/GatesPage.tsx',
-      'screens/settings/GeneralPage.tsx',
-      'screens/settings/HarnessPage.tsx',
-      'screens/settings/NotificationsPage.tsx',
-      'screens/settings/Overrides.tsx',
-      'screens/settings/PermissionsPage.tsx',
-      'screens/settings/ProjectListPage.tsx',
-      'screens/settings/ProjectSettingsScreen.tsx',
-      'screens/settings/ProjectsPage.tsx',
-      'screens/settings/SessionDefaultsPage.tsx',
-      'screens/settings/SessionDisplayPage.tsx',
-      'screens/settings/SpawnPolicy.tsx',
-      'screens/settings/UsagePage.tsx',
-      'screens/settings/WorktreesPage.tsx',
-    ],
-    [
       'components/Markdown.tsx',
       'components/visual/VisualCard.tsx',
       'screens/sessions/SubagentFan.tsx',
@@ -179,13 +156,6 @@ const KNOWN_CYCLES: Record<string, string[][]> = {
       'screens/sessions/parts.tsx',
       'screens/sessions/shared.tsx',
     ],
-    [
-      'components/ProjectMonogram.tsx',
-      'components/Sidebar.tsx',
-      'screens/sessions/NewSession.tsx',
-      'screens/sessions/SessionsScreen.tsx',
-    ],
-    ['screens/changes/CommitDetail.tsx', 'screens/changes/FileHistory.tsx'],
   ],
 };
 

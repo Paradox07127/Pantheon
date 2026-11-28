@@ -19,7 +19,7 @@ import {
 } from '../../data/workflow-policy';
 import { t } from '../../i18n';
 import { ModelMenu, type ModelChoice } from '../sessions/parts';
-import { Row, Section } from './ProjectSettingsScreen';
+import { Row, Section } from './parts';
 import './spawn-policy.css';
 
 type Project = BoardSnapshot['projects'][number];

@@ -12,7 +12,7 @@ import {
   type VendorMarks,
 } from '../../data/session-display';
 import { t } from '../../i18n';
-import { Row, Section } from './ProjectSettingsScreen';
+import { Row, Section } from './parts';
 
 type DisplaySwitch = 'plan_bar' | 'reasoning' | 'context_usage';
 

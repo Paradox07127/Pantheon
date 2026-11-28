@@ -13,12 +13,14 @@ import type { RepoLog, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { EmptyState } from '../../components/EmptyState';
 import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { shortSha } from '../../data/format';
 import { ageText, useNow } from '../../data/needs-you';
 import { useRepoLog } from '../../data/repo';
 import { t } from '../../i18n';
 import { shortcutMatches } from '../../lib/shortcuts';
 import { BranchCompare } from './BranchCompare';
-import { CommitAttribution, CommitDetail, shortSha } from './CommitDetail';
+import { CommitAttribution } from './CommitAttribution';
+import { CommitDetail } from './CommitDetail';
 import { layoutCommitGraph, type CommitGraphLayout } from './commit-graph';
 import './commit-history.css';
 

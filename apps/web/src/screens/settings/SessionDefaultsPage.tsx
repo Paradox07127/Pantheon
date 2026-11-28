@@ -23,7 +23,7 @@ import {
 } from '../sessions/model';
 import { ModelMenu } from '../sessions/parts';
 import { Overrides } from './Overrides';
-import { failureText, Row, Section, type Failure } from './ProjectSettingsScreen';
+import { failureText, Row, Section, type Failure } from './parts';
 import { registerPageHeader } from './settings-header';
 import './defaults-page.css';
 

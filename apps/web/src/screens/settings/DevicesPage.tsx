@@ -13,7 +13,7 @@ import { listedRuntime, useRuntimeStatus } from '../../data/runtime-status';
 import { readQuery } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { useShell } from '../../store';
-import { Loading } from './ProjectSettingsScreen';
+import { Loading } from './parts';
 import { registerPageHeader } from './settings-header';
 import { useSettingsView } from './view';
 import '../../components/state-icon.css';

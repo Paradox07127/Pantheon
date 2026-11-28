@@ -36,7 +36,7 @@ import {
   type GateRow,
   type GateRun,
 } from './gate';
-import { failureText, Section, type Failure } from './ProjectSettingsScreen';
+import { failureText, Section, type Failure } from './parts';
 import { SpawnPolicy } from './SpawnPolicy';
 import { EmptyState } from '../../components/EmptyState';
 import './gates.css';

@@ -37,14 +37,7 @@ import {
   type Runtime,
 } from '../../data/extensions';
 import { t } from '../../i18n';
-import {
-  failureText,
-  noChanges,
-  runtimeLabel,
-  saveLabel,
-  Section,
-  type Failure,
-} from './ProjectSettingsScreen';
+import { failureText, noChanges, runtimeLabel, saveLabel, Section, type Failure } from './parts';
 import { registerPageHeader } from './settings-header';
 import { useSettingsView } from './view';
 import { EmptyState } from '../../components/EmptyState';

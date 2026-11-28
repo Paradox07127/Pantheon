@@ -11,7 +11,7 @@ import {
   type WorkflowPolicy,
 } from '../../data/workflow-policy';
 import { t } from '../../i18n';
-import { Loading } from './ProjectSettingsScreen';
+import { Loading } from './parts';
 import './usage-page.css';
 
 type Project = BoardSnapshot['projects'][number];

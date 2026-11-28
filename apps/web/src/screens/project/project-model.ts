@@ -95,9 +95,6 @@ export function statusCounts(summary: ProjectSummary | undefined): StatusCount[]
   ];
 }
 
-/** A commit's short form. */
-export const shortSha = (sha: string): string => sha.slice(0, 7);
-
 type Plan = NonNullable<ProjectPlanView['plan']>;
 
 /** A plan item the list shows: one the main agent did not drop. */

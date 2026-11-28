@@ -34,7 +34,7 @@ import { t } from '../../i18n';
 import { keyText } from '../../lib/shortcuts';
 import { useShell } from '../../store';
 import { ipcFailure } from './editors';
-import { Row, Section } from './ProjectSettingsScreen';
+import { Row, Section } from './parts';
 
 export function AppearancePage() {
   const theme = useShell((s) => s.theme);

@@ -45,7 +45,8 @@ import {
   setSystemAccent,
   watchSystemAccent,
 } from '@/data/layout';
-import { ProjectSettingsScreen, Section } from '@/screens/settings/ProjectSettingsScreen';
+import { ProjectSettingsScreen } from '@/screens/settings/ProjectSettingsScreen';
+import { Section } from '@/screens/settings/parts';
 
 const css = readFileSync(
   fileURLToPath(new URL('../../apps/web/src/index.css', import.meta.url)),

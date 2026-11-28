@@ -15,7 +15,7 @@ import {
   type LocaleChoice,
 } from '../../i18n';
 import { ipcFailure } from './editors';
-import { Row, Section } from './ProjectSettingsScreen';
+import { Row, Section } from './parts';
 import { AutoGitInitRow } from './ProjectsPage';
 import './general-page.css';
 

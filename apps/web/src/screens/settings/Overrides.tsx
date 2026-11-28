@@ -13,7 +13,7 @@ import {
 } from '../../data/project-defaults';
 import { visibleProjects } from '../../data/projects';
 import { t } from '../../i18n';
-import { failureText, type Failure } from './ProjectSettingsScreen';
+import { failureText, type Failure } from './parts';
 import { scrimFlag } from '../../lib/root-flag';
 import './overrides.css';
 

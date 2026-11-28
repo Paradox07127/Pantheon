@@ -13,7 +13,7 @@ import {
 } from '../../data/notifications';
 import { toast } from '../../components/Toast';
 import { t } from '../../i18n';
-import { Row, Section } from './ProjectSettingsScreen';
+import { Row, Section } from './parts';
 import './notifications-page.css';
 
 // Every rule key, in the order the names are listed.

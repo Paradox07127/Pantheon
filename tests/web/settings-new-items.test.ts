@@ -10,7 +10,7 @@ import { DEFAULT_DIFF_PREFS, DIFF_PREFS_KEY, getDiffPrefs, setDiffPrefs } from '
 import { DEFAULT_APPEARANCE, DEFAULT_LOOK, setAppearance, setLook } from '@/data/layout';
 import { DEFAULT_NOTIFICATIONS, setNotificationPrefs } from '@/data/notifications';
 import { DiffPage } from '@/screens/settings/DiffPage';
-import { RemoveProject } from '@/screens/settings/ProjectSettingsScreen';
+import { RemoveProject } from '@/screens/settings/ProjectListPage';
 import { searchSettings } from '@/screens/settings/settings-search';
 import { useSettingsView } from '@/screens/settings/view';
 import { setLocaleSync } from '@/i18n';

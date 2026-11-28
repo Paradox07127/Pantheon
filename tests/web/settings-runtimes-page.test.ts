@@ -23,7 +23,7 @@ vi.mock('@/components/Toast', async (actual) => ({
 import { RuntimeGlyph } from '@/components/RuntimeGlyph';
 import { useBoard } from '@/data/board';
 import { HarnessPage } from '@/screens/settings/HarnessPage';
-import { Row } from '@/screens/settings/ProjectSettingsScreen';
+import { Row } from '@/screens/settings/parts';
 import { pageHeader } from '@/screens/settings/settings-header';
 import { useSettingsView } from '@/screens/settings/view';
 import { t } from '@/i18n';

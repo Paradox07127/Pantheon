@@ -7,7 +7,7 @@ import { failureText } from '../../data/needs-you';
 import { t } from '../../i18n';
 import { EditorPicker } from './EditorPicker';
 import { ipcFailure } from './editors';
-import { Row, Section } from './ProjectSettingsScreen';
+import { Row, Section } from './parts';
 
 export function EditorPage() {
   const prefs = useDiffPrefs();

@@ -17,7 +17,7 @@ vi.mock('@/store', () => ({
     getState: () => mock.shell,
   }),
 }));
-import { ProjectMonogram } from '@/components/ProjectMonogram';
+import { ProjectMonogram, projectColor } from '@/components/ProjectMonogram';
 import {
   compareRuntimes,
   KNOWN_RUNTIMES,
@@ -26,7 +26,6 @@ import {
   runtimeName,
   runtimeTraits,
 } from '@/components/RuntimeGlyph';
-import { projectColor } from '@/components/Sidebar';
 import { ProjectRow } from '@/screens/projects/ProjectsScreen';
 import { ModelMenu } from '@/screens/sessions/parts';
 import { SessionHeader, SessionRowButton } from '@/screens/sessions/SessionsScreen';

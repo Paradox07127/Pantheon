@@ -10,7 +10,7 @@ import { ThemeSwitch } from '@/components/ThemeSwitch';
 import { t } from '@/i18n';
 import { AppearancePage } from '@/screens/settings/AppearancePage';
 import { CategoryHeader } from '@/screens/settings/CategoryHeader';
-import { Row, Section } from '@/screens/settings/ProjectSettingsScreen';
+import { Row, Section } from '@/screens/settings/parts';
 import { SearchResults } from '@/screens/settings/SearchResults';
 import { SETTINGS_INDEX } from '@/screens/settings/settings-index';
 import { SettingsNav } from '@/screens/settings/SettingsNav';

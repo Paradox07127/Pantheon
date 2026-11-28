@@ -3,12 +3,13 @@ import { ArrowLeft, FileText } from 'lucide-react';
 import type { RepoBlame, RepoFileHistory, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { shortSha } from '../../data/format';
 import { ageText, useNow } from '../../data/needs-you';
 import { useRepoBlame, useRepoFileHistory } from '../../data/repo';
 import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
 import { sessionRow } from '../sessions/session-groups';
-import { CommitAttribution, shortSha } from './CommitDetail';
+import { CommitAttribution } from './CommitAttribution';
 import './file-history.css';
 
 /** Lines drawn in the blame; there is no virtual scroll to draw the rest on demand. */

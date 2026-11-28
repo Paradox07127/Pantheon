@@ -17,7 +17,7 @@ import { dayText } from '../../lib/time-text';
 import { scrimFlag } from '../../lib/root-flag';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useShell } from '../../store';
-import { failureText, Loading, type Failure } from './ProjectSettingsScreen';
+import { failureText, Loading, type Failure } from './parts';
 import { useSettingsView } from './view';
 import './permissions-page.css';
 

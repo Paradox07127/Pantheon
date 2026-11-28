@@ -28,7 +28,7 @@ import {
 } from '../../data/runtime-status';
 import { t } from '../../i18n';
 import { ipcFailure } from './editors';
-import { Loading, Row, Section } from './ProjectSettingsScreen';
+import { Loading, Row, Section } from './parts';
 import { registerPageHeader } from './settings-header';
 import { EmptyState } from '../../components/EmptyState';
 import './harness-page.css';

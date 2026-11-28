@@ -4,57 +4,14 @@ import type { RepoCommit, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { useCopyButton } from '../../components/IdText';
 import { Failure, Skeleton } from '../../components/PanelBoundary';
-import { SessionStateIcon } from '../../components/SessionStateIcon';
+import { shortSha } from '../../data/format';
 import { ageText, useNow } from '../../data/needs-you';
 import { useRepoCommitAfter, useRepoCommitDiff, useRepoLog } from '../../data/repo';
 import { t } from '../../i18n';
-import { useShell } from '../../store';
-import { sessionRow } from '../sessions/session-groups';
 import { HunkLines } from '../sessions/story/parts';
 import { diffCells, fileBars } from './ChangedFiles';
+import { CommitAttribution } from './CommitAttribution';
 import { FileHistory } from './FileHistory';
-
-export const shortSha = (sha: string) => sha.slice(0, 7);
-
-export const landingText = () =>
-  t({ id: 'changes.commits.branchLanding', defaultMessage: 'Branch landing' });
-
-/** Which session or branch landing brought a commit in; nothing when neither did. */
-export function CommitAttribution({
-  commit,
-  sessions,
-  place,
-}: {
-  commit: Pick<RepoCommit, 'session_id' | 'landing_id'>;
-  sessions: readonly WorkbenchSession[] | null;
-  place: 'list' | 'card';
-}) {
-  const session = commit.session_id ? sessions?.find((s) => s.id === commit.session_id) : undefined;
-  return (
-    <>
-      {session && (
-        <button
-          type="button"
-          className="chc-ses"
-          onClick={(e) => {
-            // The row would pick this commit.
-            e.stopPropagation();
-            useShell.getState().openSession(session.id);
-          }}
-        >
-          <SessionStateIcon session={session} place={place} />
-          <Clip text={sessionRow(session).title} />
-        </button>
-      )}
-      {commit.session_id && sessions && !session && (
-        <span className="chip">
-          {t({ id: 'changes.commits.deletedSession', defaultMessage: 'Deleted session' })}
-        </span>
-      )}
-      {commit.landing_id && <span className="chip">{landingText()}</span>}
-    </>
-  );
-}
 
 function CopySha({ sha }: { sha: string }) {
   const copy = useCopyButton({

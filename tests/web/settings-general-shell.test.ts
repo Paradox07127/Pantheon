@@ -19,7 +19,7 @@ import { failureText } from '@/data/needs-you';
 import { useVoice } from '@/data/voice';
 import { GeneralPage } from '@/screens/settings/GeneralPage';
 import { Select } from '@/components/Select';
-import { Row, Section } from '@/screens/settings/ProjectSettingsScreen';
+import { Row, Section } from '@/screens/settings/parts';
 import { searchSettings } from '@/screens/settings/settings-search';
 
 const BUILT_IN = zh('settings.general.voiceEngineBuiltIn');

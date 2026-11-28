@@ -19,7 +19,7 @@ import { useBoard } from '@/data/board';
 import { failureText } from '@/data/needs-you';
 import { HarnessPage } from '@/screens/settings/HarnessPage';
 import { GeneralPage } from '@/screens/settings/GeneralPage';
-import { Row } from '@/screens/settings/ProjectSettingsScreen';
+import { Row } from '@/screens/settings/parts';
 import { SessionDefaults } from '@/screens/settings/SessionDefaultsPage';
 import { searchSettings } from '@/screens/settings/settings-search';
 import { useSettingsView } from '@/screens/settings/view';

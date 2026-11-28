@@ -8,7 +8,7 @@ vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
   (await import('./web-live-stores.js')).liveStores(actual as never),
 );
 import { ConnectionsPage } from '@/screens/settings/ConnectionsPage';
-import { Loading } from '@/screens/settings/ProjectSettingsScreen';
+import { Loading } from '@/screens/settings/parts';
 import { pageHeader } from '@/screens/settings/settings-header';
 
 const signedIn: ConnectionsStatus['github'] = {

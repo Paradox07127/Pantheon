@@ -30,7 +30,7 @@ import {
   STALE_SIZE_RETRY_MS,
   worktreeRequest,
 } from '@/data/worktree-setup';
-import { Section } from '@/screens/settings/ProjectSettingsScreen';
+import { Section } from '@/screens/settings/parts';
 import { revealText } from '@/lib/platform-text';
 import { searchSettings } from '@/screens/settings/settings-search';
 import { WorktreesPage } from '@/screens/settings/WorktreesPage';

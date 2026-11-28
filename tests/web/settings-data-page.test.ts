@@ -5,7 +5,7 @@ import { zh } from './i18n-setup.js';
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
 import { t } from '@/i18n';
 import { DataPage } from '@/screens/settings/DataPage';
-import { Row, Section } from '@/screens/settings/ProjectSettingsScreen';
+import { Row, Section } from '@/screens/settings/parts';
 
 afterEach(() => {
   unmountAll();

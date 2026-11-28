@@ -19,7 +19,7 @@ import {
 import { t } from '../../i18n';
 import { revealText } from '../../lib/platform-text';
 import { ipcFailure } from './editors';
-import { failureText, Row, Section, type Failure } from './ProjectSettingsScreen';
+import { failureText, Row, Section, type Failure } from './parts';
 import './worktrees-page.css';
 
 type Project = BoardSnapshot['projects'][number];

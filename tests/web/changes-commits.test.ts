@@ -48,7 +48,8 @@ vi.mock('@/data/repo', async (actual) => ({
 import { EmptyState } from '@/components/EmptyState';
 import { Failure } from '@/components/PanelBoundary';
 import { ChangesScreen } from '@/screens/changes/ChangesScreen';
-import { CommitAttribution, CommitDetail } from '@/screens/changes/CommitDetail';
+import { CommitAttribution } from '@/screens/changes/CommitAttribution';
+import { CommitDetail } from '@/screens/changes/CommitDetail';
 import { CommitHistory } from '@/screens/changes/CommitHistory';
 import { layoutCommitGraph } from '@/screens/changes/commit-graph';
 import { HunkLines } from '@/screens/sessions/story/parts';
