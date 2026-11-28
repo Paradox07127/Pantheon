@@ -147,9 +147,11 @@ export async function run({ workspace, evidenceDir }) {
       branch: git(repo, 'branch', '--show-current').trim(),
     };
 
-    // A second session takes the folder; the next one gets a worktree that names it.
-    ids.second = (await newSession('second', 'Look at the parser')).id;
-    await settled(ids.second, 'the second session to answer');
+    // A second session changes a file and keeps the folder until it lands; the next one gets a worktree that names it.
+    ids.second = (
+      await newSession('second', script({ write: { path: 'parser.txt', text: 'parser\n' } }))
+    ).id;
+    await settled(ids.second, 'the second session to write');
     ids.third = (await newSession('third', 'Look at the tests')).id;
     board = await snapshot();
     const third = await listed(ids.third);

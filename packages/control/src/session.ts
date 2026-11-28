@@ -1,3 +1,4 @@
+import { observeFolder } from './folder-changes.js';
 import {
   prepareMemoryDelivery,
   finishMemoryDelivery,
@@ -912,6 +913,7 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
     const ready = (async () => {
       let dispatched = false;
       try {
+        await observeFolder(ctx, ctx.store.must<Session>('sessions', turn.session_id), 'start');
         if (turn.origin === 'compaction') {
           requireThat(!interrupted(), 'invalid_state', 'Session interrupted before input delivery');
           ctx.store.transaction(() => {
@@ -1064,6 +1066,7 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
     for (;;) {
       await sent.ready;
       const state = await sent.completed;
+      await observeFolder(ctx, ctx.store.must<Session>('sessions', initial.session_id), 'end');
       await finishWriteAudit(ctx, initial.session_id);
       lastState = state;
       if (state === 'failed') result = 'failed';
@@ -1732,7 +1735,9 @@ export async function finishTurn(
   turnState = state,
   errorCode?: string,
 ): Promise<void> {
-  await finishWriteAudit(ctx, ctx.store.must<SessionTurn>('session_turns', key).session_id);
+  const sessionId = ctx.store.must<SessionTurn>('session_turns', key).session_id;
+  await observeFolder(ctx, ctx.store.must<Session>('sessions', sessionId), 'end');
+  await finishWriteAudit(ctx, sessionId);
   ctx.store.transaction(() => {
     const t = ctx.store.must<SessionTurn>('session_turns', key),
       s = ctx.store.must<Session>('sessions', t.session_id);

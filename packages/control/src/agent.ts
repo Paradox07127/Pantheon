@@ -1,3 +1,4 @@
+import { recordFolderEdit } from './folder-changes.js';
 import {
   hash,
   type CancelReceipt,
@@ -260,6 +261,7 @@ export function agentEvent(ctx: ControlContext, sessionId: string, event: AgentE
         ctx.store.event('session.renamed', s, s.project_id, { title, source: 'auto' });
       }
     }
+    if (event.kind === 'tool.completed') recordFolderEdit(ctx, s, event);
     if (event.kind === 'permission.requested') requestApproval(ctx, s, event);
     if (event.kind === 'permission.resolved') resolvePermission(ctx, s, event);
     if (event.kind === 'tool.started' && event.name === 'review.finding') {

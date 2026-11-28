@@ -11,7 +11,7 @@ import {
   rmSync,
   symlinkSync,
 } from 'node:fs';
-import { copyFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DomainError, id, requireThat, type Principal, type Project } from '@pantheon/domain';
@@ -490,6 +490,98 @@ async function commit(root: string, paths: string[], message: string) {
   }
   const sha = (await git(root, ['rev-parse', 'HEAD'])).trim();
   return { sha };
+}
+
+// Git writes the commit through a private index. Publish only previously unstaged entries to the user's index.
+export async function commitFolderPaths(
+  root: string,
+  paths: string[],
+  message: string,
+  beforeCommit: () => Promise<void>,
+) {
+  const index = (
+    await git(root, ['rev-parse', '--path-format=absolute', '--git-path', 'index'])
+  ).trim();
+  const lock = index + '.lock';
+  const scratch = await mkdtemp(path.join(tmpdir(), 'pantheon-land-'));
+  const env = { GIT_INDEX_FILE: path.join(scratch, 'index') };
+  const run = async (args: string[], indexEnv = env) => {
+    const result = await userGit(root, args, undefined, undefined, indexEnv);
+    requireThat(result.ok, 'commit_failed', result.output);
+    return result.stdout.toString();
+  };
+  try {
+    // Holding index.lock prevents a concurrent stage between reading the index and publishing it.
+    try {
+      await copyFile(index, lock, constants.COPYFILE_EXCL);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+        throw new DomainError('resource_busy', 'Another Git operation holds the index');
+      throw error;
+    }
+    let published = false;
+    try {
+      await selectedFiles(root, paths);
+      const parent = (await git(root, ['rev-parse', 'HEAD'])).trim();
+      await run(['read-tree', parent]);
+      const staged = new Set(
+        listed(
+          await git(root, [
+            LITERAL,
+            'diff',
+            '--cached',
+            '--no-renames',
+            '--name-only',
+            '-z',
+            parent,
+            '--',
+            ...paths,
+          ]),
+        ),
+      );
+      const adding = paths.filter((file) =>
+        lstatSync(path.join(root, file), { throwIfNoEntry: false }),
+      );
+      const present = new Set(adding);
+      const removing = paths.filter((file) => !present.has(file));
+      if (adding.length) await run(['add', '--', ...adding]);
+      if (removing.length) await run(['update-index', '--force-remove', '--', ...removing]);
+      const changed = listed(
+        await run(['diff', '--cached', '--name-only', '--no-renames', '-z', parent, '--']),
+      );
+      if (!changed.length) return;
+      await beforeCommit();
+      await run(['commit', '--quiet', '-m', message]);
+      const head = (await git(root, ['rev-parse', 'HEAD'])).trim();
+      const update = changed.filter((file) => !staged.has(file));
+      if (update.length) {
+        await run(['reset', '--quiet', head, '--', ...update], { GIT_INDEX_FILE: lock });
+        await rename(lock, index);
+        published = true;
+      }
+      const leftover = await userGit(
+        root,
+        ['diff', '--quiet', '--no-ext-diff', head, '--', ...paths],
+        undefined,
+        undefined,
+        env,
+      );
+      requireThat(
+        leftover.code === 0 || leftover.code === 1,
+        'workspace_read_failed',
+        leftover.output,
+      );
+      return {
+        paths: changed,
+        range: { from_sha: parent, to_sha: head },
+        leftover: leftover.code === 1,
+      };
+    } finally {
+      if (!published) await rm(lock, { force: true });
+    }
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
 }
 
 /** git config exits 1 when the key is unset. */

@@ -29,7 +29,7 @@ import {
 import { runtime } from './admission.js';
 import { runGit, type GitResult } from './git.js';
 import { checkedSource } from './source-git.js';
-import { rangeDiffWithSyncBounds, sessionRangeAsync } from './landing-diff.js';
+import { rangeDiffWithSyncBounds, sessionRangeAsync, type DiffRange } from './landing-diff.js';
 import { cardPatch, checkStory } from './change-story-check.js';
 import { renderStoryBrief } from './change-story-brief.js';
 import { storyContext } from './change-story-evidence.js';
@@ -148,6 +148,7 @@ async function outdated(
   if (!story.workbench_session_id) return true;
   const key = story.workbench_session_id;
   const saved = hash({
+    ...((story as DiffRange).segments && { segments: (story as DiffRange).segments }),
     source: story.source,
     from_sha: story.from_sha,
     to_sha: story.to_sha,

@@ -1,3 +1,12 @@
+import {
+  commitFolderWork,
+  folderWork,
+  reachableFolderRanges,
+  observeFolder,
+  sharedFolderPaths,
+  type CommitRange,
+} from './folder-changes.js';
+import { sessionRangeAsync } from './landing-diff.js';
 import { listLandedCommits, recordSessionLanding } from './project-landings.js';
 import { latestEvent } from './needs-you.js';
 import { workflowPolicy } from './workflow-policy.js';
@@ -98,6 +107,7 @@ import { buildHandoff } from './handoff.js';
 import { sessionEnded } from './baseline.js';
 import {
   checkedSource,
+  git,
   numstatFiles,
   PATCH_BOUND,
   sourceGit,
@@ -114,6 +124,7 @@ import {
   checkGates,
   droppedTests,
   gateArgv,
+  gitOperationInProgress,
   gateCommands,
   gateFailed,
   landWorkspace,
@@ -460,13 +471,14 @@ const BRANCH_STATUS = ['status', '--porcelain=v2', '--branch', '-z'];
  * A session worktree's status arguments: the user's global excludes apply, as they do to the add
  * that commits its files, and no repository setting hides untracked files.
  */
-export const worktreeStatusArgs = async () => [
+export const worktreeStatusArgs = async (allFiles = false) => [
   ...(await globalExcludes()),
   ...BRANCH_STATUS,
-  '--untracked-files=normal',
+  ...(allFiles ? ['--untracked-files=all', '--no-renames'] : ['--untracked-files=normal']),
 ];
 
 function branchStatus(result: GitResult) {
+  const dirtyPaths: string[] = [];
   if (result.exit_code !== 0) return null;
   const records = result.stdout.toString().split('\0');
   let branch: string | null = null,
@@ -484,7 +496,10 @@ function branchStatus(result: GitResult) {
     else if (record && !record.startsWith('# ')) {
       uncommitted++;
       if (record.startsWith('u ')) unmerged++;
-      if (record.startsWith('2 ')) index++;
+      // Porcelain v2 prefixes ordinary, rename and unmerged paths with different numbers of fields.
+      const fields = { '1': 8, '2': 9, u: 10 }[record[0]!] ?? 1;
+      dirtyPaths.push(record.split(' ').slice(fields).join(' '));
+      if (record.startsWith('2 ')) dirtyPaths.push(records[++index]!);
     }
   }
   return {
@@ -492,6 +507,7 @@ function branchStatus(result: GitResult) {
     head,
     uncommitted,
     unmerged,
+    dirtyPaths,
     ...(ahead_upstream !== undefined ? { ahead_upstream } : {}),
   };
 }
@@ -1038,6 +1054,7 @@ const listsReady = (
 ) =>
   !!worktree &&
   !worktree.unmerged &&
+  (!session.in_place || folderWork(ctx, session.id).paths.size > 0) &&
   (worktree.clean
     ? worktree.head !== sessionBase(session, workspace)
     : commitsOnLand(ctx, session));
@@ -1324,7 +1341,6 @@ export function sessionList(
     ).map((event) => `${event.aggregate_id}\0${event.turn_id}`),
   );
   const restorable = restorableTurns(ctx, projectId);
-  const writer = folderWriter(ctx, ctx.store.must<Project>('projects', projectId));
   return listed.map((each): WorkbenchSession => {
     const { session, requests, state, activity, workspace, cached } = each;
     const latestTurn = latestSends.get(session.id);
@@ -1472,7 +1488,17 @@ export function sessionList(
       ...facts,
       workspace_kind: workspace.kind,
       ...(session.in_place ? { lands: true as const } : {}),
-      ...(writer?.id === session.id ? { holds_folder: true as const } : {}),
+      ...(holdsFolder(
+        ctx,
+        session,
+        workspace,
+        waiting > 0 ||
+          !!sessionTurns
+            .get(session.id)
+            ?.some((t) => t.state === 'queued' || t.state === 'running'),
+      )
+        ? { holds_folder: true as const }
+        : {}),
       ...(session.worktree_reason
         ? {
             worktree_reason: {
@@ -1525,21 +1551,21 @@ async function mergedSessionDiff(
       'Merged session diff failed or exceeded its time bound',
     );
   };
-  const merged = ctx.store
-    .kindEvents(session.project_id, ['session.merged'])
-    .findLast((event) => event.aggregate_id === session.id)?.payload as
-    { from_sha?: string; to_sha?: string } | undefined;
-  if (!merged?.from_sha || !merged.to_sha)
-    throw new DomainError('landing_unavailable', 'Session merge recorded no commits');
-  const key = `${session.id}:${merged.from_sha}:${merged.to_sha}`,
+  const range = await sessionRangeAsync(ctx, session);
+  const key = `${session.id}:${range.from_sha}:${range.to_sha}`,
     cached = mergedDiffs.get(key);
   if (cached) return cached;
-  const read = readMergedDiff(git, failed, session, merged.from_sha, merged.to_sha).catch(
-    (error: unknown) => {
-      if (mergedDiffs.get(key) === read) mergedDiffs.delete(key);
-      throw error;
-    },
-  );
+  const read = readMergedDiff(
+    git,
+    failed,
+    session,
+    range.from_sha,
+    range.to_sha,
+    range.segments,
+  ).catch((error: unknown) => {
+    if (mergedDiffs.get(key) === read) mergedDiffs.delete(key);
+    throw error;
+  });
   mergedDiffs.set(key, read);
   if (mergedDiffs.size > MERGED_DIFFS) mergedDiffs.delete(mergedDiffs.keys().next().value!);
   return read;
@@ -1556,7 +1582,14 @@ async function readMergedDiff(
   session: Session,
   from: string,
   to: string,
+  segments?: CommitRange[],
 ): Promise<SessionDiff> {
+  if (segments) {
+    const parts = await Promise.all(
+      segments.map((r) => readMergedDiff(git, failed, session, r.from_sha, r.to_sha)),
+    );
+    return { session_id: session.id, base_sha: from, head_sha: to, ...combineDiffs(parts) };
+  }
   const range = [...DIFF_OPTIONS, '--find-renames', from, to, '--'];
   const numstat = await git(['diff', '--numstat', '-z', ...range], {
     max_buffer: 4 * PATCH_BOUND,
@@ -1618,10 +1651,29 @@ export async function readSessionDiff(
   const folderBase = session.in_place?.base_sha,
     base = inPlace ? (folderBase ?? 'HEAD') : workspace?.base_sha;
   if (!base) throw new DomainError('diff_base_missing', 'Worktree has no base commit');
+  if (session.in_place && workspace && folderBase) {
+    const range = await sessionRangeAsync(ctx, session);
+    const work = folderWork(ctx, session.id);
+    const committed = await readMergedDiff(
+      run,
+      failed,
+      session,
+      range.from_sha,
+      range.to_sha,
+      range.segments,
+    );
+    const dirty = await worktreeDiff(run, failed, 'HEAD', [...work.paths.keys()]);
+    return {
+      session_id: session.id,
+      base_sha: range.from_sha,
+      head_sha: dirty.head,
+      ...combineDiffs([committed, dirty]),
+    };
+  }
   const approvals = ctx.store
     .list<Approval>('approvals')
     .filter((approval) => approval.session_id === session.id);
-  const key = workspace?.id ?? session.id,
+  const key = workspace?.kind === 'linked_worktree' ? workspace.id : session.id,
     activity = sessionActivity(ctx, session.project_id, approvals).get(session.id)?.at ?? 0,
     cached = sessionDiffs.get(key);
   if (
@@ -1667,6 +1719,38 @@ interface SessionDiffRead {
 /** Session diffs by workspace id, read again after the session's last activity moved or they aged out. */
 const sessionDiffs = new Map<string, SessionDiffRead>();
 
+function combineDiffs(parts: Pick<SessionDiff, 'files' | 'patch' | 'truncated'>[]) {
+  const files = new Map<string, SessionDiff['files'][number]>();
+  let patch = '',
+    truncated = false;
+  for (const part of parts) {
+    for (const file of part.files) {
+      const prev = files.get(file.path);
+      files.set(
+        file.path,
+        prev
+          ? {
+              ...file,
+              additions:
+                prev.additions === null || file.additions === null
+                  ? null
+                  : prev.additions + file.additions,
+              deletions:
+                prev.deletions === null || file.deletions === null
+                  ? null
+                  : prev.deletions + file.deletions,
+            }
+          : file,
+      );
+    }
+    truncated ||=
+      part.truncated ||
+      Buffer.byteLength(patch) + Buffer.byteLength(part.patch ?? '') > PATCH_BOUND;
+    if (!truncated) patch += part.patch ?? '';
+  }
+  return { files: [...files.values()], patch: truncated ? null : patch, truncated };
+}
+
 /** The worktree's head and its changes against the base commit. */
 async function worktreeDiff(
   run: (
@@ -1675,13 +1759,20 @@ async function worktreeDiff(
   ) => Promise<GitResult>,
   failed: () => never,
   base: string,
+  paths?: string[],
 ): Promise<Pick<SessionDiff, 'files' | 'patch' | 'truncated'> & { head: string }> {
+  const literal = paths ? ['--literal-pathspecs'] : [];
   const bound = { max_buffer: 4 * PATCH_BOUND, timeout_ms: TIME_BOUND },
     excludes = await globalExcludes();
+  if (paths?.length === 0) {
+    const head = await run(['rev-parse', 'HEAD'], { max_buffer: 4096, timeout_ms: TIME_BOUND });
+    if (head.exit_code !== 0) failed();
+    return { head: head.stdout.toString().trim(), files: [], patch: '', truncated: false };
+  }
   const [head, numstat, untracked] = await Promise.all([
     run(['rev-parse', 'HEAD'], { max_buffer: 4096, timeout_ms: TIME_BOUND }),
-    run(trackedDiff(base, '--numstat', '-z'), bound),
-    run([...excludes, ...UNTRACKED], bound),
+    run([...literal, ...trackedDiff(base, '--numstat', '-z'), ...(paths ?? [])], bound),
+    run([...excludes, ...literal, ...UNTRACKED, ...(paths ? ['--', ...paths] : [])], bound),
   ]);
   if (head.exit_code !== 0 || numstat.exit_code !== 0 || untracked.exit_code !== 0) failed();
   const files: SessionDiff['files'] = numstatFiles(numstat.stdout).map((file) => ({
@@ -1703,7 +1794,12 @@ async function worktreeDiff(
     return true;
   };
   if (
-    !(await append((max_buffer) => run(trackedDiff(base), { max_buffer, timeout_ms: TIME_BOUND })))
+    !(await append((max_buffer) =>
+      run([...literal, ...trackedDiff(base), ...(paths ?? [])], {
+        max_buffer,
+        timeout_ms: TIME_BOUND,
+      }),
+    ))
   )
     failed();
   const listed = untracked.stdout.toString().split('\0').filter(Boolean),
@@ -1796,22 +1892,34 @@ function refuseAdopted(ctx: ControlContext, session: Session, message: string): 
   if (!session.in_place) refuseInPlace(ctx, session, message);
 }
 
-/**
- * The session writing in the project's first folder, adopted or opened there, until it has an
- * outcome, closes or is archived.
- */
-export function folderWriter(ctx: ControlContext, project: Project): Session | undefined {
-  return ctx.store.list<Session>('sessions').find((session) => {
-    if (
-      session.project_id !== project.id ||
-      !session.workspace_id ||
-      session.outcome ||
-      session.state === 'closed' ||
-      session.archived_at
+function holdsFolder(ctx: ControlContext, session: Session, workspace: Workspace, active: boolean) {
+  return (
+    workspace.kind === 'in_place' &&
+    session.state !== 'closed' &&
+    !session.outcome &&
+    !session.archived_at &&
+    (active || folderWork(ctx, session.id).paths.size > 0)
+  );
+}
+
+function folderWriter(ctx: ControlContext, project: Project) {
+  const active = ctx.store
+    .statement(
+      `
+    SELECT data->>'$.session_id' AS id FROM session_turns WHERE data->>'$.project_id'=? AND data->>'$.state' IN ('queued','running')
+    UNION SELECT data->>'$.session_id' FROM approvals WHERE data->>'$.project_id'=? AND data->>'$.state'='pending'
+  `,
     )
-      return false;
+    .all(project.id, project.id) as { id: string }[];
+  const busy = new Set(active.map((row) => row.id));
+  return ctx.store.list<Session>('sessions').find((session) => {
+    if (session.project_id !== project.id || !session.workspace_id) return false;
     const workspace = ctx.store.get<Workspace>('workspaces', session.workspace_id);
-    return workspace?.kind === 'in_place' && workspace.source === project.roots[0];
+    return (
+      !!workspace &&
+      workspace.source === project.roots[0] &&
+      holdsFolder(ctx, session, workspace, busy.has(session.id))
+    );
   });
 }
 
@@ -2786,24 +2894,53 @@ export async function sessionPreflight(
     .filter((approval) => approval.session_id === sessionId);
   // A read from before the session's last activity may not show the commit that activity made.
   const activity = sessionActivity(ctx, started.project_id, approvals).get(sessionId)?.at ?? 0;
-  const [worktreeStatus, sourceStatus] = await Promise.all([
-    worktreeStatusArgs().then((args) => readStatus(workspace.path, args, workspace.id, activity)),
+  const [worktree, sourceStatus] = await Promise.all([
+    readMergeWorktree(workspace, activity),
     readStatus(source, SOURCE_STATUS, workspace.id, activity),
   ]);
-  const worktree = worktreeStateOf(worktreeStatus);
   requireThat(worktree, 'workspace_read_failed', 'Worktree status could not be read');
   const sourceState = sourceStateOf(sourceStatus);
   requireThat(sourceState, 'workspace_read_failed', 'Source repository status could not be read');
   const { branch: targetBranch, clean: sourceClean } = sourceState;
   // The merge commits these files first, so the commit it merges and gates is not made yet.
-  const committing = !worktree.clean && commitsOnLand(ctx, started);
-  const [commits, files, edited, untracked, merge] = await Promise.all([
-    runGit(workspace.path, ['rev-list', '--count', `${base}..${worktree.head}`], undefined, true),
-    runGit(workspace.path, ['diff', '--name-only', '-z', base!, worktree.head], undefined, true),
-    committing
+  if (started.in_place) await observeFolder(ctx, started, 'read');
+  const owned = started.in_place ? folderWork(ctx, started.id) : undefined;
+  const committing =
+    !worktree.clean &&
+    commitsOnLand(ctx, started) &&
+    (!owned || worktree.dirtyPaths.some((name) => owned.paths.has(name)));
+  const ranges: CommitRange[] = owned
+    ? await reachableFolderRanges(workspace.path, owned.ranges, worktree.head)
+    : [{ from_sha: base!, to_sha: worktree.head }];
+  const [history, edited, untracked, merge] = await Promise.all([
+    Promise.all(
+      ranges.map(async (range) => {
+        const [count, files] = await Promise.all([
+          runGit(
+            workspace.path,
+            [
+              'rev-list',
+              '--count',
+              ...(owned && !range.include_merged ? ['--first-parent'] : []),
+              `${range.from_sha}..${range.to_sha}`,
+            ],
+            undefined,
+            true,
+          ),
+          runGit(
+            workspace.path,
+            ['diff', '--name-only', '-z', range.from_sha, range.to_sha],
+            undefined,
+            true,
+          ),
+        ]);
+        return { count, files };
+      }),
+    ),
+    committing && !owned
       ? runGit(workspace.path, ['diff', '--name-only', '-z', 'HEAD', '--'], undefined, true)
       : undefined,
-    committing
+    committing && !owned
       ? globalExcludes().then((excludes) =>
           runGit(workspace.path, [...excludes, ...UNTRACKED], undefined, true),
         )
@@ -2814,7 +2951,9 @@ export async function sessionPreflight(
       : undefined,
   ]);
   requireThat(
-    [commits, files, edited, untracked].every((read) => !read || read.exit_code === 0),
+    [...history.flatMap((row) => [row.count, row.files]), edited, untracked].every(
+      (read) => !read || read.exit_code === 0,
+    ),
     'workspace_read_failed',
     'Worktree changes could not be read',
   );
@@ -2852,16 +2991,17 @@ export async function sessionPreflight(
   const blockedReason = mergeBlockedReason(ctx, session, {
     worktree: () => worktree,
     source: () => sourceState,
-  })?.code;
+  });
   return {
     target_branch: targetBranch,
     source_root: source,
-    commit_count: Number(commits.stdout.toString().trim()),
-    files_changed: new Set(
-      [files, edited, untracked].flatMap((read) =>
+    commit_count: history.reduce((sum, row) => sum + Number(row.count.stdout.toString()), 0),
+    files_changed: new Set([
+      ...[...history.map((row) => row.files), edited, untracked].flatMap((read) =>
         read ? read.stdout.toString().split('\0').filter(Boolean) : [],
       ),
-    ).size,
+      ...(committing && owned ? worktree.dirtyPaths.filter((path) => owned.paths.has(path)) : []),
+    ]).size,
     worktree_clean: worktree.clean,
     source_clean: sourceClean,
     conflicts,
@@ -2879,7 +3019,12 @@ export async function sessionPreflight(
     },
     ...(openComments ? { open_comments: openComments } : {}),
     can_merge: blockedReason === undefined,
-    ...(blockedReason ? { blocked_reason: blockedReason } : {}),
+    ...(blockedReason
+      ? {
+          blocked_reason: blockedReason.code,
+          ...(blockedReason.code === 'shared_paths' && { blocked_message: blockedReason.message }),
+        }
+      : {}),
   };
 }
 
@@ -3183,7 +3328,13 @@ async function completeMerge(ctx: ControlContext, sessionId: string, jobId: stri
   });
 }
 
-type WorktreeState = { clean: boolean; head: string; unmerged: boolean };
+type WorktreeState = {
+  clean: boolean;
+  head: string;
+  unmerged: boolean;
+  dirtyPaths: string[];
+  gitDir?: string;
+};
 type SourceState = { branch: string | null; clean: boolean };
 
 /**
@@ -3194,7 +3345,12 @@ function worktreeStateOf(status: GitResult): WorktreeState | null {
   const current = branchStatus(status);
   // A branch without commits has no HEAD commit.
   if (!current || current.head === '(initial)') return null;
-  return { clean: current.uncommitted === 0, head: current.head, unmerged: current.unmerged > 0 };
+  return {
+    clean: current.uncommitted === 0,
+    head: current.head,
+    unmerged: current.unmerged > 0,
+    dirtyPaths: current.dirtyPaths,
+  };
 }
 
 const HEAD_COMMIT = ['rev-parse', '--verify', 'HEAD^{commit}'],
@@ -3214,14 +3370,44 @@ interface MergeReads {
   source: (workspace: Workspace) => SourceState | undefined;
 }
 
+async function readMergeWorktree(workspace: Workspace, activity?: number) {
+  const inPlace = workspace.kind === 'in_place';
+  const status = await readStatus(
+    workspace.path,
+    await worktreeStatusArgs(inPlace),
+    workspace.id,
+    activity,
+  );
+  const worktree = worktreeStateOf(status);
+  if (inPlace && worktree) {
+    worktree.gitDir = (await git(workspace.path, ['rev-parse', '--absolute-git-dir'])).trim();
+    // A staged change can be undone in the working file. Landing takes the working version.
+    if (!worktree.clean) {
+      const tracked = await git(workspace.path, [
+        'diff',
+        '--name-only',
+        '--no-renames',
+        '-z',
+        'HEAD',
+        '--',
+      ]);
+      const untracked = status.stdout
+        .toString()
+        .split('\0')
+        .filter((record) => record.startsWith('? '))
+        .map((record) => record.slice(2));
+      worktree.dirtyPaths = [...new Set([...tracked.split('\0').filter(Boolean), ...untracked])];
+    }
+  }
+  return worktree;
+}
+
 /** Reads both repository states a merge of the workspace admits on, at once and asynchronously. */
 export async function readMergeStates(workspace: Workspace): Promise<MergeReads> {
   const source = workspace.source ?? workspace.path;
   // Admission reads both afresh; later display reads share these runs.
   const [worktree, sourceState] = await Promise.all([
-    worktreeStatusArgs()
-      .then((args) => readStatus(workspace.path, args, workspace.id, Infinity))
-      .then(worktreeStateOf),
+    readMergeWorktree(workspace, Infinity),
     readStatus(source, SOURCE_STATUS, workspace.id, Infinity).then(sourceStateOf),
   ]);
   return {
@@ -3312,11 +3498,7 @@ export function prefetchMergeReads(
         return [];
       const source = workspace.source ?? workspace.path;
       return [
-        refreshMergeState(worktreeMergeReads, workspace.id, async () =>
-          worktreeStateOf(
-            await readStatus(workspace.path, await worktreeStatusArgs(), workspace.id),
-          ),
-        ),
+        refreshMergeState(worktreeMergeReads, workspace.id, () => readMergeWorktree(workspace)),
         refreshMergeState(sourceMergeReads, source, async () =>
           sourceStateOf(await readStatus(source, SOURCE_STATUS, workspace.id)),
         ),
@@ -3359,7 +3541,8 @@ function mergeBlockedReason(
   ctx: ControlContext,
   session: Session,
   read: Pick<MergeReads, 'worktree' | 'source'>,
-): { code: string; message: string } | undefined {
+  allowShared = false,
+): { code: string; message: string; details?: Record<string, unknown> } | undefined {
   const workspace = ctx.store.must<Workspace>('workspaces', session.workspace_id!);
   if (workspace.kind === 'in_place' && !session.in_place)
     return { code: 'invalid_state', message: NO_MERGE_GATE };
@@ -3378,8 +3561,24 @@ function mergeBlockedReason(
   const worktree = read.worktree(workspace);
   if (!worktree) return MERGE_STATE_UNKNOWN;
   // Committing them would record the files with their conflict markers as resolved.
-  if (worktree.unmerged && (session.in_place || commitsOnMerge(ctx, session))) return UNRESOLVED;
-  if (session.in_place) return landBlockedReason(ctx, session, workspace, worktree);
+  const operation = session.in_place && gitOperationInProgress(worktree.gitDir!);
+  if (worktree.unmerged && (session.in_place || commitsOnMerge(ctx, session)))
+    return operation
+      ? {
+          code: UNRESOLVED.code,
+          message: `Resolve the conflicted files and finish the Git ${operation} before landing`,
+        }
+      : UNRESOLVED;
+  if (session.in_place) {
+    if (operation)
+      return {
+        code: 'invalid_state',
+        message: `Finish the in-progress Git ${operation} before landing`,
+      };
+    const shared = !allowShared && sharedFolderPaths(ctx, session, worktree.dirtyPaths);
+    if (shared) return shared;
+    return landBlockedReason(ctx, session, workspace, worktree);
+  }
   const { clean, head } = worktree;
   // Pantheon commits for a session the user opened when the user merges it; other session agents commit their own work.
   if (!clean && !commitsOnMerge(ctx, session)) return UNCOMMITTED;
@@ -3412,10 +3611,11 @@ function landBlockedReason(
   ctx: ControlContext,
   session: Session,
   workspace: Workspace,
-  { clean, head }: WorktreeState,
+  { clean, head, dirtyPaths }: WorktreeState,
 ): { code: string; message: string } | undefined {
-  if (!clean) return;
-  if (head === session.in_place!.base_sha)
+  const work = folderWork(ctx, session.id);
+  if (!clean && dirtyPaths.some((path) => work.paths.has(path))) return;
+  if (!work.ranges.length && !work.paths.size)
     return { code: 'no_changes', message: 'The session has no commits to land' };
   const commands = gateCommands(
     ctx,
@@ -3449,10 +3649,11 @@ export function requireMergeReady(
   ctx: ControlContext,
   session: Session,
   cached: true | MergeReads = unreadMergeReads,
+  allowShared = false,
 ): void {
   const reads = cached === true ? cachedMergeReads : cached;
-  const blocked = mergeBlockedReason(ctx, session, reads);
-  if (blocked) throw new DomainError(blocked.code, blocked.message);
+  const blocked = mergeBlockedReason(ctx, session, reads, allowShared);
+  if (blocked) throw new DomainError(blocked.code, blocked.message, blocked.details);
 }
 
 /**
@@ -3713,8 +3914,12 @@ function retryMergeAfterGates(
 type MergeRequest = { session: Session; admit: (reads: MergeReads) => Session };
 
 function mergeRequest(ctx: ControlContext, p: Principal, c: Command): MergeRequest {
-  const input = inputSchemas['session.merge'].parse(c.input);
-  requireThat(p.role === 'user', 'permission_denied', 'Only user can merge a session');
+  const input = c.input as ReturnType<(typeof inputSchemas)['session.merge']['parse']>;
+  requireThat(
+    p.role === 'user' && (!input.allow_shared_paths || !p.session_id),
+    'permission_denied',
+    'Only user can merge a session',
+  );
   requireThat(input.session_id, 'invalid_request', 'Name the session to merge');
   const cause = c.command_id,
     session = ctx.store.must<Session>('sessions', input.session_id);
@@ -3775,7 +3980,13 @@ function prepareRequestedMerge(
   if (blocked && blocked !== MERGE_STATE_UNKNOWN)
     throw new DomainError(blocked.code, blocked.message);
   const workspace = ctx.store.must<Workspace>('workspaces', session.workspace_id!);
-  if (session.in_place) return prepareLand(ctx, c, session, workspace, request);
+  if (session.in_place) {
+    const preparing = mergesPreparing(ctx);
+    preparing.add(session.id);
+    return prepareLand(ctx, c, session, workspace, request).finally(() =>
+      preparing.delete(session.id),
+    );
+  }
   return readMergeStates(workspace).then(async (reads) => {
     if (commitsOnMerge(ctx, session) && !reads.worktree(workspace)?.clean) {
       requireMergeReady(ctx, ctx.store.must<Session>('sessions', session.id), reads);
@@ -3862,33 +4073,73 @@ async function prepareLand(
   workspace: Workspace,
   request: (ctx: ControlContext) => MergeRequest,
 ): Promise<(ctx: ControlContext) => Session> {
-  const reads = await readMergeStates(workspace);
-  requireMergeReady(ctx, ctx.store.must<Session>('sessions', session.id), reads);
+  const input =
+    c.type === 'session.merge'
+      ? (c.input as ReturnType<(typeof inputSchemas)['session.merge']['parse']>)
+      : undefined;
+  const allowShared = input?.allow_shared_paths;
+  await observeFolder(ctx, session, 'read');
+  let reads = await readMergeStates(workspace);
+  const check = () => {
+    request(ctx);
+    requireMergeReady(ctx, ctx.store.must<Session>('sessions', session.id), reads, allowShared);
+  };
+  check();
   let worktree = reads.worktree(workspace)!;
-  const committed = !worktree.clean;
-  if (committed) worktree = await commitHolding(ctx, c, session, workspace);
-  const base = session.in_place!.base_sha!,
-    numstat = await runGit(
-      workspace.path,
-      ['diff', '--numstat', '-z', base, worktree.head],
-      undefined,
-      true,
-    ),
-    files = numstat.exit_code === 0 ? numstatFiles(numstat.stdout) : [];
-  const allowed =
-    c.type === 'session.merge' && inputSchemas['session.merge'].parse(c.input).allow_gate_change;
+  const work = folderWork(ctx, session.id);
+  const dirty = worktree.dirtyPaths.filter((name) => work.paths.has(name));
+  let committed: Awaited<ReturnType<typeof commitFolderWork>>;
+  if (dirty.length) {
+    try {
+      committed = await commitFolderWork(ctx, workspace, session, dirty, check);
+      reads = await readMergeStates(workspace);
+    } finally {
+      forgetWorktreeReads(workspace.id);
+    }
+  }
+  const previousDirty = new Set(worktree.dirtyPaths);
+  worktree = reads.worktree(workspace)!;
+  const ranges = await reachableFolderRanges(
+    workspace.path,
+    folderWork(ctx, session.id).ranges,
+    worktree.head,
+  );
+  const base = ranges[0]?.from_sha ?? session.in_place!.base_sha!;
+  const tip = ranges.at(-1)?.to_sha ?? base;
   const project = ctx.store.must<Project>('projects', session.project_id),
     commands = gateCommands(ctx, project, workspace, session),
-    // Without gate commands the new commit lands as it is.
-    gateRequired = committed && !!commands?.length,
-    // A commit hook can leave files the commit did not take.
-    leftover = committed && !worktree.clean;
-  // Both paths of a rename, so a gate file moved away counts as changed.
+    gateRequired = !!committed && !!commands?.length,
+    leftover =
+      committed &&
+      (committed.leftover || worktree.dirtyPaths.some((name) => !previousDirty.has(name)));
+  const files: ReturnType<typeof numstatFiles> = [],
+    commits: string[] = [];
+  for (const range of ranges) {
+    const [numstat, landed] = await Promise.all([
+      runGit(
+        workspace.path,
+        ['diff', '--numstat', '-z', range.from_sha, range.to_sha],
+        undefined,
+        true,
+      ),
+      git(workspace.path, [
+        'rev-list',
+        ...(range.include_merged ? [] : ['--first-parent']),
+        `${range.from_sha}..${range.to_sha}`,
+        '--',
+      ]),
+    ]);
+    if (numstat.exit_code === 0) files.push(...numstatFiles(numstat.stdout));
+    commits.push(...landed.trim().split('\n').filter(Boolean));
+  }
+  // The gate runs on the actual checkout, including changes to gate files made outside these turns.
+  const allowed = input?.allow_gate_change;
+  const gateBase = session.in_place!.base_sha!;
   const changed = allowed
     ? undefined
     : await runGit(
         workspace.path,
-        ['diff', '--name-only', '-z', '--no-renames', base, worktree.head],
+        ['diff', '--name-only', '-z', '--no-renames', gateBase, worktree.head],
         undefined,
         true,
       );
@@ -3896,7 +4147,6 @@ async function prepareLand(
     changed && changed.exit_code !== 0
       ? `git_failed: ${changed.stderr.toString().trim().split('\n')[0] || 'git diff failed'}`
       : undefined;
-  // The folder already holds these commits; a gate that ran changed gate files does not land them.
   const guarded =
     !changed || unread
       ? []
@@ -3904,11 +4154,10 @@ async function prepareLand(
           project,
           workspace.source!,
           workspace.path,
-          [base, worktree.head],
+          [gateBase, worktree.head],
           changed.stdout.toString().split('\0').filter(Boolean),
           commands,
         );
-  const commits = await listLandedCommits(workspace.path, base, worktree.head);
   return (ctx) => {
     const { session } = request(ctx);
     // A gate the user removed or turned off since that run no longer holds the landing.
@@ -3941,7 +4190,12 @@ async function prepareLand(
       notifyMergeWatcher(ctx, next, `did not land: ${merge.reason}`, c.command_id);
       return next;
     }
-    requireMergeReady(ctx, session, { ...reads, worktree: () => worktree });
+    requireMergeReady(
+      ctx,
+      session,
+      { ...reads, worktree: () => ({ ...worktree, clean: true }) },
+      allowShared,
+    );
     // A conductor stays open in the folder; the landed commit is the base of its next work.
     const next = ctx.store.update(
       'sessions',
@@ -3963,8 +4217,9 @@ async function prepareLand(
         branch: reads.source(workspace)!.branch,
         source: workspace.source,
         from_sha: base,
-        to_sha: worktree.head,
-        files: files.length,
+        to_sha: tip,
+        ...(ranges.length > 1 || ranges[0]?.include_merged ? { segments: ranges } : {}),
+        files: new Set(files.map((f) => f.path)).size,
         additions: files.reduce((sum, file) => sum + (file.additions ?? 0), 0),
         deletions: files.reduce((sum, file) => sum + (file.deletions ?? 0), 0),
         in_place: true,
@@ -4332,12 +4587,6 @@ export function checkWorktreeSession(
     input.workspace !== 'in_place' || deviceId === 'local',
     'invalid_input',
     'A session in the project folder runs on this machine',
-  );
-  const holder = input.workspace === 'in_place' ? folderWriter(ctx, project) : undefined;
-  requireThat(
-    !holder,
-    'resource_busy',
-    `Session ${holder?.id} (${holder?.title ?? ''}) is writing in the project folder`,
   );
   if (deviceId !== 'local') {
     requireThat(

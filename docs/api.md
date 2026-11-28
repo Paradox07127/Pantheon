@@ -501,7 +501,7 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | `session.gates.cancel` | `session_id`: string |  |
 | `session.gates.run` | `session_id`: string<br>`only_failed?`: boolean |  |
 | `session.interrupt` | `session_id`: string |  |
-| `session.merge` | `session_id?`: string<br>`project_id?`: string<br>`allow_gate_change?`: boolean |  |
+| `session.merge` | `session_id?`: string<br>`project_id?`: string<br>`allow_shared_paths?`: boolean<br>`allow_gate_change?`: boolean |  |
 | `session.merge.cancel` | `session_id`: string |  |
 | `session.pin` | `session_id`: string<br>`pinned`: boolean |  |
 | `session.reconnect` | `session_id`: string |  |

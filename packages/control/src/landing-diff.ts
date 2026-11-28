@@ -1,4 +1,10 @@
 import {
+  folderWork,
+  observeFolder,
+  reachableFolderRanges,
+  type CommitRange,
+} from './folder-changes.js';
+import {
   DomainError,
   requireThat,
   type Principal,
@@ -68,6 +74,7 @@ function failed(): never {
 }
 
 export interface DiffRange {
+  segments?: CommitRange[];
   source: string;
   from_sha: string;
   to_sha: string;
@@ -224,6 +231,50 @@ export async function rangeDiffWithSyncBounds(
   projectId: string,
   range: DiffRange,
 ): Promise<LandingDiff> {
+  if (range.segments) {
+    const files = new Map<string, LandingDiffFile>();
+    const hunks: DiffHunk[] = [];
+    let truncated = false,
+      bytes = 0;
+    for (const segment of range.segments) {
+      const part = await rangeDiffWithSyncBounds(ctx, principal, projectId, {
+        source: range.source,
+        ...segment,
+      });
+      for (const file of part.files) {
+        const previous = files.get(file.path);
+        files.set(
+          file.path,
+          previous
+            ? {
+                ...file,
+                additions:
+                  file.additions === null || previous.additions === null
+                    ? null
+                    : previous.additions + file.additions,
+                deletions:
+                  file.deletions === null || previous.deletions === null
+                    ? null
+                    : previous.deletions + file.deletions,
+              }
+            : file,
+        );
+      }
+      for (const hunk of part.hunks) {
+        bytes += Buffer.byteLength(hunk.text);
+        if (bytes <= PATCH_BOUND) hunks.push({ ...hunk, id: `H${hunks.length + 1}` });
+      }
+      truncated ||= part.truncated || bytes > PATCH_BOUND;
+    }
+    return {
+      source: range.source,
+      from_sha: range.from_sha,
+      to_sha: range.to_sha,
+      files: [...files.values()],
+      hunks: truncated ? [] : hunks,
+      truncated,
+    };
+  }
   const source = checkedSource(ctx, principal, projectId, range.source);
   // Each part keeps the bound it had as a run of its own.
   const diff = await runGit(source, [...LISTING, ...diffRange(range)], undefined, true, {
@@ -255,28 +306,19 @@ function rangeStart(ctx: ControlContext, session: Session): DiffRange | Workspac
     const merged = ctx.store
       .kindEvents(session.project_id, ['session.merged'])
       .findLast((event) => event.aggregate_id === session.id)?.payload as
-      { from_sha?: string; to_sha?: string } | undefined;
+      { from_sha?: string; to_sha?: string; segments?: CommitRange[] } | undefined;
     if (!merged?.from_sha || !merged.to_sha)
       throw new DomainError('landing_unavailable', 'Session merge recorded no commits');
-    return { source: workspace.source!, from_sha: merged.from_sha, to_sha: merged.to_sha };
+    return {
+      source: workspace.source!,
+      from_sha: merged.from_sha,
+      to_sha: merged.to_sha,
+      ...(merged.segments && { segments: merged.segments }),
+    };
   }
-  if (workspace.kind === 'in_place') return { ...workspace, base_sha: session.in_place!.base_sha };
-  if (!workspace.base_sha)
+  if (workspace.kind !== 'in_place' && !workspace.base_sha)
     throw new DomainError('diff_base_missing', 'Worktree has no base commit');
   return workspace;
-}
-
-function headRange(workspace: Workspace, head: GitResult): DiffRange {
-  if (head.exit_code !== 0)
-    throw new DomainError(
-      'workspace_unavailable',
-      'Workspace directory is missing or not a Git repository',
-    );
-  return {
-    source: workspace.source!,
-    from_sha: workspace.base_sha!,
-    to_sha: head.stdout.toString().trim(),
-  };
 }
 
 /**
@@ -288,11 +330,28 @@ export async function sessionRangeAsync(
   session: Session,
   heads = new Map<string, Promise<GitResult>>(),
 ): Promise<DiffRange> {
+  if (session.in_place && !session.outcome) await observeFolder(ctx, session, 'read');
   const start = rangeStart(ctx, session);
   if ('from_sha' in start) return start;
   let head = heads.get(start.path);
   if (!head) heads.set(start.path, (head = runGit(start.path, HEAD_COMMIT, undefined, true)));
-  return headRange(start, await head);
+  const result = await head;
+  if (result.exit_code !== 0)
+    throw new DomainError(
+      'workspace_unavailable',
+      'Workspace directory is missing or not a Git repository',
+    );
+  const tip = result.stdout.toString().trim();
+  if (start.kind === 'in_place') {
+    const ranges = await reachableFolderRanges(start.path, folderWork(ctx, session.id).ranges, tip);
+    return {
+      source: start.source!,
+      from_sha: ranges[0]?.from_sha ?? session.in_place!.base_sha!,
+      to_sha: ranges.at(-1)?.to_sha ?? session.in_place!.base_sha!,
+      ...(ranges.length > 1 || ranges[0]?.include_merged ? { segments: ranges } : {}),
+    };
+  }
+  return { source: start.source!, from_sha: start.base_sha!, to_sha: tip };
 }
 
 /**

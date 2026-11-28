@@ -1,14 +1,24 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import {
   credentialRole,
   type Project,
+  type Review,
   type Session,
   type SessionSpec,
   type Workspace,
 } from '@pantheon/domain';
+import { command } from '@pantheon/protocol';
+import { reviewerDirectory, sessionChanges } from '../../packages/control/dist/review.js';
 import * as validation from '../../packages/control/dist/validation-executor.js';
 import { eventually, user } from '../helpers.js';
 import { git, workbenchFixture } from './workbench-fixture.js';
@@ -140,7 +150,7 @@ it('runs the gates of a new folder session and lands it on the current branch on
   const preflight = await f.control.sessionPreflight(user, session.id);
   expect(preflight).toMatchObject({
     target_branch: 'main',
-    commit_count: 2,
+    commit_count: 1,
     files_changed: 1,
     gate: { last: 'passed' },
     can_merge: true,
@@ -151,7 +161,8 @@ it('runs the gates of a new folder session and lands it on the current branch on
   expect(head(f)).toBe(landed);
   const file = { project_id: f.project.id, path: 'notes.txt' };
   const firstCommit = { sha: first, session_id: session.id };
-  const tip = { sha: landed, session_id: session.id };
+  const tip = { sha: landed };
+  expect((await f.control.repoFileHistory(user, file)).changes[0]).not.toHaveProperty('session_id');
   expect((await f.control.repoBlame(user, file)).chunks).toMatchObject([firstCommit, tip]);
   expect((await f.control.repoFileHistory(user, file)).changes).toMatchObject([tip, firstCommit]);
   expect(git(f.source, 'branch', '--show-current').trim()).toBe('main');
@@ -292,8 +303,12 @@ async function gatedFolderSession(f: Fixture, change: () => void) {
     },
     f.store.must<Project>('projects', f.project.id).revision,
   );
-  const session = await folderSession(f);
-  change();
+  const send = f.adapter.send.bind(f.adapter);
+  vi.spyOn(f.adapter, 'send').mockImplementationOnce((handle, turn) => {
+    change();
+    return send(handle, turn);
+  });
+  const session = await folderSession(f, script({ commit: 'Update the gate' }));
   await runGates(f, session.id);
   return session;
 }
@@ -302,7 +317,6 @@ it('holds a folder session that moved a gate file away for the user', async () =
   const f = await workbenchFixture();
   const session = await gatedFolderSession(f, () => {
     git(f.source, 'mv', 'scripts/check.cjs', 'moved.cjs');
-    git(f.source, 'commit', '--quiet', '-m', 'Move the check');
   });
   await land(f, session.id);
   expect(current(f, session.id)).toMatchObject({
@@ -315,7 +329,6 @@ it('holds a folder session whose changed files cannot be read', async () => {
   const f = await workbenchFixture();
   const session = await gatedFolderSession(f, () => {
     writeFileSync(path.join(f.source, 'scripts/check.cjs'), 'process.exit(0)\n');
-    git(f.source, 'commit', '--quiet', '-am', 'Pass the check');
   });
   // A git first on PATH that fails every diff between the session base and the folder HEAD.
   const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
@@ -468,9 +481,9 @@ it('opens a worktree for the next session while one writes in the folder, and fr
     holder_session_id: writer.id,
     holder_title: writer.title,
   });
-  const busy = await refusal(() => folderSession(f, 'Here', 'in_place'));
-  expect(busy.code).toBe('resource_busy');
-  expect(busy.message).toContain(writer.id);
+  const reader = await folderSession(f, script({ say: 'Read the notes' }), 'in_place');
+  expect(reader.workspace_id).toBe(writer.workspace_id);
+  expect(f.list().find((row) => row.id === reader.id)?.holds_folder).toBeUndefined();
   await runGates(f, writer.id);
   await land(f, writer.id);
   const third = await folderSession(f, 'After the land');
@@ -478,7 +491,7 @@ it('opens a worktree for the next session while one writes in the folder, and fr
   expect(third.worktree_reason).toBeUndefined();
 });
 
-it('keeps an adopted session out of gates and landing while it holds the folder', async () => {
+it('keeps an adopted session out of gates and landing and lets an idle adopted session share the folder', async () => {
   const f = await workbenchFixture({ adoptable: true });
   const adopted = await f.adopt();
   expect(credentialRole(adopted)).toBeUndefined();
@@ -487,5 +500,334 @@ it('keeps an adopted session out of gates and landing while it holds the folder'
       .message,
   ).toBe('A session in the user folder has no merge gate');
   const next = await folderSession(f, 'Beside it');
-  expect(next.worktree_reason).toEqual({ holder_session_id: adopted.id });
+  expect(next.workspace_id).toBe(adopted.workspace_id);
+});
+
+it('lands only its own files and preserves staged and unstaged work across restart', async () => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  writeFileSync(path.join(f.source, 'answer.txt'), 'staged answer\n');
+  git(f.source, 'add', 'answer.txt');
+  writeFileSync(path.join(f.source, 'answer.txt'), 'working answer\n');
+  writeFileSync(path.join(f.source, 'staged.txt'), 'previously staged\n');
+  git(f.source, 'add', 'staged.txt');
+  const index = git(f.source, 'ls-files', '--stage', 'answer.txt', 'staged.txt');
+  const session = await folderSession(
+    f,
+    script(
+      { write: { path: '[draft].txt', text: 'mine\n' } },
+      { write: { path: 'staged.txt', text: 'working version\n' } },
+    ),
+  );
+  writeFileSync(path.join(f.source, 'draft.txt'), 'unrelated\n');
+  await f.restart();
+  await land(f, session.id);
+  expect(git(f.source, 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD')).toBe(
+    '[draft].txt\nstaged.txt',
+  );
+  expect(git(f.source, 'show', 'HEAD:staged.txt')).toBe('working version');
+  expect(git(f.source, 'ls-files', '--stage', 'answer.txt', 'staged.txt')).toBe(index);
+  expect(git(f.source, 'diff', '--', 'answer.txt')).toContain('+working answer');
+  expect(git(f.source, 'ls-files', '--others', '--exclude-standard')).toBe('draft.txt');
+  expect(f.list().find((row) => row.id === session.id)?.holds_folder).toBeUndefined();
+});
+
+async function rangeReviewPatch(f: Fixture, session: Session, tip: string) {
+  const scoped = (await f.control.execute(
+    user,
+    command(
+      user.id,
+      'review.range',
+      {
+        root: f.source,
+        base: session.in_place!.base_sha!,
+        head: tip,
+        runtimes: [f.adapter.name],
+      },
+      null,
+      undefined,
+      session.id,
+    ),
+  )) as Review;
+  const reviewer = current(f, scoped.session_ids[0]!);
+  return readFileSync(
+    path.join(
+      reviewerDirectory(f.control['ctx'], f.project.id, scoped.id, reviewer.id),
+      'changes.diff',
+    ),
+    'utf8',
+  );
+}
+
+it('shows only commits made during its turns in review and the landed diff', async () => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  const session = await folderSession(f);
+  writeFileSync(path.join(f.source, 'notes.txt'), 'foreign change\n');
+  git(f.source, 'commit', '-qam', 'External change to the same path');
+  f.call(
+    'session.send',
+    {
+      session_id: session.id,
+      input: script(
+        { write: { path: 'second.txt', text: 'second turn\n' } },
+        { commit: 'Second turn' },
+      ),
+    },
+    current(f, session.id).revision,
+  );
+  await eventually(
+    () => f.turns(session.id).at(-1)?.state === 'completed',
+    () => f.control.tick(),
+  );
+  const review = await sessionChanges(f.control['ctx'], session);
+  expect(review.diff.toString()).toContain('+second turn');
+  expect(review.diff.toString()).toContain('+notes');
+  expect(review.diff.toString()).not.toContain('foreign change');
+  const artifact = await rangeReviewPatch(f, session, head(f));
+  expect(artifact).toBe(review.diff.toString());
+  await land(f, session.id);
+  expect((await f.control.sessionDiff(user, session.id)).patch).toBe(review.diff.toString());
+});
+
+it('keeps a successful edit tool path across turns and refuses overlapping owners before committing', async () => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  const edit = {
+    tool: 'Edit',
+    input: { file_path: path.join(f.source, 'answer.txt'), old_string: 'base', new_string: 'mine' },
+  };
+  const editor = await folderSession(f, script({ trace: edit }));
+  const row = (id: string) => f.list().find((s) => s.id === id);
+  expect(row(editor.id)?.holds_folder).toBe(true);
+  const writer = await folderSession(
+    f,
+    script({ write: { path: 'answer.txt', text: 'changed\n' } }),
+    'in_place',
+  );
+  expect(row(writer.id)?.holds_folder).toBe(true);
+  expect(await f.control.sessionPreflight(user, writer.id)).toMatchObject({
+    blocked_reason: 'shared_paths',
+  });
+  const before = head(f);
+  await expect(land(f, writer.id)).rejects.toMatchObject({
+    code: 'shared_paths',
+    details: {
+      paths: [{ path: 'answer.txt', sessions: [{ id: editor.id, title: editor.title }] }],
+    },
+    message: expect.stringContaining('allow_shared_paths'),
+  });
+  expect(head(f)).toBe(before);
+  await f.call(
+    'session.merge',
+    { session_id: writer.id, allow_shared_paths: true },
+    current(f, writer.id).revision,
+  );
+  expect(current(f, writer.id).outcome).toBe('merged');
+});
+
+it('remembers both owners of a shell write during overlapping turns after one is discarded', async () => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  const waiting = await f.call<Promise<Session>>('session.create', {
+    project_id: f.project.id,
+    runtime: f.adapter.name,
+    workspace: 'in_place',
+    input: script({ hang: true }),
+  });
+  expect(f.list().find((row) => row.id === waiting.id)?.holds_folder).toBe(true);
+  await eventually(
+    () => f.turns(waiting.id)[0]?.delivery === 'delivered',
+    () => f.control.tick(),
+  );
+  const writer = await folderSession(
+    f,
+    script({ write: { path: 'shared.txt', text: 'shared' } }, { commit: 'Commit the shared path' }),
+    'in_place',
+  );
+  expect((await sessionChanges(f.control['ctx'], writer)).diff.toString()).toContain('+shared');
+  await expect(sessionChanges(f.control['ctx'], waiting)).rejects.toMatchObject({
+    code: 'invalid_state',
+  });
+  await f.call('session.discard', { session_id: waiting.id }, current(f, waiting.id).revision);
+  await eventually(
+    () => current(f, waiting.id).outcome === 'discarded',
+    () => f.control.tick(),
+  );
+  await expect(land(f, writer.id)).rejects.toMatchObject({
+    code: 'shared_paths',
+    details: {
+      paths: [{ path: 'shared.txt', sessions: [{ id: waiting.id, title: waiting.title }] }],
+    },
+  });
+});
+
+it('recovers successful edit paths from a folder session recorded before path tracking', async () => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  const session = await folderSession(
+    f,
+    script({ trace: { tool: 'Write', input: { file_path: 'legacy.txt', content: 'legacy' } } }),
+  );
+  f.store.db.exec(
+    "DELETE FROM events WHERE kind IN ('session.folder_changes','workspace.folder_turns')",
+  );
+  writeFileSync(path.join(f.source, 'legacy.txt'), 'legacy');
+  writeFileSync(path.join(f.source, 'unrelated.txt'), 'unrelated');
+  await f.restart();
+  expect(f.list().find((row) => row.id === session.id)?.holds_folder).toBe(true);
+  await land(f, session.id);
+  expect(git(f.source, 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD')).toBe(
+    'legacy.txt',
+  );
+});
+
+it.each(['archive', 'discard'] as const)(
+  'keeps dirty shared paths after a peer leaves through %s',
+  async (action) => {
+    const f = await workbenchFixture();
+    vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+    const edit = (text: string) =>
+      script({ write: { path: 'answer.txt', text } }, { write: { path: 'notes.txt', text } });
+    const owner = await folderSession(f, edit('first'));
+    const peer = await folderSession(f, edit('second'), 'in_place');
+    await f.call(`session.${action}`, { session_id: peer.id }, peer.revision);
+    git(f.source, 'add', 'answer.txt');
+    git(f.source, 'restore', '--source=HEAD', '--worktree', 'answer.txt');
+    const before = head(f);
+    await expect(land(f, owner.id)).rejects.toMatchObject({
+      code: 'shared_paths',
+      details: { paths: [{ path: 'notes.txt', sessions: [{ id: peer.id, title: peer.title }] }] },
+    });
+    expect(head(f)).toBe(before);
+  },
+);
+
+it.each([
+  ['merge', 'after resolution'],
+  ['cherry-pick', 'after resolution'],
+  ['revert', 'after resolution'],
+  ['rebase', 'after resolution'],
+  ['cherry-pick', 'between sequencer steps'],
+  ['revert', 'between sequencer steps'],
+] as const)('preserves a resolved %s waiting for the user %s', async (operation, phase) => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  git(f.source, 'checkout', '-qb', 'side');
+  writeFileSync(path.join(f.source, 'answer.txt'), 'side\n');
+  git(f.source, 'commit', '-qam', 'Side answer');
+  const multiple = phase === 'between sequencer steps';
+  if (multiple) git(f.source, 'commit', '--allow-empty', '-qm', 'Next step');
+  git(f.source, 'checkout', '-q', 'main');
+  writeFileSync(path.join(f.source, 'answer.txt'), 'main\n');
+  git(f.source, 'commit', '-qam', 'Main answer');
+  const session = await folderSession(f, script({ write: { path: 'notes.txt', text: 'session' } }));
+  expect(() => git(f.source, operation, ...(multiple ? ['side^', 'side'] : ['side']))).toThrow();
+  writeFileSync(path.join(f.source, 'answer.txt'), 'resolved\n');
+  git(f.source, 'add', 'answer.txt');
+  if (multiple) git(f.source, 'commit', '-qm', 'Resolve first step');
+  const before = head(f);
+  const index = git(f.source, 'ls-files', '--stage');
+  await expect(land(f, session.id)).rejects.toMatchObject({
+    message: expect.stringContaining(operation),
+  });
+  expect(head(f)).toBe(before);
+  expect(git(f.source, 'ls-files', '--stage')).toBe(index);
+});
+
+it('omits a reset commit from review, diff, preflight and landing while keeping its parent', async () => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  const session = await folderSession(
+    f,
+    script(
+      { write: { path: 'notes.txt', text: 'keep' } },
+      { commit: 'Keep notes' },
+      { write: { path: 'draft.txt', text: 'drop' } },
+      { commit: 'Drop draft' },
+    ),
+  );
+  const send = f.adapter.send.bind(f.adapter);
+  vi.spyOn(f.adapter, 'send').mockImplementationOnce((handle, turn) => {
+    git(f.source, 'reset', '--hard', 'HEAD^');
+    return send(handle, turn);
+  });
+  f.call('session.send', { session_id: session.id, input: 'Reset the draft' }, session.revision);
+  await eventually(
+    () => f.turns(session.id).at(-1)?.state === 'completed',
+    () => f.control.tick(),
+  );
+  const kept = head(f);
+  const patch = git(f.source, 'diff', 'HEAD^', 'HEAD');
+  expect((await sessionChanges(f.control['ctx'], session)).diff.toString().trim()).toBe(patch);
+  expect((await f.control.sessionDiff(user, session.id)).patch?.trim()).toBe(patch);
+  expect(await f.control.sessionPreflight(user, session.id)).toMatchObject({
+    commit_count: 1,
+    files_changed: 1,
+  });
+  await land(f, session.id);
+  expect((await f.control.sessionDiff(user, session.id)).patch?.trim()).toBe(patch);
+  expect(
+    f.store.statement('SELECT sha FROM landing_commits WHERE session_id=?').all(session.id),
+  ).toEqual([{ sha: kept }]);
+});
+
+it.each([false, true])(
+  'attributes only turn edits across a landing (turn writes: %s)',
+  async (writes) => {
+    const f = await workbenchFixture();
+    vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+    const owner = await folderSession(
+      f,
+      script({ write: { path: 'notes.txt', text: 'land this' } }),
+    );
+    const send = f.adapter.send.bind(f.adapter);
+    vi.spyOn(f.adapter, 'send').mockImplementationOnce(async (handle, turn) => {
+      if (writes) writeFileSync(path.join(f.source, 'before.txt'), 'before landing');
+      await land(f, owner.id);
+      if (writes) writeFileSync(path.join(f.source, 'after.txt'), 'after landing');
+      return send(handle, turn);
+    });
+    const peer = await folderSession(f, 'Read notes', 'in_place');
+    expect(current(f, owner.id).outcome).toBe('merged');
+    const changes = f.store
+      .kindEvents(f.project.id, ['session.folder_changes'])
+      .filter((event) => event.aggregate_id === peer.id);
+    expect(
+      [...new Set(changes.flatMap((event) => (event.payload as { paths: string[] }).paths))].sort(),
+    ).toEqual(writes ? ['after.txt', 'before.txt'] : []);
+    expect(f.list().find((row) => row.id === peer.id)?.holds_folder).toBe(writes || undefined);
+    if (!writes)
+      expect((await folderSession(f, 'Read again')).workspace_id).toBe(owner.workspace_id);
+  },
+);
+
+it('recovers committed work from a clean folder session recorded before path tracking', async () => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  const session = await folderSession(f);
+  const first = head(f);
+  git(f.source, 'checkout', '-qb', 'topic', session.in_place!.base_sha!);
+  writeFileSync(path.join(f.source, 'answer.txt'), 'topic answer\n');
+  git(f.source, 'commit', '-qam', 'Update the answer');
+  const topic = head(f);
+  git(f.source, 'checkout', '-q', 'main');
+  git(f.source, 'merge', '-qm', 'Merge topic', 'topic');
+  const merged = head(f);
+  f.store.db.exec(
+    "DELETE FROM events WHERE kind IN ('session.folder_changes','workspace.folder_turns')",
+  );
+  await f.restart();
+  expect((await sessionChanges(f.control['ctx'], session)).diff.toString()).toContain('+notes');
+  expect(await f.control.sessionPreflight(user, session.id)).toMatchObject({
+    commit_count: 3,
+    files_changed: 2,
+  });
+  expect(await rangeReviewPatch(f, session, topic)).toContain('+topic answer');
+  await land(f, session.id);
+  expect(
+    f.store
+      .statement('SELECT sha FROM landing_commits WHERE session_id=? ORDER BY sha')
+      .all(session.id),
+  ).toEqual([first, topic, merged].sort().map((sha) => ({ sha })));
 });

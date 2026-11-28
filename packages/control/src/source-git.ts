@@ -182,6 +182,28 @@ export function sourceGit(
   ) => runGit(source, args, undefined, true, bound);
 }
 
+/**
+ * The records of `git log -z` whose format is `count` fields each after a %x00, with the names
+ * --name-only lists. Only NUL frames them: messages and names may hold any other byte.
+ */
+export function loggedFields(
+  output: string,
+  count: number,
+): { fields: string[]; names: string[] }[] {
+  const tokens = output.split('\0'),
+    records: { fields: string[]; names: string[] }[] = [];
+  // Each record opens with an empty token; names are never empty, so the next one ends them.
+  for (let at = 0; at + count < tokens.length;) {
+    const fields = tokens.slice(at + 1, at + 1 + count),
+      names: string[] = [];
+    // A newline precedes the first name.
+    for (at += 1 + count; at < tokens.length && tokens[at] !== ''; at++)
+      names.push(names.length ? tokens[at]! : tokens[at]!.slice(1));
+    records.push({ fields, names });
+  }
+  return records;
+}
+
 /** Files of `git diff --numstat -z` output. */
 export function numstatFiles(
   output: Buffer,

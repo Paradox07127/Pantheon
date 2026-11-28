@@ -15,7 +15,14 @@ import type { GitResult } from './git.js';
 import { rangeDiffWithSyncBounds } from './landing-diff.js';
 import { mergeBase, mergePreview } from './merge-preview.js';
 import { commitOf } from './review.js';
-import { BOUND, PATCH_BOUND, listedWorktrees, sessionWorktrees, sourceGit } from './source-git.js';
+import {
+  BOUND,
+  PATCH_BOUND,
+  loggedFields,
+  listedWorktrees,
+  sessionWorktrees,
+  sourceGit,
+} from './source-git.js';
 
 function repository(ctx: ControlContext, principal: Principal, projectId: string) {
   projectAccess(ctx, principal, projectId, 'project.read');
@@ -60,25 +67,6 @@ function attributedCommits<T extends { sha: string }>(
     byCommit.set(sha, attribution);
   }
   return commits.map((commit) => ({ ...commit, ...byCommit.get(commit.sha) }));
-}
-
-/**
- * The records of `git log -z` whose format is `count` fields each after a %x00, with the names
- * --name-only lists. Only NUL frames them: messages and names may hold any other byte.
- */
-function loggedFields(output: string, count: number): { fields: string[]; names: string[] }[] {
-  const tokens = output.split('\0'),
-    records: { fields: string[]; names: string[] }[] = [];
-  // Each record opens with an empty token; names are never empty, so the next one ends them.
-  for (let at = 0; at + count < tokens.length;) {
-    const fields = tokens.slice(at + 1, at + 1 + count),
-      names: string[] = [];
-    // A newline precedes the first name.
-    for (at += 1 + count; at < tokens.length && tokens[at] !== ''; at++)
-      names.push(names.length ? tokens[at]! : tokens[at]!.slice(1));
-    records.push({ fields, names });
-  }
-  return records;
 }
 
 const LOG_FORMAT = '--format=%x00%H%x00%P%x00%D%x00%an%x00%ae%x00%ct%x00%s%x00%b',

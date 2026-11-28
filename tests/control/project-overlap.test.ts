@@ -42,12 +42,16 @@ it('compares each checkout once and drops the project folder when its session is
     writeFileSync(path.join(folder, path.basename(folder) + '.txt'), 'only here');
   }
   git(linked, 'commit', '-am', 'Change the answer');
+  f.store.event('session.folder_changes', folderSession, f.project.id, {
+    paths: ['answer.txt', 'new file.txt'],
+    shared: [],
+  });
   const read = () => f.control.projectOverlap(user, f.project.id);
   expect(await read()).toMatchObject({
     pairs: [{ session_ids: ['folder', 'linked'], paths: ['answer.txt', 'new file.txt'] }],
     refresh_events: expect.arrayContaining(['agent.tool.completed', 'session.merged']),
   });
-  expect(await gitRuns(read)).toHaveLength(4);
+  expect((await gitRuns(read)).filter((args) => / (diff|ls-files) /.test(args))).toHaveLength(2);
   // Its dirty file restores the original content, undoing its committed change.
   writeFileSync(path.join(linked, 'answer.txt'), 'base\n');
   expect((await read()).pairs).toEqual([
@@ -80,5 +84,12 @@ it('compares each checkout once and drops the project folder when its session is
     id: 'folder-again',
     revision: 1,
   });
-  expect((await read()).pairs).toEqual([]);
+  const again = f.store.must<Session>('sessions', 'folder-again');
+  f.store.event('session.folder_changes', again, f.project.id, {
+    paths: ['answer.txt'],
+    shared: [],
+  });
+  expect((await read()).pairs).toEqual([
+    { session_ids: ['folder', 'folder-again'], paths: ['answer.txt'] },
+  ]);
 });

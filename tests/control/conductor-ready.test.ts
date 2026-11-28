@@ -351,39 +351,37 @@ it.skipIf(insideSandbox)(
   },
 );
 
-it.skipIf(insideSandbox)(
-  'refuses report_ready on a conductor in the project folder, which the user lands in the app',
-  async () => {
-    const f = await readyFixture();
-    const { session } = await idle(
-      f,
-      await f.call<Promise<Session>>('session.create', {
-        project_id: f.project.id,
-        runtime: f.adapter.name,
-        input: 'Ship the answer',
-        purpose: 'conductor',
-        workspace: 'in_place',
-      }),
-    );
-    expect(session.in_place).toBeDefined();
-    commit(f.source, 'answer.txt', 'in place\n');
-    const seen = duringNextTurn(f, () =>
-      ready(f, session.id).catch((error: { code?: string; message?: string }) => ({
-        code: error.code,
-        message: error.message,
-      })),
-    );
-    const turn = send(f, session.id);
-    await settle(f, session.id, turn.id);
-    expect(seen[0]!.result).toEqual({
-      code: 'invalid_state',
-      message: expect.stringContaining('the user lands it in the app'),
-    });
-    expect(payloads(f, session.id, 'session.merge_started')).toEqual([]);
-    expect(payloads(f, session.id, 'session.merged')).toEqual([]);
-    expect(current(f, session.id)).not.toHaveProperty('ready');
-  },
-);
+it('refuses report_ready on a conductor in the project folder, which the user lands in the app', async () => {
+  const f = await readyFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  const { session } = await idle(
+    f,
+    await f.call<Promise<Session>>('session.create', {
+      project_id: f.project.id,
+      runtime: f.adapter.name,
+      input: 'Ship the answer',
+      purpose: 'conductor',
+      workspace: 'in_place',
+    }),
+  );
+  expect(session.in_place).toBeDefined();
+  commit(f.source, 'answer.txt', 'in place\n');
+  const seen = duringNextTurn(f, () =>
+    ready(f, session.id).catch((error: { code?: string; message?: string }) => ({
+      code: error.code,
+      message: error.message,
+    })),
+  );
+  const turn = send(f, session.id);
+  await settle(f, session.id, turn.id);
+  expect(seen[0]!.result).toEqual({
+    code: 'invalid_state',
+    message: expect.stringContaining('the user lands it in the app'),
+  });
+  expect(payloads(f, session.id, 'session.merge_started')).toEqual([]);
+  expect(payloads(f, session.id, 'session.merged')).toEqual([]);
+  expect(current(f, session.id)).not.toHaveProperty('ready');
+});
 
 it.skipIf(insideSandbox)(
   'tells a conductor once that the gate blocked its work and leaves the target branch',

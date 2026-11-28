@@ -42,11 +42,12 @@ function unifiedPatch(file: string, patch: string, oldFile = file): string {
 }
 
 /** Converts the patch tool's file sections and unnumbered hunks without consulting a checkout. */
-function patchFiles(patch: string): FileDiff[] {
+function patchFiles(patch: string, movedFrom?: (path: string) => void): FileDiff[] {
   const files: FileDiff[] = [];
   let file: { path: string; kind: string; moved?: string; hunks: string[][] } | undefined;
   const finish = () => {
     if (!file) return;
+    if (file.moved) movedFrom?.(file.path);
     const target = file.moved ?? file.path;
     let oldLine = 1,
       newLine = 1;
@@ -86,7 +87,11 @@ function patchFiles(patch: string): FileDiff[] {
 }
 
 /** Validates each runtime tool's input at the replay boundary, before constructing diffs. */
-export function stepFiles(name: string, input: unknown): FileDiff[] {
+export function stepFiles(
+  name: string,
+  input: unknown,
+  movedFrom?: (path: string) => void,
+): FileDiff[] {
   let files: FileDiff[] = [];
   switch (name.split('.').at(-1)) {
     case 'Edit': {
@@ -148,18 +153,21 @@ export function stepFiles(name: string, input: unknown): FileDiff[] {
     case 'file_change': {
       const parsed = editToolInputSchemas.file_change.safeParse(input);
       if (!parsed.success) return [];
-      files = Object.entries(parsed.data.changes).map(([file, change]) => ({
-        path: change.move_path ?? file,
-        patch: unifiedPatch(change.move_path ?? file, change.unified_diff, file),
-        truncated: false,
-      }));
+      files = Object.entries(parsed.data.changes).map(([file, change]) => {
+        if (change.move_path) movedFrom?.(file);
+        return {
+          path: change.move_path ?? file,
+          patch: unifiedPatch(change.move_path ?? file, change.unified_diff, file),
+          truncated: false,
+        };
+      });
       break;
     }
     case 'apply_patch': {
       const parsed = editToolInputSchemas.apply_patch.safeParse(input);
       if (!parsed.success) return [];
       const edit = parsed.data;
-      files = patchFiles(typeof edit === 'string' ? edit : edit.value);
+      files = patchFiles(typeof edit === 'string' ? edit : edit.value, movedFrom);
       if (typeof edit !== 'string' && edit.truncated)
         for (const file of files) file.truncated = true;
       break;

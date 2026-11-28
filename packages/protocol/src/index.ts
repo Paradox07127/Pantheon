@@ -1722,6 +1722,12 @@ export const inputSchemas = {
   'session.merge': z.strictObject({
     session_id: str.optional(),
     project_id: str.optional(),
+    allow_shared_paths: z
+      .boolean()
+      .optional()
+      .describe(
+        'Optional: true lands shared paths in the project folder after a shared_paths refusal.',
+      ),
     allow_gate_change: z
       .boolean()
       .optional()
@@ -2794,7 +2800,7 @@ export interface WorkbenchSession {
   workspace_kind: 'linked_worktree' | 'in_place';
   /** A session the user opened in the project folder: it runs its gates there and lands on the current branch. */
   lands?: true;
-  /** The session writes in the project folder, so a new session without a choice gets a worktree. */
+  /** The folder session has a queued or running turn, a pending request, or unlanded paths. */
   holds_folder?: true;
   /** Why the session got a worktree though the user chose none. */
   worktree_reason?: { holder_session_id: string; holder_title: string };
@@ -3363,6 +3369,8 @@ export interface SessionPreflight {
   };
   can_merge: boolean;
   blocked_reason?: string;
+  /** The conflicting paths and owners when shared_paths blocks a landing. */
+  blocked_message?: string;
 }
 /** GET /v1/session.activity; tool completion counts in 5-minute buckets of the last hour. */
 export interface SessionActivity {

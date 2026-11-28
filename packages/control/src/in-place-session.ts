@@ -135,7 +135,7 @@ export async function inPlaceSessionSpec(
         : []),
     ].join('\n\n'),
     workspace: { id: workspace.id, path: workspace.path },
-    env: { TMPDIR: temporary },
+    env: { TMPDIR: temporary, GIT_REFLOG_ACTION: `pantheon-session ${session.id}` },
     sandbox: {
       writable_roots: sandbox.writable_roots,
       protected_entries: sandbox.protected_entries.map(({ path, deny }) => ({ path, deny })),

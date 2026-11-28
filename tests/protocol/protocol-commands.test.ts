@@ -732,3 +732,9 @@ it('defines the local repository commands and validates their file paths and com
       inputSchemas['repo.commit'].safeParse({ ...project, paths: ['a'], message }).success,
     ).toBe(false);
 });
+
+it('accepts the shared path override on a user merge only', () => {
+  const input = { session_id: 'session', allow_shared_paths: true };
+  expect(inputSchemas['session.merge'].safeParse(input).success).toBe(true);
+  expect(inputSchemas['conductor.ready'].safeParse(input).success).toBe(false);
+});

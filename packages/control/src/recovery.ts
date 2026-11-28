@@ -1,3 +1,4 @@
+import { recoverFolderTurns } from './folder-changes.js';
 import {
   DomainError,
   type Session,
@@ -137,6 +138,7 @@ function retireLegacyRows(ctx: ControlContext): void {
 }
 
 export async function recover(ctx: ControlContext): Promise<void> {
+  await recoverFolderTurns(ctx);
   const reconciled = await reconciledStates(ctx, closableReviewers(ctx));
   rollbackTransaction(ctx, () => {
     recoverChildProcesses(ctx);

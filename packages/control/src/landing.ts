@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -241,6 +241,24 @@ async function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promis
   const result = await runGit(cwd, args, undefined, true, { env });
   if (result.exit_code !== 0) throw new Error(gitFailure(result));
   return result.stdout.toString().trim();
+}
+
+export function gitOperationInProgress(gitDir: string) {
+  for (const [marker, operation] of [
+    ['rebase-merge', 'rebase'],
+    ['rebase-apply', 'rebase'],
+    ['MERGE_HEAD', 'merge'],
+    ['CHERRY_PICK_HEAD', 'cherry-pick'],
+    ['REVERT_HEAD', 'revert'],
+  ] as const)
+    if (existsSync(path.join(gitDir, marker))) return operation;
+  // Committing a resolved step removes its HEAD marker before the sequencer continues.
+  const todo = path.join(gitDir, 'sequencer', 'todo');
+  if (existsSync(todo)) {
+    const [command] = readFileSync(todo, 'utf8').split(' ', 1);
+    if (command === 'pick') return 'cherry-pick';
+    if (command === 'revert') return 'revert';
+  }
 }
 
 /** Agent configuration a session cannot write in its worktree, as protection.ts lists it. */
@@ -779,18 +797,8 @@ export async function landWorkspace(
   try {
     try {
       // A rebase stopped partway leaves HEAD on a partial commit, and status does not report it.
-      const rebaseDirectories = await git(workspace.path, [
-        'rev-parse',
-        '--git-path',
-        'rebase-merge',
-        '--git-path',
-        'rebase-apply',
-      ]);
-      if (
-        rebaseDirectories
-          .split('\n')
-          .some((directory) => existsSync(path.resolve(workspace.path, directory)))
-      )
+      const gitDir = await git(workspace.path, ['rev-parse', '--absolute-git-dir']);
+      if (gitOperationInProgress(gitDir) === 'rebase')
         return { ...item, reason: 'rebase_interrupted' };
       if (await git(workspace.path, ['status', '--porcelain=v1', '--untracked-files=no']))
         return { ...item, reason: 'clone_dirty' };

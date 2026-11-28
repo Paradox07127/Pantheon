@@ -13,6 +13,7 @@ import {
   type ReviewMetrics,
   type Session,
   type SessionTurn,
+  type Workspace,
 } from '@pantheon/domain';
 import { inputSchemas, type Command, type RuntimeStatus } from '@pantheon/protocol';
 import { readBoundedSync, textLimit } from './files.js';
@@ -34,6 +35,8 @@ import {
 } from './context.js';
 import { sessionDefaults } from './user-config.js';
 import { runGit, type GitExecutionOptions } from './git.js';
+import { git } from './source-git.js';
+import type { CommitRange } from './folder-changes.js';
 import { mergeBase } from './merge-preview.js';
 import { sessionGoal, sessionRangeAsync, type DiffRange } from './landing-diff.js';
 import { confirmTermination } from './process.js';
@@ -145,22 +148,43 @@ export async function sessionChanges(ctx: ControlContext, session: Session) {
   );
   // Reading this one artifact does not grant the caller the general workspace.read capability.
   const source = checkedPath(
-      ctx,
-      ctx.store.must<Project>('projects', session.project_id),
-      range.source,
-    ),
-    diff = await runGit(
-      source,
-      ['diff', '--no-color', '--no-ext-diff', range.from_sha, range.to_sha],
+    ctx,
+    ctx.store.must<Project>('projects', session.project_id),
+    range.source,
+  );
+  return { range, diff: await reviewPatches(source, range.segments ?? [range]) };
+}
+
+async function reviewPatches(
+  root: string,
+  ranges: CommitRange[],
+  filter: string[] = [],
+  paths: string[] = [],
+) {
+  const patches: Buffer[] = [];
+  for (const segment of ranges) {
+    const diff = await runGit(
+      root,
+      [
+        'diff',
+        '--no-color',
+        '--no-ext-diff',
+        ...filter,
+        segment.from_sha,
+        segment.to_sha,
+        ...paths,
+      ],
       undefined,
       true,
     );
-  requireThat(
-    diff.exit_code === 0,
-    'git_failed',
-    diff.stderr.toString().trim() || diff.error || 'Git diff failed',
-  );
-  return { range, diff: diff.stdout };
+    requireThat(
+      diff.exit_code === 0,
+      'git_failed',
+      diff.stderr.toString().trim() || diff.error || 'Git diff failed',
+    );
+    patches.push(diff.stdout);
+  }
+  return Buffer.concat(patches);
 }
 
 /** Refuses a requested reviewer already reviewing the session. */
@@ -359,7 +383,7 @@ export function prepareRangeReview(
   principal: Principal,
   command: Command,
 ): Promise<Handler> {
-  const { input, root } = rangeTarget(ctx, principal, command);
+  const { input, root, project } = rangeTarget(ctx, principal, command);
   const head = input.head ?? 'HEAD';
   return (async () => {
     const to_sha = await commitOf(root, head),
@@ -373,27 +397,68 @@ export function prepareRangeReview(
     // Literal: a file name with * or ? names that file, not a pattern.
     const paths = input.paths ? ['--', ...input.paths.map((p) => `:(literal)${p}`)] : [];
     const filter = input.exclude_deleted ? ['--diff-filter=d'] : [];
-    const [diff, log] = await Promise.all([
-      runGit(
-        root,
-        ['diff', '--no-color', '--no-ext-diff', ...filter, from_sha, to_sha, ...paths],
-        undefined,
-        true,
-      ),
-      runGit(root, ['log', '--format=%B', `${from_sha}..${to_sha}`], undefined, true),
-    ]);
-    for (const result of [diff, log])
-      requireThat(
-        result.exit_code === 0,
-        'git_failed',
-        result.stderr.toString().trim() || result.error || 'Git failed',
+    let ranges = [{ from_sha, to_sha }];
+    const origin =
+      command.from_session_id && ctx.store.get<Session>('sessions', command.from_session_id);
+    if (
+      origin &&
+      origin.in_place?.base_sha &&
+      origin.project_id === project.id &&
+      ctx.store.must<Workspace>('workspaces', origin.workspace_id!).source === root
+    ) {
+      const owned = await sessionRangeAsync(ctx, origin);
+      const requested = new Set(
+        (await git(root, ['rev-list', `${from_sha}..${to_sha}`])).trim().split('\n'),
       );
+      ranges = [];
+      const segments: CommitRange[] = owned.segments ?? [owned];
+      for (const segment of segments) {
+        // A legacy session owns side branches too. Walk the requested branch for its patch.
+        const line = segment.include_merged ? { from_sha, to_sha } : segment;
+        const eligible = segment.include_merged
+          ? new Set(
+              (await git(root, ['rev-list', `${segment.from_sha}..${segment.to_sha}`]))
+                .trim()
+                .split('\n'),
+            )
+          : requested;
+        let parent = line.from_sha;
+        const commits = await git(root, [
+          'rev-list',
+          '--reverse',
+          '--first-parent',
+          `${parent}..${line.to_sha}`,
+        ]);
+        for (const sha of commits.trim().split('\n').filter(Boolean)) {
+          if (eligible.has(sha)) {
+            const last = ranges.at(-1);
+            if (last?.to_sha === parent) last.to_sha = sha;
+            else ranges.push({ from_sha: parent, to_sha: sha });
+          }
+          parent = sha;
+        }
+      }
+      requireThat(
+        ranges.length,
+        'invalid_input',
+        'No commits by this session in the requested range',
+      );
+    }
+    const [diff, messages] = await Promise.all([
+      reviewPatches(root, ranges, filter, paths),
+      Promise.all(
+        ranges.map((range) =>
+          git(root, ['log', '--format=%B', `${range.from_sha}..${range.to_sha}`]),
+        ),
+      ),
+    ]);
     requireThat(
-      (!input.paths && !input.exclude_deleted) || diff.stdout.length > 0,
+      (!input.paths && !input.exclude_deleted) || diff.length > 0,
       'invalid_input',
       'No changes under the given paths, or only deletions',
     );
-    const goal = log.stdout.toString('utf8').slice(0, 2000);
+    const goal = messages.join('\n').slice(0, 2000);
+    const reviewed = { source: root, from_sha: ranges[0]!.from_sha, to_sha: ranges.at(-1)!.to_sha };
     const pathSet = (named?: string[]) => [...new Set(named)].sort().join('\0');
     return (ctx: ControlContext, principal: Principal, command: Command) => {
       const { input, project } = rangeTarget(ctx, principal, command);
@@ -403,8 +468,8 @@ export function prepareRangeReview(
           (review) =>
             review.state === 'running' &&
             review.refs &&
-            review.range?.from_sha === from_sha &&
-            review.range.to_sha === to_sha &&
+            review.range?.from_sha === reviewed.from_sha &&
+            review.range.to_sha === reviewed.to_sha &&
             pathSet(review.refs.paths) === pathSet(input.paths),
         );
       requireThat(!busy, 'resource_busy', 'This range is already under review');
@@ -417,9 +482,9 @@ export function prepareRangeReview(
       const review = startReview(ctx, project.id, input.runtimes ?? [reviewer!], {
         round: 1,
         cause: command.command_id,
-        prompt: `${rangeInstruction}\n\nTask goal:\n${goal}\n\n${focusPart(input.focus)}Changes:\n${diff.stdout.toString('utf8')}`,
-        artifact: diff.stdout,
-        range: { source: root, from_sha, to_sha },
+        prompt: `${rangeInstruction}\n\nTask goal:\n${goal}\n\n${focusPart(input.focus)}Changes:\n${diff.toString('utf8')}`,
+        artifact: diff,
+        range: reviewed,
         refs: { base: input.base, head, ...(input.paths ? { paths: input.paths } : {}) },
         fallback: input.fallback,
       });
@@ -1058,21 +1123,25 @@ async function staleFindings(ctx: ControlContext, session: Session): Promise<voi
     moved.flatMap((review) => review.findings.filter(openFinding).map((finding) => finding.id)),
   );
   const files = findingFiles(moved);
-  const diff = await runGit(
-    source,
-    [
-      '--literal-pathspecs',
-      'diff',
-      '--no-color',
-      '--no-ext-diff',
-      range.from_sha,
-      range.to_sha,
-      ...(files ? ['--', ...files] : []),
-    ],
-    undefined,
-    true,
-  );
-  if (diff.exit_code !== 0 || ctx.closing) return;
+  const patches: Buffer[] = [];
+  for (const segment of range.segments ?? [range]) {
+    const diff = await runGit(
+      source,
+      [
+        '--literal-pathspecs',
+        'diff',
+        '--no-color',
+        '--no-ext-diff',
+        segment.from_sha,
+        segment.to_sha,
+        ...(files ? ['--', ...files] : []),
+      ],
+      undefined,
+      true,
+    );
+    if (diff.exit_code !== 0 || ctx.closing) return;
+    patches.push(diff.stdout);
+  }
   ctx.store.transaction(() => {
     for (const { id: reviewId } of moved) {
       const review = ctx.store.must<Review>('reviews', reviewId);
@@ -1080,7 +1149,7 @@ async function staleFindings(ctx: ControlContext, session: Session): Promise<voi
         (finding) =>
           checked.has(finding.id) &&
           openFinding(finding) &&
-          !diff.stdout.includes(Buffer.from(finding.quote)),
+          !patches.some((patch) => patch.includes(Buffer.from(finding.quote))),
       );
       if (!stale.length) continue;
       const next = ctx.store.update<Review>(
