@@ -28,6 +28,7 @@ import { createHash } from 'node:crypto';
 import { projectAccess, userOnly, type ControlContext } from './context.js';
 import { runGit } from './git.js';
 import { stepFiles } from './step-diff.js';
+import { localDate, midnight } from './time.js';
 import type { TraceProject } from './trace-index.js';
 import { runtimeDiagnostics } from './runtime-findings.js';
 import { reflectionRuntimes, runtimeReviewHistory } from './runtime-review.js';
@@ -1054,17 +1055,6 @@ export function traceTime(
   };
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const dayOf = (ms: number) => {
-  const at = new Date(ms);
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
-};
-/** Local midnight of the day of ms, moved by days. */
-const midnight = (ms: number, days = 0) => {
-  const at = new Date(ms);
-  return new Date(at.getFullYear(), at.getMonth(), at.getDate() + days).getTime();
-};
-
 type Commit = ProjectHeatmap['commits'][number];
 
 /** Commit histories by root and since, each kept while the tips it was read from stay the same. */
@@ -1105,7 +1095,7 @@ async function rootCommits(root: string, since: number | undefined): Promise<Com
         current = {
           sha: header[1]!,
           at,
-          day: dayOf(at),
+          day: localDate(at),
           lane_key: null,
           via: null,
           added: 0,
@@ -1175,7 +1165,7 @@ export async function projectHeatmap(
     first = midnight(earliest);
   }
   const days: string[] = [];
-  for (let day = first; day <= today; day = midnight(day, 1)) days.push(dayOf(day));
+  for (let day = first; day <= today; day = midnight(day, 1)) days.push(localDate(day));
   const dayIndex = new Map(days.map((day, index) => [day, index]));
 
   const mergeEvents = ctx.store.kindEvents(projectId, ['session.merged']);
@@ -1225,7 +1215,7 @@ export async function projectHeatmap(
   const rows = lanes.flatMap(({ lane, turns, spans }) => {
     const cells = days.map((day) => ({ day, llm: 0, tool: 0, error: 0, tokens: 0, commits: 0 }));
     const cellAt = (at: number | null) =>
-      at === null ? undefined : cells[dayIndex.get(dayOf(at)) ?? -1];
+      at === null ? undefined : cells[dayIndex.get(localDate(at)) ?? -1];
     let active = false;
     for (const span of [...turns, ...spans]) {
       const at = timeOf(span);
@@ -1233,7 +1223,7 @@ export async function projectHeatmap(
       if (!cell) continue;
       active = true;
       const hour = new Date(at!).getHours(),
-        project = hours[dayIndex.get(dayOf(at!))!]!;
+        project = hours[dayIndex.get(localDate(at!))!]!;
       if (span.kind === 'llm') cell.llm += 1;
       if (isTool(span)) cell.tool += 1;
       if (span.kind === 'llm' || isTool(span)) project.calls[hour]! += 1;
@@ -1270,12 +1260,12 @@ export async function projectHeatmap(
     hours,
     commits: shown,
     merges: mergeEvents
-      .filter((event) => dayIndex.has(dayOf(event.created_at)))
+      .filter((event) => dayIndex.has(localDate(event.created_at)))
       .map((event) => ({
         id: event.event_id,
         session_id: event.aggregate_id,
         at: event.created_at,
-        day: dayOf(event.created_at),
+        day: localDate(event.created_at),
       })),
   };
 }

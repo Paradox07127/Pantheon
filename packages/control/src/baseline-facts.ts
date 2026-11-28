@@ -13,6 +13,7 @@ import path from 'node:path';
 import type { ChecklistItem, FolderFacts, ProjectFacts } from '@pantheon/domain';
 import { runGit } from './git.js';
 import { measureCodeDeps } from './code-deps.js';
+import { localDate, midnight } from './time.js';
 
 export type { ChecklistItem, FolderFacts, ProjectFacts };
 
@@ -31,11 +32,6 @@ const SKIPPED = new Set([
 ]);
 const MANIFESTS = new Set(['package.json', 'pyproject.toml', 'Cargo.toml', 'go.mod', 'Makefile']);
 const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
-
-export function localDate(ms: number): string {
-  const date = new Date(ms);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
 
 const top = <T>(counts: Map<string, number>, limit: number, shape: (key: string, n: number) => T) =>
   [...counts]
@@ -293,9 +289,7 @@ async function collectFolder(root: string, git: boolean, now: number): Promise<F
     const result = await runGit(root, args, undefined, true);
     return result.exit_code === 0 ? result.stdout.toString('utf8') : '';
   };
-  const first = new Date(now);
-  first.setHours(0, 0, 0, 0);
-  first.setDate(first.getDate() - 89);
+  const first = midnight(now, -89);
   const [listing = '', statusText = '', recent = '', history = '', documented = '', changed = ''] =
     git
       ? await Promise.all([
@@ -304,7 +298,7 @@ async function collectFolder(root: string, git: boolean, now: number): Promise<F
           output(['log', '-30', '--format=%H%x1f%ct%x1f%s', '--', '.']),
           output([
             'log',
-            `--since=@${Math.floor(first.getTime() / 1000)}`,
+            `--since=@${Math.floor(first / 1000)}`,
             '--numstat',
             '--no-renames',
             '--relative',

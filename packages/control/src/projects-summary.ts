@@ -3,15 +3,8 @@ import type { ProjectSummary } from '@pantheon/protocol';
 import { projectAccess, type ControlContext } from './context.js';
 import { needsYou } from './needs-you.js';
 import { cursorId, landedSince, projectBrief, type SeenCursor } from './project-brief.js';
+import { midnight } from './time.js';
 import { sessionList } from './workbench-session.js';
-
-/** Local midnight `days` days after the day of `at`. */
-export const midnight = (at: number, days = 0) => {
-  const d = new Date(at);
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() + days);
-  return d.getTime();
-};
 
 const COUNTED: Record<string, keyof ProjectSummary['counts']> = {
   starting: 'running',

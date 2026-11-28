@@ -13,11 +13,11 @@ import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   collectFacts,
-  localDate,
   type ChecklistItem,
   type FolderFacts,
   type ProjectFacts,
 } from '../../packages/control/src/baseline-facts.js';
+import { localDate } from '../../packages/control/src/time.js';
 
 const now = Date.now();
 const daysAgo = (days: number) => {
