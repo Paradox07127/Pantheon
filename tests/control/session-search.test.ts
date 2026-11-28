@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -105,6 +105,33 @@ it('finds titles, branches, user input and assembled agent replies but excludes 
     });
     expect(f.search('tool-secret').hits).toEqual([]);
     expect(f.search('thinking-secret').hits).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('reads a session worktree branch with git that refuses metadata the session planted', async () => {
+  const f = fixture();
+  const root = mkdtempSync(path.resolve('search-branch-'));
+  try {
+    expect(
+      spawnSync('git', ['init', '--quiet', '--initial-branch=branch-needle'], { cwd: root }).status,
+    ).toBe(0);
+    // A commondir beside .git/config points git at configuration the session wrote.
+    writeFileSync(path.join(root, '.git', 'commondir'), '.\n');
+    const session = f.session('session', 'Title needle');
+    f.store.insert<Workspace>('workspaces', {
+      id: 'workspace',
+      revision: 1,
+      project_id: session.project_id,
+      path: root,
+      kind: 'in_place',
+      owner: 'user',
+      ownership_epoch: 1,
+    });
+    f.store.update('sessions', { ...session, workspace_id: 'workspace' }, session.revision);
+    await f.ready();
+    expect(f.search('needle').hits.map((hit) => hit.kind)).toEqual(['title']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

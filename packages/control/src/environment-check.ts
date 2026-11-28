@@ -11,7 +11,7 @@ import {
 import { inputSchemas } from '@pantheon/protocol';
 import { baselineChecked, baselineCommands } from './baseline.js';
 import { projectAccess, userOnly, type ControlContext, type Handlers } from './context.js';
-import { runGit } from './git.js';
+import { gitFailure, runGit } from './git.js';
 import { gateFailed, gateTemporary, runCandidateCommand } from './landing.js';
 import { afterCommit } from './workbench-session.js';
 import { registerWorkspace } from './workspace.js';
@@ -111,8 +111,7 @@ function checkEnvironment(
           );
         });
       const head = await runGit(workspace.path, ['rev-parse', 'HEAD'], undefined, true);
-      if (head.exit_code !== 0)
-        throw new Error(head.stderr.toString().trim() || head.error || 'Git command failed');
+      if (head.exit_code !== 0) throw new Error(gitFailure(head, false));
       const commit = head.stdout.toString().trim();
       const key = `gate-process:environment-check:${row.id}`,
         results: Results = [];

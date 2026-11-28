@@ -43,11 +43,13 @@ function gitWrapper(slow: string[]) {
     process.env.PATH = previous;
     rmSync(directory, { recursive: true, force: true, maxRetries: 5 });
   });
-  // Each runGit call's subcommand, after the -c options runGit puts first; the search index
-  // reads branches with a plain git on its own timer.
+  // Each runGit call's subcommand, after the -c options runGit puts first, without the branch
+  // reads the search index makes on its own timer.
   return () =>
     (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : [])
-      .filter((line) => line.startsWith('-c '))
+      .filter(
+        (line) => line.startsWith('-c ') && !line.endsWith(' symbolic-ref --quiet --short HEAD'),
+      )
       .map((line) => {
         const words = line.split(' ');
         let index = 0;

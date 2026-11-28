@@ -20,7 +20,7 @@ import {
   type Workspace,
 } from '@pantheon/domain';
 import { inputSchemas, type Command, type SessionTurnDiff } from '@pantheon/protocol';
-import { numstatFiles, PATCH_BOUND, TIME_BOUND } from './source-git.js';
+import { git, numstatFiles, PATCH_BOUND, TIME_BOUND } from './source-git.js';
 import {
   projectAccess,
   revision,
@@ -28,7 +28,7 @@ import {
   type ControlContext,
   type Handler,
 } from './context.js';
-import { runGit } from './git.js';
+import { gitFailure, runGit, type GitResult } from './git.js';
 import { nativeTurnActive, releaseIdleConversation, withoutNativeConversation } from './session.js';
 import { workspaceReadAccess } from './workspace.js';
 import { forgetStatusReads } from './workbench-session.js';
@@ -135,6 +135,17 @@ function copyWorktreeIndex(worktree: string, index: string): void {
   }
 }
 
+/** A checkpoint step's failure, named by its git subcommand. */
+const stepFailure = (args: string[]) => (result: GitResult) =>
+  new Error(`git ${args[0]}: ${gitFailure(result, false)}`);
+
+/** A fork or restore step's failure, with git's error output cut to a bound. */
+const workspaceFailure = (args: string[]) => (result: GitResult) =>
+  new DomainError(
+    'invalid_workspace',
+    `Git ${args[0]} failed: ${result.stderr.toString().slice(0, 2048)}`,
+  );
+
 /**
  * Fills the temporary index with the worktree's files, without ignored ones, on top of `head`.
  * It starts from a copy of the worktree's own index; read-tree --reset still makes the entries
@@ -164,19 +175,15 @@ export async function captureCheckpoint(
   if (!workspace) return;
   const directory = mkdtempSync(path.join(os.tmpdir(), 'pantheon-checkpoint-'));
   const env = { GIT_INDEX_FILE: path.join(directory, 'index') };
-  const git = async (args: string[]): Promise<string> => {
-    const result = await runGit(workspace.path, args, undefined, true, { env });
-    if (result.exit_code !== 0)
-      throw new Error(`git ${args[0]}: ${result.stderr.toString().trim() || result.error}`);
-    return result.stdout.toString().trim();
-  };
+  const step = (args: string[]) =>
+    git(workspace.path, args, { env }, { failure: stepFailure(args), trim: true });
   try {
     const attached = await runGit(workspace.path, ['symbolic-ref', '-q', 'HEAD'], undefined, true);
     if (attached.exit_code === 0) throw attachedHead();
-    const head = await git(['rev-parse', '--verify', 'HEAD^{commit}']);
-    await stageWorktree(workspace.path, env.GIT_INDEX_FILE, head, git);
-    const tree = await git(['write-tree']);
-    const commit = await git([
+    const head = await step(['rev-parse', '--verify', 'HEAD^{commit}']);
+    await stageWorktree(workspace.path, env.GIT_INDEX_FILE, head, step);
+    const tree = await step(['write-tree']);
+    const commit = await step([
       'commit-tree',
       tree,
       '-p',
@@ -184,7 +191,7 @@ export async function captureCheckpoint(
       '-m',
       `Pantheon checkpoint before turn ${turnId}`,
     ]);
-    await git(['update-ref', checkpointRef(workspace, sessionId, turnId), commit]);
+    await step(['update-ref', checkpointRef(workspace, sessionId, turnId), commit]);
   } catch (error) {
     ctx.store.transaction(() => {
       const session = ctx.store.must<Session>('sessions', sessionId);
@@ -252,25 +259,21 @@ export async function forkCheckpoint(
 ): Promise<void> {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'pantheon-checkpoint-'));
   const index = path.join(directory, 'index');
-  const git = async (args: string[]): Promise<string> => {
-    const result = await runGit(workspace.path, args, undefined, true, {
-      env: { GIT_INDEX_FILE: index },
-    });
-    requireThat(
-      result.exit_code === 0,
-      'invalid_workspace',
-      `Git ${args[0]} failed: ${result.stderr.toString().slice(0, 2048)}`,
+  const step = (args: string[]) =>
+    git(
+      workspace.path,
+      args,
+      { env: { GIT_INDEX_FILE: index } },
+      { failure: workspaceFailure(args), trim: true },
     );
-    return result.stdout.toString().trim();
-  };
   try {
     if (!checkpoint) {
-      const head = await git(['rev-parse', '--verify', 'HEAD^{commit}']);
-      await stageWorktree(workspace.path, index, head, git);
-      const tree = await git(['write-tree']);
-      checkpoint = await git(['commit-tree', tree, '-p', head, '-m', 'Pantheon session fork']);
+      const head = await step(['rev-parse', '--verify', 'HEAD^{commit}']);
+      await stageWorktree(workspace.path, index, head, step);
+      const tree = await step(['write-tree']);
+      checkpoint = await step(['commit-tree', tree, '-p', head, '-m', 'Pantheon session fork']);
     }
-    await git(['update-ref', ref, checkpoint]);
+    await step(['update-ref', ref, checkpoint]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -369,41 +372,43 @@ export async function readTurnDiff(
  * Refuses a HEAD on a branch before changing anything.
  */
 export async function restoreCheckpoint(worktree: string, checkpoint: string): Promise<string> {
-  const git = async (
+  const step = async (
     args: string[],
     input?: Buffer,
     exitCodes: (number | null)[] = [0],
   ): Promise<string> => {
-    const result = await runGit(worktree, args, input, true);
-    // Each step may have moved the files or HEAD a cached status shows.
-    forgetStatusReads(worktree);
-    requireThat(
-      exitCodes.includes(result.exit_code),
-      'invalid_workspace',
-      `Git ${args[0]} failed: ${result.stderr.toString().slice(0, 2048)}`,
-    );
-    return result.stdout.toString();
+    try {
+      return await git(
+        worktree,
+        args,
+        {},
+        { input, exit_codes: exitCodes, failure: workspaceFailure(args) },
+      );
+    } finally {
+      // Each step may have moved the files or HEAD a cached status shows.
+      forgetStatusReads(worktree);
+    }
   };
   const paths = (output: string) => output.split('\0').filter(Boolean);
   // symbolic-ref exits 1 for a detached HEAD.
-  if (await git(['symbolic-ref', '-q', 'HEAD'], undefined, [0, 1])) throw attachedHead();
-  const head = (await git(['rev-parse', '--verify', `${checkpoint}^`])).trim();
+  if (await step(['symbolic-ref', '-q', 'HEAD'], undefined, [0, 1])) throw attachedHead();
+  const head = (await step(['rev-parse', '--verify', `${checkpoint}^`])).trim();
   // Listed before read-tree brings back the checkpoint's .gitignore, so today's rules apply.
   const inCheckpoint = new Set(
-    paths(await git(['ls-tree', '-r', '-z', '--name-only', checkpoint])),
+    paths(await step(['ls-tree', '-r', '-z', '--name-only', checkpoint])),
   );
   const outside = [
-    ...paths(await git(['ls-files', '-z'])),
+    ...paths(await step(['ls-files', '-z'])),
     ...paths(
-      await git([...(await globalExcludes()), 'ls-files', '-z', '--others', '--exclude-standard']),
+      await step([...(await globalExcludes()), 'ls-files', '-z', '--others', '--exclude-standard']),
     ),
   ].filter((file) => !inCheckpoint.has(file));
-  await git(['read-tree', '--reset', '-u', checkpoint]);
+  await step(['read-tree', '--reset', '-u', checkpoint]);
   // check-ignore exits 1 when none of the files is ignored by the checkpoint's rules.
   const ignoredThen = new Set(
     outside.length
       ? paths(
-          await git(
+          await step(
             [...(await globalExcludes()), 'check-ignore', '-z', '--stdin'],
             Buffer.from(outside.map((file) => `${file}\0`).join('')),
             [0, 1],
@@ -422,9 +427,9 @@ export async function restoreCheckpoint(worktree: string, checkpoint: string): P
       rmdirSync(directory);
   }
   // --no-deref detaches HEAD even if it was put on a branch since the check, so no branch moves.
-  await git(['update-ref', '--no-deref', 'HEAD', head]);
-  await git(['read-tree', '--reset', head]);
-  await git(['update-index', '-q', '--refresh'], undefined, [0, 1]);
+  await step(['update-ref', '--no-deref', 'HEAD', head]);
+  await step(['read-tree', '--reset', head]);
+  await step(['update-index', '-q', '--refresh'], undefined, [0, 1]);
   return head;
 }
 

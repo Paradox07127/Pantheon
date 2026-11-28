@@ -1,9 +1,7 @@
-import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { nativeEnvironment } from '@pantheon/adapters';
 import {
   DomainError,
@@ -23,6 +21,7 @@ import {
   type ValidationResult,
 } from './validation-executor.js';
 import { gitFailure, retryingIndexLock, runGit } from './git.js';
+import { git, userGit, type GitCall } from './source-git.js';
 import { isAncestor } from './merge-preview.js';
 import { workflowPolicy } from './workflow-policy.js';
 import { recordGateSignals } from './signals.js';
@@ -234,11 +233,8 @@ export function afterSourceLandings(
   return completion;
 }
 
-async function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
-  const result = await runGit(cwd, args, undefined, true, { env });
-  if (result.exit_code !== 0) throw new Error(gitFailure(result));
-  return result.stdout.toString().trim();
-}
+/** A landing step throws git's first error line and reads its trimmed output. */
+const STEP: GitCall = { failure: (result) => new Error(gitFailure(result)), trim: true };
 
 export function gitOperationInProgress(gitDir: string) {
   for (const [marker, operation] of [
@@ -264,7 +260,12 @@ export const AGENT_CONFIGURATION = ['.claude', '.codex', '.mcp.json'];
 /** Paths the candidate adds, changes, deletes or renames since it forked from parent. */
 async function changedPaths(cwd: string, parent: string, candidate: string): Promise<string[]> {
   const fields = (
-    await git(cwd, ['diff', '--name-status', '-z', '-M', `${parent}...${candidate}`, '--'])
+    await git(
+      cwd,
+      ['diff', '--name-status', '-z', '-M', `${parent}...${candidate}`, '--'],
+      {},
+      STEP,
+    )
   ).split('\0');
   const paths: string[] = [];
   for (let index = 0; index < fields.length;) {
@@ -322,16 +323,12 @@ export async function gateFiles(
   if (!words.size) return [];
   const listed = await Promise.all(
     commits.map((commit) =>
-      git(cwd, [
-        '--literal-pathspecs',
-        'ls-tree',
-        '-r',
-        '-z',
-        '--name-only',
-        commit,
-        '--',
-        ...words,
-      ]),
+      git(
+        cwd,
+        ['--literal-pathspecs', 'ls-tree', '-r', '-z', '--name-only', commit, '--', ...words],
+        {},
+        STEP,
+      ),
     ),
   );
   return [
@@ -366,15 +363,12 @@ async function blobIds(
   files: string[],
 ): Promise<Record<string, string>> {
   const ids: Record<string, string> = Object.fromEntries(files.map((file) => [file, '']));
-  const listed = await git(cwd, [
-    '--literal-pathspecs',
-    'ls-tree',
-    '-r',
-    '-z',
-    commit,
-    '--',
-    ...files,
-  ]);
+  const listed = await git(
+    cwd,
+    ['--literal-pathspecs', 'ls-tree', '-r', '-z', commit, '--', ...files],
+    {},
+    STEP,
+  );
   for (const entry of listed.split('\0').filter(Boolean)) {
     const tab = entry.indexOf('\t');
     const [mode, , id] = entry.slice(0, tab).split(' ');
@@ -427,9 +421,8 @@ export async function sourceCommitter(
   source: string,
 ): Promise<{ name: string; email: string } | undefined> {
   const read = (key: string) =>
-    promisify(execFile)('git', ['config', '--get', key], { cwd: source, timeout: 120000 }).then(
-      ({ stdout }) => stdout.trim(),
-      () => '',
+    userGit(source, ['config', '--get', key]).then((result) =>
+      result.ok ? result.stdout.toString().trim() : '',
     );
   const [name, email] = await Promise.all([read('user.name'), read('user.email')]);
   return name && email ? { name, email } : undefined;
@@ -455,14 +448,14 @@ async function cloneCandidate(
 ): Promise<string | undefined> {
   const candidate = path.join(temporary, 'repository');
   const clone = () =>
-    git(temporary, ['clone', '--no-hardlinks', '--quiet', '--', repository, candidate]);
+    git(temporary, ['clone', '--no-hardlinks', '--quiet', '--', repository, candidate], {}, STEP);
   // A local clone copies object files one by one; a temporary one another git writes meanwhile can vanish first.
   await clone().catch(async (error: Error) => {
     if (!error.message.includes('failed to copy file')) throw error;
     await rm(candidate, { recursive: true, force: true });
     await clone();
   });
-  await git(candidate, ['checkout', '--quiet', '--detach', commit]);
+  await git(candidate, ['checkout', '--quiet', '--detach', commit], {}, STEP);
   return (await copyCandidateDependencies(ctx, key, source, candidate, cancelled))
     ? candidate
     : undefined;
@@ -729,10 +722,10 @@ export async function landWorkspace(
   try {
     try {
       // A rebase stopped partway leaves HEAD on a partial commit, and status does not report it.
-      const gitDir = await git(workspace.path, ['rev-parse', '--absolute-git-dir']);
+      const gitDir = await git(workspace.path, ['rev-parse', '--absolute-git-dir'], {}, STEP);
       if (gitOperationInProgress(gitDir) === 'rebase')
         return { ...item, reason: 'rebase_interrupted' };
-      if (await git(workspace.path, ['status', '--porcelain=v1', '--untracked-files=no']))
+      if (await git(workspace.path, ['status', '--porcelain=v1', '--untracked-files=no'], {}, STEP))
         return { ...item, reason: 'clone_dirty' };
       if (target === workspace.base_sha) return { ...item, state: 'no_changes' };
       sourceEnv = await sourceGitEnv(item.source);
@@ -751,21 +744,31 @@ export async function landWorkspace(
       }
       // Without a destination the fetch brings the commit's objects and writes no ref.
       const fetchBase = (commit: string, ref?: string) =>
-        git(workspace.path, [
-          'fetch',
-          '--no-tags',
-          '--no-prune',
-          '--no-write-fetch-head',
-          '--no-recurse-submodules',
-          '--no-auto-maintenance',
-          '--',
-          item.source,
-          ref ? `+${commit}:${ref}` : commit,
-        ]);
+        git(
+          workspace.path,
+          [
+            'fetch',
+            '--no-tags',
+            '--no-prune',
+            '--no-write-fetch-head',
+            '--no-recurse-submodules',
+            '--no-auto-maintenance',
+            '--',
+            item.source,
+            ref ? `+${commit}:${ref}` : commit,
+          ],
+          {},
+          STEP,
+        );
       let sourceHead: string | undefined;
       if (!onto && commands?.length) {
         // Gates check what will land, so a session behind a moved source is rebased first.
-        sourceHead = await git(item.source, ['rev-parse', '--verify', 'HEAD^{commit}'], sourceEnv);
+        sourceHead = await git(
+          item.source,
+          ['rev-parse', '--verify', 'HEAD^{commit}'],
+          { env: sourceEnv },
+          STEP,
+        );
         await fetchBase(sourceHead);
         if (!(await isAncestor(workspace.path, sourceHead, target))) onto = sourceHead;
       }
@@ -773,7 +776,12 @@ export async function landWorkspace(
       const landsOn =
         onto ??
         sourceHead ??
-        (await git(item.source, ['rev-parse', '--verify', 'HEAD^{commit}'], sourceEnv));
+        (await git(
+          item.source,
+          ['rev-parse', '--verify', 'HEAD^{commit}'],
+          { env: sourceEnv },
+          STEP,
+        ));
       if (landsOn !== sourceHead) await fetchBase(landsOn);
       // A rebase from the squashed commit's cut lands only the changes after it.
       const landsFrom = onto && owner.squashedTip ? owner.squashedTip : landsOn;
@@ -807,17 +815,18 @@ export async function landWorkspace(
       // A rebase replays a merge's parents and drops the changes made in the merge itself.
       if (
         onto &&
-        (await git(workspace.path, [
-          'rev-list',
-          '--merges',
-          `${owner.squashedTip ?? onto}..${target}`,
-        ]))
+        (await git(
+          workspace.path,
+          ['rev-list', '--merges', `${owner.squashedTip ?? onto}..${target}`],
+          {},
+          STEP,
+        ))
       )
         return { ...item, reason: 'merge_commits' };
       if (onto) {
         const committer = await sourceCommitter(item.source);
         if (!committer) return { ...item, reason: 'committer_unknown' };
-        await git(workspace.path, ['checkout', '--quiet', '--detach', target]);
+        await git(workspace.path, ['checkout', '--quiet', '--detach', target], {}, STEP);
         await fetchBase(onto, `refs/pantheon/landing-base/${owner.key}/${workspace.id}`);
         // Repository configuration may turn on rebase.updateRefs, which moves other branches.
         const rebase = await runGit(
@@ -839,25 +848,35 @@ export async function landWorkspace(
           },
         );
         if (rebase.exit_code !== 0) {
-          const conflicts = await git(workspace.path, ['diff', '--name-only', '--diff-filter=U']);
+          const conflicts = await git(
+            workspace.path,
+            ['diff', '--name-only', '--diff-filter=U'],
+            {},
+            STEP,
+          );
           if (!conflicts) {
             // A rebase can stop partway without conflicts, as on an untracked file a commit adds;
             // one that refused to start has nothing to abort.
             await runGit(workspace.path, ['rebase', '--abort'], undefined, true);
             throw new Error(gitFailure(rebase));
           }
-          await git(workspace.path, ['rebase', '--abort']);
+          await git(workspace.path, ['rebase', '--abort'], {}, STEP);
           const files = conflicts.split('\n');
           // The commits of the target the session's commits did not start from.
-          const commits = await git(workspace.path, [
-            '--literal-pathspecs',
-            'log',
-            '--format=%H %s',
-            '--max-count=5',
-            `${target}..${onto}`,
-            '--',
-            ...files,
-          ]);
+          const commits = await git(
+            workspace.path,
+            [
+              '--literal-pathspecs',
+              'log',
+              '--format=%H %s',
+              '--max-count=5',
+              `${target}..${onto}`,
+              '--',
+              ...files,
+            ],
+            {},
+            STEP,
+          );
           const lines = commits ? commits.split('\n') : [];
           return Object.assign(
             { ...item, reason: 'rebase_conflict' },
@@ -871,7 +890,7 @@ export async function landWorkspace(
           );
         }
         item.rebased_from = target;
-        target = await git(workspace.path, ['rev-parse', 'HEAD']);
+        target = await git(workspace.path, ['rev-parse', 'HEAD'], {}, STEP);
         // The worktree now forks from onto, so the session's own change starts there.
         ctx.store.transaction(() => {
           const current = ctx.store.must<Workspace>('workspaces', workspace.id);
@@ -887,8 +906,8 @@ export async function landWorkspace(
           : undefined;
       if (commands?.length && !resumed) {
         item.to_sha = target;
-        if ((await git(workspace.path, ['rev-parse', 'HEAD'])) !== target)
-          await git(workspace.path, ['checkout', '--quiet', '--detach', target]);
+        if ((await git(workspace.path, ['rev-parse', 'HEAD'], {}, STEP)) !== target)
+          await git(workspace.path, ['checkout', '--quiet', '--detach', target], {}, STEP);
         const results = await checkGates(ctx, owner, workspace, item.source, commands, target);
         if (!results) return ctx.closing ? undefined : { ...item, reason: 'cancelled' };
         item.gate_results = results;
@@ -944,7 +963,12 @@ export async function landWorkspace(
       );
       if (dropped) return { ...item, reason: dropped };
     }
-    const head = await git(item.source, ['rev-parse', '--verify', 'HEAD^{commit}'], sourceEnv);
+    const head = await git(
+      item.source,
+      ['rev-parse', '--verify', 'HEAD^{commit}'],
+      { env: sourceEnv },
+      STEP,
+    );
     // After a fast-forward the source HEAD is the candidate itself, so a rerun keeps the saved parent.
     item.from_sha = resumed?.branch === item.branch ? resumed.from_sha : head;
     item.to_sha = target;
@@ -961,7 +985,8 @@ export async function landWorkspace(
         workspace.path,
         `+${target}:refs/pantheon/landing/${owner.key}/${workspace.id}`,
       ],
-      sourceEnv,
+      { env: sourceEnv },
+      STEP,
     );
     if (!(await isAncestor(item.source, head, target, sourceEnv))) {
       // A crash can leave git ahead of the saved landing receipt.

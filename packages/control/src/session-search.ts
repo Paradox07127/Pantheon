@@ -1,8 +1,8 @@
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { Store } from '@pantheon/store';
 import type { AgentEvent, Session, SessionTurn, Workspace } from '@pantheon/domain';
 import type { querySchemas, SessionSearchHit, SessionSearchResult } from '@pantheon/protocol';
+import { runGit } from './git.js';
 
 type SearchInput = ReturnType<(typeof querySchemas)['session.search']['parse']>;
 type Document = {
@@ -175,17 +175,15 @@ export class SessionSearch {
           !workspace.removed_at &&
           (!workspace.provisioning || workspace.provisioning.state === 'ready')
         )
-          branch = await new Promise<string>((resolve) => {
-            execFile(
-              'git',
-              ['symbolic-ref', '--quiet', '--short', 'HEAD'],
-              { cwd: workspace.path },
-              (error, stdout) => {
-                // Detached HEAD and removed worktrees have no searchable branch.
-                resolve(error ? '' : stdout.trim());
-              },
-            );
-          });
+          branch = await runGit(
+            workspace.path,
+            ['symbolic-ref', '--quiet', '--short', 'HEAD'],
+            undefined,
+            true,
+          ).then((result) =>
+            // Detached HEAD and removed worktrees have no searchable branch.
+            result.exit_code === 0 ? result.stdout.toString().trim() : '',
+          );
         if (this.closed) return;
         this.store.transaction(() => {
           const current = db.prepare('SELECT data FROM sessions WHERE id=?').get(session.id) as

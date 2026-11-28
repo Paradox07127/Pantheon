@@ -17,9 +17,10 @@ export interface GitResult {
   error?: string;
 }
 
-/** The first line of a failed run's error output. */
-export function gitFailure(result: GitResult): string {
-  return (result.stderr.toString().trim() || result.error || 'Git command failed').split('\n')[0]!;
+/** A failed run's error output, by default only its first line. */
+export function gitFailure(result: GitResult, firstLine = true): string {
+  const failure = result.stderr.toString().trim() || result.error || 'Git command failed';
+  return firstLine ? failure.split('\n')[0]! : failure;
 }
 
 export interface GitExecutionOptions {

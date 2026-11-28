@@ -240,9 +240,10 @@ it('diffs any number of untracked files with the same git runs', async () => {
   ] as const)
     for (let index = 0; index < count; index++)
       writeFileSync(path.join(workspace.path, `new-${index}.txt`), `${index}\n`);
-  // The session search index runs git in the background without runGit's options, and runGit
-  // probes each repository's config on its first calls, as many times as those calls overlap.
-  const probe = /(^| )(config --null |rev-parse --path-format=absolute )/;
+  // The session search index reads branches in the background, and runGit probes each
+  // repository's config on its first calls, as many times as those calls overlap.
+  const probe =
+    /(^| )(config --null |rev-parse --path-format=absolute |symbolic-ref --quiet --short HEAD$)/;
   const runs = async ({ session }: typeof few) =>
     (await gitRuns(() => f.control.sessionDiff(user, session.id))).filter(
       (run) => run.startsWith('-c core.fsmonitor=false ') && !probe.test(run),

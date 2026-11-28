@@ -34,7 +34,7 @@ import {
   type Handlers,
 } from './context.js';
 import { sessionDefaults } from './user-config.js';
-import { runGit } from './git.js';
+import { gitFailure, runGit } from './git.js';
 import { git } from './source-git.js';
 import type { CommitRange } from './folder-changes.js';
 import { commitOf, mergeBase } from './merge-preview.js';
@@ -169,11 +169,7 @@ async function reviewPatches(
       undefined,
       true,
     );
-    requireThat(
-      diff.exit_code === 0,
-      'git_failed',
-      diff.stderr.toString().trim() || diff.error || 'Git diff failed',
-    );
+    requireThat(diff.exit_code === 0, 'git_failed', gitFailure(diff, false));
     patches.push(diff.stdout);
   }
   return Buffer.concat(patches);

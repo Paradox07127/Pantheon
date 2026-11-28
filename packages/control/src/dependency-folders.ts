@@ -3,7 +3,7 @@ import { lstat, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { DomainError } from '@pantheon/domain';
 import { globalExcludes } from './checkpoint.js';
-import { runGit } from './git.js';
+import { gitFailure, runGit } from './git.js';
 
 function copy(flags: string[], from: string, to: string, signal?: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
@@ -66,10 +66,7 @@ export async function copyDependencyFolders(
     undefined,
     true,
   );
-  if (listed.exit_code !== 0)
-    throw new Error(
-      (listed.stderr.toString().trim() || listed.error || 'Git command failed').split('\n')[0]!,
-    );
+  if (listed.exit_code !== 0) throw new Error(gitFailure(listed));
   const skipped: string[] = [];
   for (const entry of listed.stdout.toString().split('\0')) {
     const segments = entry.split('/').filter(Boolean);

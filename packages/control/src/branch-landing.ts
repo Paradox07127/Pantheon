@@ -18,7 +18,7 @@ import {
   type Handlers,
   type Preparers,
 } from './context.js';
-import { runGit } from './git.js';
+import { gitFailure, runGit } from './git.js';
 import {
   afterSourceLandings,
   landWorkspace,
@@ -266,11 +266,7 @@ async function squash(
 ): Promise<string | undefined> {
   const read = async (args: string[]) => {
     const result = await runGit(workspace.path, args, undefined, true);
-    requireThat(
-      result.exit_code === 0,
-      'git_failed',
-      result.stderr.toString().trim() || result.error || 'Git command failed',
-    );
+    requireThat(result.exit_code === 0, 'git_failed', gitFailure(result, false));
     return result.stdout.toString().trim();
   };
   const head = await read(['rev-parse', '--verify', 'HEAD^{commit}']);

@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { promisify } from 'node:util';
 import {
   id,
   requireThat,
@@ -40,6 +38,7 @@ import {
   type Preparers,
 } from './context.js';
 import { runGit } from './git.js';
+import { userGit } from './source-git.js';
 import { projectFactHandlers } from './project-facts.js';
 import { releaseIdleConversations } from './session.js';
 import {
@@ -106,8 +105,6 @@ function projectRoots(ctx: ControlContext, targets: string[]): string[] {
   return roots;
 }
 
-const execFileAsync = promisify(execFile);
-
 /** Writers work in linked worktrees, so each root becomes a git repository with a first commit made as the user. */
 async function requireGitRoots(ctx: ControlContext, roots: string[]): Promise<void> {
   const autoInit = autoGitInit(ctx.userConfigDir);
@@ -126,8 +123,10 @@ async function requireGitRoots(ctx: ControlContext, roots: string[]): Promise<vo
 const gitRootChecks = new Map<string, Promise<void>>();
 
 async function requireGitRoot(root: string, autoInit: boolean): Promise<void> {
-  const git = (args: string[]) =>
-    execFileAsync('git', args, { cwd: root, encoding: 'utf8', timeout: 120000 });
+  const git = async (args: string[]) => {
+    const result = await userGit(root, args);
+    if (!result.ok) throw new Error(result.output);
+  };
   const read = (args: string[]) => runGit(root, args, undefined, true);
   const hasHead = async () =>
     (await read(['rev-parse', '--verify', '--quiet', 'HEAD'])).exit_code === 0;
@@ -148,10 +147,9 @@ async function requireGitRoot(root: string, autoInit: boolean): Promise<void> {
     await git(['add', '--all']);
     await git(['commit', '--quiet', '--allow-empty', '-m', 'Initial commit']);
   } catch (error) {
-    const { stderr, message } = error as { stderr?: string; message: string };
     throw new DomainError(
       'invalid_project',
-      `Cannot make the first commit in ${root}: ${stderr?.trim() || message}`,
+      `Cannot make the first commit in ${root}: ${(error as Error).message}`,
     );
   }
 }

@@ -2,8 +2,8 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { nativeEnvironment } from '@pantheon/adapters';
 import {
+  DomainError,
   NATIVE_ENV_ALLOWLIST,
-  requireThat,
   type Principal,
   type Project,
   type Session,
@@ -11,7 +11,7 @@ import {
 } from '@pantheon/domain';
 import type { ImportCandidate } from '@pantheon/protocol';
 import { checkedPath, projectAccess, resolvedPath, type ControlContext } from './context.js';
-import { retryingIndexLock, runGit } from './git.js';
+import { retryingIndexLock, runGit, type GitExecutionOptions, type GitResult } from './git.js';
 import { onWslAutomount } from './wsl-mount.js';
 
 export const PATCH_BOUND = 1024 * 1024;
@@ -26,14 +26,28 @@ type Remote = ImportCandidate['remote'];
 // Origin per folder, kept for the life of the daemon.
 const remotes = new Map<string, Promise<Remote>>();
 
-export async function git(cwd: string, args: string[], bound = BOUND): Promise<string> {
-  const result = await runGit(cwd, args, undefined, true, bound);
-  requireThat(
-    result.exit_code === 0,
-    'workspace_read_failed',
-    result.error ?? result.stderr.toString(),
-  );
-  return result.stdout.toString();
+/** How one git() run feeds git, judges its exit and reports a failure. */
+export interface GitCall {
+  input?: Buffer;
+  /** Exit codes that count as success. */
+  exit_codes?: (number | null)[];
+  failure?: (result: GitResult) => Error;
+  trim?: boolean;
+}
+
+export async function git(
+  cwd: string,
+  args: string[],
+  execution: GitExecutionOptions = BOUND,
+  call: GitCall = {},
+): Promise<string> {
+  const result = await runGit(cwd, args, call.input, true, execution);
+  if (!(call.exit_codes ?? [0]).includes(result.exit_code)) {
+    if (call.failure) throw call.failure(result);
+    throw new DomainError('workspace_read_failed', result.error ?? result.stderr.toString());
+  }
+  const stdout = result.stdout.toString();
+  return call.trim ? stdout.trim() : stdout;
 }
 
 /** The repository's worktrees that exist on disk, the main one first. */
