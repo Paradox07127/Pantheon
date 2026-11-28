@@ -7,8 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { LoadError } from '../../components/LoadError';
-import { AlertDialog } from '@base-ui/react/alert-dialog';
-import { Dialog } from '@base-ui/react/dialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Menu } from '@base-ui/react/menu';
 import {
   AppWindow,
@@ -54,7 +53,6 @@ import { useSessionPreflight } from '../../data/session-panel';
 import { isUnread, markRead, markUnread, useSeenRecords } from '../../data/unread';
 import { t } from '../../i18n';
 import { keyText } from '../../lib/shortcuts';
-import { scrimFlag } from '../../lib/root-flag';
 import { useShell } from '../../store';
 import { lineCount } from './attachments';
 import { markdownFileName, sessionMarkdown } from './export-markdown';
@@ -680,61 +678,43 @@ function RenameDialog(props: {
   };
 
   return (
-    <Dialog.Root open onOpenChange={(next) => !next && props.onClose()}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-        <Dialog.Popup className="pj-dlg pj-rm pop">
-          <div className="pj-dh">
-            <Dialog.Title className="pj-dt">
-              {t(
-                { id: 'sessions.screen.renameTitle', defaultMessage: 'Rename “{title}”' },
-                { title: props.title },
-              )}
-            </Dialog.Title>
-          </div>
-          <div className="pj-rm-body">
-            <div className="pj-inp">
-              <input
-                aria-label={t({
-                  id: 'sessions.screen.sessionTitle',
-                  defaultMessage: 'Session title',
-                })}
-                type="text"
-                value={draft}
-                disabled={busy}
-                autoFocus
-                onFocus={(e) => e.currentTarget.select()}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-                  e.preventDefault();
-                  void save();
-                }}
-              />
-            </div>
-          </div>
-          {error && (
-            <div className="pj-err" role="alert">
-              <b>{error}</b>
-            </div>
-          )}
-          <div className="pj-df">
-            <span style={{ flex: 1 }} />
-            <Dialog.Close className="btn ghost">
-              {t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
-            </Dialog.Close>
-            <button
-              type="button"
-              className="btn pri"
-              disabled={busy || !draft.trim()}
-              onClick={() => void save()}
-            >
-              {t({ id: 'sessions.screen.save', defaultMessage: 'Save' })}
-            </button>
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <ConfirmDialog
+      open
+      onOpenChange={(next) => !next && props.onClose()}
+      title={t(
+        { id: 'sessions.screen.renameTitle', defaultMessage: 'Rename “{title}”' },
+        { title: props.title },
+      )}
+      error={error}
+      cancelClassName="btn ghost"
+      cancelLabel={t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
+      confirmClassName="btn pri"
+      confirmLabel={t({ id: 'sessions.screen.save', defaultMessage: 'Save' })}
+      onConfirm={() => void save()}
+      disabled={busy || !draft.trim()}
+    >
+      <div className="pj-rm-body">
+        <div className="pj-inp">
+          <input
+            aria-label={t({
+              id: 'sessions.screen.sessionTitle',
+              defaultMessage: 'Session title',
+            })}
+            type="text"
+            value={draft}
+            disabled={busy}
+            autoFocus
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              void save();
+            }}
+          />
+        </div>
+      </div>
+    </ConfirmDialog>
   );
 }
 
@@ -769,54 +749,31 @@ function DeleteDialog(props: {
   };
 
   return (
-    <AlertDialog.Root
+    <ConfirmDialog
+      alert
       open={props.open}
       onOpenChange={(next) => {
         if (next) return;
         setError(null);
         props.onClose();
       }}
-    >
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-        <AlertDialog.Popup className="pj-dlg pj-rm pop">
-          <div className="pj-dh">
-            <AlertDialog.Title className="pj-dt">
-              {t(
-                { id: 'overlays.confirm.deleteTitle', defaultMessage: 'Delete “{title}”?' },
-                { title: props.title },
-              )}
-            </AlertDialog.Title>
-          </div>
-          <AlertDialog.Description className="pj-rm-body">
-            {t({
-              id: 'sessions.screen.deleteBody',
-              defaultMessage:
-                "Deletes the session's record, turns, reviews and native history, and removes its worktree. This can't be undone.",
-            })}
-          </AlertDialog.Description>
-          {error && (
-            <div className="pj-err" role="alert">
-              <b>{error}</b>
-            </div>
-          )}
-          <div className="pj-df">
-            <span style={{ flex: 1 }} />
-            <AlertDialog.Close className="btn">
-              {t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
-            </AlertDialog.Close>
-            <button
-              type="button"
-              className="btn dng"
-              disabled={busy}
-              aria-disabled={busy || undefined}
-              onClick={() => void remove()}
-            >
-              {t({ id: 'sessions.screen.delete', defaultMessage: 'Delete' })}
-            </button>
-          </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+      title={t(
+        { id: 'overlays.confirm.deleteTitle', defaultMessage: 'Delete “{title}”?' },
+        { title: props.title },
+      )}
+      description={t({
+        id: 'sessions.screen.deleteBody',
+        defaultMessage:
+          "Deletes the session's record, turns, reviews and native history, and removes its worktree. This can't be undone.",
+      })}
+      error={error}
+      cancelClassName="btn"
+      cancelLabel={t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
+      confirmClassName="btn dng"
+      confirmLabel={t({ id: 'sessions.screen.delete', defaultMessage: 'Delete' })}
+      onConfirm={() => void remove()}
+      disabled={busy}
+      ariaDisabled
+    />
   );
 }

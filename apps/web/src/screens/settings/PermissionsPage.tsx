@@ -15,6 +15,7 @@ import { sessionTitle } from '../../data/transcript';
 import { t } from '../../i18n';
 import { dayText } from '../../lib/time-text';
 import { scrimFlag } from '../../lib/root-flag';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useShell } from '../../store';
 import { failureText, Loading, type Failure } from './ProjectSettingsScreen';
 import { useSettingsView } from './view';
@@ -331,50 +332,28 @@ export function PermissionsPage({ project, readOnly }: { project: Project; readO
   return (
     <div className="pm-pg" data-setting-id="permissions.rules">
       {body}
-      <Dialog.Root
+      <ConfirmDialog
         open={asked !== null}
         onOpenChange={(next) => {
           if (next || busy) return;
           setFailure(null);
           setAsked(null);
         }}
-      >
-        <Dialog.Portal>
-          <Dialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-          <Dialog.Popup className="pj-dlg pj-rm pop">
-            <div className="pj-dh">
-              <Dialog.Title className="pj-dt">{removeLabel(named.current)}</Dialog.Title>
-            </div>
-            <Dialog.Description className="pj-rm-body">
-              {t({
-                id: 'settings.permissions.removeBody',
-                defaultMessage:
-                  'Requests this rule lets through will wait for your approval again, in every session of this project.',
-              })}
-            </Dialog.Description>
-            {failure && (
-              <div className="pj-err" role="alert">
-                <b>{failureText(failure)}</b>
-              </div>
-            )}
-            <div className="pj-df">
-              <span style={{ flex: 1 }} />
-              <Dialog.Close className="btn ghost">
-                {t({ id: 'settings.permissions.cancel', defaultMessage: 'Cancel' })}
-              </Dialog.Close>
-              <button
-                type="button"
-                className="btn dng"
-                disabled={busy}
-                aria-disabled={busy || undefined}
-                onClick={() => void remove()}
-              >
-                {t({ id: 'settings.permissions.remove', defaultMessage: 'Remove' })}
-              </button>
-            </div>
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+        title={removeLabel(named.current)}
+        description={t({
+          id: 'settings.permissions.removeBody',
+          defaultMessage:
+            'Requests this rule lets through will wait for your approval again, in every session of this project.',
+        })}
+        error={failure && failureText(failure)}
+        cancelClassName="btn ghost"
+        cancelLabel={t({ id: 'settings.permissions.cancel', defaultMessage: 'Cancel' })}
+        confirmClassName="btn dng"
+        confirmLabel={t({ id: 'settings.permissions.remove', defaultMessage: 'Remove' })}
+        onConfirm={() => void remove()}
+        disabled={busy}
+        ariaDisabled
+      />
     </div>
   );
 }

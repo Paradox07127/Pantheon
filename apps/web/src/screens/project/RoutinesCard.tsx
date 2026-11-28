@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { AlertDialog } from '@base-ui/react/alert-dialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Dialog } from '@base-ui/react/dialog';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
@@ -436,39 +436,24 @@ export function RoutinesCard({ projectId }: { projectId: string }) {
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
-      <AlertDialog.Root
+      <ConfirmDialog
+        alert
         open={removing !== null}
         onOpenChange={(next) => {
           if (!next) setRemoving(null);
         }}
-      >
-        <AlertDialog.Portal>
-          <AlertDialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-          <AlertDialog.Popup className="pj-dlg pj-rm pop">
-            <div className="pj-dh">
-              <AlertDialog.Title className="pj-dt">
-                {t(
-                  { id: 'project.routines.confirmRemove', defaultMessage: 'Delete {name}?' },
-                  { name: removing?.name ?? '' },
-                )}
-              </AlertDialog.Title>
-            </div>
-            <div className="pj-df">
-              <AlertDialog.Close className="btn">
-                {t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
-              </AlertDialog.Close>
-              <button
-                type="button"
-                className="btn dng"
-                disabled={busy !== null}
-                onClick={() => removing && void remove(removing)}
-              >
-                {t({ id: 'project.routines.remove', defaultMessage: 'Delete' })}
-              </button>
-            </div>
-          </AlertDialog.Popup>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
+        title={t(
+          { id: 'project.routines.confirmRemove', defaultMessage: 'Delete {name}?' },
+          { name: removing?.name ?? '' },
+        )}
+        spacer={false}
+        cancelClassName="btn"
+        cancelLabel={t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
+        confirmClassName="btn dng"
+        confirmLabel={t({ id: 'project.routines.remove', defaultMessage: 'Delete' })}
+        onConfirm={() => removing && void remove(removing)}
+        disabled={busy !== null}
+      />
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertDialog } from '@base-ui/react/alert-dialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Folder, Plus, X } from 'lucide-react';
 import { create } from 'zustand';
 import type { BoardSnapshot } from '@pantheon/protocol';
@@ -18,7 +18,6 @@ import {
 } from '../../data/worktree-setup';
 import { t } from '../../i18n';
 import { revealText } from '../../lib/platform-text';
-import { scrimFlag } from '../../lib/root-flag';
 import { ipcFailure } from './editors';
 import { failureText, Row, Section, type Failure } from './ProjectSettingsScreen';
 import './worktrees-page.css';
@@ -344,60 +343,47 @@ export function WorktreesPage({ project }: { project: Project }) {
             </div>
           )}
         </div>
-        <AlertDialog.Root
+        <ConfirmDialog
+          alert
           open={confirming}
           onOpenChange={(next) => {
             if (!next && !pruning) setConfirming(false);
           }}
-        >
-          <AlertDialog.Portal>
-            <AlertDialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-            <AlertDialog.Popup className="pj-dlg pj-rm pop">
-              <div className="pj-dh">
-                <AlertDialog.Title className="pj-dt">
-                  {t({
-                    id: 'settings.worktreeSetup.pruneTitle',
-                    defaultMessage: 'Clean up old worktrees?',
-                  })}
-                </AlertDialog.Title>
-              </div>
-              <AlertDialog.Description className="pj-rm-body">
-                {size === undefined
-                  ? t(
-                      {
-                        id: 'settings.worktreeSetup.pruneBody',
-                        defaultMessage:
-                          '{count, plural, one {# worktree} other {# worktrees}} will be removed. Worktrees left by archived sessions are deleted; commits are not affected.',
-                      },
-                      { count: count ?? 0 },
-                    )
-                  : t(
-                      {
-                        id: 'settings.worktreeSetup.pruneBodySize',
-                        defaultMessage:
-                          '{count, plural, one {# worktree} other {# worktrees}} taking {size} will be removed. Worktrees left by archived sessions are deleted; commits are not affected.',
-                      },
-                      { count: count ?? 0, size: sizeText(size) },
-                    )}
-              </AlertDialog.Description>
-              <div className="pj-df">
-                <span style={{ flex: 1 }} />
-                <AlertDialog.Close className="btn" disabled={pruning}>
-                  {t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
-                </AlertDialog.Close>
-                <button
-                  type="button"
-                  className="btn dng"
-                  disabled={pruning}
-                  aria-disabled={pruning || undefined}
-                  onClick={() => void prune()}
-                >
-                  {t({ id: 'settings.worktreeSetup.pruneConfirm', defaultMessage: 'Clean up' })}
-                </button>
-              </div>
-            </AlertDialog.Popup>
-          </AlertDialog.Portal>
-        </AlertDialog.Root>
+          title={t({
+            id: 'settings.worktreeSetup.pruneTitle',
+            defaultMessage: 'Clean up old worktrees?',
+          })}
+          description={
+            size === undefined
+              ? t(
+                  {
+                    id: 'settings.worktreeSetup.pruneBody',
+                    defaultMessage:
+                      '{count, plural, one {# worktree} other {# worktrees}} will be removed. Worktrees left by archived sessions are deleted; commits are not affected.',
+                  },
+                  { count: count ?? 0 },
+                )
+              : t(
+                  {
+                    id: 'settings.worktreeSetup.pruneBodySize',
+                    defaultMessage:
+                      '{count, plural, one {# worktree} other {# worktrees}} taking {size} will be removed. Worktrees left by archived sessions are deleted; commits are not affected.',
+                  },
+                  { count: count ?? 0, size: sizeText(size) },
+                )
+          }
+          cancelClassName="btn"
+          cancelLabel={t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
+          cancelDisabled={pruning}
+          confirmClassName="btn dng"
+          confirmLabel={t({
+            id: 'settings.worktreeSetup.pruneConfirm',
+            defaultMessage: 'Clean up',
+          })}
+          onConfirm={() => void prune()}
+          disabled={pruning}
+          ariaDisabled
+        />
       </Section>
     </>
   );

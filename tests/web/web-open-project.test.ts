@@ -410,7 +410,7 @@ it('asks before removing a project in an alert dialog', () => {
   const dialog: any = named(screen.value, 'RemoveProjectDialog');
   const project = { id: 'alpha', name: 'Alpha', roots: ['/work/alpha'], revision: 1 };
   const h = mount(() => dialog.type({ project, onClose() {} }));
-  expect(h.value.type).toBe(AlertDialog.Root);
+  expect(nodes(h.value)[1]!.type).toBe(AlertDialog.Root);
   expect(text(find(h.value, (n) => n.type === AlertDialog.Title))).toContain('Alpha');
 });
 

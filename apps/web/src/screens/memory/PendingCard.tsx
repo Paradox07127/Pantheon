@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { AlertDialog } from '@base-ui/react/alert-dialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ArrowRight, Check, X } from 'lucide-react';
 import type { MemoryItem, MemoryRecord } from '@pantheon/domain';
 import { RuntimeGlyph } from '../../components/RuntimeGlyph';
@@ -7,7 +7,6 @@ import type { BudgetRefusal } from '../../data/memory-context';
 import { t } from '../../i18n';
 import { diffLines } from '../../lib/text-diff';
 import { dayText } from '../../lib/time-text';
-import { scrimFlag } from '../../lib/root-flag';
 import { numberText } from './AgentContextDialog';
 import { versionNumbers } from './EntryActions';
 import { kindIcon } from './memory-kind';
@@ -66,33 +65,24 @@ export function PendingCard({
   const title = item.title ?? item.key;
   // The discard button asks in an alert dialog before dropping the draft.
   const discard = (className: string) => (
-    <AlertDialog.Root>
-      <AlertDialog.Trigger className={className} disabled={busy}>
-        {t({ id: 'memory.pending.discard', defaultMessage: 'Discard' })}
-      </AlertDialog.Trigger>
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-        <AlertDialog.Popup className="pj-dlg pj-rm pop">
-          <div className="pj-dh">
-            <AlertDialog.Title className="pj-dt">
-              {t(
-                { id: 'overlays.confirm.discardTitle', defaultMessage: 'Discard “{title}”?' },
-                { title },
-              )}
-            </AlertDialog.Title>
-          </div>
-          <div className="pj-df">
-            <span style={{ flex: 1 }} />
-            <AlertDialog.Close className="btn">
-              {t({ id: 'memory.actions.cancel', defaultMessage: 'Cancel' })}
-            </AlertDialog.Close>
-            <AlertDialog.Close className="btn dng" onClick={onDiscard}>
-              {t({ id: 'memory.pending.discard', defaultMessage: 'Discard' })}
-            </AlertDialog.Close>
-          </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+    <ConfirmDialog
+      alert
+      trigger={{
+        className,
+        disabled: busy,
+        label: t({ id: 'memory.pending.discard', defaultMessage: 'Discard' }),
+      }}
+      title={t(
+        { id: 'overlays.confirm.discardTitle', defaultMessage: 'Discard “{title}”?' },
+        { title },
+      )}
+      cancelClassName="btn"
+      cancelLabel={t({ id: 'memory.actions.cancel', defaultMessage: 'Cancel' })}
+      confirmClassName="btn dng"
+      confirmLabel={t({ id: 'memory.pending.discard', defaultMessage: 'Discard' })}
+      onConfirm={onDiscard}
+      closeOnConfirm
+    />
   );
   if (rejected)
     return (

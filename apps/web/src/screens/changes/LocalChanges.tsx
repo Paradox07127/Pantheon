@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AlertDialog } from '@base-ui/react/alert-dialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Tabs } from '@base-ui/react/tabs';
 import { GitBranch, Undo2 } from 'lucide-react';
 import { numbered } from '../../components/DiffReview';
@@ -19,7 +19,6 @@ import {
 } from '../../data/repo-local';
 import { useNow } from '../../data/needs-you';
 import { t } from '../../i18n';
-import { scrimFlag } from '../../lib/root-flag';
 import { useShell, type ShellState } from '../../store';
 import { fileBars } from './ChangedFiles';
 import { discardPatch, fileHeaders, lineKey } from './line-patch';
@@ -434,62 +433,54 @@ export function LocalChanges({ projectId }: { projectId: string | null }) {
           ))
         )}
       </section>
-      <AlertDialog.Root
+      <ConfirmDialog
+        alert
         open={asked !== null && (asked !== 'lines' || keys.size > 0)}
         onOpenChange={(next) => {
           if (!next) setAsking(null);
         }}
-      >
-        <AlertDialog.Portal>
-          <AlertDialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-          <AlertDialog.Popup className="pj-dlg pj-rm pop">
-            <div className="pj-dh">
-              <AlertDialog.Title className="pj-dt">
-                {asked === 'lines'
-                  ? t(
-                      {
-                        id: 'changes.local.confirmLines',
-                        defaultMessage:
-                          '{count, plural, one {Discard # selected line?} other {Discard # selected lines?}}',
-                      },
-                      { count: keys.size },
-                    )
-                  : linked.length > 1
-                    ? t(
-                        {
-                          id: 'changes.local.confirmLinked',
-                          defaultMessage: 'Discard changes to {path} and {other}?',
-                        },
-                        { path: asked!.path, other: linked.find((f) => f !== asked)!.path },
-                      )
-                    : t(
-                        {
-                          id: 'changes.local.confirmFile',
-                          defaultMessage: 'Discard changes to {path}?',
-                        },
-                        { path: asked?.path ?? '' },
-                      )}
-              </AlertDialog.Title>
-            </div>
-            {linked.some((f) => f.status === 'untracked') && (
-              <AlertDialog.Description className="pj-rm-body">
-                {t({
-                  id: 'changes.local.confirmUntracked',
-                  defaultMessage: 'Git does not track this file, so it will be deleted.',
-                })}
-              </AlertDialog.Description>
-            )}
-            <div className="pj-df">
-              <AlertDialog.Close className="btn">
-                {t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
-              </AlertDialog.Close>
-              <button type="button" className="btn dng" disabled={busy} onClick={confirmed}>
-                {t({ id: 'changes.local.confirmDiscard', defaultMessage: 'Discard' })}
-              </button>
-            </div>
-          </AlertDialog.Popup>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
+        title={
+          asked === 'lines'
+            ? t(
+                {
+                  id: 'changes.local.confirmLines',
+                  defaultMessage:
+                    '{count, plural, one {Discard # selected line?} other {Discard # selected lines?}}',
+                },
+                { count: keys.size },
+              )
+            : linked.length > 1
+              ? t(
+                  {
+                    id: 'changes.local.confirmLinked',
+                    defaultMessage: 'Discard changes to {path} and {other}?',
+                  },
+                  { path: asked!.path, other: linked.find((f) => f !== asked)!.path },
+                )
+              : t(
+                  {
+                    id: 'changes.local.confirmFile',
+                    defaultMessage: 'Discard changes to {path}?',
+                  },
+                  { path: asked?.path ?? '' },
+                )
+        }
+        description={
+          linked.some((f) => f.status === 'untracked')
+            ? t({
+                id: 'changes.local.confirmUntracked',
+                defaultMessage: 'Git does not track this file, so it will be deleted.',
+              })
+            : undefined
+        }
+        spacer={false}
+        cancelClassName="btn"
+        cancelLabel={t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
+        confirmClassName="btn dng"
+        confirmLabel={t({ id: 'changes.local.confirmDiscard', defaultMessage: 'Discard' })}
+        onConfirm={confirmed}
+        disabled={busy}
+      />
     </div>,
   );
 }

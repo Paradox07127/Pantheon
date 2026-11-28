@@ -1,10 +1,9 @@
-import { AlertDialog } from '@base-ui/react/alert-dialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Check, CircleAlert, Clock, RefreshCw, Undo2 } from 'lucide-react';
 import type { MemoryRecord } from '@pantheon/domain';
 import { toast } from '../../components/Toast';
 import { t } from '../../i18n';
 import { dayText } from '../../lib/time-text';
-import { scrimFlag } from '../../lib/root-flag';
 import './entry-actions.css';
 
 export interface EntryActionsProps {
@@ -65,33 +64,24 @@ export function EntryActions({
             <Check aria-hidden="true" />
             {t({ id: 'memory.actions.commit', defaultMessage: 'Confirm' })}
           </button>
-          <AlertDialog.Root>
-            <AlertDialog.Trigger className="btn ghost dng" disabled={busy}>
-              {t({ id: 'memory.actions.discard', defaultMessage: 'Discard' })}
-            </AlertDialog.Trigger>
-            <AlertDialog.Portal>
-              <AlertDialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-              <AlertDialog.Popup className="pj-dlg pj-rm pop">
-                <div className="pj-dh">
-                  <AlertDialog.Title className="pj-dt">
-                    {t(
-                      { id: 'overlays.confirm.discardTitle', defaultMessage: 'Discard “{title}”?' },
-                      { title: item.title ?? item.key },
-                    )}
-                  </AlertDialog.Title>
-                </div>
-                <div className="pj-df">
-                  <span style={{ flex: 1 }} />
-                  <AlertDialog.Close className="btn">
-                    {t({ id: 'memory.actions.cancel', defaultMessage: 'Cancel' })}
-                  </AlertDialog.Close>
-                  <AlertDialog.Close className="btn dng" onClick={onDiscard}>
-                    {t({ id: 'memory.actions.discard', defaultMessage: 'Discard' })}
-                  </AlertDialog.Close>
-                </div>
-              </AlertDialog.Popup>
-            </AlertDialog.Portal>
-          </AlertDialog.Root>
+          <ConfirmDialog
+            alert
+            trigger={{
+              className: 'btn ghost dng',
+              disabled: busy,
+              label: t({ id: 'memory.actions.discard', defaultMessage: 'Discard' }),
+            }}
+            title={t(
+              { id: 'overlays.confirm.discardTitle', defaultMessage: 'Discard “{title}”?' },
+              { title: item.title ?? item.key },
+            )}
+            cancelClassName="btn"
+            cancelLabel={t({ id: 'memory.actions.cancel', defaultMessage: 'Cancel' })}
+            confirmClassName="btn dng"
+            confirmLabel={t({ id: 'memory.actions.discard', defaultMessage: 'Discard' })}
+            onConfirm={onDiscard}
+            closeOnConfirm
+          />
         </div>
       </div>
     );

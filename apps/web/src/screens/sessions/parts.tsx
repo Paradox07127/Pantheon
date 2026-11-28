@@ -1,13 +1,12 @@
 import { useState } from 'react';
 // The discard confirmation is this file's one dialog, and an alert dialog.
-import { AlertDialog as Dialog } from '@base-ui/react/alert-dialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { type BridgeResult, type WorkbenchSession } from '@pantheon/protocol';
 import { DiffCounts } from '../../components/DiffCounts';
 import { Tip } from '../../components/Tip';
 import { runCommand } from '../../data/commands';
 import { failureText, reasonText, type NeedsYouItem } from '../../data/needs-you';
 import { t } from '../../i18n';
-import { scrimFlag } from '../../lib/root-flag';
 export {
   AnsweredRequest,
   CALL_STATE,
@@ -156,78 +155,58 @@ export function DiscardDialog(props: {
   };
 
   return (
-    <Dialog.Root
+    <ConfirmDialog
+      alert
       open={props.open}
       onOpenChange={(next) => {
         if (next) return;
         setError(null);
         props.onClose();
       }}
+      title={t(
+        { id: 'overlays.confirm.discardTitle', defaultMessage: 'Discard “{title}”?' },
+        { title: props.title },
+      )}
+      description={
+        props.description ??
+        (branch && ahead > 0
+          ? t(
+              {
+                id: 'sessions.parts.discardCommits',
+                defaultMessage:
+                  "{count, plural, one {# unmerged commit} other {# unmerged commits}} on branch {branch} will be deleted. This can't be undone.",
+              },
+              { count: ahead, branch },
+            )
+          : t({
+              id: 'sessions.parts.discardBody',
+              defaultMessage:
+                "Deletes this session's worktree and every change in it. This can't be undone.",
+            }))
+      }
+      error={error}
+      cancelClassName="btn"
+      cancelLabel={t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
+      confirmClassName="btn dng"
+      confirmLabel={t({ id: 'sessions.parts.discard', defaultMessage: 'Discard' })}
+      onConfirm={() => void discard()}
+      disabled={busy}
+      ariaDisabled
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-        <Dialog.Popup className="pj-dlg pj-rm pop">
-          <div className="pj-dh">
-            <Dialog.Title className="pj-dt">
-              {t(
-                { id: 'overlays.confirm.discardTitle', defaultMessage: 'Discard “{title}”?' },
-                { title: props.title },
-              )}
-            </Dialog.Title>
-          </div>
-          <Dialog.Description className="pj-rm-body">
-            {props.description ??
-              (branch && ahead > 0
-                ? t(
-                    {
-                      id: 'sessions.parts.discardCommits',
-                      defaultMessage:
-                        "{count, plural, one {# unmerged commit} other {# unmerged commits}} on branch {branch} will be deleted. This can't be undone.",
-                    },
-                    { count: ahead, branch },
-                  )
-                : t({
-                    id: 'sessions.parts.discardBody',
-                    defaultMessage:
-                      "Deletes this session's worktree and every change in it. This can't be undone.",
-                  }))}
-          </Dialog.Description>
-          {changes && changes.files > 0 && (
-            <div className="pj-rm-stat mono">
-              <DiffCounts additions={changes.additions} deletions={changes.deletions} />
-              <span className="pj-rm-files">
-                {t(
-                  {
-                    id: 'sessions.parts.discardFiles',
-                    defaultMessage: '{count, plural, one {# file} other {# files}}',
-                  },
-                  { count: changes.files },
-                )}
-              </span>
-            </div>
-          )}
-          {error && (
-            <div className="pj-err" role="alert">
-              <b>{error}</b>
-            </div>
-          )}
-          <div className="pj-df">
-            <span style={{ flex: 1 }} />
-            <Dialog.Close className="btn">
-              {t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
-            </Dialog.Close>
-            <button
-              type="button"
-              className="btn dng"
-              disabled={busy}
-              aria-disabled={busy || undefined}
-              onClick={() => void discard()}
-            >
-              {t({ id: 'sessions.parts.discard', defaultMessage: 'Discard' })}
-            </button>
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      {changes && changes.files > 0 && (
+        <div className="pj-rm-stat mono">
+          <DiffCounts additions={changes.additions} deletions={changes.deletions} />
+          <span className="pj-rm-files">
+            {t(
+              {
+                id: 'sessions.parts.discardFiles',
+                defaultMessage: '{count, plural, one {# file} other {# files}}',
+              },
+              { count: changes.files },
+            )}
+          </span>
+        </div>
+      )}
+    </ConfirmDialog>
   );
 }

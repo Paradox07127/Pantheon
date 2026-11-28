@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Dialog } from '@base-ui/react/dialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import type { BoardSnapshot } from '@pantheon/protocol';
 import { Skeleton } from '../../components/Skeleton';
 import { ShortcutSettings } from '../../components/Shortcuts';
@@ -35,7 +35,6 @@ import { SessionDisplayPage } from './SessionDisplayPage';
 import { pageHeader } from './settings-header';
 import { SettingsNav } from './SettingsNav';
 import { navPage, SETTINGS_PAGES, useSettingsView, type SettingsPage } from './view';
-import { scrimFlag } from '../../lib/root-flag';
 import './settings-frame.css';
 
 type Project = BoardSnapshot['projects'][number];
@@ -300,55 +299,31 @@ export function RemoveProject({ project }: { project: Project }) {
       <button type="button" className="btn dng" onClick={() => setOpen(true)}>
         {label}
       </button>
-      <Dialog.Root
+      <ConfirmDialog
         open={open}
         onOpenChange={(next) => {
           if (next) return;
           setError(null);
           setOpen(false);
         }}
-      >
-        <Dialog.Portal>
-          <Dialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-          <Dialog.Popup className="pj-dlg pj-rm pop">
-            <div className="pj-dh">
-              <Dialog.Title className="pj-dt">
-                {t(
-                  { id: 'projects.remove.title', defaultMessage: 'Remove “{name}”' },
-                  { name: project.name },
-                )}
-              </Dialog.Title>
-            </div>
-            <Dialog.Description className="pj-rm-body">
-              {t({
-                id: 'settings.general.removeBody',
-                defaultMessage:
-                  'Pantheon stops listing the project; its folders and files on disk stay as they are.',
-              })}
-            </Dialog.Description>
-            {error && (
-              <div className="pj-err" role="alert">
-                <b>{error}</b>
-              </div>
-            )}
-            <div className="pj-df">
-              <span style={{ flex: 1 }} />
-              <Dialog.Close className="btn ghost">
-                {t({ id: 'projects.cancel', defaultMessage: 'Cancel' })}
-              </Dialog.Close>
-              <button
-                type="button"
-                className="btn dng"
-                disabled={busy}
-                aria-disabled={busy || undefined}
-                onClick={() => void remove()}
-              >
-                {t({ id: 'projects.remove.confirm', defaultMessage: 'Remove' })}
-              </button>
-            </div>
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+        title={t(
+          { id: 'projects.remove.title', defaultMessage: 'Remove “{name}”' },
+          { name: project.name },
+        )}
+        description={t({
+          id: 'settings.general.removeBody',
+          defaultMessage:
+            'Pantheon stops listing the project; its folders and files on disk stay as they are.',
+        })}
+        error={error}
+        cancelClassName="btn ghost"
+        cancelLabel={t({ id: 'projects.cancel', defaultMessage: 'Cancel' })}
+        confirmClassName="btn dng"
+        confirmLabel={t({ id: 'projects.remove.confirm', defaultMessage: 'Remove' })}
+        onConfirm={() => void remove()}
+        disabled={busy}
+        ariaDisabled
+      />
     </div>
   );
 }

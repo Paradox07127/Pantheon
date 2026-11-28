@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SessionTurn } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
-import { Dialog } from '@base-ui/react/dialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Menu } from '@base-ui/react/menu';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
@@ -16,7 +16,6 @@ import { useShell } from '../../store';
 import { usePrefill } from './parts';
 import { fail } from './shared';
 import { useThreadFind } from './ThreadFind';
-import { scrimFlag } from '../../lib/root-flag';
 import './runtime-events.css';
 
 interface TurnScopes {
@@ -364,74 +363,53 @@ export function ForkDialog(props: {
   };
 
   return (
-    <Dialog.Root
+    <ConfirmDialog
       open={props.open}
       onOpenChange={(next) => {
         if (next) return;
         setError(null);
         props.onClose();
       }}
+      title={props.beforeSpan ? forkStepLabel() : forkLabel()}
+      description={
+        props.beforeSpan
+          ? t({
+              id: 'sessions.thread.forkStepBody',
+              defaultMessage:
+                'Opens a new session in its own worktree with the current files and the conversation up to before this step. This session stays as it is.',
+            })
+          : props.before
+            ? t({
+                id: 'sessions.thread.forkBody',
+                defaultMessage:
+                  'Opens a new session in its own worktree with the files from before this turn and a record of the conversation before it. This session stays as it is.',
+              })
+            : t({
+                id: 'sessions.thread.forkNowBody',
+                defaultMessage:
+                  'Opens a new session in its own worktree with the current files and a record of the conversation. This session stays as it is.',
+              })
+      }
+      error={error}
+      cancelClassName="btn ghost"
+      cancelLabel={t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
+      confirmClassName="btn pri"
+      confirmLabel={t({ id: 'sessions.thread.forkConfirm', defaultMessage: 'Fork' })}
+      onConfirm={() => void fork()}
+      disabled={busy || empty}
+      ariaDisabled
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-        <Dialog.Popup className="pj-dlg pj-rm pop">
-          <div className="pj-dh">
-            <Dialog.Title className="pj-dt">
-              {props.beforeSpan ? forkStepLabel() : forkLabel()}
-            </Dialog.Title>
-          </div>
-          <Dialog.Description className="pj-rm-body">
-            {props.beforeSpan
-              ? t({
-                  id: 'sessions.thread.forkStepBody',
-                  defaultMessage:
-                    'Opens a new session in its own worktree with the current files and the conversation up to before this step. This session stays as it is.',
-                })
-              : props.before
-                ? t({
-                    id: 'sessions.thread.forkBody',
-                    defaultMessage:
-                      'Opens a new session in its own worktree with the files from before this turn and a record of the conversation before it. This session stays as it is.',
-                  })
-                : t({
-                    id: 'sessions.thread.forkNowBody',
-                    defaultMessage:
-                      'Opens a new session in its own worktree with the current files and a record of the conversation. This session stays as it is.',
-                  })}
-          </Dialog.Description>
-          <textarea
-            className="ss-fkta"
-            rows={4}
-            value={text}
-            aria-label={t({
-              id: 'sessions.thread.forkInput',
-              defaultMessage: 'First message of the new session',
-            })}
-            onChange={(e) => setText(e.target.value)}
-          />
-          {error && (
-            <div className="pj-err" role="alert">
-              <b>{error}</b>
-            </div>
-          )}
-          <div className="pj-df">
-            <span style={{ flex: 1 }} />
-            <Dialog.Close className="btn ghost">
-              {t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
-            </Dialog.Close>
-            <button
-              type="button"
-              className="btn pri"
-              disabled={busy || empty}
-              aria-disabled={busy || empty || undefined}
-              onClick={() => void fork()}
-            >
-              {t({ id: 'sessions.thread.forkConfirm', defaultMessage: 'Fork' })}
-            </button>
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <textarea
+        className="ss-fkta"
+        rows={4}
+        value={text}
+        aria-label={t({
+          id: 'sessions.thread.forkInput',
+          defaultMessage: 'First message of the new session',
+        })}
+        onChange={(e) => setText(e.target.value)}
+      />
+    </ConfirmDialog>
   );
 }
 
@@ -499,109 +477,92 @@ export function RollbackDialog(props: {
   };
 
   return (
-    <Dialog.Root
+    <ConfirmDialog
       open={props.open}
       onOpenChange={(next) => {
         if (next) return;
         setError(null);
         props.onClose();
       }}
+      title={
+        props.copy
+          ? props.copy.title
+          : props.rewrite
+            ? t({ id: 'sessions.screen.rewriteTitle', defaultMessage: 'Rewrite from here' })
+            : props.checkpoint
+              ? t({
+                  id: 'sessions.thread.checkpointTitle',
+                  defaultMessage: 'Go back to this checkpoint',
+                })
+              : t({
+                  id: 'sessions.screen.rollbackTitle',
+                  defaultMessage: 'Roll back to before this turn',
+                })
+      }
+      description={
+        props.copy
+          ? props.copy.body
+          : scope === 'files'
+            ? t({
+                id: 'sessions.screen.rollbackFilesBody',
+                defaultMessage:
+                  "The worktree's files and commits go back to where they were before this turn began; later changes are discarded, and the conversation stays as it is.",
+              })
+            : scope === 'conversation'
+              ? t({
+                  id: 'sessions.screen.rollbackConversationBody',
+                  defaultMessage:
+                    "The conversation goes back to before this turn, and the turns after it are discarded; the worktree's files stay as they are.",
+                })
+              : t({
+                  id: 'sessions.screen.rollbackBothBody',
+                  defaultMessage:
+                    "The worktree's files and commits go back to where they were before this turn began, and the conversation goes back to before it too; later changes and turns are discarded.",
+                })
+      }
+      error={error}
+      cancelClassName="btn ghost"
+      cancelLabel={t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
+      confirmClassName="btn dng"
+      confirmLabel={
+        rewrite
+          ? t({
+              id: 'sessions.screen.rollbackRewrite',
+              defaultMessage: 'Roll back and rewrite',
+            })
+          : t({ id: 'sessions.screen.rollback', defaultMessage: 'Roll back' })
+      }
+      onConfirm={() => void rollback()}
+      disabled={busy}
+      ariaDisabled
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-        <Dialog.Popup className="pj-dlg pj-rm pop">
-          <div className="pj-dh">
-            <Dialog.Title className="pj-dt">
-              {props.copy
-                ? props.copy.title
-                : props.rewrite
-                  ? t({ id: 'sessions.screen.rewriteTitle', defaultMessage: 'Rewrite from here' })
-                  : props.checkpoint
-                    ? t({
-                        id: 'sessions.thread.checkpointTitle',
-                        defaultMessage: 'Go back to this checkpoint',
-                      })
-                    : t({
-                        id: 'sessions.screen.rollbackTitle',
-                        defaultMessage: 'Roll back to before this turn',
-                      })}
-            </Dialog.Title>
-          </div>
-          <Dialog.Description className="pj-rm-body">
-            {props.copy
-              ? props.copy.body
-              : scope === 'files'
-                ? t({
-                    id: 'sessions.screen.rollbackFilesBody',
-                    defaultMessage:
-                      "The worktree's files and commits go back to where they were before this turn began; later changes are discarded, and the conversation stays as it is.",
-                  })
-                : scope === 'conversation'
-                  ? t({
-                      id: 'sessions.screen.rollbackConversationBody',
-                      defaultMessage:
-                        "The conversation goes back to before this turn, and the turns after it are discarded; the worktree's files stay as they are.",
-                    })
-                  : t({
-                      id: 'sessions.screen.rollbackBothBody',
-                      defaultMessage:
-                        "The worktree's files and commits go back to where they were before this turn began, and the conversation goes back to before it too; later changes and turns are discarded.",
-                    })}
-          </Dialog.Description>
-          {scoped && (
-            <RadioGroup<RollbackScope>
-              className="seg ss-rbs"
-              aria-label={t({
-                id: 'sessions.screen.rollbackScope',
-                defaultMessage: 'What to roll back',
-              })}
-              value={scope}
-              onValueChange={setScope}
-            >
-              <Radio.Root value="both">
-                {t({
-                  id: 'sessions.screen.rollbackBoth',
-                  defaultMessage: 'Files and conversation',
-                })}
-              </Radio.Root>
-              <Radio.Root value="files">
-                {t({ id: 'sessions.screen.rollbackFiles', defaultMessage: 'Files only' })}
-              </Radio.Root>
-              <Radio.Root value="conversation">
-                {t({
-                  id: 'sessions.screen.rollbackConversation',
-                  defaultMessage: 'Conversation only',
-                })}
-              </Radio.Root>
-            </RadioGroup>
-          )}
-          {error && (
-            <div className="pj-err" role="alert">
-              <b>{error}</b>
-            </div>
-          )}
-          <div className="pj-df">
-            <span style={{ flex: 1 }} />
-            <Dialog.Close className="btn ghost">
-              {t({ id: 'sessions.parts.cancel', defaultMessage: 'Cancel' })}
-            </Dialog.Close>
-            <button
-              type="button"
-              className="btn dng"
-              disabled={busy}
-              aria-disabled={busy || undefined}
-              onClick={() => void rollback()}
-            >
-              {rewrite
-                ? t({
-                    id: 'sessions.screen.rollbackRewrite',
-                    defaultMessage: 'Roll back and rewrite',
-                  })
-                : t({ id: 'sessions.screen.rollback', defaultMessage: 'Roll back' })}
-            </button>
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      {scoped && (
+        <RadioGroup<RollbackScope>
+          className="seg ss-rbs"
+          aria-label={t({
+            id: 'sessions.screen.rollbackScope',
+            defaultMessage: 'What to roll back',
+          })}
+          value={scope}
+          onValueChange={setScope}
+        >
+          <Radio.Root value="both">
+            {t({
+              id: 'sessions.screen.rollbackBoth',
+              defaultMessage: 'Files and conversation',
+            })}
+          </Radio.Root>
+          <Radio.Root value="files">
+            {t({ id: 'sessions.screen.rollbackFiles', defaultMessage: 'Files only' })}
+          </Radio.Root>
+          <Radio.Root value="conversation">
+            {t({
+              id: 'sessions.screen.rollbackConversation',
+              defaultMessage: 'Conversation only',
+            })}
+          </Radio.Root>
+        </RadioGroup>
+      )}
+    </ConfirmDialog>
   );
 }

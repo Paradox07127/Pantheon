@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import { AlertDialog } from '../../apps/web/node_modules/@base-ui/react/alert-dialog/index.mjs';
-import { find, named, text, mount, unmountAll } from './web-hook-host.js';
+import { find, named, nodes, text, mount, unmountAll } from './web-hook-host.js';
 const mock = vi.hoisted(() => ({ board: {} as any, shell: {} as any }));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
 vi.mock('@/data/board', () => ({
@@ -66,7 +66,8 @@ afterEach(() => {
 
 /** The alert dialog's question, its body and its two buttons' labels. */
 function confirmation(tree: ReactElement<any>) {
-  expect(tree.type).toBe(AlertDialog.Root);
+  // ConfirmDialog draws the dialog, so the alert dialog's root sits inside the tree.
+  expect(nodes(tree).filter((n) => n.type === AlertDialog.Root)).toHaveLength(1);
   const title = find(tree, (n) => n.type === AlertDialog.Title);
   const body = find(tree, (n) => n.type === AlertDialog.Description);
   const cancel = find(tree, (n) => n.type === AlertDialog.Close);

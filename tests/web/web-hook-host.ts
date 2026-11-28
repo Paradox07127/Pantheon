@@ -104,8 +104,11 @@ export function nodes(tree: ReactNode): ReactElement<any>[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   if (!tree || typeof tree !== 'object' || !('props' in tree)) return [];
   const node = tree as ReactElement<any>;
-  // LoadError has no hooks, so its alert and retry button are walked as drawn.
-  if (typeof node.type === 'function' && node.type.name === 'LoadError')
+  // LoadError and ConfirmDialog have no hooks, so what they draw is walked as drawn.
+  if (
+    typeof node.type === 'function' &&
+    (node.type.name === 'LoadError' || node.type.name === 'ConfirmDialog')
+  )
     return [node, ...nodes((node.type as (props: unknown) => ReactNode)(node.props))];
   return [
     node,
@@ -129,11 +132,12 @@ export function text(tree: ReactNode): string {
   if (Array.isArray(tree)) return tree.map(text).join('');
   if (tree && typeof tree === 'object' && 'props' in tree) {
     const node = tree as ReactElement<any>;
-    // DiffCounts, LoadError and an inline EmptyState have no hooks and keep their text out of props.children, so render them here.
+    // DiffCounts, LoadError, ConfirmDialog and an inline EmptyState have no hooks and keep their text out of props.children, so render them here.
     if (
       typeof node.type === 'function' &&
       (node.type.name === 'DiffCounts' ||
         node.type.name === 'LoadError' ||
+        node.type.name === 'ConfirmDialog' ||
         (node.type.name === 'EmptyState' && node.props.inline))
     )
       return text((node.type as (props: unknown) => ReactNode)(node.props));

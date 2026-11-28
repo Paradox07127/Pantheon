@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FileDiff, GitCommitHorizontal, GitMerge, History, X } from 'lucide-react';
 import type { RepoCommit, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
+import { useCopyButton } from '../../components/IdText';
 import { Failure, Skeleton } from '../../components/PanelBoundary';
 import { SessionStateIcon } from '../../components/SessionStateIcon';
 import { ageText, useNow } from '../../data/needs-you';
@@ -56,31 +57,16 @@ export function CommitAttribution({
 }
 
 function CopySha({ sha }: { sha: string }) {
-  const [failed, setFailed] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(sha);
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
-  }
+  const copy = useCopyButton({
+    text: sha,
+    label: t({ id: 'changes.commits.copySha', defaultMessage: 'Copy {sha}' }, { sha }),
+    button: t({ id: 'changes.commits.copy', defaultMessage: 'Copy' }),
+    failure: t({ id: 'changes.commits.copyFailed', defaultMessage: "Couldn't copy" }),
+  });
   return (
     <span className="chc-sha">
       <span className="mono">{sha}</span>
-      <button
-        type="button"
-        className="idt-copy"
-        aria-label={t({ id: 'changes.commits.copySha', defaultMessage: 'Copy {sha}' }, { sha })}
-        onClick={() => void copy()}
-      >
-        {t({ id: 'changes.commits.copy', defaultMessage: 'Copy' })}
-      </button>
-      {failed && (
-        <span role="alert">
-          {t({ id: 'changes.commits.copyFailed', defaultMessage: "Couldn't copy" })}
-        </span>
-      )}
+      {copy}
     </span>
   );
 }

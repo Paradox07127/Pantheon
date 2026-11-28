@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { AlertDialog } from '@base-ui/react/alert-dialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Menu } from '@base-ui/react/menu';
 import {
   CircleDot,
@@ -37,7 +37,6 @@ import { readQuery } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
 import { keyText, shortcutKeys } from '../../lib/shortcuts';
-import { scrimFlag } from '../../lib/root-flag';
 import { SCREEN_NAMES } from '../../screens';
 import { useShell } from '../../store';
 import { durationText } from '../../lib/time-text';
@@ -635,54 +634,31 @@ function RemoveProjectDialog({
   };
 
   return (
-    <AlertDialog.Root
+    <ConfirmDialog
+      alert
       open={project !== null}
       onOpenChange={(next) => {
         if (next) return;
         setError(null);
         onClose();
       }}
-    >
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="pj-scrim" ref={scrimFlag} />
-        <AlertDialog.Popup className="pj-dlg pj-rm pop">
-          <div className="pj-dh">
-            <AlertDialog.Title className="pj-dt">
-              {t(
-                { id: 'projects.remove.title', defaultMessage: 'Remove “{name}”' },
-                { name: project?.name ?? '' },
-              )}
-            </AlertDialog.Title>
-          </div>
-          <AlertDialog.Description className="pj-rm-body">
-            {t({
-              id: 'projects.remove.body',
-              defaultMessage:
-                'The folders and history stay; open the same folders again to bring the project back.',
-            })}
-          </AlertDialog.Description>
-          {error && (
-            <div className="pj-err" role="alert">
-              <b>{error}</b>
-            </div>
-          )}
-          <div className="pj-df">
-            <span style={{ flex: 1 }} />
-            <AlertDialog.Close className="btn ghost">
-              {t({ id: 'projects.cancel', defaultMessage: 'Cancel' })}
-            </AlertDialog.Close>
-            <button
-              type="button"
-              className="btn dng"
-              disabled={busy}
-              aria-disabled={busy || undefined}
-              onClick={() => void remove()}
-            >
-              {t({ id: 'projects.remove.confirm', defaultMessage: 'Remove' })}
-            </button>
-          </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+      title={t(
+        { id: 'projects.remove.title', defaultMessage: 'Remove “{name}”' },
+        { name: project?.name ?? '' },
+      )}
+      description={t({
+        id: 'projects.remove.body',
+        defaultMessage:
+          'The folders and history stay; open the same folders again to bring the project back.',
+      })}
+      error={error}
+      cancelClassName="btn ghost"
+      cancelLabel={t({ id: 'projects.cancel', defaultMessage: 'Cancel' })}
+      confirmClassName="btn dng"
+      confirmLabel={t({ id: 'projects.remove.confirm', defaultMessage: 'Remove' })}
+      onConfirm={() => void remove()}
+      disabled={busy}
+      ariaDisabled
+    />
   );
 }

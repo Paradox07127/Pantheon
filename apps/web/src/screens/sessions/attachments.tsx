@@ -468,7 +468,7 @@ export function WindowSnapshots({
 const FEEDBACK_KIND = {
   comment: {
     Icon: MessageSquare,
-    color: 'var(--ac)',
+    color: 'var(--ink)',
     get label() {
       return t({ id: 'sessions.composer.feedbackComment', defaultMessage: 'Comment' });
     },

@@ -13,7 +13,6 @@ import {
 } from 'react';
 import { Braces } from 'lucide-react';
 import type { VisualContent } from '@pantheon/domain';
-import type { FileRef } from '@pantheon/protocol';
 import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import { t } from '../i18n';
@@ -28,10 +27,6 @@ const rehypePlugins: Options['rehypePlugins'] = [...textRehypePlugins, rehypeHig
 /** The directory relative file paths in model output are looked up from first. */
 const MarkdownBase = createContext<string | undefined>(undefined);
 export const MarkdownBaseProvider = MarkdownBase.Provider;
-
-/** Shows a linked file in the app; false leaves it to the external editor. */
-const MarkdownFiles = createContext<((ref: FileRef) => boolean) | undefined>(undefined);
-export const MarkdownFilesProvider = MarkdownFiles.Provider;
 
 // Getters, so each text is read in the language loaded by then.
 const OPEN_ERRORS: Record<string, string> = {
@@ -73,13 +68,10 @@ function Opener({
   children: ReactNode;
 }) {
   const base = useContext(MarkdownBase);
-  const show = useContext(MarkdownFiles);
   const [error, setError] = useState<string | null>(null);
-  // A held ⌘ or Ctrl opens a file in the external editor.
-  const run = (call: 'open' | 'menu', editor = false) => {
+  const run = (call: 'open' | 'menu') => {
     const bridge = window.pantheon;
     setError(null);
-    if (target.kind === 'file' && call === 'open' && !editor && show?.(target.ref)) return;
     if (!bridge) return;
     const result =
       target.kind === 'web'
@@ -94,7 +86,7 @@ function Opener({
   const handlers = {
     onClick: (e: MouseEvent) => {
       e.preventDefault();
-      run('open', e.metaKey || e.ctrlKey);
+      run('open');
     },
     onContextMenu:
       target.kind === 'file'
@@ -121,7 +113,7 @@ function Opener({
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return;
             e.preventDefault();
-            run('open', e.metaKey || e.ctrlKey);
+            run('open');
           }}
         >
           {children}
