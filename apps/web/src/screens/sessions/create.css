@@ -213,6 +213,21 @@
   height: var(--row);
   padding: 0 var(--sp-1) 0 var(--sp-2);
 }
+.cr-held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.cr-held > .btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 22px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
 .cr-gh {
   display: flex;
   align-items: center;

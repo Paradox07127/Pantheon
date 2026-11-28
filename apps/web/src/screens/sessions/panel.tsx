@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { LoadError } from '../../components/LoadError';
 import { Dialog } from '@base-ui/react/dialog';
 import { Radio } from '@base-ui/react/radio';
@@ -24,7 +24,14 @@ import { useChangeStories, useChangeStoryDiff } from '../../data/change-story';
 import { runCommand } from '../../data/commands';
 import { useFeedback, withFeedback, type FeedbackItem } from '../../data/feedback';
 import { shortId } from '../../data/format';
-import { ageText, failureText, reasonText } from '../../data/needs-you';
+import {
+  ageText,
+  failureText,
+  reasonText,
+  sharedPathSessions,
+  sharedPaths,
+  type SharedPath,
+} from '../../data/needs-you';
 import { offeredRuntimes, useRuntimeStatus } from '../../data/runtime-status';
 import { listText } from '../../lib/list-text';
 import { ageParts } from '../../lib/time-text';
@@ -1148,7 +1155,9 @@ export function MergeBar(props: {
     id: 'sessions.mergeBar.earlierCommit',
     defaultMessage: 'The gates ran on an earlier commit',
   });
-  const reason = blocked ?? (earlier ? earlierText : null);
+  // Shared files only ask for a confirmation, which the dialog takes once the landing names them.
+  const shared = preflight?.blocked_reason === 'shared_paths';
+  const reason = (shared ? null : blocked) ?? (earlier ? earlierText : null);
   const target = preflight ? preflight.target_branch : props.branch;
   const label = props.merging
     ? mergingText()
@@ -1235,7 +1244,7 @@ export function MergeBar(props: {
       className="btn pri"
       disabled={!preflight || props.merging}
       aria-disabled={reason ? true : undefined}
-      aria-describedby={reason ? reasonId : undefined}
+      aria-describedby={reason || blocked ? reasonId : undefined}
       aria-busy={props.merging || undefined}
       onClick={
         reason || !preflight || props.merging
@@ -1486,12 +1495,15 @@ export function MergeDialog(props: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The files the last landing was refused for, which other sessions changed too.
+  const [shared, setShared] = useState<readonly SharedPath[] | null>(null);
   const [review, setReview] = useState<{
     opened: SessionPreflight;
     read: SessionPreflight | null;
   } | null>(null);
   if (props.open && !review && props.preflight) setReview({ opened: props.preflight, read: null });
   if (!props.open && review) setReview(null);
+  if (!props.open && shared) setShared(null);
   if (review && !review.read && props.preflight && props.preflight !== review.opened)
     setReview({ ...review, read: props.preflight });
   const failed = !props.preflight;
@@ -1501,7 +1513,8 @@ export function MergeDialog(props: {
     !!review?.read &&
     !!props.preflight &&
     JSON.stringify(review.read) !== JSON.stringify(props.preflight);
-  const blocked = !!review?.read && !review.read.can_merge;
+  const sharedRead = review?.read?.blocked_reason === 'shared_paths';
+  const blocked = !!review?.read && !review.read.can_merge && !sharedRead;
   const preflight = review?.read ?? props.preflight ?? review?.opened;
   if (!preflight) return null;
   const target = preflight.target_branch ?? '—';
@@ -1521,12 +1534,14 @@ export function MergeDialog(props: {
     setError(null);
     const result = await runCommand(
       'session.merge',
-      { session_id: props.sessionId },
+      { session_id: props.sessionId, ...(shared ? { allow_shared_paths: true } : {}) },
       props.revision,
     ).catch(fail);
     setBusy(false);
     if (!result.ok) {
-      setError(failureText(result.error));
+      const files = sharedPaths(result.error);
+      if (files) setShared(files);
+      else setError(failureText(result.error));
       return;
     }
     props.onClose();
@@ -1588,7 +1603,7 @@ export function MergeDialog(props: {
               </Dialog.Description>
             )}
           </div>
-          {(error || failed || changed || blocked) && (
+          {(error || failed || changed || blocked || sharedRead || shared) && (
             <div className="pj-err" role="alert">
               <b>
                 {error ??
@@ -1603,8 +1618,20 @@ export function MergeDialog(props: {
                           id: 'sessions.panel.mergeDialog.changed',
                           defaultMessage: 'The merge conditions changed. Open this again.',
                         })
-                      : blockedText(preflight.blocked_reason))}
+                      : shared
+                        ? blockedText('shared_paths')
+                        : blockedText(preflight.blocked_reason))}
               </b>
+              {shared && !error && !failed && !changed && (
+                <dl className="ss-mgs">
+                  {shared.map((file) => (
+                    <Fragment key={file.path}>
+                      <dt className="mono">{file.path}</dt>
+                      <dd>{sharedPathSessions(file)}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              )}
             </div>
           )}
           <div className="pj-df">
@@ -1619,9 +1646,11 @@ export function MergeDialog(props: {
               aria-busy={busy || loading || undefined}
               onClick={() => void merge()}
             >
-              {props.lands
-                ? t({ id: 'sessions.panel.mergeDialog.land', defaultMessage: 'Land' })
-                : t({ id: 'sessions.panel.mergeDialog.merge', defaultMessage: 'Merge' })}
+              {shared
+                ? t({ id: 'sessions.panel.mergeDialog.landAnyway', defaultMessage: 'Land anyway' })
+                : props.lands
+                  ? t({ id: 'sessions.panel.mergeDialog.land', defaultMessage: 'Land' })
+                  : t({ id: 'sessions.panel.mergeDialog.merge', defaultMessage: 'Merge' })}
             </button>
           </div>
         </Dialog.Popup>

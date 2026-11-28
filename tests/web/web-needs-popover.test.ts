@@ -315,6 +315,63 @@ describe('needs-you list', () => {
       );
     },
   );
+
+  it.each([
+    ['a retried merge', 'gate_required', 'board.needs.actions.merge', {}],
+    [
+      'a merge landed anyway over changed gate files',
+      'gate_files_changed',
+      'board.needs.actions.mergeAnyway',
+      { allow_gate_change: true },
+    ],
+  ] as const)(
+    'lists the shared files of %s that another session changed, then lands it anyway',
+    async (_name, reason, sent, also) => {
+      mock.board.board.sessions.push({
+        id: 'session-folder',
+        project_id: 'alpha',
+        title: 'Edit the folder',
+        merge: { state: 'blocked', reason },
+      });
+      const blocked = item({
+        source: { table: 'sessions', id: 'session-folder', revision: 4 },
+        kind: 'session.merge_blocked',
+        reason: 'merge_blocked',
+        primary: 'session.merge',
+        actions: [{ command: 'session.merge', allowed: true }],
+      });
+      vi.mocked(runCommand).mockResolvedValueOnce({
+        ok: false,
+        error: {
+          code: 'shared_paths',
+          message:
+            'Shared paths: notes.txt (s2: Edit notes). You can land anyway with allow_shared_paths: true.',
+          details: {
+            paths: [{ path: 'notes.txt', sessions: [{ id: 's2', title: 'Edit notes' }] }],
+          },
+        },
+      });
+      const h = mount(() => NeedsPopover({ items: [blocked], trigger }));
+      root(h.value).props.onOpenChange(true);
+      h.render();
+      const press = (label: string) =>
+        nodes(h.value)
+          .find((n) => !!n.props.onClick && text(n) === label)!
+          .props.onClick();
+      await press(zh(sent));
+      await h.flush();
+      const alert = text(find(h.value, (n) => n.props.role === 'alert'));
+      expect(alert).toContain('notes.txt');
+      expect(alert).toContain('Edit notes');
+      expect(alert).not.toContain('allow_shared_paths');
+      await press(zh('board.needs.actions.mergeAnyway'));
+      expect(runCommand).toHaveBeenLastCalledWith(
+        'session.merge',
+        { session_id: 'session-folder', ...also, allow_shared_paths: true },
+        4,
+      );
+    },
+  );
 });
 
 describe('a settings change the main agent proposes', () => {

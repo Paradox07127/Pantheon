@@ -13,6 +13,7 @@ export type NeedActionKey =
   | 'reply'
   | 'merge'
   | 'merge_anyway'
+  | 'merge_shared'
   | 'gates'
   | 'continue'
   | 'stop_background'
@@ -42,8 +43,15 @@ function offReason(
 
 const asksQuestion = (item: NeedsYouItem) => item.binding?.action === 'AskUserQuestion';
 
-/** The inline buttons of one needs-you item, in the order they show. */
-export function needActions(item: NeedsYouItem, session?: SnapshotSession): NeedAction[] {
+/**
+ * The inline buttons of one needs-you item, in the order they show; `shared` is the merge action
+ * that other sessions' changes to the same files refused.
+ */
+export function needActions(
+  item: NeedsYouItem,
+  session?: SnapshotSession,
+  shared?: NeedActionKey,
+): NeedAction[] {
   const open: NeedAction = {
     key: 'open',
     label: t({ id: 'board.needs.actions.open', defaultMessage: 'Open session' }),
@@ -107,13 +115,20 @@ export function needActions(item: NeedsYouItem, session?: SnapshotSession): Need
   }
   if (item.kind === 'session.merge_blocked' || item.kind === 'session.gate_failed')
     return [
-      {
-        key: 'merge',
-        label: t({ id: 'board.needs.actions.merge', defaultMessage: 'Retry merge' }),
-        reason: offReason(item, 'session.merge'),
-      },
-      ...(session?.merge?.reason === 'gate_files_changed' ||
-      session?.merge?.reason?.startsWith('tests_dropped:')
+      shared
+        ? {
+            key: 'merge_shared' as const,
+            label: t({ id: 'board.needs.actions.mergeAnyway', defaultMessage: 'Land anyway' }),
+            reason: offReason(item, 'session.merge'),
+          }
+        : {
+            key: 'merge' as const,
+            label: t({ id: 'board.needs.actions.merge', defaultMessage: 'Retry merge' }),
+            reason: offReason(item, 'session.merge'),
+          },
+      ...(!shared &&
+      (session?.merge?.reason === 'gate_files_changed' ||
+        session?.merge?.reason?.startsWith('tests_dropped:'))
         ? [
             {
               key: 'merge_anyway' as const,
@@ -188,19 +203,25 @@ export function needActions(item: NeedsYouItem, session?: SnapshotSession): Need
 /** The message a continue button sends. */
 export const CONTINUE_INPUT = 'Continue where you left off.';
 
-/** The command an action sends, at its expected revision; null for actions that only open a session. */
+/**
+ * The command an action sends, at its expected revision; null for actions that only open a session.
+ * `shared` is the merge action a landing anyway repeats.
+ */
 export function needCommand(
   item: NeedsYouItem,
   key: NeedActionKey,
-  extra: { answers?: Record<string, string> } = {},
+  extra: { answers?: Record<string, string>; shared?: NeedActionKey } = {},
 ): { type: CommandType; input: Record<string, unknown>; revision: number | null } | null {
   const sessionId = needSession(item);
-  if (key === 'merge' || key === 'merge_anyway')
+  if (key === 'merge' || key === 'merge_anyway' || key === 'merge_shared')
     return {
       type: 'session.merge',
       input: {
         session_id: sessionId,
-        ...(key === 'merge_anyway' ? { allow_gate_change: true } : {}),
+        ...(key === 'merge_anyway' || (key === 'merge_shared' && extra.shared === 'merge_anyway')
+          ? { allow_gate_change: true }
+          : {}),
+        ...(key === 'merge_shared' ? { allow_shared_paths: true } : {}),
       },
       revision: item.source.revision,
     };

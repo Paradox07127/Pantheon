@@ -30,7 +30,12 @@ import { t } from '../i18n';
 import { listText } from '../lib/list-text';
 import { holdRootFlag } from '../lib/root-flag';
 import type { SnapshotSession } from '../lib/snapshot-types';
-import { needActions, needCommand, type NeedAction } from '../data/need-actions';
+import {
+  needActions,
+  needCommand,
+  type NeedAction,
+  type NeedActionKey,
+} from '../data/need-actions';
 import { durationText } from '../lib/time-text';
 import { openSettingsPage } from '../screens/settings/settings-jump';
 import { runningSince, useProjectSessions } from '../shell/TrayPopover';
@@ -360,8 +365,12 @@ const NO_PROJECTS: readonly never[] = [];
 const NO_KEYS: ReadonlySet<string> = new Set();
 
 /** Allow and deny for a request answered here; else the item's own buttons. */
-function itemActions(item: NeedsYouItem, session?: SnapshotSession): NeedAction[] {
-  if (!answerable(item)) return needActions(item, session);
+function itemActions(
+  item: NeedsYouItem,
+  session?: SnapshotSession,
+  shared?: NeedActionKey,
+): NeedAction[] {
+  if (!answerable(item)) return needActions(item, session, shared);
   return [
     {
       key: 'approve',
@@ -393,6 +402,8 @@ export function NeedsPopover({
   useEffect(() => (titleBar && open ? holdRootFlag('needs-open') : undefined), [titleBar, open]);
   // By row: ANSWERING while the command is out, else why it failed.
   const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
+  // By row: the merge action refused for files another session changed too.
+  const [shared, setShared] = useState<Readonly<Record<string, NeedActionKey>>>({});
   // The rows settled since the daemon last listed the items; its next list shows what still waits.
   const [settled, setSettled] = useState<{
     of: readonly NeedsYouItem[];
@@ -412,7 +423,8 @@ export function NeedsPopover({
   async function act(row: ListRow, item: NeedsYouItem, action: NeedAction, order: string[]) {
     if (action.reason !== null || answers[row.key] === ANSWERING) return;
     // A reply needs the answers its card asks for.
-    const command = action.key === 'reply' ? null : needCommand(item, action.key);
+    const command =
+      action.key === 'reply' ? null : needCommand(item, action.key, { shared: shared[row.key] });
     if (!command) {
       setOpen(false);
       openRow(row);
@@ -422,6 +434,11 @@ export function NeedsPopover({
     const result = await runCommand(command.type, command.input, command.revision);
     setAnswers(({ [row.key]: _, ...rest }) =>
       result.ok ? rest : { ...rest, [row.key]: failureText(result.error) },
+    );
+    setShared(({ [row.key]: _, ...rest }) =>
+      !result.ok && result.error.code === 'shared_paths'
+        ? { ...rest, [row.key]: action.key }
+        : rest,
     );
     if (!result.ok) return;
     focusing.current = true;
@@ -469,7 +486,7 @@ export function NeedsPopover({
   const order = [...byProject(shown.map(({ row }) => row)).values()].flat().map((row) => row.key);
 
   const rows = shown.map(({ item, row, session }): ListRow => {
-    const actions = itemActions(item, session);
+    const actions = itemActions(item, session, shared[row.key]);
     const lead = primaryAction(actions, item.primary);
     const rest = actions.filter((action) => action !== lead);
     const busy = answers[row.key] === ANSWERING;

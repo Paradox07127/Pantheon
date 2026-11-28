@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApprovalQuestion, GateFailureClass } from '@pantheon/domain';
 import type { BridgeResult, DesktopBridge } from '@pantheon/protocol';
 import { t } from '../i18n';
+import { listText } from '../lib/list-text';
 import { useBoard } from './board';
 import type { DaemonEvent } from './sync';
 
@@ -235,7 +236,12 @@ function knownReason(code: string): string | null {
     case 'resource_busy':
       return t({
         id: 'data.reason.resourceBusy',
-        defaultMessage: "The session's previous turn hasn't ended yet",
+        defaultMessage: 'Held by other work',
+      });
+    case 'shared_paths':
+      return t({
+        id: 'data.reason.sharedPaths',
+        defaultMessage: 'Other sessions changed these files too',
       });
     case 'bridge_unavailable':
       return t({
@@ -510,8 +516,48 @@ export function reasonText(code: string): string {
   return knownReason(code) ?? code;
 }
 
+/** A file a `shared_paths` refusal names, with the other sessions that changed it. */
+export interface SharedPath {
+  path: string;
+  sessions: { id: string; title: string }[];
+}
+
+/** The files a `shared_paths` refusal names; null for any other failure. */
+export const sharedPaths = (error: {
+  code: string;
+  details?: Record<string, unknown>;
+}): SharedPath[] | null =>
+  error.code === 'shared_paths' && Array.isArray(error.details?.paths)
+    ? (error.details.paths as SharedPath[])
+    : null;
+
+/** The titles of the sessions that changed a shared file, by id where a session has none. */
+export const sharedPathSessions = (file: SharedPath): string =>
+  listText(...file.sessions.map((session) => session.title || session.id));
+
 /** Interface reason of a failed command, followed by the daemon's message. */
-export function failureText(error: { code: string; message: string }): string {
+export function failureText(error: {
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+}): string {
+  // The daemon's message names the input field; the user gets the files and sessions instead.
+  const shared = sharedPaths(error);
+  if (shared)
+    return t(
+      { id: 'data.failure.sharedPaths', defaultMessage: '{reason}: {files}' },
+      {
+        reason: reasonText(error.code),
+        files: listText(
+          ...shared.map((file) =>
+            t(
+              { id: 'data.failure.sharedPath', defaultMessage: '{path} ({sessions})' },
+              { path: file.path, sessions: sharedPathSessions(file) },
+            ),
+          ),
+        ),
+      },
+    );
   // runCommand refreshes the board after a revision conflict, so the next click sends current revisions.
   const text =
     error.code === 'revision_conflict'

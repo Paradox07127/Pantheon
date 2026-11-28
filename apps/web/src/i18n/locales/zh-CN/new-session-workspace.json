@@ -8,6 +8,8 @@
   "sessions.newWorkspace.worktree": "新工作树",
   "sessions.newWorkspace.inPlace": "当前目录",
   "sessions.newWorkspace.folderHeld": "{title} 正在项目目录里改",
+  "sessions.newWorkspace.folderHolders": "正在项目目录里改的会话",
+  "sessions.newWorkspace.folderShared": "和这些会话一起改项目目录。落地时各自只提交自己改过的文件，改到同一个文件时落地要你确认。",
   "sessions.newWorkspace.ahead": "领先上游 {count}",
   "sessions.newWorkspace.uncommitted": "{count, plural, other {# 个没提交的改动}}",
   "sessions.newWorkspace.uncommittedLeft": "新工作树里看不到它们",

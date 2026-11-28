@@ -64,6 +64,7 @@ import {
   shortcutMatches,
   useShortcut,
 } from '../../lib/shortcuts';
+import { listText } from '../../lib/list-text';
 import { scrimFlag } from '../../lib/root-flag';
 import { useShell } from '../../store';
 import { RoutineEditor } from '../project/RoutinesCard';
@@ -239,9 +240,9 @@ export function NewSession(props: {
   const setStart = (next: From | null) =>
     useDrafts.getState().update(key, () => ({ from: next ?? undefined }));
   // Without a choice the daemon picks the project folder, or a worktree while a session writes there.
-  const holder = props.recent.find((s) => s.holds_folder) ?? null;
+  const holders = props.recent.filter((s) => s.holds_folder);
   const workspace: Workspace =
-    pickedWorkspace ?? (start !== null || holder ? 'worktree' : 'in_place');
+    pickedWorkspace ?? (start !== null || holders.length ? 'worktree' : 'in_place');
   const from: From | undefined = workspace === 'worktree' && start !== null ? start : undefined;
   const [branchRead, setBranchRead] = useState<BranchRead | null>(null);
   const [branchFilter, setBranchFilter] = useState('');
@@ -1030,16 +1031,44 @@ export function NewSession(props: {
         </div>
       )}
       {status.state === 'failed' && <span className="tr-why">{status.text}</span>}
-      {holder && pickedWorkspace === undefined && start === null && (
+      {holders.length > 0 && pickedWorkspace === undefined && start === null && (
         <span className="tr-why">
           {t(
             {
               id: 'sessions.newWorkspace.folderHeld',
               defaultMessage: '{title} is writing in the project folder',
             },
-            { title: sessionRow(holder).title },
+            { title: listText(...holders.map((s) => sessionRow(s).title)) },
           )}
         </span>
+      )}
+      {holders.length > 0 && pickedWorkspace === 'in_place' && (
+        <div
+          className="cr-held"
+          role="group"
+          aria-label={t({
+            id: 'sessions.newWorkspace.folderHolders',
+            defaultMessage: 'Sessions changing the project folder',
+          })}
+        >
+          <span className="tr-why">
+            {t({
+              id: 'sessions.newWorkspace.folderShared',
+              defaultMessage:
+                'Changes the project folder together with these sessions. Each lands only the files it changed; landing a file another one changed too asks you first.',
+            })}
+          </span>
+          {holders.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className="btn ghost sm"
+              onClick={() => props.onOpen(s.id)}
+            >
+              {sessionRow(s).title}
+            </button>
+          ))}
+        </div>
       )}
       {(error ?? attachments.error) && (
         <span className="tr-err" role="alert">

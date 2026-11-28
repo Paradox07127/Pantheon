@@ -48,6 +48,7 @@ let command: ReturnType<typeof vi.fn>;
 let query: ReturnType<typeof vi.fn>;
 let head: Record<string, unknown>;
 let keydown: ((e: unknown) => void) | null;
+let opened: string[];
 const held = zh('sessions.newWorkspace.folderHeld').replace('{title}', 'Signature check');
 
 async function mount(recent: readonly WorkbenchSession[] = [running]) {
@@ -58,7 +59,7 @@ async function mount(recent: readonly WorkbenchSession[] = [running]) {
       focus: 0,
       onCreated: () => {},
       recent: [...recent],
-      onOpen: () => {},
+      onOpen: (id: string) => opened.push(id),
       onClose: () => {},
     }),
   );
@@ -119,6 +120,7 @@ beforeEach(() => {
     uncommitted: 0,
   };
   keydown = null;
+  opened = [];
   query = vi.fn(async (method: string) =>
     method === 'project.head'
       ? { ok: true, value: head }
@@ -289,6 +291,36 @@ it('shows a worktree and names the session writing in the folder when the list h
   expect(chip(h)).toBe('Pantheon新工作树main');
   expect(nodes(h.value).some((n) => classed('tr-why')(n) && text(n) === held)).toBe(true);
   expect((await send(h)).workspace).toBe('auto');
+});
+
+it('names every session writing in the folder, and what landing does once the current folder is chosen', async () => {
+  const holders = [
+    { ...running, state: 'idle', workspace_kind: 'in_place', holds_folder: true },
+    {
+      ...running,
+      id: 'session-n',
+      title: 'Edit notes',
+      workspace_kind: 'in_place',
+      holds_folder: true,
+    },
+  ] as WorkbenchSession[];
+  const h = await mount(holders);
+  expect(
+    nodes(h.value).some(
+      (n) =>
+        classed('tr-why')(n) &&
+        text(n) ===
+          zh('sessions.newWorkspace.folderHeld').replace('{title}', 'Signature check, Edit notes'),
+    ),
+  ).toBe(true);
+  pick(h, 'in_place');
+  const group = find(h.value, labelled(zh('sessions.newWorkspace.folderHolders')));
+  expect(text(group)).toContain(zh('sessions.newWorkspace.folderShared'));
+  const names = nodes(group).filter((n) => n.type === 'button');
+  expect(names.map(text)).toEqual(['Signature check', 'Edit notes']);
+  names[1]!.props.onClick();
+  expect(opened).toEqual(['session-n']);
+  expect((await send(h)).workspace).toBe('in_place');
 });
 
 it('names the merge of a session in the project folder Land, and every other one Merge', () => {

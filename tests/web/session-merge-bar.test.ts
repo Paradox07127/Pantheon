@@ -594,6 +594,54 @@ describe('merge dialog', () => {
     expect(named(h.value, 'MergeDialog').props.open).toBe(true);
   });
 
+  it('keeps landing on when another session changed the same files, lists them from the refusal and lands anyway', async () => {
+    const message =
+      'Shared paths: notes.txt (s2: Edit notes). You can land anyway with allow_shared_paths: true.';
+    const shared = preflight({
+      can_merge: false,
+      blocked_reason: 'shared_paths',
+      blocked_message: message,
+    });
+    mock.preflight = shared;
+    bridge.command = vi.fn(async (command: any) => {
+      commands.push(command);
+      return commands.length > 1
+        ? { ok: true, value: {} }
+        : {
+            ok: false,
+            error: {
+              code: 'shared_paths',
+              message,
+              details: {
+                paths: [{ path: 'notes.txt', sessions: [{ id: 's2', title: 'Edit notes' }] }],
+              },
+            },
+          };
+    });
+    const h = bar({ ...listed, workspace_kind: 'in_place', lands: true });
+    const button = merge(h);
+    expect(button.props['aria-disabled']).toBeFalsy();
+    expect(described(h, button)).toBe(zh('data.reason.sharedPaths'));
+    button.props.onClick();
+    await h.flush();
+    const d = dialog(h);
+    reread({ ...shared }, h, d);
+    const confirm = (label: string): ReactElement<any> =>
+      find(d.value, (n) => n.type === 'button' && text(n) === zh(label));
+    expect(confirm('sessions.panel.mergeDialog.land').props.disabled).toBe(false);
+    confirm('sessions.panel.mergeDialog.land').props.onClick();
+    await d.flush();
+    const files = find(d.value, (n) => n.type === 'dl' && text(n).includes('notes.txt'));
+    expect(text(files)).toBe('notes.txtEdit notes');
+    expect(text(d.value)).not.toContain('allow_shared_paths');
+    confirm('sessions.panel.mergeDialog.landAnyway').props.onClick();
+    await d.flush();
+    expect(commands.map((c: any) => c.input)).toEqual([
+      { session_id: 'session-a' },
+      { session_id: 'session-a', allow_shared_paths: true },
+    ]);
+  });
+
   it('turns the merge button off while the session merges', () => {
     const h = bar({ ...listed, state: 'merging' });
     const button = merge(h);

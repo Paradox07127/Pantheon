@@ -148,6 +148,7 @@
   "sessions.panel.mergeDialog.cancel": "取消",
   "sessions.panel.mergeDialog.merge": "合并",
   "sessions.panel.mergeDialog.land": "落地",
+  "sessions.panel.mergeDialog.landAnyway": "仍然落地",
   "sessions.panel.mergeDialog.landTitle": "落地到 {target}",
   "sessions.panel.story.kind.added": "新增",
   "sessions.panel.story.kind.behavior": "行为",

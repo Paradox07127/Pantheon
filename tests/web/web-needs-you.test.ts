@@ -166,9 +166,39 @@ describe('reason text', () => {
       'Supply the current revision',
       `${zh('data.failure.refreshed')}（Supply the current revision）`,
     ],
-  ])('%s', (_, code, message, expected) => {
-    expect(failureText({ code, message })).toBe(expected);
+    [
+      'lists each shared file with the other sessions that changed it, not the daemon message',
+      'shared_paths',
+      'Shared paths: notes.txt (s2: Edit notes). You can land anyway with allow_shared_paths: true.',
+      '别的会话也改了这些文件：notes.txt（Edit notes），app.ts（Edit notes, Fix build）',
+      {
+        paths: [
+          { path: 'notes.txt', sessions: [{ id: 's2', title: 'Edit notes' }] },
+          {
+            path: 'app.ts',
+            sessions: [
+              { id: 's2', title: 'Edit notes' },
+              { id: 's3', title: 'Fix build' },
+            ],
+          },
+        ],
+      },
+    ],
+  ])('%s', (_, code, message, expected, details?: Record<string, unknown>) => {
+    expect(failureText({ code, message, ...(details ? { details } : {}) })).toBe(expected);
   });
+
+  it.each(['en', 'zh-CN'] as const)(
+    'words a busy refusal without naming a turn, since merges, gates and Git also hold things, in %s',
+    (locale) => {
+      setLocaleSync(locale, locale === 'en' ? {} : zhCatalog());
+      try {
+        expect(reasonText('resource_busy')).not.toMatch(/turn|轮/);
+      } finally {
+        setLocaleSync('zh-CN', zhCatalog());
+      }
+    },
+  );
 
   it('explains the landing, session and bridge codes the daemon can return', () => {
     for (const code of [

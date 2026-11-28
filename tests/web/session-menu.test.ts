@@ -349,11 +349,18 @@ describe('session menu in the row and the header', () => {
     expect(tip.props.children.props.disabled).toBe(true);
   });
 
-  it('opens the merge confirmation when the preflight allows it', async () => {
-    preflight = { ...preflight, can_merge: true, blocked_reason: undefined };
+  it.each([
+    ['when the preflight allows it', { can_merge: true, blocked_reason: undefined }],
+    [
+      'whose landing other sessions share files with, which it asks to confirm',
+      { can_merge: false, blocked_reason: 'shared_paths' },
+    ],
+  ])('opens the merge confirmation %s', async (_name, read) => {
+    preflight = { ...preflight, ...read };
     const h = row(listed('ready'));
     menuRoot(h.value).props.onOpenChange(true);
     await h.flush();
+    expect(item(h.value, MERGE_MAIN).props.disabled).toBeFalsy();
     item(h.value, MERGE_MAIN).props.onClick();
     await h.flush();
     const dialog = named(h.value, 'MergeDialog');

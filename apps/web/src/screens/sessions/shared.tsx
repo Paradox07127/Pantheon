@@ -363,7 +363,10 @@ export function useSessionMenu(
     merge: preflight
       ? {
           target: preflight.target_branch,
-          reason: preflight.can_merge ? null : blockedText(preflight.blocked_reason),
+          reason:
+            preflight.can_merge || preflight.blocked_reason === 'shared_paths'
+              ? null
+              : blockedText(preflight.blocked_reason),
         }
       : preflightRead.error
         ? { target: null, reason: preflightRead.error }
