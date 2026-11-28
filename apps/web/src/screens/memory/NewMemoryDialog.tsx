@@ -28,7 +28,8 @@ import { Tip } from '../../components/Tip';
 import { useMemoryQuery } from '../../data/memory';
 import { sendProjectCommand } from '../../data/project-read';
 import { readQuery } from '../../data/workbench-sessions';
-import { currentLocale, t } from '../../i18n';
+import { t } from '../../i18n';
+import { shortDateText } from '../../lib/time-text';
 import { keyText } from '../../lib/shortcuts';
 import { scrimFlag } from '../../lib/root-flag';
 import './new-memory.css';
@@ -351,9 +352,7 @@ function MemoryForm({
     ? t(
         { id: 'memory.new.expires', defaultMessage: 'Expires {date}' },
         {
-          date: new Intl.DateTimeFormat(currentLocale(), { month: 'short', day: 'numeric' }).format(
-            draft.expiresAt - 1,
-          ),
+          date: shortDateText(draft.expiresAt - 1),
         },
       )
     : t({ id: 'memory.new.noExpiry', defaultMessage: 'No expiry' });

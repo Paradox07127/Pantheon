@@ -1,11 +1,10 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import type { MemoryContext } from '../../data/memory-context';
-import { currentLocale, t } from '../../i18n';
+import { t } from '../../i18n';
+import { numberText } from '../../lib/number-text';
 import { scrimFlag } from '../../lib/root-flag';
 import './agent-context.css';
-
-export const numberText = (n: number) => n.toLocaleString(currentLocale());
 
 export const KIND_LABEL = {
   get decision() {

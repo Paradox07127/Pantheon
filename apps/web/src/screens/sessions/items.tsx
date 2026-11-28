@@ -73,6 +73,7 @@ import { InlineApp } from './AppPanels';
 import { showUrl } from './BrowserPanel';
 import { hasBrowser } from './inspector-model';
 import { itemId } from './model';
+import { tokenText } from '../../lib/number-text';
 import { clockText } from '../../lib/time-text';
 import { scrimFlag } from '../../lib/root-flag';
 import { OrchestrationRow } from './orchestration';
@@ -875,7 +876,7 @@ function CompactNotice(props: { event: DaemonEvent; enter: string }) {
         <span>
           {t(
             { id: 'sessions.thread.compactedFrom', defaultMessage: '{tokens} tokens before' },
-            { tokens: before >= 1000 ? `${Math.round(before / 1000)}k` : String(before) },
+            { tokens: tokenText(before) },
           )}
         </span>
       )}

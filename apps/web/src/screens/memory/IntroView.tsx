@@ -10,6 +10,7 @@ import { useBaselineRead } from '../../data/baseline-read';
 import { useBoard } from '../../data/board';
 import { startIntro, useIntroRead, type ProjectIntro } from '../../data/intro-read';
 import { currentLocale, t } from '../../i18n';
+import { numberText } from '../../lib/number-text';
 import { copyText } from '../../lib/clipboard';
 import { listText } from '../../lib/list-text';
 import { useSize } from '../../components/ChartParts';
@@ -33,7 +34,6 @@ const TREEMAP_WIDTH = 480;
 /** A treemap cell lower than this shows no text. */
 const LABEL_MIN = 40;
 
-const count = (n: number) => new Intl.NumberFormat(currentLocale()).format(n);
 const linesText = (n: number) =>
   t(
     { id: 'board.intro.lines', defaultMessage: '{count, plural, one {# line} other {# lines}}' },
@@ -215,7 +215,7 @@ export function Treemap({
             {label && (
               <span className="mono in-t1">
                 <span className="in-cut">{label}</span>
-                <span className="in-n">{count(m.lines)}</span>
+                <span className="in-n">{numberText(m.lines)}</span>
               </span>
             )}
           </button>
@@ -405,7 +405,7 @@ export function IntroView({ projectId }: { projectId: string }) {
                 <div className="in-col">
                   <div className="in-ch">
                     <h3>{t({ id: 'board.intro.features', defaultMessage: 'Features' })}</h3>
-                    <span className="in-n">{count(intro.features.length)}</span>
+                    <span className="in-n">{numberText(intro.features.length)}</span>
                   </div>
                   <ul className="in-gls">
                     {intro.features.map((feature) => (

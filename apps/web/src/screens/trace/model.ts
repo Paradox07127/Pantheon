@@ -7,8 +7,9 @@ import type {
 } from '@pantheon/protocol';
 import type { DaemonEvent } from '../../data/sync';
 import { toolLabel } from '../../data/tool-calls';
-import { currentLocale, t } from '../../i18n';
+import { t } from '../../i18n';
 import { timeAxis } from '../../lib/time-axis';
+import { shortDateText } from '../../lib/time-text';
 
 export type TraceLaneView = ProjectTrace['lanes'][number];
 export type TraceTurn = TraceLaneView['turns'][number];
@@ -964,9 +965,7 @@ export function dayLabel(day: string): string {
 /** A local day for screen readers, such as 11月11日 or Nov 11. */
 export function dayName(day: string): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-  return new Intl.DateTimeFormat(currentLocale(), { month: 'short', day: 'numeric' }).format(
-    new Date(y, m - 1, d),
-  );
+  return shortDateText(new Date(y, m - 1, d));
 }
 
 /** A lane picked for the analysis. */

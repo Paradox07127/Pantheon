@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BridgeResult, DesktopBridge } from '@pantheon/protocol';
-import { currentLocale, t } from '../i18n';
+import { t } from '../i18n';
+import { numberText } from '../lib/number-text';
 import { useBoard } from './board';
 import { listedTitle } from '../lib/daemon-text';
 import { listText } from '../lib/list-text';
@@ -47,7 +48,7 @@ export function contextShare(payload: unknown): ContextShare | null {
 function usageText(payload: unknown): string {
   const n = (key: string) => {
     const value = number(field(payload, key));
-    return value === null ? '—' : value.toLocaleString(currentLocale());
+    return value === null ? '—' : numberText(value);
   };
   const context = contextShare(payload);
   const cost = number(field(payload, 'cost_usd'));
@@ -84,7 +85,7 @@ function usageText(payload: unknown): string {
             context?.ratio != null
               ? `${Math.round(context.ratio * 100)}%`
               : context
-                ? context.used.toLocaleString(currentLocale())
+                ? numberText(context.used)
                 : '—',
         },
       ),

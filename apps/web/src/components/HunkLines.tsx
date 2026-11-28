@@ -1,6 +1,6 @@
 import type { DiffHunk } from '@pantheon/protocol';
-import { useCopyButton } from '../../../components/IdText';
-import { t } from '../../../i18n';
+import { useCopyButton } from './IdText';
+import { t } from '../i18n';
 
 export function CommandLine({ command }: { command: string }) {
   const copy = useCopyButton({

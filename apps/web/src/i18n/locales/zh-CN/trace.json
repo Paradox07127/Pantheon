@@ -32,6 +32,7 @@
   "trace.stat.modelCalls": "模型调用",
   "trace.stat.toolCalls": "工具调用",
   "trace.stat.commits": "提交",
+  "trace.read.label": "Trace",
   "trace.read.commits": "提交记录",
   "trace.indexing": "索引进度",
   "trace.stat.sessions": "会话",

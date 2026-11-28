@@ -3,16 +3,12 @@ import type { ProjectIntro } from '@pantheon/domain';
 import { ProjectMonogram } from '../../components/ProjectMonogram';
 import { Tip } from '../../components/Tip';
 import { ageText } from '../../data/needs-you';
-import { currentLocale, t } from '../../i18n';
+import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
+import { percentText } from '../../lib/number-text';
 import { SourceRef } from './IntroView';
 import { languageParts } from './intro-model';
 import './memory-overview.css';
-
-const percent = (share: number) =>
-  new Intl.NumberFormat(currentLocale(), { style: 'percent', maximumFractionDigits: 1 }).format(
-    share,
-  );
 
 /** Who the project is: its name, what it does, where it stands and what it is written in. */
 export function ProjectProfile({
@@ -104,7 +100,9 @@ export function ProjectProfile({
                 id: 'memory.overview.languages.label',
                 defaultMessage: 'Lines by language: {list}',
               },
-              { list: listText(...parts.map((p) => `${partName(p.name)} ${percent(p.share)}`)) },
+              {
+                list: listText(...parts.map((p) => `${partName(p.name)} ${percentText(p.share)}`)),
+              },
             )}
           >
             {parts.map((p, i) => (
@@ -120,7 +118,7 @@ export function ProjectProfile({
               <li key={p.name ?? ''}>
                 <span className="mo-pf-dot" data-k={p.name === null ? 'other' : i + 1} />
                 <span className="mo-pf-cut">{partName(p.name)}</span>
-                <span className="mo-pf-n">{percent(p.share)}</span>
+                <span className="mo-pf-n">{percentText(p.share)}</span>
               </li>
             ))}
           </ul>

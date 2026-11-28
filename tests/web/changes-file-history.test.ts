@@ -71,7 +71,7 @@ import { CommitAttribution } from '@/screens/changes/CommitAttribution';
 import { CommitDetail } from '@/screens/changes/CommitDetail';
 import { CommitHistory } from '@/screens/changes/CommitHistory';
 import { FileHistory } from '@/screens/changes/FileHistory';
-import { HunkLines } from '@/screens/sessions/story/parts';
+import { HunkLines } from '@/components/HunkLines';
 import { zh, zhf } from './i18n-setup.js';
 
 const readHooks = await vi.importActual<typeof import('@/data/repo')>('@/data/repo');

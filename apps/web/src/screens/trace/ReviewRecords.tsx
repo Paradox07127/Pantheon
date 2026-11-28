@@ -17,8 +17,9 @@ import { RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { runCommand } from '../../data/commands';
 import { useMemoryView } from '../../data/memory-view';
 import { reasonText } from '../../data/needs-you';
-import { currentLocale, t } from '../../i18n';
+import { t } from '../../i18n';
 import { useShell } from '../../store';
+import { numberText } from '../../lib/number-text';
 import { dayText, durationText } from '../../lib/time-text';
 
 import { FINDING_ICONS, runtimeFindingTitle } from './FindingDetail';
@@ -42,8 +43,6 @@ const outcomeText = (outcome: Outcome) =>
     },
     { outcome },
   );
-
-const numberText = (value: number) => new Intl.NumberFormat(currentLocale()).format(value);
 
 /** The window's start, then its end without the day when it ends on the day it starts. */
 function windowText(from: number, to: number, now: number): string {

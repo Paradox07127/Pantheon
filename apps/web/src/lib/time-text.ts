@@ -73,6 +73,11 @@ export function clockText(at: number, opts?: { seconds?: boolean }): string {
   }).format(at);
 }
 
+/** A day as a short month and day, such as Nov 11. */
+export function shortDateText(at: number | Date): string {
+  return dateFormat({ month: 'short', day: 'numeric' }).format(at);
+}
+
 /** The one date text: today and yesterday by name, then the day, with the year before this one. */
 export function dayText(at: number, now: number, opts?: { time?: boolean }): string {
   const day = new Date(at);

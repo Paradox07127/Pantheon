@@ -8,7 +8,7 @@ import { shortSha } from '../../data/format';
 import { ageText, useNow } from '../../data/needs-you';
 import { useRepoCommitAfter, useRepoCommitDiff, useRepoLog } from '../../data/repo';
 import { t } from '../../i18n';
-import { HunkLines } from '../sessions/story/parts';
+import { HunkLines } from '../../components/HunkLines';
 import { diffCells, fileBars } from './ChangedFiles';
 import { CommitAttribution } from './CommitAttribution';
 import { FileHistory } from './FileHistory';

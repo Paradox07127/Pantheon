@@ -949,7 +949,7 @@ function TraceView({
             shownTrace &&
             (trace.error || !traceReading || traceSlow) && (
               <ReadStatus
-                label="Trace"
+                label={t({ id: 'trace.read.label', defaultMessage: 'Trace' })}
                 {...trace}
                 stale={trace.stale || !trace.data}
                 readAt={trace.readAt ?? kept?.readAt}

@@ -6,7 +6,7 @@ import { Failure, Skeleton } from '../../components/PanelBoundary';
 import { Select } from '../../components/Select';
 import { useRepoBranches, useRepoCompare, type RepoCompare } from '../../data/repo';
 import { t } from '../../i18n';
-import { HunkLines } from '../sessions/story/parts';
+import { HunkLines } from '../../components/HunkLines';
 import { diffCells, fileBars } from './ChangedFiles';
 import './branch-compare.css';
 

@@ -17,6 +17,7 @@ import {
 import { useBackends } from '../../data/backends';
 import { runCommand } from '../../data/commands';
 import { ageText, failureText, useNow } from '../../data/needs-you';
+import { NO_BRIDGE } from '../../data/workbench-sessions';
 import { useRuntimeModels, type ModelsState } from '../../data/runtime-models';
 import {
   listedRuntime,
@@ -41,7 +42,7 @@ const loginRuntime = (runtime: string): runtime is LoginRuntime =>
 export const logIn = async (runtime: LoginRuntime): Promise<BridgeResult<void>> =>
   window.pantheon
     ? await window.pantheon.runtimeLogin(runtime).catch(ipcFailure)
-    : { ok: false, error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' } };
+    : { ok: false, error: NO_BRIDGE };
 
 /** The mounted page's check, and whether one it ran has not answered yet. */
 const useRecheck = create<{ run: (() => void) | null; busy: boolean }>(() => ({

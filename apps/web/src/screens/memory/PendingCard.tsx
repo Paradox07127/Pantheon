@@ -7,7 +7,7 @@ import type { BudgetRefusal } from '../../data/memory-context';
 import { t } from '../../i18n';
 import { diffLines } from '../../lib/text-diff';
 import { dayText } from '../../lib/time-text';
-import { numberText } from './AgentContextDialog';
+import { numberText } from '../../lib/number-text';
 import { versionNumbers } from './EntryActions';
 import { kindIcon } from './memory-kind';
 import './entry-actions.css';

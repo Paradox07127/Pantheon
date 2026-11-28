@@ -17,7 +17,7 @@ import { elapsedText } from '../../data/transcript';
 import { currentLocale, t } from '../../i18n';
 import { shortcutKeys } from '../../lib/shortcuts';
 import { useShell } from '../../store';
-import { tokenText } from '../../lib/number-text';
+import { percentText, tokenText } from '../../lib/number-text';
 import { CallDetail } from './CallDetail';
 import { CallTable } from './CallTable';
 import {
@@ -89,11 +89,6 @@ const traceFailure = (summary: string, errors: string[]): string =>
         },
       )
     : summary;
-
-const percentText = (share: number) =>
-  new Intl.NumberFormat(currentLocale(), { style: 'percent', maximumFractionDigits: 1 }).format(
-    share,
-  );
 
 const clock = (at: number) =>
   new Intl.DateTimeFormat(currentLocale(), {
@@ -415,9 +410,14 @@ export function RunsView({
             : t({ id: 'runs.page.nowLabel', defaultMessage: 'Sessions running now' })
         }
       >
-        {history && <ReadStatus label="Trace" {...past.trace} />}
+        {history && (
+          <ReadStatus
+            label={t({ id: 'trace.read.label', defaultMessage: 'Trace' })}
+            {...past.trace}
+          />
+        )}
         <ReadStatus
-          label="Trace"
+          label={t({ id: 'trace.read.label', defaultMessage: 'Trace' })}
           stale={spans.stale}
           loading={spans.loading}
           error={

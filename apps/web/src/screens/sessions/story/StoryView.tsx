@@ -13,7 +13,7 @@ import { IdText } from '../../../components/IdText';
 import { Tip } from '../../../components/Tip';
 import { revertPatch } from '../../../data/change-story';
 import { cardFindings, cardLines, pointFacts, type LandedPoint } from './model';
-import { CommandLine, HunkLines } from './parts';
+import { CommandLine, HunkLines } from '../../../components/HunkLines';
 import { StoryDiagram } from './StoryDiagram';
 import { t } from '../../../i18n';
 import { EmptyState } from '../../../components/EmptyState';
