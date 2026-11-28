@@ -9,6 +9,7 @@ import {
   proseItems,
   type SeenCursor,
 } from './project-brief.js';
+import { askSummarizer } from './summarizer.js';
 import { projectOverBudget } from './workflow-policy.js';
 
 /** One brief item as the side model reads it, under the key its sentences cite it by. */
@@ -83,15 +84,9 @@ function briefProsePrompt(facts: BriefFact[]): string {
  * items do not give is dropped, and so is one past the length; undefined when the reply is no such JSON.
  */
 function checkBriefProse(
-  reply: string,
+  value: unknown,
   facts: BriefFact[],
 ): ProjectBriefProse['sentences'] | undefined {
-  let value: unknown;
-  try {
-    value = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
-  } catch {
-    return;
-  }
   const sentences = (value as { sentences?: unknown } | null)?.sentences;
   if (!Array.isArray(sentences)) return;
   const kept: ProjectBriefProse['sentences'] = [];
@@ -138,19 +133,9 @@ export function writeBriefProse(
   started.add(key);
   const facts = briefFacts(ctx, projectId, proseItems(brief.items));
   const prompt = briefProsePrompt(facts);
-  const controller = new AbortController();
-  let timer: NodeJS.Timeout | undefined;
-  void Promise.race([
-    Promise.resolve().then(() => summarizer(prompt, controller.signal)),
-    new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        controller.abort();
-        reject(new Error(`timed out after ${PROSE_TIMEOUT_MS} ms`));
-      }, PROSE_TIMEOUT_MS);
-    }),
-  ])
-    .then((reply) => {
-      const sentences = checkBriefProse(reply.text, facts);
+  void askSummarizer(summarizer, prompt, PROSE_TIMEOUT_MS)
+    .then(({ reply, value }) => {
+      const sentences = checkBriefProse(value, facts);
       if (!sentences?.length) throw new Error('the reply held no cited sentence');
       if (ctx.closing) return;
       ctx.store.transaction(() => {
@@ -184,8 +169,7 @@ export function writeBriefProse(
       console.error(
         `No brief prose for project ${projectId}: ${error instanceof Error ? error.message : String(error)}`,
       ),
-    )
-    .finally(() => clearTimeout(timer));
+    );
   return true;
 }
 

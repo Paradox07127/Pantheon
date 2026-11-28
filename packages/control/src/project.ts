@@ -731,7 +731,7 @@ export const projectHandlers: Handlers = {
       { removed_at: next.removed_at },
       c.command_id,
     );
-    ctx.store.db.prepare('DELETE FROM project_intros WHERE project_id=?').run(project.id);
+    ctx.store.deleteProjectIntro(project.id);
     releaseIdleConversations(ctx, project.id);
     return next;
   },

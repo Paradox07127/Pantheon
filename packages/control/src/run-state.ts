@@ -3,6 +3,9 @@ import type { BoardActivity, WorkbenchSession } from '@pantheon/protocol';
 import type { ControlContext } from './context.js';
 import { longBackground, PROGRESS_KINDS, turnActivity, type TurnActivity } from './progress.js';
 
+/** How long a change story session may run before it fails. */
+export const STORY_WALL_TIME_MS = 30 * 60 * 1000;
+
 type Run = NonNullable<WorkbenchSession['run']>;
 type Wait = NonNullable<Run['wait']>;
 

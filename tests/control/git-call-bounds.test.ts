@@ -11,7 +11,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { sourcing } from '../../packages/control/dist/baseline.js';
+import { sourcing } from '../../packages/control/dist/sources.js';
 import { protectionList } from '../../packages/control/dist/protection.js';
 
 const cleanups: (() => void)[] = [];

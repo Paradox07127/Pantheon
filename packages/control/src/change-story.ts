@@ -27,6 +27,8 @@ import {
   type Handlers,
 } from './context.js';
 import { runtime } from './admission.js';
+import { STORY_WALL_TIME_MS } from './run-state.js';
+import { openSideSession } from './session-wake.js';
 import { runGit, type GitResult } from './git.js';
 import { checkedSource } from './source-git.js';
 import { rangeDiffWithSyncBounds, sessionRangeAsync, type DiffRange } from './landing-diff.js';
@@ -34,7 +36,6 @@ import { cardPatch, checkStory } from './change-story-check.js';
 import { renderStoryBrief } from './change-story-brief.js';
 import { storyContext } from './change-story-evidence.js';
 
-export const STORY_WALL_TIME_MS = 30 * 60 * 1000;
 const BRIEF_BOUND = 400000;
 
 // A path or message with spaces or quotes must reach git as one argument when pasted into a shell.
@@ -168,43 +169,6 @@ async function outdated(
   return (await cache.get(key)!) !== saved;
 }
 
-function createStorySession(
-  ctx: ControlContext,
-  project: Project,
-  storyId: string,
-  runtimeName: string,
-  brief: string,
-): Session {
-  runtime(ctx, runtimeName, 'reviewer');
-  const session: Session = {
-    id: id(),
-    revision: 1,
-    project_id: project.id,
-    runtime: runtimeName,
-    device_id: 'local',
-    state: 'running',
-    turn_count: 1,
-    change_story: { story_id: storyId },
-  };
-  ctx.store.insert('sessions', session);
-  const turn: SessionTurn = {
-    id: id(),
-    revision: 1,
-    project_id: project.id,
-    session_id: session.id,
-    model: session.reported_model ?? session.requested_model ?? null,
-    input: brief,
-    kind: 'send',
-    delivery: 'pending',
-    state: 'queued',
-  };
-  ctx.store.insert('session_turns', turn);
-  ctx.store.enqueue('session.turn', { turn_id: turn.id });
-  ctx.store.event('session.opened', session, project.id, { purpose: 'change_story' });
-  ctx.store.event('turn.queued', turn, project.id, { purpose: 'change_story' });
-  return session;
-}
-
 function boundStory(ctx: ControlContext, p: Principal, storyId: string, action: string) {
   const story = ctx.store.must<ChangeStory>('change_stories', storyId);
   projectAccess(ctx, p, story.project_id, action);
@@ -295,7 +259,10 @@ function startStory(
   }
   const runtimes = [...ctx.adapters.keys()];
   const runtimeName = runtimes.includes('claude') ? 'claude' : runtimes[0]!;
-  const session = createStorySession(ctx, project, base.id, runtimeName, brief);
+  runtime(ctx, runtimeName, 'reviewer');
+  const session = openSideSession(ctx, project, 'change_story', runtimeName, brief, {
+    change_story: { story_id: base.id },
+  });
   const story: ChangeStory = {
     ...base,
     state: 'running',

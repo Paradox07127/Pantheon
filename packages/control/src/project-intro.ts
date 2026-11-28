@@ -1,7 +1,6 @@
 import path from 'node:path';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import {
-  id,
   requireThat,
   type Principal,
   type Project,
@@ -20,7 +19,9 @@ import {
   type ControlContext,
   type Preparers,
 } from './context.js';
-import { baselineRuntime, sourceReasons } from './baseline.js';
+import { baselineRuntime } from './baseline.js';
+import { sourceReasons } from './sources.js';
+import { openSideSession } from './session-wake.js';
 import { collectTextCounts, READ_LIMIT } from './baseline-facts.js';
 import { measureCodeDeps } from './code-deps.js';
 import { runtime } from './admission.js';
@@ -230,32 +231,16 @@ export const projectIntroPreparers: Preparers = {
     );
     return (ctx, p, c) => {
       const { project, runtimeName } = startTarget(ctx, p, c);
-      const session: Session = {
-        id: id(),
-        revision: 1,
-        project_id: project.id,
-        runtime: runtimeName,
-        device_id: 'local',
-        state: 'running',
-        turn_count: 1,
-        intro: true,
-      };
-      ctx.store.insert('sessions', session);
-      const turn: SessionTurn = {
-        id: id(),
-        revision: 1,
-        project_id: project.id,
-        session_id: session.id,
-        model: session.reported_model ?? session.requested_model ?? null,
-        input: renderIntroBrief(project, counts, ctx.store.projectIntro(project.id), deps),
-        kind: 'send',
-        delivery: 'pending',
-        state: 'queued',
-      };
-      ctx.store.insert('session_turns', turn);
-      ctx.store.enqueue('session.turn', { turn_id: turn.id });
-      ctx.store.event('session.opened', session, project.id, { purpose: 'intro' }, c.command_id);
-      ctx.store.event('turn.queued', turn, project.id, { purpose: 'intro' }, c.command_id);
+      const session = openSideSession(
+        ctx,
+        project,
+        'intro',
+        runtimeName,
+        renderIntroBrief(project, counts, ctx.store.projectIntro(project.id), deps),
+        { intro: true },
+        {},
+        c.command_id,
+      );
       return { session_id: session.id };
     };
   },

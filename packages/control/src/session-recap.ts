@@ -3,6 +3,7 @@ import type { SessionRecappedPayload } from '@pantheon/protocol';
 import { readAppSettings } from './app-settings.js';
 import type { ControlContext } from './context.js';
 import { onDevice } from './remote-workspace.js';
+import { askSummarizer } from './summarizer.js';
 import { projectOverBudget } from './workflow-policy.js';
 
 /** One prompt to a model that uses no tools; resolves to its reply and stops once aborted. */
@@ -68,16 +69,10 @@ function waitingFacts(approval: Approval): string {
 
 const cut = (text: string, max: number) => [...text.trim()].slice(0, max).join('');
 
-/** The recap fields of the reply, cut to their lengths; undefined when the reply is no such JSON. */
+/** The recap fields of the reply's JSON, cut to their lengths; undefined when it is no such JSON. */
 function parseRecap(
-  text: string,
+  value: unknown,
 ): Pick<SessionRecap, 'headline' | 'needs_you' | 'happened'> | undefined {
-  let value: unknown;
-  try {
-    value = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-  } catch {
-    return;
-  }
   if (!value || typeof value !== 'object') return;
   const { headline, needs_you, happened } = value as Record<string, unknown>;
   if (typeof headline !== 'string' || typeof happened !== 'string') return;
@@ -134,19 +129,9 @@ export function recapSession(
   const { since } = ctx.store.db
     .prepare('SELECT coalesce(max(sequence), 0) AS since FROM events WHERE aggregate_id=?')
     .get(session.id) as { since: number };
-  const controller = new AbortController();
-  let timer: NodeJS.Timeout | undefined;
-  void Promise.race([
-    Promise.resolve().then(() => summarizer(prompt, controller.signal)),
-    new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        controller.abort();
-        reject(new Error(`timed out after ${RECAP_TIMEOUT_MS} ms`));
-      }, RECAP_TIMEOUT_MS);
-    }),
-  ])
-    .then((reply) => {
-      const fields = parseRecap(reply.text);
+  void askSummarizer(summarizer, prompt, RECAP_TIMEOUT_MS)
+    .then(({ reply, value }) => {
+      const fields = parseRecap(value);
       if (!fields) throw new Error('the reply was no recap JSON');
       if (ctx.closing || overtaken(ctx, session.id, since)) return;
       ctx.store.transaction(() => {
@@ -169,6 +154,5 @@ export function recapSession(
       console.error(
         `No recap for session ${session.id}: ${error instanceof Error ? error.message : String(error)}`,
       ),
-    )
-    .finally(() => clearTimeout(timer));
+    );
 }

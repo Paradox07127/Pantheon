@@ -63,7 +63,7 @@ import { agentEvent, saveSessionHandle, stopSession, turnDelivery } from './agen
 import { loseSessionApprovals } from './approvals.js';
 import { REVIEW_WALL_TIME_MS, reviewerDirectory, settleReview } from './review.js';
 import { BASELINE_WALL_TIME_MS } from './baseline.js';
-import { STORY_WALL_TIME_MS } from './change-story.js';
+import { STORY_WALL_TIME_MS } from './run-state.js';
 import { confirmTermination } from './process.js';
 import { captureCheckpoint } from './checkpoint.js';
 import {

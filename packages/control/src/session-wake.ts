@@ -1,4 +1,4 @@
-import { DomainError, type Project, type Session, type SessionTurn } from '@pantheon/domain';
+import { DomainError, id, type Project, type Session, type SessionTurn } from '@pantheon/domain';
 import { insert, type ControlContext } from './context.js';
 import { acceptInput, queuedTurn } from './session.js';
 import { projectOverBudget } from './workflow-policy.js';
@@ -111,4 +111,37 @@ export function queueTurn(
   insert(ctx, 'session_turns', turn, 'turn.queued', session.project_id, cause);
   ctx.store.event('session.turn.delivery', turn, turn.project_id, { delivery: 'pending' }, cause);
   return turn;
+}
+
+/** Opens a session of Pantheon's own, bound to what it works on, with the brief as its one queued turn. */
+export function openSideSession(
+  ctx: ControlContext,
+  project: Project,
+  purpose: 'baseline' | 'change_story' | 'intro',
+  runtimeName: string,
+  brief: string,
+  binding: Pick<Session, 'baseline' | 'change_story' | 'intro'>,
+  choice: { model?: string; effort?: Session['requested_effort'] } = {},
+  cause?: string,
+): Session {
+  const session: Session = {
+    id: id(),
+    revision: 1,
+    project_id: project.id,
+    runtime: runtimeName,
+    device_id: 'local',
+    state: 'running',
+    turn_count: 1,
+    ...binding,
+    ...(choice.model !== undefined && { requested_model: choice.model }),
+    ...(choice.effort !== undefined && { requested_effort: choice.effort }),
+  };
+  ctx.store.insert('sessions', session);
+  const turn = queuedTurn(session, brief, 'send');
+  ctx.store.insert('session_turns', turn);
+  ctx.store.enqueue('session.turn', { turn_id: turn.id });
+  // The events carry the purpose, not the rows, so insert() does not fit here.
+  ctx.store.event('session.opened', session, project.id, { purpose }, cause);
+  ctx.store.event('turn.queued', turn, project.id, { purpose }, cause);
+  return session;
 }

@@ -716,6 +716,11 @@ export class Store {
       ).run(intro.project_id, JSON.stringify(intro)),
     );
   }
+  deleteProjectIntro(projectId: string): void {
+    this.write(undefined, () =>
+      this.statement('DELETE FROM project_intros WHERE project_id=?').run(projectId),
+    );
+  }
   event(
     kind: string,
     entity: Entity,
