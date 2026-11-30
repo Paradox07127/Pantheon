@@ -54,7 +54,7 @@ vi.mock('@/components/Sidebar', async () => {
 });
 vi.mock('@/components/TopBar', () => ({ TopBar: () => null }));
 vi.mock('@/components/Shortcuts', () => ({ ShortcutSheet: () => null }));
-vi.mock('@/components/Toast', () => ({ Toasts: () => null }));
+vi.mock('@/components/Toast', () => ({ Toasts: () => null, toast: vi.fn() }));
 vi.mock('@/components/WindowControls', () => ({
   WindowControls: (props: { onSearch: () => void }) => {
     seen.controls = props;

@@ -9,6 +9,7 @@ import { useDevices } from '../../data/devices';
 import { useSessionMcpServers } from '../../data/extensions';
 import { useFactsRead } from '../../data/facts-read';
 import { useFeedback } from '../../data/feedback';
+import { writeStorage } from '../../data/local-storage';
 import { contextShare } from '../../data/logs';
 import { useRuntimeStatus } from '../../data/runtime-status';
 import { useSessionDisplay } from '../../data/session-display';
@@ -222,9 +223,7 @@ export function SessionCard(props: {
     return null;
   const fold = () => {
     setFolded(!folded);
-    try {
-      localStorage.setItem(foldKey(props.sessionId), folded ? 'open' : 'folded');
-    } catch {}
+    writeStorage(foldKey(props.sessionId), folded ? 'open' : 'folded');
   };
   const separator = t({ id: 'sessions.parts.separator', defaultMessage: ', ' });
   const overview = t({ id: 'sessions.overview.title', defaultMessage: 'Overview' });

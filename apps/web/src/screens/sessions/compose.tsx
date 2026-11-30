@@ -33,6 +33,7 @@ import {
   type SkillRef,
 } from '../../data/drafts';
 import { useFeedback, withFeedback, type FeedbackItem } from '../../data/feedback';
+import { readStorage, reportStorageFailure, writeStorage } from '../../data/local-storage';
 import { getLook } from '../../data/layout';
 import { failureText, reasonText, type Availability } from '../../data/needs-you';
 import { searchFiles, useSkills } from '../../data/runtime-models';
@@ -727,28 +728,33 @@ const placed = (list: readonly QueuedMessage[], message: QueuedMessage) => {
 
 function loadQueues(): Record<string, readonly QueuedMessage[]> {
   const queued: Record<string, readonly QueuedMessage[]> = {};
+  let keys: (string | null)[];
   try {
-    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
-    for (const key of keys) {
-      if (!key?.startsWith(QUEUE_STORED)) continue;
-      const raw = localStorage.getItem(key);
-      const whole = readQueue(raw);
-      const stored = whole
-        ? whole.map((message, i) => ({
-            key: `${key}.${i}`,
-            at: i,
-            session: key.slice(QUEUE_STORED.length),
-            message,
-          }))
-        : [readStored(key, raw)].flatMap((one) => one ?? []);
-      for (const { key, at, session, message } of stored) {
-        setPlace(message, key, at);
-        queued[session] = placed(queued[session] ?? NONE, message);
-        if (whole) localStorage.setItem(key, JSON.stringify({ session, at, message }));
-      }
-      if (whole) localStorage.removeItem(key);
+    keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+  } catch {
+    reportStorageFailure();
+    return queued;
+  }
+  for (const key of keys) {
+    if (!key?.startsWith(QUEUE_STORED)) continue;
+    const raw = readStorage(key);
+    const whole = readQueue(raw);
+    const stored = whole
+      ? whole.map((message, i) => ({
+          key: `${key}.${i}`,
+          at: i,
+          session: key.slice(QUEUE_STORED.length),
+          message,
+        }))
+      : [readStored(key, raw)].flatMap((one) => one ?? []);
+    let written = true;
+    for (const { key, at, session, message } of stored) {
+      setPlace(message, key, at);
+      queued[session] = placed(queued[session] ?? NONE, message);
+      if (whole) written = writeStorage(key, JSON.stringify({ session, at, message })) && written;
     }
-  } catch {}
+    if (whole && written) writeStorage(key, null);
+  }
   return queued;
 }
 
@@ -773,18 +779,12 @@ export const useQueued = create<QueuedMessages>()((set, get) => {
     if (!places.has(message))
       setPlace(message, QUEUE_STORED + crypto.randomUUID(), Math.max(Date.now(), latest + 1));
     const { key, at } = places.get(message)!;
-    try {
-      localStorage.setItem(key, JSON.stringify({ session: id, at, message }));
-      unstored.delete(message);
-    } catch {
-      unstored.add(message);
-    }
+    if (writeStorage(key, JSON.stringify({ session: id, at, message }))) unstored.delete(message);
+    else unstored.add(message);
   };
   const unstore = (message: QueuedMessage) => {
-    try {
-      const place = places.get(message);
-      if (place) localStorage.removeItem(place.key);
-    } catch {}
+    const place = places.get(message);
+    if (place) writeStorage(place.key, null);
   };
   return {
     queued: loadQueues(),
@@ -810,7 +810,9 @@ export const useQueued = create<QueuedMessages>()((set, get) => {
       let taken = false;
       try {
         taken = !!place && !unstored.has(first) && localStorage.getItem(place.key) === null;
-      } catch {}
+      } catch {
+        reportStorageFailure();
+      }
       unstore(first);
       put(id, rest);
       return taken ? undefined : first;

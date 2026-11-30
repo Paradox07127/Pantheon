@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { BoardSnapshot } from '@pantheon/protocol';
+import { reportStorageFailure, writeStorage } from './local-storage';
 import { visibleProjects } from './projects';
 
 type Project = BoardSnapshot['projects'][number];
@@ -22,7 +23,9 @@ export function readCurrentProjectId(storage?: Pick<Storage, 'getItem'>): string
 export function writeCurrentProjectId(project_id: string, storage?: Pick<Storage, 'setItem'>) {
   try {
     (storage ?? localStorage).setItem(CURRENT_PROJECT_KEY, project_id);
-  } catch {}
+  } catch {
+    reportStorageFailure();
+  }
 }
 
 interface CurrentProjectState {
@@ -40,9 +43,7 @@ export const useCurrentProject = create<CurrentProjectState>((set) => ({
   },
   clear: () => {
     if (windowProjectId()) return;
-    try {
-      localStorage.removeItem(CURRENT_PROJECT_KEY);
-    } catch {}
+    writeStorage(CURRENT_PROJECT_KEY, null);
     set({ projectId: null });
   },
 }));

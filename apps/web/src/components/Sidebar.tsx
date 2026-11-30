@@ -28,6 +28,7 @@ import {
 import { useBoard } from '../data/board';
 import { useProjectChanges } from '../data/changes';
 import { runCommand } from '../data/commands';
+import { writeStorage } from '../data/local-storage';
 import { saveLayout, setLayout, SIDEBAR, sidebarDrag, useLayout } from '../data/layout';
 import { failureText, useNow, type NeedsYouState } from '../data/needs-you';
 import { projectIdle, sortProjects, useProjectsSummary } from '../data/projects-summary';
@@ -120,9 +121,7 @@ function useSessionView(projectId: string | null) {
   const change = (view: SessionListView) => {
     setStored({ projectId, view });
     if (!projectId) return;
-    try {
-      localStorage.setItem(VIEW_KEY + projectId, JSON.stringify(view));
-    } catch {}
+    writeStorage(VIEW_KEY + projectId, JSON.stringify(view));
   };
   return [stored.view, change] as const;
 }

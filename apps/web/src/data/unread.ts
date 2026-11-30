@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import { useShell } from '../store';
+import { writeStorage } from './local-storage';
 
 interface SeenRecord {
   seen_at: string;
@@ -49,9 +50,7 @@ function update(projectId: string | null, change: (records: SeenRecords) => Seen
   const next = change(records);
   if (next === records) return;
   known.set(projectId, next);
-  try {
-    localStorage.setItem(KEY + projectId, JSON.stringify(next));
-  } catch {}
+  writeStorage(KEY + projectId, JSON.stringify(next));
   version++;
   for (const run of subscribers) run();
 }

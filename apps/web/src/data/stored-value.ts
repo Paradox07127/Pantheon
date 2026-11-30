@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { writeStorage } from './local-storage';
 
 interface StoredValue<T> {
   get: () => T;
@@ -46,11 +47,7 @@ export function storedValue<T>({
   const get = () => value;
   const set = (next: T) => {
     value = next;
-    try {
-      const text = write(next);
-      if (text === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, text);
-    } catch {}
+    writeStorage(key, write(next));
     notify();
   };
   const followStorage = () => {

@@ -14,6 +14,7 @@ import { Clip } from '../../components/Clip';
 import { EmptyState } from '../../components/EmptyState';
 import { Failure, Skeleton } from '../../components/PanelBoundary';
 import { shortSha } from '../../data/format';
+import { writeStorage } from '../../data/local-storage';
 import { ageText, useNow } from '../../data/needs-you';
 import { useRepoLog } from '../../data/repo';
 import { t } from '../../i18n';
@@ -48,10 +49,7 @@ function usePickedCommit(projectId: string | null) {
   const choose = (sha: string | null) => {
     setStored({ projectId, sha });
     if (!projectId) return;
-    try {
-      if (sha) localStorage.setItem(PICKED_KEY + projectId, sha);
-      else localStorage.removeItem(PICKED_KEY + projectId);
-    } catch {}
+    writeStorage(PICKED_KEY + projectId, sha || null);
   };
   return [stored.sha, choose] as const;
 }

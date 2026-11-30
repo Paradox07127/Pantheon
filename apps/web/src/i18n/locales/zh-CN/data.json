@@ -205,5 +205,6 @@
   "data.reason.outsideWorktreeWrite": "会话在工作树外写了文件",
   "data.transcript.busy.archived": "会话已归档，恢复后才能发送或插话",
   "data.reason.projectOverBudget": "项目用完了 token 预算",
-  "data.reason.settingProposed": "主 agent 提议改一项设置"
+  "data.reason.settingProposed": "主 agent 提议改一项设置",
+  "data.storage.unavailable": "本窗口无法写入本机存储，这里的改动只保留到窗口关闭。"
 }

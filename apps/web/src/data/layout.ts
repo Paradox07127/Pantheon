@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { writeStorage } from './local-storage';
 
 export const LAYOUT_KEY = 'pantheon.layout.v1';
 export const APPEARANCE_KEY = 'pantheon.appearance.v1';
@@ -112,9 +113,7 @@ export function setLayout(patch: Partial<Layout> | ((now: Layout) => Partial<Lay
 }
 
 export function saveLayout() {
-  try {
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
-  } catch {}
+  writeStorage(LAYOUT_KEY, JSON.stringify(layout));
 }
 
 export function resetLayout() {
@@ -122,10 +121,8 @@ export function resetLayout() {
   sizeChanges++;
   changed();
   saveLayout();
-  try {
-    localStorage.removeItem(PANEL_WIDTHS_KEY);
-    localStorage.removeItem(TERMINAL_HEIGHT_KEY);
-  } catch {}
+  writeStorage(PANEL_WIDTHS_KEY, null);
+  writeStorage(TERMINAL_HEIGHT_KEY, null);
 }
 
 export function foldAll() {
@@ -221,9 +218,7 @@ export const getAppearance = () => appearance;
 export function setAppearance(patch: Partial<Appearance>) {
   appearance = { ...appearance, ...patch };
   changed();
-  try {
-    localStorage.setItem(APPEARANCE_KEY, JSON.stringify(appearance));
-  } catch {}
+  writeStorage(APPEARANCE_KEY, JSON.stringify(appearance));
 }
 
 export function useAppearance(): Appearance {
@@ -333,9 +328,7 @@ export const getLook = () => look;
 export function setLook(patch: Partial<Look>) {
   look = { ...look, ...patch };
   changed();
-  try {
-    localStorage.setItem(LOOK_KEY, JSON.stringify(look));
-  } catch {}
+  writeStorage(LOOK_KEY, JSON.stringify(look));
 }
 
 export function toggleTranscript() {
@@ -419,9 +412,7 @@ export function setAccent(next: Accent) {
   accent = next;
   changed();
   applyAccent(next);
-  try {
-    localStorage.setItem(ACCENT_KEY, JSON.stringify({ accent: next, css: accentCss(next) }));
-  } catch {}
+  writeStorage(ACCENT_KEY, JSON.stringify({ accent: next, css: accentCss(next) }));
 }
 
 export function useAccent(): Accent {

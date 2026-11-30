@@ -186,6 +186,29 @@ it('sends a queued message stored without referred sessions with none', async ()
   ]);
 });
 
+it('keeps a stored whole queue whose messages could not all be stored one by one', async () => {
+  mock.items.set('pantheon.queued.session-a', JSON.stringify([message('one'), message('two')]));
+  mock.items.set(
+    'pantheon.queued.message-b',
+    JSON.stringify({ session: 'session-b', at: 1, message: message('three') }),
+  );
+  const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key === 'pantheon.queued.session-a.1') throw new Error('quota exceeded');
+    mock.items.set(key, value);
+  });
+  try {
+    const { compose } = await openWindow();
+    expect(mock.items.has('pantheon.queued.session-a')).toBe(true);
+    expect(compose.useQueued.getState().queued['session-a']).toEqual([
+      message('one'),
+      message('two'),
+    ]);
+    expect(compose.useQueued.getState().queued['session-b']).toEqual([message('three')]);
+  } finally {
+    setItem.mockRestore();
+  }
+});
+
 it('forgets the stored draft once its message is sent', async () => {
   useDrafts.getState().update(KEY, () => ({ text: 'send me' }));
   useDrafts.getState().sent(KEY, { text: 'send me', attachments: [], skills: [] });

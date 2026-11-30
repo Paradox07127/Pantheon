@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import { useBoard } from './data/board';
+import { writeStorage } from './data/local-storage';
 import {
   currentProject,
   readCurrentProjectId,
@@ -78,9 +79,7 @@ function readPlace(projectId: string): ProjectPlace {
 }
 
 function writePlace(projectId: string, place: ProjectPlace) {
-  try {
-    localStorage.setItem(PLACES_KEY, JSON.stringify({ ...readPlaces(), [projectId]: place }));
-  } catch {}
+  writeStorage(PLACES_KEY, JSON.stringify({ ...readPlaces(), [projectId]: place }));
 }
 
 export interface ShellState {
@@ -367,9 +366,7 @@ export const useShell = create<ShellState>((set) => ({
         : {},
     ),
   setTheme: (theme) => {
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch {}
+    writeStorage(THEME_KEY, theme);
     set({ theme });
   },
   renameSession: (renaming) => set({ renaming }),

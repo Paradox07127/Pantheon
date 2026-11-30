@@ -9,6 +9,7 @@ import { SessionStateIcon } from '../../components/SessionStateIcon';
 import { Splitter } from '../../components/Splitter';
 import { Tip } from '../../components/Tip';
 import { useBoard } from '../../data/board';
+import { writeStorage } from '../../data/local-storage';
 import {
   inspectorIsSheet,
   PANEL_WIDTHS_KEY,
@@ -265,9 +266,7 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   const remember = (next: InspectorPlace) => {
     if (!showPanel) return;
     setPlaces((now) => ({ ...now, [currentId]: next }));
-    try {
-      localStorage.setItem(inspectorKey(currentId), JSON.stringify(next));
-    } catch {}
+    writeStorage(inspectorKey(currentId), JSON.stringify(next));
   };
   const openPanel = (tab: PanelTab) => {
     const target = panelOf(tab);
@@ -286,9 +285,7 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   const showView = (view: ChangesView) => remember({ ...place, panels, view });
   const storeWidths = () =>
     setWidths((now) => {
-      try {
-        localStorage.setItem(PANEL_WIDTHS_KEY, JSON.stringify(now));
-      } catch {}
+      writeStorage(PANEL_WIDTHS_KEY, JSON.stringify(now));
       return now;
     });
   const seenFolds = useRef(folds);
@@ -303,9 +300,7 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   const terminalSize = Math.min(terminalMax, terminalHeight);
   const storeTerminalHeight = () =>
     setTerminalHeight((now) => {
-      try {
-        localStorage.setItem(TERMINAL_HEIGHT_KEY, String(now));
-      } catch {}
+      writeStorage(TERMINAL_HEIGHT_KEY, String(now));
       return now;
     });
   const terminalToggle: TerminalToggle = {

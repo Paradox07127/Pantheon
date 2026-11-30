@@ -30,7 +30,7 @@ vi.mock('@/components/TitleBarEnd', () => ({
 }));
 vi.mock('@/components/TopBar', () => ({ TopBar: () => null }));
 vi.mock('@/components/Shortcuts', () => ({ ShortcutSheet: () => null }));
-vi.mock('@/components/Toast', () => ({ Toasts: () => null }));
+vi.mock('@/components/Toast', () => ({ Toasts: () => null, toast: vi.fn() }));
 vi.mock('@/components/WindowControls', () => ({ WindowControls: () => null }));
 vi.mock('@/components/CommandPalette', () => ({ CommandPalette: () => null }));
 vi.mock('@/data/workbench-sessions', async (actual) => ({

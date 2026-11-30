@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { storedValue } from '@/data/stored-value';
+import { onStorageFailure } from '@/data/local-storage';
 
 const KEY = 'pantheon.test-stored.v1';
 
@@ -76,5 +77,23 @@ describe('a value kept in localStorage', () => {
     value.set({ on: true });
     expect(value.get()).toEqual({ on: false });
     expect(stored.get(KEY)).toBe('{"on":false}');
+  });
+
+  it('keeps a value storage refuses in this window and reports the refusal once', () => {
+    const report = vi.fn();
+    onStorageFailure(report);
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('quota exceeded');
+      },
+      removeItem: () => {},
+    });
+    const value = storedValue({ key: KEY, read, fallback: { on: false } });
+    value.set({ on: true });
+    value.set({ on: false });
+    value.set({ on: true });
+    expect(value.get()).toEqual({ on: true });
+    expect(report).toHaveBeenCalledTimes(1);
   });
 });

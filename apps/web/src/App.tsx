@@ -39,6 +39,7 @@ import {
   type Density,
   type Look,
 } from './data/layout';
+import { onStorageFailure } from './data/local-storage';
 import { failureText, reasonText, useNeedsYou } from './data/needs-you';
 import { visibleProjects } from './data/projects';
 import { applySessionDisplay, useSessionDisplay } from './data/session-display';
@@ -200,6 +201,8 @@ export function App() {
   const systemReduced = useSystemReducedMotion();
   const display = useSessionDisplay();
   const accent = useAccent();
+
+  useEffect(() => onStorageFailure((title) => toast({ title, kind: 'failure' })), []);
 
   useEffect(() => {
     const bridge = window.pantheon;

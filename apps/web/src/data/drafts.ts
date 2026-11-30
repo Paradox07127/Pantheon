@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { reportStorageFailure, writeStorage } from './local-storage';
 import type { AttachmentMeta, EffortLevel, WorkbenchSession } from '@pantheon/protocol';
 import type { FeedbackItem } from './feedback';
 import type { RoutineInput } from './project-routines';
@@ -146,14 +147,16 @@ function loadDrafts(): Record<string, Draft> {
       const draft = key?.startsWith(STORED) ? readDraft(localStorage.getItem(key)) : null;
       if (draft) drafts[key!.slice(STORED.length)] = draft;
     }
-  } catch {}
+  } catch {
+    reportStorageFailure();
+  }
   return drafts;
 }
 
 function storeDraft(key: string, draft: Draft | undefined) {
-  try {
-    if (
-      draft &&
+  writeStorage(
+    STORED + key,
+    draft &&
       (draft.text ||
         draft.attachments.length ||
         draft.skills.length ||
@@ -168,10 +171,7 @@ function storeDraft(key: string, draft: Draft | undefined) {
         draft.ultracode ||
         draft.conductor ||
         draft.resident)
-    )
-      localStorage.setItem(
-        STORED + key,
-        JSON.stringify({
+      ? JSON.stringify({
           text: draft.text,
           attachments: draft.attachments,
           skills: draft.skills,
@@ -187,10 +187,9 @@ function storeDraft(key: string, draft: Draft | undefined) {
           ultracode: draft.ultracode,
           conductor: draft.conductor,
           resident: draft.resident,
-        }),
-      );
-    else localStorage.removeItem(STORED + key);
-  } catch {}
+        })
+      : null,
+  );
 }
 
 interface Drafts {
