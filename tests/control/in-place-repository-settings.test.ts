@@ -170,6 +170,18 @@ it.each<[string, (folder: string, home: string) => void, string[], boolean]>([
   },
 );
 
+it('refuses an in-place sandbox when git cannot read a configuration file that may include others', async () => {
+  const { base, folder, sandbox } = repository();
+  mkdirSync(path.join(base, 'home'));
+  git(folder, 'config', 'include.path', '../shared.gitconfig');
+  writeFileSync(path.join(folder, 'nested.gitconfig'), MARKER);
+  writeFileSync(
+    path.join(folder, 'shared.gitconfig'),
+    '[include]\n\tpath = nested.gitconfig\n[unclosed\n',
+  );
+  await expect(sandbox()).rejects.toMatchObject({ code: 'git_config_unreadable' });
+});
+
 it('keeps an in-place session in a linked worktree from writing its pointer and the git metadata it points to', async () => {
   const { base, folder, denied } = repository();
   const linked = path.join(base, 'linked');

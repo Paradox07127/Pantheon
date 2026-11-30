@@ -208,7 +208,11 @@ async function listIncludePaths(file: string, current: string): Promise<string[]
     undefined,
     true,
   );
-  if (listed.exit_code !== 0 && listed.exit_code !== 1) return [];
+  requireThat(
+    listed.exit_code === 0 || listed.exit_code === 1,
+    'git_config_unreadable',
+    `Git cannot read a configuration file, so the files it includes cannot be protected: ${file}: ${listed.error ?? listed.stderr.toString().trim()}`,
+  );
   const paths =
     listed.exit_code === 0
       ? listed.stdout
