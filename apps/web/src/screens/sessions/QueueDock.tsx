@@ -9,10 +9,8 @@ import { commentSent, refsInput, usePrefill, useQueued, type QueuedMessage } fro
 import { fail } from './shared';
 
 const NO_MESSAGES: readonly QueuedMessage[] = [];
-/** Rows shown before the older ones fold into one line. */
 const SHOWN = 3;
 
-// A queued message keeps its object until it leaves the queue, so the object names its row.
 const queuedRows = new WeakMap<QueuedMessage, number>();
 
 let queuedRowCount = 0;
@@ -22,16 +20,13 @@ const queuedRowId = (message: QueuedMessage): number => {
   return queuedRows.get(message)!;
 };
 
-/** The messages queued for the session's next idle moment, one line each on the composer's top edge, newest last. */
 export function QueueDock({ session }: { session: Session }) {
   const queued = useQueued((s) => s.queued[session.id]) ?? NO_MESSAGES;
-  // Why the auto-send of the queue's first message failed.
   const headFailure = useQueued((s) => s.failures[session.id]) ?? null;
   const [steering, setSteering] = useState<QueuedMessage | null>(null);
   const [failed, setFailed] = useState<ReadonlyMap<QueuedMessage, string>>(new Map());
   const [open, setOpen] = useState(false);
   const steerable = composeState(session).steer.enabled;
-  // The auto-send may shift the queue meanwhile, so a message is found again by identity.
   const drop = (message: QueuedMessage) => {
     const at = (useQueued.getState().queued[session.id] ?? NO_MESSAGES).indexOf(message);
     if (at >= 0) useQueued.getState().remove(session.id, at);
@@ -39,7 +34,6 @@ export function QueueDock({ session }: { session: Session }) {
 
   async function steer(message: QueuedMessage) {
     if (steering) return;
-    // Off the queue while steering, so the auto-send cannot send it too; back in place on failure.
     const at = (useQueued.getState().queued[session.id] ?? NO_MESSAGES).indexOf(message);
     if (at < 0) return;
     drop(message);
@@ -70,7 +64,6 @@ export function QueueDock({ session }: { session: Session }) {
     setFailed((now) => new Map(now).set(message, failureText(result.error)));
   }
 
-  // The keys steer with the oldest message, the one the queue would send next.
   useShortcut('steer-now', () => void steer(queued[0]!), steerable && queued.length > 0);
 
   if (queued.length === 0) return null;

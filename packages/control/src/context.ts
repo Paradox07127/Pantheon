@@ -35,7 +35,6 @@ export interface ControlContext {
   readonly store: Store;
   readonly files: ArtifactFiles;
   readonly workspaceRoot?: string;
-  /** Every root whose worktrees and reviews Pantheon manages, workspaceRoot first; empty without it. */
   readonly managedWorkspaceRoots: readonly string[];
   readonly protectionPaths?: ControlOptions['protectionPaths'];
   readonly trace?: TraceIndex;
@@ -53,20 +52,15 @@ export interface ControlContext {
   readonly personalKeyFile?: ControlOptions['personalKeyFile'];
   readonly adapters: Map<string, HarnessAdapter>;
   readonly createRuntimeAdapter?: ControlOptions['createRuntimeAdapter'];
-  // handles, cancelling and endTurns are keyed by session turn id.
   readonly handles: Map<string, SessionHandle>;
   readonly completions: Set<Promise<void>>;
   readonly cancelling: Map<string, Promise<void>>;
   readonly endTurns: Map<string, (error?: string) => string | undefined>;
-  /** Direct conversations whose live process waits for input, to the time they went idle. */
   readonly idleConversations: Map<string, number>;
   readonly runtimeModels: Map<string, RuntimeModel[]>;
-  /** The latest preflight and quota of each runtime, kept in memory only. */
   readonly runtimeStatus: Map<string, Partial<RuntimeStatus>>;
-  /** The latest probe of each configured device by device id, kept in memory only; absent keeps none. */
   readonly devices?: Map<string, DeviceStatus>;
   readonly deviceLink?: ControlOptions['deviceLink'];
-  /** Closes the session tools relay of a session whose runtime runs on a device, by session id. */
   readonly toolRelays: Map<string, () => void>;
   readonly localCommand: NonNullable<ControlOptions['localCommand']>;
   readonly turnSummarizer?: ControlOptions['turnSummarizer'];
@@ -74,10 +68,8 @@ export interface ControlContext {
   rollback?: (() => void)[];
   busy: boolean;
   closing: boolean;
-  /** Runs a change to a runtime's adapter or connection after every change queued before it. */
   runtimeChange<T>(work: () => Promise<T>): Promise<T>;
   changed(): void;
-  /** Reports a failure of background work that no caller awaits. */
   diagnostic(error: unknown): void;
 }
 const sessionAdapters = new WeakMap<ControlContext, Map<string, HarnessAdapter>>();
@@ -92,14 +84,11 @@ export function bindSessionAdapter(
   bound.set(session.id, adapter);
 }
 
-/** Live handles continue to belong to the adapter that created them. */
 export function sessionAdapter(ctx: ControlContext, session: Session): HarnessAdapter | undefined {
   return sessionAdapters.get(ctx)?.get(session.id) ?? ctx.adapters.get(session.runtime);
 }
-// Each handler re-parses its known schema to retain discriminated input types.
 export type Handler = (ctx: ControlContext, principal: Principal, command: Command) => unknown;
 export type Handlers = Partial<Record<CommandType, Handler>>;
-/** Each runs its command's git before the transaction and returns the handler that records it. */
 export type Preparers = Partial<
   Record<
     CommandType,
@@ -112,9 +101,7 @@ export const inside = (root: string, file: string): boolean => {
   return rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel));
 };
 
-// Resolve existing ancestors too, so a not-yet-created directory cannot hide behind a symlink.
 export { realTarget as resolvedPath } from '@pantheon/adapters';
-/** A folder name a person can read: the slug of the name, then the start of the id. */
 export function readableFolderName(name: string | undefined, id: string): string {
   const slug = (name ?? '')
     .toLowerCase()
@@ -125,7 +112,6 @@ export function readableFolderName(name: string | undefined, id: string): string
   return slug ? `${slug}-${id.slice(0, 8)}` : id.slice(0, 8);
 }
 
-/** The managed root holding the path, resolved now; undefined when it is in none. */
 export function managedRootOf(ctx: ControlContext, target: string): string | undefined {
   for (const root of ctx.managedWorkspaceRoots) {
     let resolved: string;
@@ -138,10 +124,6 @@ export function managedRootOf(ctx: ControlContext, target: string): string | und
   }
 }
 
-/**
- * The existing folders of a project in the managed roots, the current root's first: named by the
- * project's whole id, as earlier versions did, or ending in the start of the id.
- */
 export function projectFolders(ctx: ControlContext, projectId: string): string[] {
   const short = projectId.slice(0, 8);
   return ctx.managedWorkspaceRoots.flatMap((root) => {
@@ -159,7 +141,6 @@ export function projectFolders(ctx: ControlContext, projectId: string): string[]
   });
 }
 
-/** The folder in the current managed root that a project's new worktrees and reviews go to. */
 export function projectFolder(ctx: ControlContext, projectId: string): string {
   const root = ctx.workspaceRoot!;
   return (
@@ -194,7 +175,6 @@ export function projectAccess(
     'Principal expired',
   );
   if (principal.role === 'user') return;
-  // The entry gates hold a personal principal to its lists; this check repeats them for every project.
   if (principal.role === 'personal') {
     requireThat(
       [...PERSONAL_QUERIES, ...PERSONAL_COMMANDS].some((method) => method === action),
@@ -250,7 +230,6 @@ export function userOnly(p: Principal) {
   );
 }
 
-/** The only tools of a purpose-bound session; undefined for every other session. */
 export function purposeSessionTools(session: Session): string[] | undefined {
   if (session.runtime_review) return ['trace.evidence', 'trace.report'];
   if (session.intro)
@@ -277,7 +256,6 @@ export function purposeSessionTools(session: Session): string[] | undefined {
   if (session.baseline) return ['project.baseline.submit'];
 }
 
-/** The standing instructions of a reviewer session, whose first message holds the artifact. */
 export const REVIEWER_BASE = `You are a reviewer in a read-only session. You review one artifact independently: the changes of a session against its goal, or a committed range. Your first message holds the artifact. Your findings are your whole output; you do not talk to the user or the writer.
 
 ## What to check
@@ -334,7 +312,6 @@ export function sessionAction(ctx: ControlContext, principal: Principal, action:
   );
 }
 
-/** Whether a session gets the Pantheon tools and memory; a session the user opened or imported runs as the bare runtime. */
 export function usesPantheonTools(ctx: ControlContext, session: Session): boolean {
   return Boolean(
     session.conductor || session.project_setup || session.review_id || purposeSessionTools(session),
@@ -365,9 +342,7 @@ export function checkedPath(ctx: ControlContext, project: Project, target: strin
   let resolved = '';
   try {
     resolved = realpathSync(target);
-  } catch {
-    // A missing path is reported below as a scope violation, not a raw ENOENT.
-  }
+  } catch {}
   requireThat(resolved !== '', 'scope_violation', `Path does not exist: ${target}`);
   requireThat(
     statSync(resolved).isDirectory() && project.roots.some((root) => inside(root, resolved)),
@@ -377,7 +352,6 @@ export function checkedPath(ctx: ControlContext, project: Project, target: strin
   return resolved;
 }
 
-/** The one project root containing every path; undefined when they span roots or lie outside all. */
 export function rootOf(project: Project, paths: string[]): string | undefined {
   const found = project.roots.filter((root) => paths.every((target) => inside(root, target)));
   return paths.length > 0 && found.length === 1 ? found[0] : undefined;
@@ -385,7 +359,6 @@ export function rootOf(project: Project, paths: string[]): string | undefined {
 
 const gitFolders = new Map<string, { identity: string; git: boolean }>();
 
-/** The root's real path, and the identity of it and its .git entry that keys the cached answer. */
 function folderIdentity(root: string): { real: string; identity: string } | undefined {
   let real: string;
   try {
@@ -407,7 +380,6 @@ function rememberGitFolder(folder: { real: string; identity: string }, result: G
   return git;
 }
 
-/** True only when the root is itself the top level of a git checkout. */
 export async function gitFolderAsync(root: string): Promise<boolean> {
   const folder = folderIdentity(root);
   if (!folder) return false;

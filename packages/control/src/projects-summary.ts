@@ -15,7 +15,6 @@ const COUNTED: Record<string, keyof ProjectSummary['counts']> = {
   failed: 'failed',
 };
 
-/** The projects of the all-projects grid; a planner principal sees only its own project. */
 export const summaryProjects = (ctx: ControlContext, principal: Principal) =>
   ctx.store
     .list<Project>('projects')
@@ -28,7 +27,6 @@ export const summaryProjects = (ctx: ControlContext, principal: Principal) =>
           project.id === principal.project_id),
     );
 
-/** The all-projects grid's numbers. */
 export function projectsSummary(
   ctx: ControlContext,
   principal: Principal,
@@ -36,7 +34,6 @@ export function projectsSummary(
 ): { projects: ProjectSummary[] } {
   const projects = summaryProjects(ctx, principal);
   const items = needsYou(ctx, principal).items;
-  // A session principal reads through its project_read tool, any other under this query's name.
   const action = principal.session_id ? 'project.read' : 'projects.summary';
   return {
     projects: projects.map((project) => {
@@ -49,7 +46,6 @@ export function projectsSummary(
         if (key) counts[key]++;
       }
       const needs = items.filter((item) => item.project_id === project.id);
-      // Only a cursor with prose can give a brief; the brief checks the prose still fits its items.
       const brief =
         ctx.store.get<SeenCursor>('seen_cursors', cursorId(principal, project.id))?.prose &&
         projectBrief(ctx, principal, project.id, undefined, needs).prose?.sentences[0]?.text;

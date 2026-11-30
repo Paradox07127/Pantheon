@@ -8,7 +8,6 @@ export type ShortcutScope = 'app' | 'projects' | 'list' | 'trace' | 'composer' |
 
 interface Shortcut {
   id: string;
-  /** In aria-keyshortcuts notation; Meta is ⌘ on macOS and Ctrl elsewhere. '' is no keys. */
   keys: string;
   label: string;
   scope: ShortcutScope;
@@ -35,7 +34,6 @@ export const SCOPE_LABELS: Record<ShortcutScope, string> = {
   },
 };
 
-/** Every key the app answers, with its default keys; list, dialog and the composer's sending keys are read by their components. */
 export const SHORTCUTS = [
   {
     id: 'palette',
@@ -452,7 +450,6 @@ export const SHORTCUTS = [
   },
   {
     id: 'steer',
-    // With ⌘↵ sending, no key steers a running turn.
     get keys() {
       return getLook().send_key === 'meta-enter' ? '' : 'Meta+Enter';
     },
@@ -539,7 +536,6 @@ const SYMBOLS: Record<string, string> = {
   },
 };
 const MODIFIERS = ['Control', 'Alt', 'Shift', 'Meta'];
-// Meta is pressed as Ctrl off macOS.
 const MODIFIER_WORDS: [string, string][] = [
   ['Control', 'Ctrl'],
   ['Meta', 'Ctrl'],
@@ -547,7 +543,6 @@ const MODIFIER_WORDS: [string, string][] = [
   ['Shift', 'Shift'],
 ];
 
-/** The keys as the mac menus write them, modifiers in ⌃⌥⇧⌘ order; elsewhere as Ctrl+Alt+Shift+key. */
 export function keyText(keys: string): string {
   const parts = keys.split('+');
   const key = parts.pop()!;
@@ -564,17 +559,14 @@ type KeyEvent = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' |
   code?: string;
 };
 
-// The one key that stands for any of 1 to 9.
 const DIGITS = '1–9';
 
-/** The keys with `digit` in place of the key that stands for any of 1 to 9. */
 export const digitKeys = (keys: string, digit: number): string =>
   keys.replace(DIGITS, String(digit));
 
 function keyMatches(key: string, e: KeyEvent): boolean {
   if (key === DIGITS) return /^[1-9]$/.test(e.key) || /^Digit[1-9]$/.test(e.code ?? '');
   if (key === 'Space') return e.key === ' ';
-  // Alt changes the typed letter on macOS, so its letter keys are read from the key's place.
   return (
     e.key.toLowerCase() === key.toLowerCase() || (e.altKey && e.code === `Key${key.toUpperCase()}`)
   );
@@ -582,7 +574,6 @@ function keyMatches(key: string, e: KeyEvent): boolean {
 
 export const onMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '');
 
-// A symbol's character already says whether Shift was down (? is ⇧/), so its keys leave Shift out.
 const symbol = (key: string) => key.length === 1 && !/[\p{L}\p{N} ]/u.test(key);
 
 function matches(keys: string, e: KeyEvent): boolean {
@@ -601,7 +592,6 @@ function matches(keys: string, e: KeyEvent): boolean {
   );
 }
 
-/** The keys an event presses in aria-keyshortcuts notation; null while only modifiers are down. */
 export function pressedKeys(e: KeyEvent): string | null {
   if (MODIFIERS.includes(e.key)) return null;
   const mac = onMac();
@@ -626,14 +616,12 @@ export function pressedKeys(e: KeyEvent): string | null {
 const keysOf = (keys: string) => {
   const parts = keys.split('+');
   const key = parts.pop()!.toUpperCase();
-  // Off macOS, Meta and Control are both Ctrl.
   const held = (onMac() ? parts : parts.map((part) => (part === 'Control' ? 'Meta' : part))).filter(
     (part) => part !== 'Shift' || !symbol(key),
   );
   return { mods: MODIFIERS.filter((m) => held.includes(m)).join('+'), key };
 };
 
-/** Whether two keys in aria-keyshortcuts notation are the same press; 1–9 covers each digit, no keys none. */
 export function sameKeys(a: string, b: string): boolean {
   if (a === '' || b === '') return false;
   const x = keysOf(a);
@@ -646,7 +634,6 @@ export const SHORTCUTS_KEY = 'pantheon.shortcuts.v1';
 
 export type ShortcutOverrides = Partial<Record<ShortcutId, string>>;
 
-// The composer and dialogs read these keys themselves, and 1–9 stands for nine keys.
 const FIXED: readonly ShortcutId[] = [
   'session-number',
   'send',
@@ -656,16 +643,13 @@ const FIXED: readonly ShortcutId[] = [
   'dialog-next',
 ];
 
-/** Whether the user may record other keys for the entry. */
 export const rebindable = (id: ShortcutId): boolean => !FIXED.includes(id);
 
 const KEYS_NOTATION = /^(?:(?:Control|Meta|Alt|Shift)\+)*[^+]+$/;
 
-// The keys the desktop menu's accelerators can name.
 const ACCELERATOR_KEY =
   /^(?:Arrow(?:Up|Down|Left|Right)|Enter|Escape|Tab|Backspace|Delete|Home|End|PageUp|PageDown|F(?:[1-9]|1[0-9]|2[0-4])|[!-~])$/;
 
-/** The stored overrides; unknown ids, fixed entries and keys not in aria notation are dropped. */
 export function readShortcutOverrides(raw: string | null): ShortcutOverrides {
   let value: unknown;
   try {
@@ -693,24 +677,17 @@ const stored = storedValue<ShortcutOverrides>({
 const subscribe = stored.subscribe;
 export const getOverrides = stored.get;
 
-/** The keys the user recorded, by entry; an entry without one keeps its default. */
 export function useShortcutOverrides(): ShortcutOverrides {
   return stored.useValue();
 }
 
 const entry = (id: ShortcutId) => SHORTCUTS.find((s) => s.id === id)!;
 
-/** The entry's keys in aria-keyshortcuts notation: the user's, else the default. */
 export const shortcutKeys = (id: ShortcutId): string => stored.get()[id] ?? entry(id).keys;
 
-/** Whether the event presses the entry's keys; for the entries a component answers itself. */
 export const shortcutMatches = (id: ShortcutId, e: KeyEvent): boolean =>
   matches(shortcutKeys(id), e);
 
-/**
- * The desktop app's menu owns these keys and sends them as menu actions instead.
- * The shortcut sheet's ? has no modifier, so no menu accelerator can hold it and the page keeps it.
- */
 const MENU_SHORTCUTS: readonly ShortcutId[] = [
   'new',
   'open-project',
@@ -735,7 +712,6 @@ const MENU_ACTIONS: Partial<Record<ShortcutId, MenuAction>> = {
   forward: 'forward',
 };
 
-/** Whether the entry can keep the keys: stored keys write no + key, and a menu item needs ⌘, ⌃ or ⌥ and a key it names. */
 export function recordable(id: ShortcutId, keys: string): boolean {
   if (!KEYS_NOTATION.test(keys)) return false;
   if (!MENU_SHORTCUTS.includes(id)) return true;
@@ -743,7 +719,6 @@ export function recordable(id: ShortcutId, keys: string): boolean {
   return ACCELERATOR_KEY.test(parts.pop()!) && parts.some((part) => part !== 'Shift');
 }
 
-// Whether the desktop menu took the keys last sent; while it refuses them the page answers them.
 let menuHolds = true;
 const getMenuHolds = () => menuHolds;
 
@@ -755,7 +730,6 @@ async function sendMenuShortcuts() {
   stored.notify();
 }
 
-// The desktop menu starts with the default keys.
 void sendMenuShortcuts();
 
 function saveOverrides(next: ShortcutOverrides) {
@@ -764,10 +738,8 @@ function saveOverrides(next: ShortcutOverrides) {
   if (menu) void sendMenuShortcuts();
 }
 
-// Global entries answer in every other scope too.
 const inReach = (a: ShortcutScope, b: ShortcutScope) => a === b || a === 'app' || b === 'app';
 
-/** The other entry that answers keys wherever id answers them, if any. */
 export function shortcutConflict(id: ShortcutId, keys: string): ShortcutId | null {
   const scope = entry(id).scope;
   const holder = SHORTCUTS.find(
@@ -776,7 +748,6 @@ export function shortcutConflict(id: ShortcutId, keys: string): ShortcutId | nul
   return holder?.id ?? null;
 }
 
-/** Gives id the keys unless another entry in reach answers them; returns that entry. */
 export function setShortcut(id: ShortcutId, keys: string): ShortcutId | null {
   const holder = shortcutConflict(id, keys);
   if (holder) return holder;
@@ -788,13 +759,10 @@ export function setShortcut(id: ShortcutId, keys: string): ShortcutId | null {
 
 export const resetShortcuts = () => saveOverrides({});
 
-/** Replaces every recorded key at once, as an import does. */
 export const setShortcutOverrides = (next: ShortcutOverrides) => saveOverrides(next);
 
-// The transcript's keys also apply inside a text field, over the field's own use of them.
 const TAKEN_FROM_TEXT_FIELDS: readonly ShortcutId[] = ['transcript'];
 
-/** Whether a key press landed in a text field; `withSelect` counts a select as one too. */
 export const inTextField = (target: EventTarget | null, withSelect = false) => {
   const el = target as HTMLElement | null;
   return (
@@ -806,21 +774,17 @@ export const inTextField = (target: EventTarget | null, withSelect = false) => {
   );
 };
 
-// The longest wait between two keys of one sequence.
 const SEQUENCE_MS = 1000;
 
 const bound = new Map<ShortcutId, Set<{ current: (e?: KeyboardEvent) => void }>>();
-// The presses a shortcut answered; a press another control prevented is that control's.
 const answered = new WeakSet<KeyboardEvent>();
 
-/** Runs the handlers bound to id as its keys would; false when none is bound. */
 export function runShortcut(id: ShortcutId): boolean {
   const runs = [...(bound.get(id) ?? [])];
   for (const run of runs) run.current();
   return runs.length > 0;
 }
 
-/** Runs `run` on the entry's keys anywhere in the window while `enabled`. */
 export function useShortcut(id: ShortcutId, run: (e?: KeyboardEvent) => void, enabled = true) {
   const latest = useRef(run);
   latest.current = run;
@@ -832,9 +796,7 @@ export function useShortcut(id: ShortcutId, run: (e?: KeyboardEvent) => void, en
     const handlers = bound.get(id) ?? new Set();
     bound.set(id, handlers);
     handlers.add(latest);
-    // Keys without Meta are text editing keys in a text field.
     const yields = !keys.split('+').includes('Meta') && !TAKEN_FROM_TEXT_FIELDS.includes(id);
-    // Keys with a space between them, such as G B, are pressed one after the other.
     const steps = keys.split(' ');
     let step = 0;
     let pressedAt = 0;

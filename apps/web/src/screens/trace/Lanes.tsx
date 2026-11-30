@@ -52,11 +52,8 @@ import {
 import { ReplayBar, replayMarks, useTraceReplay, type ReplayMark, type ReplayTick } from './Replay';
 import { eventClock, LaneLegend, LaneOverlay } from './LaneOverlay';
 
-/** Tallest activity bar, px. */
 const STRIP_HEIGHT = 40;
-/** Pointer travel, px, below which a press on the strip selects nothing. */
 const DRAG_MIN_PX = 3;
-// Labels are getters, so each is read in the language loaded by then.
 const STATUS_TEXT: Record<TraceTurn['status'], string> = {
   get ok() {
     return t({ id: 'trace.turnStatus.ok', defaultMessage: 'Done' });
@@ -80,14 +77,12 @@ const STEP_TEXT = {
     return t({ id: 'trace.step.compact', defaultMessage: 'Compaction' });
   },
 } as const;
-/** Step kinds by the segment colour they borrow. */
 const STEP_COLOR: Record<StepKind, string> = {
   llm: 'llm',
   tool: 'tool',
   subagent: 'subagent',
   compact: 'wait',
 };
-/** What a lane draws a session state as; a terminal state takes no time and draws nothing. */
 type LaneState = 'run' | 'wait' | 'review' | 'merge' | 'idle' | 'queue';
 const LANE_STATE: Record<StateInterval['state'], LaneState | null> = {
   starting: 'run',
@@ -122,7 +117,6 @@ const LANE_STATE_TEXT: Record<LaneState, string> = {
   },
 };
 type SegmentKind = TraceTurn['segments'][number]['kind'];
-/** What a session row's now column calls the turn segment under the playhead. */
 const DOING_TEXT: Record<SegmentKind, string> = {
   get llm() {
     return STEP_TEXT.llm;
@@ -140,11 +134,9 @@ const DOING_TEXT: Record<SegmentKind, string> = {
     return STATUS_TEXT.error;
   },
 };
-/** Moments the lanes' head names, from the view's start to its end. */
 const TICKS = 6;
 const SHARES = Array.from({ length: TICKS }, (_, i) => i / (TICKS - 1));
 
-/** The head's moments to the minute, or to the second when two neighbours share a minute; a repeat stays blank. */
 function tickTexts(times: readonly number[], end: number): string[] {
   const minutes = times.map((time) => dayText(time, end, { time: true }));
   const texts = minutes.some((text, i) => text === minutes[i - 1])
@@ -152,18 +144,15 @@ function tickTexts(times: readonly number[], end: number): string[] {
     : minutes;
   return texts.map((text, i) => (text === texts[i - 1] ? '' : text));
 }
-/** Wheel deltaY beyond this zooms no faster. */
 const WHEEL_MAX = 100;
 const ZOOM_RATE = 0.01;
 
 const pct = (share: number) => `${share * 100}%`;
-/** A bar's place on the axis, with its ends' shares for the replay to grow it by. */
 const barStyle = (x: number, to: number) =>
   ({ left: pct(x), width: pct(Math.max(0, to - x)), '--seg-s': x, '--seg-e': to }) as CSSProperties;
 
 type Axis = ReturnType<typeof traceAxis>;
 
-/** The activity strip over the fetched window and one lane per session under it. */
 export function Lanes({
   trace,
   sessions,
@@ -199,49 +188,35 @@ export function Lanes({
   now,
 }: {
   trace: ProjectTrace;
-  /** Listed Pantheon sessions by id. */
   sessions: ReadonlyMap<string, WorkbenchSession>;
-  /** Pantheon sessions' state intervals by session id; null when they could not be read. */
   states: ReadonlyMap<string, StateInterval[]> | null;
-  /** Each lane's wall-clock time by lane key. */
   times: ReadonlyMap<string, number>;
   bucketMs: number;
-  /** The fetched window in words. */
   label: string;
   empty: string;
   indexing: boolean;
   speed: ReplaySpeed;
   mode: ReplayMode;
-  /** Hears the time the page's numbers show while the replay bar plays; null at now. */
   onReplayAt: (time: number | null) => void;
-  /** The time the page's numbers show; null at now. */
   at: number | null;
-  /** The window's subagents of Pantheon sessions. */
   subagents: readonly TraceSubagent[];
-  /** The picked lane's spans; null until read. */
   calls: readonly TraceSpan[] | null;
   titleOf: (sessionId: string) => string;
-  /** Opens a session's step replay from its row. */
   onReplay: (key: string) => void;
   range: TraceWindow | null;
   onRange: (range: TraceWindow | null) => void;
   open: ReadonlySet<string>;
   onToggle: (key: string) => void;
-  /** Key of the turn row whose steps are open. */
   expanded: string | null;
   steps: TraceSteps | null;
   onSteps: (lane: string, turn: string) => void;
   focus: string | null;
   picked: string | null;
   onPick: (lane: Picked) => void;
-  /** Key of the row to scroll to once it is laid out. */
   pending: RefObject<string | null>;
-  /** Takes the wheel that zooms and pans the strip and the lanes. */
   host: RefObject<HTMLDivElement | null>;
-  /** Key of the external session being taken over. */
   adopting: string | null;
   onAdopt: (lane: Lane) => void;
-  /** The window's events the table shows; null until read. */
   events: readonly TraceEvent[] | null;
   now: number;
 }) {
@@ -258,12 +233,10 @@ export function Lanes({
   );
   const moment = at ?? full.to;
 
-  // React's wheel listener is passive, so it cannot keep the page from scrolling.
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      // The replay layer spans the track column even when the view holds no rows.
       const track = el.querySelector('.trc-phc')?.getBoundingClientRect();
       if (!track) return;
       if (e.ctrlKey || e.metaKey) {
@@ -303,7 +276,6 @@ export function Lanes({
     (row: TraceRow) => {
       if (row.kind === 'turn') {
         const { turn } = row;
-        // Opening a turn's steps frames that turn, so its steps are wide enough to read.
         const span = row.key !== expanded && turnSpan(turn, full);
         if (span) {
           onRange(turnWindow(...span, full));
@@ -377,7 +349,6 @@ export function Lanes({
             ref={lanesRef}
             onScroll={(e) => setTop(e.currentTarget.scrollTop)}
           >
-            {/* Stays over the viewport and takes no room; the rows scroll under it. */}
             <div
               className="trc-ph"
               aria-hidden="true"
@@ -451,11 +422,6 @@ export function Lanes({
 
 const NO_MARKS: ReplayMark[] = [];
 
-/**
- * The replay bar over the view's activity, with the table's events in the view as ticks; its steps
- * are those events and the picked session's turns, else every turn in the view. Without events in
- * the view the picked session's turns are marked instead.
- */
 function Replayer({
   trace,
   picked,
@@ -541,22 +507,16 @@ const Row = memo(function Row({
   view: TraceWindow;
   open: boolean;
   focused: boolean;
-  /** The listed Pantheon session of a session row. */
   session?: WorkbenchSession;
-  /** The state intervals of a session row's Pantheon session. */
   states?: readonly StateInterval[];
-  /** A session row's wall-clock time. */
   time?: number;
-  /** The time the now column shows. */
   at: number;
-  /** The picked session row's spans, whose call at that time its now column names. */
   calls?: readonly TraceSpan[] | null;
   onToggle: (row: TraceRow) => void;
   adopting: string | null;
   onAdopt: (lane: Lane) => void;
   onReplay: (key: string) => void;
 }) {
-  // Under replay the row shows once the playhead reaches first, its first activity.
   const placed = (first: number | null) =>
     ({
       top: index * ROW_HEIGHT,
@@ -679,7 +639,6 @@ const Row = memo(function Row({
   if (row.kind === 'step') {
     const { span, depth } = row;
     const text = span.kind === 'llm' || span.kind === 'compact' ? STEP_TEXT[span.kind] : span.name;
-    // Only a running step grows with the clock; any other without an end has no length to draw.
     const end = span.end ?? (span.status === 'running' ? view.to : null);
     const bar =
       span.start === null || end === null || end < view.from || span.start > view.to
@@ -887,10 +846,6 @@ const Row = memo(function Row({
   );
 });
 
-/**
- * The session's states on the shared axis when they are known, else the turns' bars colored by
- * segment, over the axis's break marks.
- */
 function Track({
   turns,
   states,
@@ -954,7 +909,6 @@ function Track({
   );
 }
 
-/** The kind of the turn segment covering at; a running turn's last segment runs on to now. */
 function segmentAt(turns: readonly TraceTurn[], at: number): SegmentKind | null {
   let found: SegmentKind | null = null;
   for (const turn of turns)
@@ -965,7 +919,6 @@ function segmentAt(turns: readonly TraceTurn[], at: number): SegmentKind | null 
   return found;
 }
 
-/** The model or tool call covering at that started last; a running call runs on to now. */
 function callAt(spans: readonly TraceSpan[], at: number): TraceSpan | null {
   let found: TraceSpan | null = null;
   for (const span of spans) {
@@ -976,7 +929,6 @@ function callAt(spans: readonly TraceSpan[], at: number): TraceSpan | null {
   return found;
 }
 
-/** The window's activity by bucket; dragging across it picks the window the lanes show. */
 function Strip({
   trace,
   full,

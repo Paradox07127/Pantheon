@@ -1,4 +1,3 @@
-/* The pull requests tab of the changes screen: the open ones, and the opened one's checks and reviews. */
 .cpr-list {
   display: flex;
   flex-direction: column;

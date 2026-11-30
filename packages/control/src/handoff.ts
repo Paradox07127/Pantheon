@@ -1,7 +1,6 @@
 import type { Session, SessionTurn } from '@pantheon/domain';
 import type { ControlContext } from './context.js';
 
-/** The most the task sections and kept entries of a handoff take together, in UTF-8 bytes. */
 const HANDOFF_BYTES = 16_000;
 export const SHELL_TOOLS = new Set(['Bash', 'commandExecution', 'local_shell_call', 'shell']);
 
@@ -16,11 +15,9 @@ const record = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
-/** A command as text; Codex raw calls carry it as an argument list. */
 const commandText = (value: unknown): string =>
   Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '';
 
-/** Codex output carries `text`; Claude output carries `content`, a string or text blocks. */
 function outputText(output: unknown): string {
   const { text, content } = record(output);
   if (typeof text === 'string') return text;
@@ -38,7 +35,6 @@ const planLines = (steps: unknown, label: string, status: string): string[] =>
     ? steps.map((step) => `- [${String(record(step)[status])}] ${String(record(step)[label])}`)
     : [];
 
-/** The session's turns before `beforeTurnId` that were not rolled back, by id in order. */
 function keptTurns(
   ctx: ControlContext,
   session: Session,
@@ -55,7 +51,6 @@ function keptTurns(
   );
 }
 
-/** The session's stored record, in time order: inputs, answers, commands, plans and turn errors. */
 function entries(ctx: ControlContext, session: Session, kept: Map<string, SessionTurn>): Entry[] {
   const rows = ctx.store.db
     .prepare(
@@ -67,7 +62,6 @@ function entries(ctx: ControlContext, session: Session, kept: Map<string, Sessio
       aggregate: row.aggregate_id as string,
       payload: record(JSON.parse(row.payload as string)),
     }));
-  // An input enters the record when its turn starts running; a turn that never ran, when queued.
   const inputAt = new Map<string, number>();
   rows.forEach((row, index) => {
     if (row.kind === 'turn.running' && !inputAt.has(row.aggregate))
@@ -84,7 +78,6 @@ function entries(ctx: ControlContext, session: Session, kept: Map<string, Sessio
     const turn = kept.get(row.aggregate);
     if (turn) {
       if (inputAt.get(turn.id) === index) {
-        // The new conversation sees no image blocks, so images are listed by path too.
         const attached = turn.attachments?.length
           ? `\n\nAttached files:\n${turn.attachments.map((file) => `- ${file.path}`).join('\n')}`
           : '';
@@ -146,12 +139,6 @@ function entries(ctx: ControlContext, session: Session, kept: Map<string, Sessio
   return result;
 }
 
-/**
- * The session's record for a new native conversation. The record's entries are cut to the byte
- * budget by fixed rules: entries are kept whole, the latest input, the latest answer and the first input
- * first, then the rest from newest to oldest, skipping each that does not fit. `beforeTurnId`
- * leaves out that turn and later ones; rolled back turns are always left out.
- */
 export function buildHandoff(ctx: ControlContext, session: Session, beforeTurnId?: string): string {
   const turns = keptTurns(ctx, session, beforeTurnId);
   const all = entries(ctx, session, turns);
@@ -163,7 +150,6 @@ export function buildHandoff(ctx: ControlContext, session: Session, beforeTurnId
     ...all.map((_, index) => all.length - 1 - index),
   ].filter((index, at, list) => index !== -1 && list.indexOf(index) === at);
   const kept = new Set<number>();
-  // Two bytes for the blank line that separates an entry from the one before it.
   let used = 0;
   for (const index of order) {
     const size = Buffer.byteLength(all[index]!.text) + 2;

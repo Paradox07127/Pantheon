@@ -5,14 +5,10 @@ import { SETTINGS_PAGES, type SettingsPage } from './view';
 export interface SettingHit {
   id: string;
   page: SettingsPage;
-  /** The label in the loaded language. */
   label: string;
-  /** The name of the group on the page that holds the setting, in the loaded language. */
   section?: string;
   score: number;
-  /** The query matched only the page or section name, so the hit opens the page. */
   pageOnly: boolean;
-  /** The parts of the label that hold a query word, as [start, end) for <mark>. */
   ranges: [number, number][];
 }
 
@@ -21,10 +17,8 @@ const HAN = /\p{Script=Han}/u;
 
 const fold = (text: string) => text.normalize('NFKC').toLocaleLowerCase();
 const words = (text: string) => text.split(SPLIT).filter(Boolean);
-// The text in the loaded language and in English.
 const both = (message: Message) => [...new Set([fold(t(message)), fold(message.defaultMessage)])];
 
-/** Whether the term starts a word of the text, or for Chinese stands anywhere in it. */
 const holds = (text: string, term: string) =>
   HAN.test(term) ? text.includes(term) : words(text).some((w) => w.startsWith(term));
 
@@ -44,7 +38,6 @@ const subsequence = (text: string, term: string) => {
 
 const ORDER = new Map(SETTINGS_PAGES.map((p, i) => [p.key, i]));
 
-/** The best score of one query word in the record, and whether only the page or section held it. */
 function termScore(record: SettingRecord, term: string): { score: number; pageOnly: boolean } {
   const han = HAN.test(term);
   const short = !han && term.length < 2;
@@ -67,7 +60,6 @@ function termScore(record: SettingRecord, term: string): { score: number; pageOn
   return { score: 0, pageOnly: false };
 }
 
-/** The label folded unit by unit, with each folded unit's index in the label. */
 function foldMap(label: string): { text: string; at: number[] } {
   let text = '';
   const at: number[] = [];
@@ -82,7 +74,6 @@ function foldMap(label: string): { text: string; at: number[] } {
   return { text, at };
 }
 
-/** Where each term stands in the label, at a word start when it can, merged and in order. */
 function rangesIn(label: string, terms: string[]): [number, number][] {
   const { text, at } = foldMap(label);
   const found: [number, number][] = [];
@@ -107,7 +98,6 @@ function rangesIn(label: string, terms: string[]): [number, number][] {
   return merged;
 }
 
-/** The settings that hold every word of the query, best first; none for an empty query. */
 export function searchSettings(query: string): SettingHit[] {
   const terms = words(fold(query));
   if (terms.length === 0) return [];
@@ -122,7 +112,6 @@ export function searchSettings(query: string): SettingHit[] {
       page: record.page,
       label,
       section: record.section && t(record.section),
-      // A record scores as its weakest word, so every word has to hold up.
       score: whole ? 100 : Math.min(...scores.map((s) => s.score)),
       pageOnly: scores.every((s) => s.pageOnly),
       ranges: rangesIn(label, terms),

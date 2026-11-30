@@ -95,7 +95,6 @@
   color: var(--faint);
   background: none;
 }
-/* Pin, zoom and spec show while the pointer or the keyboard focus is in the card; a pressed pin stays. */
 .vis-hov {
   opacity: 0;
   transition:
@@ -116,7 +115,6 @@
   flex: none;
   overflow: hidden;
 }
-/* The last picture stays after a failed redraw, greyed. */
 .vis-body[data-stale] {
   opacity: 0.4;
   filter: grayscale(1);
@@ -196,7 +194,6 @@
   color: var(--bad);
   user-select: text;
 }
-/* A long error scrolls in the card from its first line. */
 .vis-body .vis-page-err {
   overflow: auto;
   align-content: safe center;
@@ -242,7 +239,6 @@
   align-items: center;
   gap: var(--sp-2);
 }
-/* The enlarged picture with its spec and data source beside it. */
 .vis-zoom {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 400px;
@@ -322,7 +318,6 @@
   flex: 1;
   min-height: 0;
 }
-/* vega-embed's own sheet makes its element inline-block, which would not follow the card's width. */
 .vis-fill > .vis-vega {
   display: block;
   width: 100%;
@@ -330,7 +325,6 @@
 }
 .vis-mermaid {
   display: grid;
-  /* A diagram larger than the box starts at its top-left corner. */
   place-items: safe center;
   width: 100%;
   height: 100%;

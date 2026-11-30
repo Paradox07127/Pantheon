@@ -27,7 +27,6 @@ export function confirmTermination(ctx: ControlContext, session: Session): void 
   } catch {
     requireThat(false, 'termination_unconfirmed', 'Process table could not confirm termination');
   }
-  // Stored identities may hold whole seconds from ps. Subsecond differences cannot prove PID reuse.
   requireThat(
     !current ||
       (current.pid === identity.pid &&
@@ -40,7 +39,6 @@ export function confirmTermination(ctx: ControlContext, session: Session): void 
     'termination_unconfirmed',
     'The old execution is still present or its termination is unconfirmed',
   );
-  // Native processes lead their own group; members that outlive the leader keep its pid as group id.
   if (!current && process.platform !== 'win32') {
     let groupGone = false;
     try {

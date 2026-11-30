@@ -105,29 +105,21 @@ export const CALL_STATE: Record<ToolState, { label: string }> = {
 
 export const json = (value: unknown): string => JSON.stringify(value, null, 2) ?? String(value);
 
-// Shown in the composer's status line while they last, not as rows of the turn.
 const STATUS_EVENTS: ReadonlySet<string> = new Set([
   'agent.turn.retrying',
   'agent.context.compacting',
 ]);
 
-/** Message text, one folded row per tool call or run of calls, and the other agent events, in order. */
 export function Items(props: {
   items: TranscriptItem[];
   verbose: boolean;
   ended: boolean;
   folders: readonly string[];
-  /** The session whose thread shows the items. */
   sessionId: string;
-  /** The whole list `items` is a part of; ids are counted in it. Defaults to `items`. */
   all?: readonly TranscriptItem[];
-  /** The turn id, or 'loose', that names the items. */
   owner?: string;
-  /** Item ids that arrived after the history loaded; they play their entry once. */
   fresh?: ReadonlySet<string>;
-  /** Renders each request in place, waiting ones included; without it only answered ones show. */
   request?: (item: RequestItem, className: string) => ReactNode;
-  /** The main agent's tool calls offer a fork from before them. */
   forkSteps?: boolean;
 }) {
   const parents = new Map<string, string>();
@@ -145,10 +137,8 @@ export function Items(props: {
   const enter = (item: TranscriptItem) => (props.fresh?.has(ids.get(item)!) ? ' tr-in' : '');
   const openFailed = useLook().transcript === 'open-failed';
   const reasoning = useSessionDisplay().reasoning;
-  // Folded calls open by themselves when they failed and failures open; keys follow, so they mount again.
   const opens = (calls: ToolItem[]) =>
     props.verbose || (openFailed && calls.some((c) => toolState(c, props.ended) === 'failed'));
-  // Without `request`, a waiting request is shown as its card below the thread.
   const shown = props.items.filter((item) =>
     item.kind === 'event'
       ? props.verbose || !(isQuietEvent(item.event) || STATUS_EVENTS.has(item.event.kind))
@@ -169,7 +159,6 @@ export function Items(props: {
       {...(props.forkSteps && !item.parent && { forkFrom: props.sessionId })}
     />
   );
-  // A run keeps its first call's key as it grows, so that call is not mounted again.
   const run = (calls: ToolItem[]) => (
     <ToolCalls
       key={`run-${calls[0]!.id}-${opens(calls)}`}
@@ -181,7 +170,6 @@ export function Items(props: {
       {calls.map((c, i) => call(c, i))}
     </ToolCalls>
   );
-  // The subagents a run dispatches show as one fan, each with its own calls; the other calls keep their runs.
   const block = (calls: ToolItem[]) => {
     const agents = calls.filter((c) => !c.parent && subagentCall(c.name, c.input));
     if (!agents.length) return run(calls);
@@ -275,7 +263,6 @@ export function Items(props: {
     : [...drawn, <VisualsDrawing key="drawing" sessionId={props.sessionId} />];
 }
 
-/** A call's state as a 14px glyph: bars while it runs, a check, a cross, or a dash for no result. */
 export function StateMark({ state }: { state: ToolState }) {
   return (
     <span className="ss-tok" data-state={state} aria-hidden="true">
@@ -292,7 +279,6 @@ export function StateMark({ state }: { state: ToolState }) {
   );
 }
 
-/** An event of the thread drawn as a ruled line: its glyph, its words and its time. */
 export function ThreadMark(props: {
   glyph: ReactNode;
   at: number | null;
@@ -312,7 +298,6 @@ export function ThreadMark(props: {
 
 const SHOWN_LINES = 12;
 
-/** A call's input or output in a code block; past its first lines, a button shows the rest. */
 export function ToolText(props: { text: string; label: string; input?: boolean }) {
   const [all, setAll] = useState(false);
   const lines = props.text.split('\n');
@@ -353,7 +338,6 @@ function ToolCalls(props: {
   const durations = props.calls.map(toolDuration).filter((d) => d !== null);
   const total = durations.length ? elapsedText(durations.reduce((a, d) => a + d, 0)) : '';
   const label = toolGroupLabel(props.calls);
-  // A lone call shows without the group row; the group it grows into opens as that call was left.
   const children = Children.map(props.children, (child, i) =>
     lone && i === 0 && isValidElement<{ onOpenChange?: (open: boolean) => void }>(child)
       ? cloneElement(child, { onOpenChange: setOpen })
@@ -386,7 +370,6 @@ function ToolCalls(props: {
   );
 }
 
-/** A finished turn's calls and narration behind one folded row. */
 export function TurnWork(props: {
   work: TranscriptItem[];
   end: TurnEnd | null;
@@ -443,7 +426,6 @@ export function TurnWork(props: {
   );
 }
 
-/** The model's reasoning folded to its first line; opened, the whole text. */
 function Reasoning(props: { item: ReasoningItem; open: boolean; enter: string }) {
   const [open, setOpen] = useState(props.open);
   const line = props.item.text
@@ -485,13 +467,11 @@ function ToolCall(props: {
   sessionId: string;
   enter: string;
   onOpenChange?: (open: boolean) => void;
-  /** The session a fork from before this call is opened from. */
   forkFrom?: string;
 }) {
   const { item } = props;
   const [open, setOpen] = useState(props.open);
   const [forking, setForking] = useState<boolean | null>(null);
-  // Only the session the sessions screen shows can dock its interface or show it full screen.
   const hosted = useAppDisplay((s) => !!item.app && s.hosted === props.sessionId);
   const mode = useAppDisplay((s) =>
     hosted ? appModeOf(s.places, props.sessionId, item.id) : 'inline',
@@ -513,7 +493,6 @@ function ToolCall(props: {
     item.output === undefined ? null : toolOutputText(item.output) || json(item.output);
   const source = drawSource(item.name, item.input);
   const files = toolFiles(item.name, item.input, item.output, props.folders);
-  // A returned image stands for the file the call saved it to.
   const pictures = item.images?.length ? [] : files.filter(isImageFile);
   return (
     <Collapsible.Root
@@ -628,19 +607,12 @@ function ToolCall(props: {
   );
 }
 
-/** Opens a file in the external editor; outside the desktop app it does nothing. */
 const editor = (path: string, base: string | undefined) =>
   void window.pantheon?.openFile({ path, base }).then((r) => {
     if (!r.ok) toast({ title: failureText(r.error), kind: 'failure' });
   });
 
-/** The files a call touched, each opening in the editor. */
-export function ToolFiles(props: {
-  files: string[];
-  /** The folder the paths are in. */
-  base: string | undefined;
-  sessionId: string;
-}) {
+export function ToolFiles(props: { files: string[]; base: string | undefined; sessionId: string }) {
   const bridge = window.pantheon;
   return (
     <ul className="ss-tfiles">
@@ -677,7 +649,6 @@ export function ToolFiles(props: {
   );
 }
 
-/** The page an Artifact call published, which opens in the browser panel, and its file in the worktree. */
 export function ArtifactCard(props: {
   artifact: NonNullable<ToolItem['artifact']>;
   folders: readonly string[];
@@ -689,9 +660,7 @@ export function ArtifactCard(props: {
   let host = url;
   try {
     host = new URL(url).host;
-  } catch {
-    // An address the URL parser refuses is shown whole.
-  }
+  } catch {}
   return (
     <div className="ss-art" role="group" aria-label={name}>
       <span className="ss-art-tx">
@@ -724,14 +693,9 @@ export function ArtifactCard(props: {
   );
 }
 
-/**
- * Thumbnails of the images a call returned, which open large, and of the image files it wrote,
- * which open in the editor.
- */
 export function ToolImages(props: {
   images: ToolImage[];
   files: string[];
-  /** The folder the file paths are in. */
   base: string | undefined;
   sessionId: string;
 }) {
@@ -823,12 +787,10 @@ export function ToolImages(props: {
   );
 }
 
-/** One line per answered request: the tool and its argument, or each question, and the answer. */
 export function AnsweredRequest(props: {
   item: RequestItem;
   folders: readonly string[];
   enter?: string;
-  /** Set on the first row, which takes focus when the user's own answer folds the card. */
   rowRef?: Ref<HTMLDivElement>;
 }) {
   const { item, folders } = props;
@@ -866,7 +828,6 @@ export function AnsweredRequest(props: {
   );
 }
 
-/** The runtime compacted the context; the event gives the size before it, when known. */
 function CompactNotice(props: { event: DaemonEvent; enter: string }) {
   const before = (props.event.payload as { pre_tokens?: unknown } | null)?.pre_tokens;
   return (
@@ -884,7 +845,6 @@ function CompactNotice(props: { event: DaemonEvent; enter: string }) {
   );
 }
 
-/** An MCP server of the runtime failed to start; the error is cut to one line. */
 function McpStartNotice(props: { event: DaemonEvent; enter: string }) {
   const { server, error } = mcpStartFailure(props.event)!;
   return (

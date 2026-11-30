@@ -6,7 +6,6 @@ import { windowsPathFromWsl, wslPathFromWindows } from './wsl.js';
 
 const WEB_PROTOCOLS = ['http:', 'https:', 'mailto:'];
 
-/** The normalized href when the system browser may open it, else null. */
 export function webLink(url: string): string | null {
   let parsed: URL;
   try {
@@ -36,10 +35,6 @@ const within = (file: string, root: string): boolean => {
   return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 };
 
-/**
- * The real path of an existing regular file inside one of the roots, or null.
- * A relative path is looked up from base (only when base is inside the roots), then from each root.
- */
 export function resolveFile(ref: { path: string; base?: string }, roots: string[]): string | null {
   let target = ref.path;
   if (target.startsWith('file:')) {
@@ -66,7 +61,6 @@ export function resolveFile(ref: { path: string; base?: string }, roots: string[
   return null;
 }
 
-/** resolveFile for the Linux paths of `distro`, looked up through its Windows share; the result is a Linux path. */
 export function resolveWslFile(
   ref: { path: string; base?: string },
   roots: string[],
@@ -81,7 +75,6 @@ export function resolveWslFile(
       return null;
     }
   }
-  // The share path reads a backslash in a Linux name as a separator, naming another file.
   if (target.includes('\\') || roots.some((root) => root.includes('\\'))) return null;
   const file = resolveFile(
     {
@@ -92,7 +85,6 @@ export function resolveWslFile(
   );
   const linux = file === null ? undefined : wslPathFromWindows(file, distro);
   if (linux === undefined) return null;
-  // Windows compares paths case-insensitively, but folders differing only in case are distinct in WSL.
   const linuxRoots = roots.flatMap((root) => {
     const realRoot = real(windows(root));
     return (realRoot === null ? undefined : wslPathFromWindows(realRoot, distro)) ?? [];
@@ -104,7 +96,6 @@ export function resolveWslFile(
   return inRoots ? linux : null;
 }
 
-/** Command line tools that open `file:line[:column]`, relative to the .app bundle, with their flags. */
 const LINE_TOOLS: Record<string, [tool: string, flags: string[]]> = {
   'Visual Studio Code': ['Contents/Resources/app/bin/code', ['-g']],
   'Visual Studio Code - Insiders': ['Contents/Resources/app/bin/code-insiders', ['-g']],
@@ -121,7 +112,6 @@ export function editorLaunch(
   column?: number,
 ): { command: string; args: string[] } {
   if (line !== undefined) {
-    // Bare xed follows xcode-select, which may point at the Command Line Tools, which lack xed.
     if (editor.id === 'Xcode') {
       const developer = `DEVELOPER_DIR=${path.join(editor.path, 'Contents/Developer')}`;
       return { command: 'env', args: [developer, 'xed', '-l', String(line), file] };
@@ -139,14 +129,9 @@ export function editorLaunch(
 export interface Launch {
   command: string;
   args: string[];
-  /** Windows: pass args to the process unquoted. */
   verbatim?: boolean;
 }
 
-/**
- * The words double-quoted for a cmd.exe command line.
- * Throws on a word cmd.exe cannot take quoted: a quote ends the quoting and %VAR% expands inside it.
- */
 export function cmdQuoted(words: string[]): string {
   for (const word of words)
     if (/["%\r\n\0]/.test(word))
@@ -157,7 +142,6 @@ export function cmdQuoted(words: string[]): string {
 const VSCODE_FAMILY = ['Visual Studio Code', 'Visual Studio Code - Insiders', 'Cursor', 'Windsurf'];
 const JETBRAINS = ['IntelliJ IDEA', 'WebStorm', 'PyCharm', 'GoLand'];
 
-/** Opens target, a folder or a file at line and column, with editor; distro is the WSL distro on Windows. */
 export function editorCommand(
   platform: NodeJS.Platform,
   editor: Editor,
@@ -171,7 +155,6 @@ export function editorCommand(
   if (platform === 'win32') {
     const words = [editor.path, '--remote', `wsl+${distro}`];
     words.push(...(line === undefined ? [target] : ['-g', at]));
-    // cmd.exe /s drops the outer quotes and keeps the inner ones, whatever spaces the paths hold.
     const commandLine = `"${cmdQuoted(words)}"`;
     return { command: 'cmd.exe', args: ['/d', '/v:off', '/s', '/c', commandLine], verbatim: true };
   }

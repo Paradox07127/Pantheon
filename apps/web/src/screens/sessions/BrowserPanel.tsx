@@ -17,26 +17,21 @@ import { t } from '../../i18n';
 import { useShell } from '../../store';
 import './browser-panel.css';
 
-/** The page the conversation last asked a session's browser panel to show, until the panel goes to it. */
 const useAsked = create<{ asked: { sessionId: string; url: string } | null }>(() => ({
   asked: null,
 }));
 
-/** Opens the session's browser panel on the page, or takes the open panel there. */
 export function showUrl(sessionId: string, url: string) {
   useAsked.setState({ asked: { sessionId, url } });
   useShell.getState().openSession(sessionId, 'browser');
 }
 
-/** The session whose browser panel this window shows, and the id of its page. */
 const useShown = create<{ shown: { sessionId: string; id: string } | null }>(() => ({
   shown: null,
 }));
 
-// Less than the daemon's 30 s, so the agent hears why rather than a timeout.
 const LOAD_WAIT_MS = 25_000;
 
-/** Shows the page in the session's panel and resolves once a load that started after the call stops. */
 function loaded(bridge: DesktopBridge, sessionId: string, url: string): Promise<BrowserPage> {
   return new Promise((resolve, reject) => {
     let started: string | null = null;
@@ -65,7 +60,6 @@ async function browserAnswer(
 ): Promise<{ page: BrowserPage } | { error: { code: string; message: string } }> {
   if (request.action === 'open') {
     const shell = useShell.getState();
-    // The window has one browser view; a session the user is not viewing does not take it.
     if (shell.screen !== 'sessions' || shell.sessionId !== request.session_id)
       return {
         error: {
@@ -94,7 +88,6 @@ async function browserAnswer(
     : { error: { code: result.error.code, message: result.error.message } };
 }
 
-/** Carries out a session's browser tool call in this window and sends the daemon the answer. */
 export async function answerBrowser(bridge: DesktopBridge, request: BrowserRequest) {
   const answer = await browserAnswer(bridge, request).catch((error: unknown) => ({
     error: {
@@ -123,11 +116,9 @@ const boundsOf = (el: HTMLElement): BrowserBounds => {
   };
 };
 
-/** Base UI dialogs, menus, popovers and select lists; a tooltip or a toast (a non-modal dialog) is not one. */
 const POPUPS =
   '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"]:not([aria-modal="false"]), [role="menu"], [role="listbox"]';
 
-/** Whether a popup the app portals outside its root lies over the element. */
 const covered = (el: HTMLElement): boolean => {
   const at = el.getBoundingClientRect();
   return [...document.body.children].some(
@@ -147,31 +138,18 @@ const covered = (el: HTMLElement): boolean => {
   );
 };
 
-/** The page is painted above the DOM, so it shrinks to nothing while an overlay covers its area. */
 const placeOf = (el: HTMLElement): BrowserBounds =>
   covered(el) ? { ...boundsOf(el), width: 0, height: 0 } : boundsOf(el);
 
-/** An address typed without a scheme, such as `localhost:3000`, is an http one. */
 const webUrl = (text: string): string =>
   /^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `http://${text}`;
 
-/** A web page the desktop app lays over this panel's area; it closes with the panel. */
-export function BrowserPanel({
-  url = '',
-  sessionId,
-}: {
-  /** The address opened first; empty opens nothing until one is entered. */
-  url?: string;
-  /** The session whose conversation can ask the panel for a page. */
-  sessionId?: string;
-}) {
+export function BrowserPanel({ url = '', sessionId }: { url?: string; sessionId?: string }) {
   const bridge = window.pantheon!;
   const view = useRef<HTMLDivElement>(null);
   const [address, setAddress] = useState(url);
   const [page, setPage] = useState<BrowserState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The page the app opened for this window, the address an open still out ends on, the mounts not
-  // yet cleaned up, and the address the page last reported.
   const id = useRef<string | null>(null);
   const opening = useRef<string | null>(null);
   const mounted = useRef(0);
@@ -199,7 +177,6 @@ export function BrowserPanel({
     if (!result.ok) return setError(failureText(result.error));
     if (mounted.current === 0) return void bridge.browserClose({ id: result.value.id });
     id.current = result.value.id;
-    // The layout may have changed while the page opened.
     place.current();
     if (last !== null && last !== target) await go(last);
   };
@@ -220,7 +197,6 @@ export function BrowserPanel({
     const again = () => place.current();
     const resized = new ResizeObserver(again);
     resized.observe(el);
-    // Popups open, move and close inside the containers the app portals to the body.
     const portals = new MutationObserver((records) => {
       if (records.some((record) => record.target === document.body)) watch();
       again();
@@ -233,11 +209,9 @@ export function BrowserPanel({
           portals.observe(child, { childList: true, subtree: true, attributes: true });
     };
     watch();
-    // The layout moves the panel without resizing it on a window resize, a scroll or a sheet sliding in.
     const moves = ['resize', 'scroll', 'transitionend'];
     for (const kind of moves) window.addEventListener(kind, again, true);
     const stop = bridge.onBrowserState((state) => {
-      // A page whose first load failed still reports its id.
       id.current ??= state.id;
       if (state.id !== id.current) return;
       if (sessionId !== undefined) useShown.setState({ shown: { sessionId, id: state.id } });
@@ -247,7 +221,6 @@ export function BrowserPanel({
       }
       setPage(state);
     });
-    // A screen shown again opens the page it showed last.
     const target = seen.current || url;
     if (target && !id.current) void go(target);
     return () => {
@@ -256,7 +229,6 @@ export function BrowserPanel({
       resized.disconnect();
       portals.disconnect();
       for (const kind of moves) window.removeEventListener(kind, again, true);
-      // A remount right after this cleanup keeps the page.
       queueMicrotask(() => {
         if (mounted.current > 0 || !id.current) return;
         if (useShown.getState().shown?.id === id.current) useShown.setState({ shown: null });

@@ -4,9 +4,7 @@ import type { Project, Review, Session } from '@pantheon/domain';
 import { inside, projectFolders, resolvedPath, type ControlContext } from './context.js';
 import { reviewerDirectory } from './review.js';
 
-/** The existing reviews folders of a project, one per project folder in the managed roots. */
 function reviewsRoots(ctx: ControlContext, projectId: string): string[] {
-  // Each folder as its parent and its name, so the parent is resolved and the name checked.
   const folders: [string, string][] = ctx.workspaceRoot
     ? projectFolders(ctx, projectId).map((folder) => [path.dirname(folder), path.basename(folder)])
     : [[path.dirname(ctx.files.directory), '']];
@@ -15,7 +13,6 @@ function reviewsRoots(ctx: ControlContext, projectId: string): string[] {
       const base = realpathSync(parent),
         expected = path.join(base, name, 'reviews'),
         root = realpathSync(expected);
-      // A symlinked reviews path could point recovery at any directory under the managed root.
       if (root !== expected || !inside(base, root) || !lstatSync(root).isDirectory()) return [];
       return [root];
     } catch {
@@ -89,7 +86,6 @@ export function removeReviewDirectories(
   });
 }
 
-/** The caller owns the startup transaction. */
 export function recoverReviewDirectories(ctx: ControlContext): void {
   const reviews = ctx.store.list<Review>('reviews'),
     pending = new Set(

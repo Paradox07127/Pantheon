@@ -19,7 +19,6 @@ import {
   type DaemonEvent,
 } from './sync';
 
-// Texts are getters, so each is read in the language loaded by then.
 const DIFF_TEXT: Record<string, string> = {
   get workspace_unavailable() {
     return t({
@@ -38,7 +37,6 @@ const DIFF_TEXT: Record<string, string> = {
   },
 };
 
-// Copies the getters of DIFF_TEXT, not their values.
 const TURN_DIFF_TEXT: Record<string, string> = Object.defineProperties(
   {
     get checkpoint_missing() {
@@ -58,14 +56,9 @@ interface NewestSeen {
   sessionId: string | null;
   board: BoardSnapshot | null;
   events: readonly DaemonEvent[];
-  /** Index of the newest kept event in `events`, -1 for none. */
   at: number;
 }
 
-/**
- * The newest event `keep` accepts. `keep` may read only the session and the board, as a new
- * board or session alone scans every event again; otherwise only events appended since are read.
- */
 export function useNewestEvent(
   sessionId: string | null,
   keep: (event: DaemonEvent, board: BoardSnapshot | null) => boolean,
@@ -75,7 +68,6 @@ export function useNewestEvent(
     const before = seen.current;
     const same = before !== null && before.sessionId === sessionId && before.board === s.board;
     if (same && before.events === s.events) return before.events[before.at];
-    // The store appends events and trims them from the front, so the last one read marks where new ones start.
     const last = same ? before.events.at(-1) : undefined;
     let i = s.events.length - 1,
       at = -1;
@@ -95,10 +87,6 @@ export function useNewestEvent(
 
 const turnSessions = new WeakMap<BoardSnapshot['session_turns'], Map<string, string>>();
 
-/**
- * Whether the event is the session's own, one of its turns' or one of its approvals'. Turn events
- * name only the turn, so they count only for turns the board lists.
- */
 export const touchesSession = (
   event: DaemonEvent,
   sessionId: string,
@@ -117,19 +105,10 @@ export const touchesSession = (
   return sessions.get(event.aggregate_id) === sessionId;
 };
 
-/** The shortest gap between two reads while events keep arriving. */
 const REFETCH_GAP_MS = 500;
 
-// The newest event sequence a refetch tick saw; a read sent before a newer one may predate it.
 let seenSequence = 0;
 
-/**
- * Counts up after the event named by `sequence`, but not for the one there at mount, which the
- * mount's own read covers: streamed frames STREAM_REFRESH_MS after, every
- * other event REFRESH_DELAY_MS after, but never sooner than REFETCH_GAP_MS after the last count.
- * Given the query the count reads, the gap starts when its last read answered, and a count due
- * while a read of it is out waits for that read. Events that arrive while a count is pending join it.
- */
 export function useRefetchTick(
   sequence: number,
   stream: boolean,
@@ -180,7 +159,6 @@ export function useRefetchTick(
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current.id);
-      // StrictMode runs the effects again with this ref kept.
       timer.current = null;
     },
     [],
@@ -188,7 +166,6 @@ export function useRefetchTick(
   return tick;
 }
 
-/** Counts up each time the window regains focus; edits made outside the app send no event. */
 export function useFocusTick(): number {
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -200,29 +177,21 @@ export function useFocusTick(): number {
 }
 
 export interface QueryState<T> {
-  /** null until a read succeeds; failures clear it unless retention is explicitly enabled. */
   data: T | null;
-  /** A read is out and no data shows yet. */
   loading: boolean;
   error: string | null;
   reload: () => void;
-  /** A read is out while data shows; that data is no authority for a mutation. */
   refreshing?: boolean;
-  /** Retained reads are observations, never authority for a mutation. */
   stale?: boolean;
   readAt?: number | null;
-  /** With retention: when the newest read taken was sent, as counted by nextRead; 0 before one. */
   order?: number;
 }
 
 let sent = 0;
-/** Counts the reads sent, so answers of two hooks can be ordered by when they were asked. */
 const nextRead = (): number => ++sent;
 
-/** The error of a bridge call made outside the desktop app. */
 export const NO_BRIDGE = { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' };
 
-/** The result of a bridge call that threw or rejected. */
 export const ipcFailed = (reason: unknown): BridgeResult<never> => ({
   ok: false,
   error: { code: 'ipc_failed', message: reason instanceof Error ? reason.message : String(reason) },
@@ -234,7 +203,6 @@ export async function readQuery(
 ): Promise<BridgeResult<unknown>> {
   const bridge = window.pantheon;
   if (!bridge) return { ok: false, error: NO_BRIDGE };
-  // A bridge that throws instead of rejecting fails the read the same way.
   let read: Promise<BridgeResult<unknown>>;
   try {
     read = bridge.query(method, params);
@@ -244,7 +212,6 @@ export async function readQuery(
   return read.catch(ipcFailed);
 }
 
-/** GET method for key; refetch after ticks, reconnect, resync and reload. Retention is display-only. */
 export function useQuery<T>(
   method: string,
   key: string | null,
@@ -258,8 +225,6 @@ export function useQuery<T>(
   const resync = useBoard((s) => s.resync);
   noteResync(resync);
   const [attempt, setAttempt] = useState(0);
-  // `cached`: data is the cache's, kept from an earlier mount, until a read of this one lands.
-  // `slow`: the last read timed out after its retry, so the data shown predates it.
   const [state, setState] = useState<
     { key: string | null; cached?: boolean; slow?: boolean } & Omit<QueryState<T>, 'reload'>
   >({
@@ -271,17 +236,12 @@ export function useQuery<T>(
   });
   const latest = useRef({ method, key, params, accept, text });
   latest.current = { method, key, params, accept, text };
-  // Numbers of the last read started and of the newest read whose answer was taken.
   const runs = useRef({ started: 0, taken: 0 });
-  // Counts the times the stream went live, so a disconnect alone reads nothing.
   const reconnects = useRef({ live, count: 0 });
   if (reconnects.current.live !== live)
     reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
   const reconnected = reconnects.current.count;
-  // Inputs of the last read. A new key or StrictMode's second run joins a read of the same query
-  // still out; a tick, reconnect, resync or reload asks the daemon again.
   const asked = useRef<readonly unknown[] | null>(null);
-  // The key whose slow answer was already read again once, and that retry's timer.
   const slowRetry = useRef<{ key: string | null; timer?: ReturnType<typeof setTimeout> }>({
     key: null,
   });
@@ -299,12 +259,9 @@ export function useQuery<T>(
       before[0] !== method ||
       before[1] !== key ||
       inputs.every((input, i) => Object.is(input, before[i]));
-    // Moved by the tick or a resync, not by this hook's reconnect or reload: other mounts of the
-    // same query moved with it, so they share a read sent for the same tick.
     const ticked = !share && before?.[3] === reconnected && before?.[5] === attempt;
     asked.current = inputs;
     const hit = cachedQuery(method, key);
-    // Data already shown stays, with its error, until this read lands.
     setState((s) =>
       s.key === key
         ? { ...s, error: s.data === null ? null : s.error, loading: true }
@@ -318,7 +275,6 @@ export function useQuery<T>(
           },
     );
     const read = () => readQuery(method, latest.current.params(key));
-    // A mount joins only a read sent once the newest event a tick has seen was in.
     const reading = readCached(
       method,
       key,
@@ -327,7 +283,6 @@ export function useQuery<T>(
       ticked ? `${tick} ${resync}` : `seen ${seenSequence}`,
     );
     void reading.then((result) => {
-      // A slow read of the same key still lands unless a newer answer was already taken.
       const now = latest.current;
       if (
         now.method !== method ||
@@ -352,8 +307,7 @@ export function useQuery<T>(
         value !== null
           ? { key, data: value, loading, error: null, readAt, order }
           : slow && previous.key === key && (retry || previous.data !== null)
-            ? // A slow daemon is no failure: what is shown stays, without an error.
-              { ...previous, loading, error: null, slow: !retry, order }
+            ? { ...previous, loading, error: null, slow: !retry, order }
             : {
                 key,
                 data: retain && previous.key === key ? previous.data : null,
@@ -386,7 +340,6 @@ export function useQuery<T>(
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   if (!key || state.key !== key) {
-    // Until this mount's first read starts, show what an earlier mount read while it reads again.
     const hit = key ? cachedQuery(method, key) : undefined;
     return hit?.data != null
       ? {
@@ -408,7 +361,6 @@ export function useQuery<T>(
     ...(retain && {
       readAt: state.readAt ?? null,
       order: state.order ?? 0,
-      // A cached answer predates this mount, so it is no authority until a read of its own lands.
       stale:
         state.data !== null &&
         (!live || state.error !== null || state.cached === true || state.slow === true),
@@ -420,23 +372,16 @@ const listParams = (project_id: string) => ({ project_id });
 const acceptList = (value: unknown): WorkbenchSession[] | null =>
   Array.isArray(value) ? (value as WorkbenchSession[]) : null;
 
-/** The project's session list as last read, without reading it again; undefined before a read. */
 export const listedSessions = (projectId: string): readonly WorkbenchSession[] | undefined =>
   acceptList(cachedQuery('session.list', projectId)?.data) ?? undefined;
 
-// Kinds whose aggregate may be a session, turn or worktree the list and board do not name yet.
 const SESSION_PREFIXES = ['session.', 'turn.', 'workspace.', 'approval.', 'agent.', 'permission.'];
 
-/**
- * Ids of the listed sessions the event can change: [] when none, null when it may change one
- * neither the list nor the board names yet.
- */
 export function sessionScope(
   event: DaemonEvent,
   listed: readonly WorkbenchSession[],
   board: Pick<BoardSnapshot, 'sessions' | 'session_turns'> | null,
 ): string[] | null {
-  // The rows' baseline waiting states and gate freshness follow these project facts.
   if (event.kind.startsWith('project.baseline_') || event.kind === 'project.gate_set') return null;
   const aggregate = event.aggregate_id,
     named = field(event.payload, 'session_id');
@@ -447,15 +392,10 @@ export function sessionScope(
     aggregate;
   if (listed.some((session) => session.id === owner)) return [owner];
   const known = board?.sessions.find((session) => session.id === owner);
-  // The list holds these kinds of session.
   if (known) return known.workspace_id || known.baseline || known.runtime_review ? [owner] : [];
   return SESSION_PREFIXES.some((prefix) => event.kind.startsWith(prefix)) ? null : [];
 }
 
-/**
- * The current list with the sessions in `ids` (null: all) taken from the fresh read; other rows take
- * it only where it differs, as outside edits send no event. Rows the fresh read lacks are dropped.
- */
 function mergeSessions(
   current: readonly WorkbenchSession[],
   fresh: readonly WorkbenchSession[],
@@ -476,10 +416,6 @@ function mergeSessions(
   ];
 }
 
-/**
- * The project's worktree sessions: a session's events re-read only that session; reconnect, resync,
- * focus and reload re-read the whole list. A failed read keeps the last list beside its error.
- */
 export function useSessionList(projectId: string | null): QueryState<WorkbenchSession[]> {
   const resync = useBoard((s) => s.resync);
   const events = useBoard((s) => s.events);
@@ -502,17 +438,14 @@ export function useSessionList(projectId: string | null): QueryState<WorkbenchSe
     order: number;
   } | null>(null);
   const order = full.order ?? 0;
-  // An event read sent after the newest whole read taken outranks that read's answer and error.
   const ahead = patched?.project === projectId && patched.order > order;
   const shown = patched && (patched.base === full.data || ahead) ? patched.list : full.data;
   const latest = useRef({ base: full.data, shown, order, board, reload: full.reload });
   latest.current = { base: full.data, shown, order, board, reload: full.reload };
   const sync = useRef({
     handled: 0,
-    // Sessions whose events arrived since the last read; null when the whole list is due.
     pending: new Set<string>() as Set<string> | null,
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
-    // When the pending timer fires.
     at: 0,
     generation: 0,
     reading: false,
@@ -533,7 +466,6 @@ export function useSessionList(projectId: string | null): QueryState<WorkbenchSe
       order = nextRead();
     s.pending = new Set();
     s.reading = true;
-    // Other lists of the project that handled the same events join this read.
     const reading = readCached(
       'session.list',
       projectId,
@@ -548,7 +480,6 @@ export function useSessionList(projectId: string | null): QueryState<WorkbenchSe
         const fresh = result.ok ? acceptList(result.value) : null;
         if (!fresh) now.reload();
         else if (now.base !== base && now.order > order) {
-          // A whole read sent later landed meanwhile; read these sessions again on top of it.
           s.pending = s.pending && ids ? new Set([...s.pending, ...ids]) : null;
           s.again = true;
         } else if (now.base) {
@@ -566,7 +497,6 @@ export function useSessionList(projectId: string | null): QueryState<WorkbenchSe
   const current = useRef(read);
   current.current = read;
 
-  // A pending read keeps its time unless the new event needs one sooner.
   const schedule = useCallback(
     (stream: boolean): void => {
       const s = sync.current;
@@ -587,7 +517,6 @@ export function useSessionList(projectId: string | null): QueryState<WorkbenchSe
     s.generation++;
     s.again = false;
     s.pending = new Set();
-    // The whole read covers the events before this point.
     s.handled = events.at(-1)?.sequence ?? 0;
   }, [projectId, resync]);
 
@@ -636,7 +565,6 @@ const acceptDiff = (value: unknown): SessionDiff | null => {
     : null;
 };
 
-/** The worktree's changes of one session; read again after the session's events and on focus. */
 export function useSessionDiff(sessionId: string | null): QueryState<SessionDiff> {
   const last = useNewestEvent(
     sessionId,
@@ -648,7 +576,6 @@ export function useSessionDiff(sessionId: string | null): QueryState<SessionDiff
   return useQuery('session.diff', sessionId, diffParams, acceptDiff, tick, DIFF_TEXT);
 }
 
-// Ids never hold a newline, so it joins the two into one query key.
 const turnDiffParams = (key: string) => {
   const [session_id = '', turn_id = ''] = key.split('\n');
   return { session_id, turn_id };
@@ -660,7 +587,6 @@ const acceptTurnDiff = (value: unknown): SessionTurnDiff | null => {
     : null;
 };
 
-/** What one turn of a session changed; read again after the session's events and on focus. */
 export function useTurnDiff(
   sessionId: string | null,
   turnId: string | null,

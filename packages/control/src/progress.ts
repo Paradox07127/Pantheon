@@ -2,19 +2,11 @@ import type { Approval, BackgroundTask } from '@pantheon/domain';
 import type { ControlContext } from './context.js';
 import { sessionTasks } from './session-tasks.js';
 
-/** A running turn without progress or a tool call under way this long shows as quiet on the board. */
 export const QUIET_MS = 2 * 60_000;
-/** A running turn without progress or a tool call under way this long is stalled. */
 export const STALL_MS = 10 * 60_000;
-/** A tool call open this long, in milliseconds, has hung; its turn is stalled. */
 export const HUNG_CALL_MS = 3 * STALL_MS;
-/**
- * A background task running this long is told once in needs-you. It is the line of a hung tool call; builds, test runs and servers sent to the
- * background are meant to outlast STALL_MS, and the runtimes catch a task blocked on a prompt sooner.
- */
 export const BACKGROUND_LONG_MS = HUNG_CALL_MS;
 
-// A turn start counts so that a new turn is measured from its start, not from an earlier turn.
 export const PROGRESS_KINDS = [
   'turn.running',
   'turn.completed',
@@ -27,28 +19,18 @@ export const PROGRESS_KINDS = [
 
 type Call = Record<string, unknown>;
 
-/** What a running turn has done since it started. */
 export interface TurnActivity {
   started_at: number;
-  /** The turn's newest progress event, or its start. */
   acted_at: number;
-  /** The newest tool call not yet completed. */
   open_call?: { at: number; name: string; input?: unknown };
-  /** When the turn's newest tool call completed. */
   tool_ended_at?: number;
-  /** When the turn last streamed text. */
   streamed_at?: number;
-  /** The session has background tasks running, which keep a Claude turn open with no events. */
   background?: true;
-  /** The session waits for the user to answer a permission request. */
   asking?: true;
-  /** When the user last answered a permission request of the session. */
   answered_at?: number;
-  /** The completed calls in order, each with the call's start payload when it is recorded. */
   completed: { ok: unknown; call?: Call; sequence?: number }[];
 }
 
-/** The activity of the session's turn since its latest start; undefined before it started. */
 export function turnActivity(
   ctx: ControlContext,
   sessionId: string,
@@ -85,7 +67,6 @@ export function turnActivity(
   };
   for (const row of rows) {
     const payload = JSON.parse(row.payload) as Call;
-    // Agent events name their turn; a later queued turn's events are not this turn's.
     if (row.kind.startsWith('agent.') && payload.turn_id !== turnId) continue;
     if (PROGRESS_KINDS.includes(row.kind))
       activity.acted_at = Math.max(activity.acted_at, row.created_at);
@@ -113,16 +94,10 @@ export function turnActivity(
   return activity;
 }
 
-/** True when the running turn made no progress for QUIET_MS and has no tool call under way. */
 export const quiet = (activity: TurnActivity, now: number): boolean =>
   !activity.open_call && now - activity.acted_at > QUIET_MS;
 
-/**
- * True when the running turn's tool call has been open for HUNG_CALL_MS, or, with no tool call
- * or background task under way, it made no progress and streamed no text for STALL_MS.
- */
 export const stalled = (activity: TurnActivity, now: number): boolean =>
-  // A permission request waits for the user, and its answer restarts the window.
   !activity.asking &&
   (activity.open_call
     ? now - Math.max(activity.open_call.at, activity.answered_at ?? 0) > HUNG_CALL_MS
@@ -130,7 +105,6 @@ export const stalled = (activity: TurnActivity, now: number): boolean =>
       now - Math.max(activity.acted_at, activity.streamed_at ?? 0, activity.answered_at ?? 0) >
         STALL_MS);
 
-/** The session's running background tasks; none once its process started anew or exited. */
 export const backgroundTasks = (ctx: ControlContext, sessionId: string): BackgroundTask[] =>
   sessionTasks(ctx, sessionId)
     .tasks.filter((task) => task.background && task.state === 'running')
@@ -141,7 +115,6 @@ export const backgroundTasks = (ctx: ControlContext, sessionId: string): Backgro
       started_at,
     }));
 
-/** The session's background tasks that have run for BACKGROUND_LONG_MS. */
 export const longBackground = (ctx: ControlContext, sessionId: string): BackgroundTask[] =>
   backgroundTasks(ctx, sessionId).filter(
     (task) => ctx.store.now() - task.started_at >= BACKGROUND_LONG_MS,

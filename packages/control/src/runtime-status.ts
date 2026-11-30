@@ -16,22 +16,16 @@ import { stopTurn } from './session.js';
 
 const refreshing = new WeakMap<ControlContext, Promise<void>>();
 const checking = new WeakMap<ControlContext, Map<string, Promise<void>>>();
-/** The waits before each reconnect the daemon tries on its own; the last one repeats until it connects. */
 const RETRY_MS = [30_000, 60_000, 120_000, 300_000, 600_000];
 type Retry = { timer?: ReturnType<typeof setTimeout> };
 const retrying = new WeakMap<ControlContext, Map<string, Retry>>();
 
-/**
- * Runs every runtime's preflight, and the ACP initialize of each ACP-profile runtime; a refresh
- * still running is shared instead of starting another.
- */
 export function refreshRuntimeStatus(ctx: ControlContext): Promise<void> {
   const running = refreshing.get(ctx);
   if (running) return running;
   const refresh = Promise.all(
     [...ctx.adapters.values()].map(async (adapter) => {
       if (Object.hasOwn(acpProfiles, adapter.name) && adapter.reconnect) {
-        // A failed handshake only keeps the runtime unlisted; it holds none of its sessions.
         const handshake = await adapter.reconnect().then(
           () => true,
           () => false,
@@ -44,7 +38,6 @@ export function refreshRuntimeStatus(ctx: ControlContext): Promise<void> {
           handshake,
           checked_at: new Date(ctx.store.now()).toISOString(),
         });
-        // The interface lists an ACP runtime by its handshake, so a changed one has it read again.
         if (before === undefined || before === handshake) return;
         const projects = ctx.store.list<Project>('projects').map((project) => project.id);
         ctx.store.transaction(() => {
@@ -83,7 +76,6 @@ export function refreshRuntimeStatus(ctx: ControlContext): Promise<void> {
   return refresh;
 }
 
-/** Adds each known runtime that had no executable at the start and has one now. */
 async function findInstalledRuntimes(ctx: ControlContext): Promise<void> {
   const create = ctx.createRuntimeAdapter;
   if (!create) return;
@@ -92,7 +84,6 @@ async function findInstalledRuntimes(ctx: ControlContext): Promise<void> {
     [...nativeRuntimes, ...Object.keys(acpProfiles)]
       .filter((runtime) => !ctx.adapters.has(runtime) && configured[runtime]?.enabled !== false)
       .map(async (runtime) => {
-        // A configuration the adapter refuses leaves the runtime absent, as at the start.
         const adapter = await create(runtime, configured[runtime] ?? {}).catch(() => undefined);
         if (adapter && adapter.report.version !== 'unprobed' && !ctx.adapters.has(runtime))
           ctx.adapters.set(runtime, adapter);
@@ -107,7 +98,6 @@ export async function runtimeStatus(
   if (refresh) await Promise.all([refreshRuntimeStatus(ctx), findInstalledRuntimes(ctx)]);
   else if ([...ctx.runtimeStatus.values()].every((status) => status.checked_at === undefined))
     await refreshRuntimeStatus(ctx);
-  // A handshake still running, or not run because its adapter came after the refresh began, has not failed.
   const unanswered = () =>
     [...ctx.adapters.values()].some(
       (adapter) =>
@@ -228,12 +218,10 @@ function stopRetry(ctx: ControlContext, runtime: string): void {
   retrying.get(ctx)?.delete(runtime);
 }
 
-/** Stops every reconnect the daemon would try on its own. */
 export function stopRuntimeRetries(ctx: ControlContext): void {
   for (const runtime of retrying.get(ctx)?.keys() ?? []) stopRetry(ctx, runtime);
 }
 
-/** Tries the reconnect of a disconnected runtime after the wait of its attempt, and again while it fails. */
 function retryLater(ctx: ControlContext, runtime: string, attempt: number): void {
   const runtimes = retrying.get(ctx) ?? new Map<string, Retry>();
   retrying.set(ctx, runtimes);
@@ -244,11 +232,9 @@ function retryLater(ctx: ControlContext, runtime: string, attempt: number): void
     () =>
       void ctx
         .runtimeChange(async () => {
-          // A reconnect or config change queued before this one may have settled the runtime.
           if (runtimes.get(runtime) !== retry) return;
           const enabled = readUserConfig(ctx.userConfigDir).runtimes?.[runtime]?.enabled !== false;
           if (ctx.closing || !enabled) return stopRetry(ctx, runtime);
-          // A failure is stored on the runtime's connection.
           await reconnectNow(ctx, runtime).catch(() => {});
           if (
             runtimes.get(runtime) === retry &&
@@ -306,7 +292,6 @@ function restoreRuntimeConnection(
             ctx.store.enqueue('session.turn', { turn_id: turn.id });
         }
       });
-      // The runtime runs again, but its last preflight still lists it as not installed.
       if (!ctx.closing && ctx.runtimeStatus.get(runtime)?.installed === false)
         await refreshRuntimeStatus(ctx).catch(ctx.diagnostic);
     })
@@ -335,14 +320,12 @@ export async function reconnectRuntime(ctx: ControlContext, principal: Principal
   try {
     await reconnectNow(ctx, runtime);
   } catch (error) {
-    // After a failure the user saw, the next retry waits the first step again.
     if (retrying.get(ctx)?.has(runtime)) retryLater(ctx, runtime, 0);
     throw error;
   }
   return { runtime, connected: true };
 }
 
-/** Finds the runtime's adapter again if it has none, and reconnects it; throws while it stays down. */
 async function reconnectNow(ctx: ControlContext, runtime: string): Promise<void> {
   const config = readUserConfig(ctx.userConfigDir).runtimes?.[runtime] ?? {};
   requireThat(config.enabled !== false, 'invalid_state', `${runtime} is disabled`);
@@ -370,7 +353,6 @@ async function reconnectNow(ctx: ControlContext, runtime: string): Promise<void>
     throw new DomainError('runtime_reconnect_failed', `${runtime}: ${connection.reason}`);
 }
 
-/** Account-wide updates from any session replace the windows they report. */
 export function updateRuntimeQuota(
   ctx: ControlContext,
   runtime: string,

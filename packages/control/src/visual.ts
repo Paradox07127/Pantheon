@@ -46,7 +46,6 @@ function pinVisual(
   };
 }
 
-/** Records that a pin or unpin was stored, so every window reads the visual and the board again. */
 function changed(ctx: ControlContext, c: { command_id: string }, visual: Visual): Visual {
   ctx.store.event(
     'visual.changed',

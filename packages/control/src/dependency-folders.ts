@@ -8,7 +8,6 @@ import { gitFailure, runGit } from './git.js';
 function copy(flags: string[], from: string, to: string, signal?: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
     const child = spawn('/bin/cp', [...flags, from, to], { stdio: 'ignore', signal });
-    // An aborted copy keeps writing until it closes.
     child.on('error', () => {
       if (!child.pid) resolve(false);
     });
@@ -16,7 +15,6 @@ function copy(flags: string[], from: string, to: string, signal?: AbortSignal): 
   });
 }
 
-/** Removes a folder this copy created; its folders are made writable first so the removal can enter them. */
 async function remove(folder: string): Promise<void> {
   await new Promise((resolve) => {
     const child = spawn('/bin/chmod', ['-R', 'u+rwx', folder], { stdio: 'ignore' });
@@ -26,7 +24,6 @@ async function remove(folder: string): Promise<void> {
   await rm(folder, { recursive: true, force: true });
 }
 
-/** The clone's path to the folder, from the clone down: a symbolic link on it, or whether the folder exists. */
 async function inspect(clone: string, entry: string): Promise<{ link?: string; exists: boolean }> {
   let current = clone;
   for (const segment of entry.split('/').filter(Boolean)) {
@@ -42,11 +39,6 @@ async function inspect(clone: string, entry: string): Promise<{ link?: string; e
   return { exists: true };
 }
 
-/**
- * Copies the source checkout's ignored node_modules folders into a clone. Copies keep their
- * symlinks, so workspace links such as `../../../y` resolve inside the clone, not the source.
- * A folder the clone reaches through a symbolic link is skipped and reported.
- */
 export async function copyDependencyFolders(
   source: string,
   clone: string,
@@ -70,7 +62,6 @@ export async function copyDependencyFolders(
   const skipped: string[] = [];
   for (const entry of listed.stdout.toString().split('\0')) {
     const segments = entry.split('/').filter(Boolean);
-    // A node_modules folder with tracked files in it is listed as its ignored entries.
     if (
       !segments.slice(0, -1).includes('node_modules') &&
       !(entry.endsWith('/') && segments.at(-1) === 'node_modules')
@@ -81,7 +72,6 @@ export async function copyDependencyFolders(
       skipped.push(`${entry} (${target.link} is a symbolic link)`);
       continue;
     }
-    // `folder/.` copies the folder's contents, also into a folder the clone already has.
     const from = path.join(source, entry) + (entry.endsWith('/') ? '.' : ''),
       to = path.join(clone, entry);
     await mkdir(path.dirname(to), { recursive: true });
@@ -89,14 +79,12 @@ export async function copyDependencyFolders(
     try {
       if (await copy(cloning, from, to, signal)) continue;
       signal?.throwIfAborted();
-      // APFS clones need a volume that supports them.
       if (!target.exists) await remove(to);
       if (!(await copy(['-RP'], from, to, signal))) {
         signal?.throwIfAborted();
         throw new Error(`Could not copy dependency folder ${entry}`);
       }
     } catch (error) {
-      // Only a folder this copy created is removed.
       if (!target.exists) await remove(to);
       throw error;
     }

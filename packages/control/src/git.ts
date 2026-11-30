@@ -17,7 +17,6 @@ export interface GitResult {
   error?: string;
 }
 
-/** A failed run's error output, by default only its first line. */
 export function gitFailure(result: GitResult, firstLine = true): string {
   const failure = result.stderr.toString().trim() || result.error || 'Git command failed';
   return firstLine ? failure.split('\n')[0]! : failure;
@@ -32,17 +31,13 @@ export interface GitExecutionOptions {
   env?: NodeJS.ProcessEnv;
 }
 
-// All Pantheon-owned git operations treat writable repository configuration as untrusted.
 export function runGit(
   cwd: string,
   args: string[],
   input: Buffer | undefined,
-  // Every call runs git asynchronously; the literal keeps callers explicit about it.
   _asynchronous: true,
   execution: GitExecutionOptions = {},
 ): Promise<GitResult> {
-  // An in-place session can write beside the protected .git/config; a commondir there would point
-  // git at configuration it wrote. A main checkout never has one, so git keeps to this .git.
   const metadata = execution.env?.GIT_DIR === undefined ? ownMetadata(cwd) : undefined;
   if (metadata && existsSync(path.join(metadata, 'commondir'))) {
     const error = `sandbox_path_replaced: The checkout's .git has a commondir file: ${metadata}`;
@@ -57,19 +52,15 @@ export function runGit(
     'core.hooksPath=/dev/null',
     '-c',
     'commit.gpgsign=false',
-    // Windows git writes the index with stat data drvfs reports differently, and checks out CRLF.
     ...(onDriveMount(cwd)
       ? ['-c', 'core.autocrlf=input', '-c', 'core.checkStat=minimal', '-c', 'core.trustctime=false']
       : ['-c', 'core.autocrlf=false']),
-    // Automatic maintenance can prune worktrees registered under paths this system cannot see.
     '-c',
     'maintenance.auto=false',
     '-c',
     'gc.auto=0',
-    // A signature check prints gpg output into parsed log formats and runs gpg.program.
     '-c',
     'log.showSignature=false',
-    // Commands that check signatures run these programs; the repository's own would run unsandboxed.
     '-c',
     'gpg.program=/usr/bin/false',
     '-c',
@@ -104,7 +95,6 @@ export function runGit(
   ): Promise<GitResult> => {
     const options = {
       cwd,
-      // -c splits at the first '=', so a driver name containing '=' needs the environment form.
       env: {
         ...env,
         GIT_CONFIG_COUNT: String(overrides.length),
@@ -115,8 +105,7 @@ export function runGit(
               `GIT_CONFIG_VALUE_${index}`,
               key.endsWith('.required')
                 ? 'false'
-                : // A failing merge driver leaves its files as conflicts.
-                  key.startsWith('merge.')
+                : key.startsWith('merge.')
                   ? '/usr/bin/false'
                   : '',
             ],
@@ -146,9 +135,7 @@ export function runGit(
           failure ??= reason;
           try {
             if (child.pid) process.kill(-child.pid, 'SIGKILL');
-          } catch {
-            /* Close records failure. */
-          }
+          } catch {}
         };
         const timer =
           options.timeout > 0
@@ -209,9 +196,7 @@ export function runGit(
     });
   };
   const command = [...args];
-  // --literal-pathspecs is a global option, so it precedes the subcommand.
   const subcommand = command[command[0] === '--literal-pathspecs' ? 1 : 0]!;
-  // Blame accepts --no-textconv but not --no-ext-diff.
   const neutralized = [
     'diff',
     'diff-files',
@@ -230,16 +215,12 @@ export function runGit(
     command.splice(separator === -1 ? command.length : separator, 0, ...neutralized);
   }
   const run = (overrides: string[]) => execute(command, input, overrides);
-  // Attributes can select arbitrary drivers, including from .git/info/attributes.
-  // Read names only (including included config), then neutralize every filter and merge driver.
   const query = () =>
     execute(['config', '--null', '--name-only', '--get-regexp', DRIVER_PATTERN]).then((result) =>
-      // A missing match is status 1. Any other failure must prevent the operation.
       result.exit_code !== 0 && result.exit_code !== 1
         ? result
         : run([...new Set(result.stdout.toString().split('\0').filter(Boolean))]),
     );
-  // Caller environment can point git at other config, which the cache does not track.
   const cached = Object.keys(execution.env ?? {}).some(
     (key) =>
       key.startsWith('GIT_') &&
@@ -268,7 +249,6 @@ export function runGit(
         return overrides ? run(overrides) : query();
       });
     });
-  // Parallel calls that miss on the same repository wait for one probe instead of each running it.
   const pending = learning.get(cached.key);
   if (pending)
     return pending.then(() => {
@@ -288,12 +268,10 @@ export function runGit(
   return result;
 }
 
-/** The probe each repository's config is being learned by, keyed as the config cache keys it. */
 const learning = new Map<string, Promise<void>>();
 
 const driveMounts = new Map<string, { value: boolean; checked: number }>();
 
-/** onWslAutomount for cwd, asked again once its last answer is older than the recheck interval. */
 function onDriveMount(cwd: string): boolean {
   const root = wslAutomountRoot();
   if (root === undefined) return false;
@@ -307,7 +285,6 @@ function onDriveMount(cwd: string): boolean {
   return value;
 }
 
-/** The checkout's own .git directory in cwd; undefined when git finds its repository elsewhere. */
 function ownMetadata(cwd: string): string | undefined {
   const metadata = path.resolve(cwd, '.git');
   try {
@@ -317,10 +294,6 @@ function ownMetadata(cwd: string): string | undefined {
   }
 }
 
-/**
- * The git directory of a worktree in cwd that a Windows tool made, whose .git names it by drive
- * letter, which git in WSL reads as a relative path.
- */
 function driveLinkedWorktree(cwd: string): Record<string, string> | undefined {
   const root = wslAutomountRoot();
   if (root === undefined) return undefined;
@@ -330,7 +303,6 @@ function driveLinkedWorktree(cwd: string): Record<string, string> | undefined {
     const link = /^gitdir: (.+?)[\r\n]*$/s.exec(readFileSync(dotGit, 'utf8'))?.[1];
     const mapped = link && wslDrivePath(link, root);
     if (!mapped) return undefined;
-    // Resolved as git resolves a relative commondir, so config origins match the config cache.
     const gitdir = realpathSync(mapped);
     const commondir = path.join(gitdir, 'commondir');
     const common = existsSync(commondir)
@@ -346,16 +318,10 @@ function driveLinkedWorktree(cwd: string): Record<string, string> | undefined {
   }
 }
 
-// Waits before each new attempt; another git, such as an editor's status refresh, holds it briefly.
 const INDEX_LOCK_WAITS_MS = [200, 400, 800];
 
-/**
- * Runs `attempt` again while its git exited because another git held the index lock. That git
- * refuses before changing anything, so the attempt can run again as it was.
- */
 export async function retryingIndexLock<T>(
   attempt: () => Promise<T>,
-  /** The failure text git printed; empty when it succeeded. */
   output: (result: T) => string,
 ): Promise<T> {
   let result = await attempt();

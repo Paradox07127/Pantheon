@@ -1,4 +1,3 @@
-/* A row picked with the list's select key: an edge, apart from the shown row's fill and the focus ring. */
 .sb .ss-row[data-selected] {
   border-color: var(--bd3);
 }
@@ -11,7 +10,6 @@
 .ss-hc-v > .meter {
   flex: 1;
 }
-/* A row with a recap: the title over one line of it. */
 .ss-row:has(> .ss-two) {
   height: auto;
   min-height: var(--row);

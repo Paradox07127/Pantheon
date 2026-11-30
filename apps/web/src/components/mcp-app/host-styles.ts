@@ -1,4 +1,3 @@
-/** Each standard MCP Apps style variable and the app token it takes its value from. */
 const TOKENS: Record<string, string> = {
   '--color-background-primary': '--sf',
   '--color-background-secondary': '--sf2',
@@ -38,7 +37,6 @@ const TOKENS: Record<string, string> = {
   '--border-width-regular': '--hair',
 };
 
-/** The standard style variables an MCP App receives, read from the app's current tokens; unset tokens are left out. */
 export function hostStyles(read: (token: string) => string): Record<string, string> {
   const styles: Record<string, string> = {};
   for (const [name, token] of Object.entries(TOKENS)) {

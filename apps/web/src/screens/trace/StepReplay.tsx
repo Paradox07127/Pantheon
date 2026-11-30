@@ -25,10 +25,8 @@ import { EmptyState } from '../../components/EmptyState';
 import './step-replay.css';
 
 interface StepReplayProps {
-  /** A Pantheon session; its id is its trace lane's key. */
   sessionId: string;
   projectId: string;
-  /** The timeline's replay speed; 1x without one. */
   speed?: ReplaySpeed;
 }
 
@@ -46,16 +44,13 @@ const TESTS_TEXT: Record<StepMoment['tests'], () => string> = {
 };
 
 const NO_SPANS: TraceSpan[] = [];
-/** How long playing stays on a step at 1x. */
 const STEP_MS = 1000;
 
-/** One session's tool calls one at a time: the list, the step's diff and the session as it stood then. */
 export function StepReplay({ sessionId, projectId, speed = 1 }: StepReplayProps) {
   const trace = useSessionTrace(projectId, sessionId);
   const listed = useSessionList(projectId).data?.find((s) => s.id === sessionId) ?? null;
   const spans = trace.data?.spans ?? NO_SPANS;
   const { steps, total } = useMemo(() => replaySteps(spans), [spans]);
-  // Held by span id, so a refreshed trace keeps the step.
   const [picked, setPicked] = useState<string | null>(null);
   const index = Math.max(
     0,

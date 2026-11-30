@@ -15,7 +15,6 @@ import { readQuery, useQuery, useRefetchTick } from './workbench-sessions';
 
 type TraceSpan = SessionTrace['spans'][number];
 
-// Session states, turns, approvals, tool calls, usage, and compactions.
 const TRACE_PREFIXES = ['session.', 'turn.', 'approval.'];
 const TRACE_KINDS: ReadonlySet<string> = new Set([
   'agent.session.started',
@@ -27,11 +26,9 @@ const TRACE_KINDS: ReadonlySet<string> = new Set([
   'agent.background.changed',
 ]);
 
-/** Whether an event of this kind can change a trace read. */
 const changesTrace = (kind: string): boolean =>
   TRACE_KINDS.has(kind) || TRACE_PREFIXES.some((prefix) => kind.startsWith(prefix));
 
-/** Spans per session, with the sessions whose last read failed. */
 type RunSpans = ReadonlyMap<string, TraceSpan[]> & {
   readonly failed: ReadonlySet<string>;
   readonly loading: boolean;
@@ -55,7 +52,6 @@ const runSpans = (
 
 const NO_SPANS: RunSpans = runSpans([], []);
 
-/** Epoch ms bounds of a trace read; to null reads up to now. */
 interface TraceFetch {
   from: number;
   to: number | null;
@@ -97,14 +93,12 @@ const acceptTimeline = (value: unknown): ProjectTimeline | null =>
     ? (value as ProjectTimeline)
     : null;
 
-/** A session's state over epoch ms; to null runs on to now. */
 export interface StateInterval {
   state: ProjectTimeline['sessions'][number]['intervals'][number]['state'];
   from: number;
   to: number | null;
 }
 
-/** Each session's state intervals by session id. */
 export const stateIntervals = (timeline: ProjectTimeline): ReadonlyMap<string, StateInterval[]> =>
   new Map(
     timeline.sessions.map((s) => [
@@ -117,7 +111,6 @@ export const stateIntervals = (timeline: ProjectTimeline): ReadonlyMap<string, S
     ]),
   );
 
-/** Time the sessions spent waiting on the user within [from, to]. */
 export function waitingMs(
   intervals: ReadonlyMap<string, readonly StateInterval[]>,
   from: number,
@@ -131,11 +124,9 @@ export function waitingMs(
   return ms;
 }
 
-/** Each lane's wall-clock time in a project read of trace.time, by lane key. */
 export const laneWallMs = (time: TraceTimeAllocation | null): ReadonlyMap<string, number> =>
   new Map(Object.entries(time?.by_lane ?? {}).map(([key, lane]) => [key, lane.wall_ms]));
 
-/** A tick that moves when the native transcript index moves and after the project's trace events. */
 export function useTraceTick(projectId: string | null): number {
   const revision = useBoard((s) => s.trace_revision);
   const sequence = useBoard((s) => {
@@ -150,7 +141,6 @@ export function useTraceTick(projectId: string | null): number {
   return tick + revision + resync;
 }
 
-/** Charts read bounded aggregates only while visible. */
 export function useTraceTime(
   projectId: string | null,
   laneKey?: string,
@@ -179,10 +169,6 @@ export function useTraceTime(
   );
 }
 
-/**
- * The project's trace over the window; read again when the native transcript index moves and
- * after board events, which carry the Pantheon sessions' turns.
- */
 export function useProjectTrace(
   projectId: string | null,
   window: TraceFetch,
@@ -204,7 +190,6 @@ export function useProjectTrace(
   );
 }
 
-/** The project's session state intervals from `from` on, refreshed like the trace. */
 export function useProjectTimeline(
   projectId: string | null,
   from: number,
@@ -221,7 +206,6 @@ export function useProjectTimeline(
   );
 }
 
-/** The project's subagent calls, messages and model changes over a window, refreshed like the trace. */
 export function useProjectCollab(
   projectId: string | null,
   window: { from: number; to: number } | null,
@@ -238,7 +222,6 @@ export function useProjectCollab(
   );
 }
 
-/** Calls and commits per session and local day over the last days, refreshed like the trace. */
 export function useProjectHeatmap(
   projectId: string | null,
   days: '7' | '30' | '90' | 'all',
@@ -255,7 +238,6 @@ export function useProjectHeatmap(
   );
 }
 
-/** Every span of one lane; none read while laneKey is null. Read again like the project trace. */
 export function useSessionTrace(
   projectId: string | null,
   laneKey: string | null,
@@ -272,14 +254,9 @@ export function useSessionTrace(
   );
 }
 
-/**
- * Every span of each session, read in parallel like the project trace, on reconnect and when the
- * ids change. A session keeps its last spans while a read runs and after a read fails.
- */
 export function useRunSpans(projectId: string | null, sessionIds: readonly string[]): RunSpans {
   const tick = useTraceTick(projectId);
   const live = useBoard((s) => s.status.state === 'live');
-  // Counts the times the stream went live, so a disconnect alone reads nothing.
   const reconnects = useRef({ live, count: 0 });
   if (reconnects.current.live !== live)
     reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
@@ -293,7 +270,6 @@ export function useRunSpans(projectId: string | null, sessionIds: readonly strin
   });
   const wanted = useRef({ projectId, ids });
   wanted.current = { projectId, ids };
-  // A replaced or unmounted effect invalidates every outstanding response it started.
   const runs = useRef({ started: 0 });
 
   useEffect(() => {
@@ -335,7 +311,6 @@ export function useRunSpans(projectId: string | null, sessionIds: readonly strin
         ] as const;
       }),
     ).then((read) => {
-      // Only the newest requested observation may replace this scope's evidence.
       const now = wanted.current;
       if (now.projectId !== projectId || now.ids !== ids || run !== runs.current.started) return;
       setState((was) => {
@@ -388,7 +363,6 @@ export function useRunSpans(projectId: string | null, sessionIds: readonly strin
   }, [shown, ids, live, reload]);
 }
 
-/** One turn's spans, the turn span among them; none read while either id is null. */
 export function useTurnSteps(
   projectId: string | null,
   laneKey: string | null,

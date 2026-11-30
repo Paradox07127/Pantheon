@@ -36,7 +36,6 @@ function reviewText(decision: GithubReviewDecision): string {
   return t({ id: 'changes.pulls.review.required', defaultMessage: 'Review required' });
 }
 
-/** The review decision as a status chip. */
 export const reviewChip = (decision: GithubReviewDecision) => (
   <span className="chip chg-chip" data-tone={REVIEW_TONE[decision]}>
     {reviewText(decision)}
@@ -82,14 +81,12 @@ function checkCountText(state: Check['state'], count: number): string {
   );
 }
 
-/** Failed checks first, then running, passed and skipped; GitHub's order within each. */
 const orderedChecks = (checks: readonly Check[]) =>
   CHECK_ORDER.flatMap((state) => checks.filter((c) => c.state === state));
 
 const where = (thread: Thread) =>
   thread.line === null ? thread.path : `${thread.path}:${thread.line}`;
 
-// Prompts stay in English whatever the interface language is.
 const reviewPrompt = (pull: GithubPullDetail, threads: readonly Thread[]) =>
   [
     `Address these unresolved review comments on pull request #${pull.number} (${pull.head} into ${pull.base}):`,
@@ -117,7 +114,6 @@ function ThreadCard({ thread }: { thread: Thread }) {
   );
 }
 
-/** One pull request beside the list: its facts, checks and review comments, and handing them to its session. */
 export function PullRequestDetail({
   projectId,
   number,

@@ -9,7 +9,6 @@ import type { ControlContext } from './context.js';
 import { gateCommands } from './landing.js';
 import { sessionGoal } from './landing-diff.js';
 
-/** Only a recorded run of this commit and this command configuration can support a story. */
 export function storyContext(ctx: ControlContext, session: Session, commit: string): StoryContext {
   const project = ctx.store.must<Project>('projects', session.project_id);
   const workspace = ctx.store.must<Workspace>('workspaces', session.workspace_id!);

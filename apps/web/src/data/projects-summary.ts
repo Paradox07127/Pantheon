@@ -5,11 +5,8 @@ import { touchesNeedsYou } from './needs-you';
 import type { DaemonEvent } from './sync';
 import { useQuery, useRefetchTick } from './workbench-sessions';
 
-// Session states and merges, approvals and the projects themselves; the needs-you count follows
-// the needs-you list.
 const SUMMARY_PREFIXES = ['session.', 'turn.', 'workspace.', 'approval.', 'project.'];
 
-/** Whether an event of this kind can change a project's summary. */
 export const changesSummary = (kind: string): boolean =>
   SUMMARY_PREFIXES.some((prefix) => kind.startsWith(prefix)) || touchesNeedsYou(kind);
 
@@ -25,7 +22,6 @@ const acceptSummary = (value: unknown): ProjectSummary[] | null => {
   return Array.isArray(projects) ? (projects as ProjectSummary[]) : null;
 };
 
-/** Counts the local midnights passed while mounted. */
 function useDays(): number {
   const [days, setDays] = useState(0);
   useEffect(() => {
@@ -37,10 +33,6 @@ function useDays(): number {
   return days;
 }
 
-/**
- * Every project's counts and progress; read again after an event of any project changes them,
- * and at local midnight, when the daily window moves.
- */
 export function useProjectsSummary(): ReturnType<typeof useQuery<ProjectSummary[]>> {
   const sequence = useBoard((s) => newest(s.events)?.sequence ?? 0);
   const tick = useRefetchTick(sequence, false);
@@ -48,7 +40,6 @@ export function useProjectsSummary(): ReturnType<typeof useQuery<ProjectSummary[
   return useQuery('projects.summary', 'all', noParams, acceptSummary, tick + days);
 }
 
-/** Whether a project has a summary, no session running, waiting, ready or failed, and none needing you. */
 export const projectIdle = (summary: ProjectSummary | undefined): boolean =>
   !!summary &&
   !summary.needs_you &&
@@ -60,10 +51,6 @@ export const projectIdle = (summary: ProjectSummary | undefined): boolean =>
 const activityAt = (summary: ProjectSummary | undefined): number =>
   summary?.last_activity_at ? Date.parse(summary.last_activity_at) : -Infinity;
 
-/**
- * Projects that need you first, then the newest activity; projects without activity or summary
- * come last, by name.
- */
 export function sortProjects<T extends { id: string; name: string }>(
   projects: readonly T[],
   summaries: readonly ProjectSummary[],

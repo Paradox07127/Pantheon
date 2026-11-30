@@ -31,23 +31,17 @@ function title(ctx: ControlContext, session: Session): string {
     .slice(0, 160);
 }
 
-/** The daemon variables a session the user opened inherits, as the bare runtime started from a shell would. */
 export function inheritedEnvAllowlist(project: Project): string[] {
   const denied = (name: string) =>
     INHERITED_ENV_DENYLIST.some((entry) =>
       entry.endsWith('*') ? name.startsWith(entry.slice(0, -1)) : name === entry,
     );
-  // An inherited variable would override the project's value, which only the allowlist may do.
   return Object.keys(process.env).filter(
     (name) =>
       !denied(name) && (NATIVE_ENV_ALLOWLIST.includes(name) || project.env?.[name] === undefined),
   );
 }
 
-/**
- * User-level MCP servers, skills and account connectors: a session the user opened loads them as
- * the user's configuration does; any other session gets only those the project opened.
- */
 export function sessionExtensions(
   session: Session,
   saved: ExtensionOverrides | undefined,
@@ -90,15 +84,11 @@ export function sessionExtensions(
   };
 }
 
-/** Persist the native store selection before launch; legacy native IDs keep their original store. */
 export function managedSessionSpec(ctx: ControlContext, spec: SessionSpec): SessionSpec {
   const session = ctx.store.must<Session>('sessions', spec.platform_session_id);
   const root = path.resolve(path.dirname(ctx.files.directory), 'native-sessions');
   const segment = (value: string) => (/^[a-zA-Z0-9_-]+$/.test(value) ? value : hash(value));
-  // A session in the user's own folder continues the user's native session in the provider home,
-  // under the user's own title.
   const inPlace = sessionWorkspaceKind(ctx, session) === 'in_place';
-  // A session the user opened starts in the provider home, so the CLI's own resume finds it.
   const native_state_dir = inPlace
     ? undefined
     : (session.native_state_dir ??
@@ -144,8 +134,6 @@ export function managedSessionSpec(ctx: ControlContext, spec: SessionSpec): Sess
     native_state_dir,
     native_title,
     ...(ctx.userConfigDir ? { user_config_dir: ctx.userConfigDir } : {}),
-    // A sandbox enables native tool capabilities. History isolation must never
-    // create that authority for a deliberately tool-free session.
     ...(native_state_dir && sandbox
       ? {
           sandbox: {

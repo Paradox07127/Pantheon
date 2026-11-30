@@ -15,7 +15,6 @@ import { notifySession, takesNotice } from './session-wake.js';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-// A repeated gate failure below its opening threshold is counted but not listed.
 const gateSources =
   "json_extract(data,'$.source') IN ('gate_repeat','gate_flaky') AND data->>'$.opened_at' IS NOT NULL";
 type Change = 'opened' | 'escalated' | 'resolved';
@@ -72,7 +71,6 @@ function occurrence(
   return issue;
 }
 
-/** An absent notice flushes the held batch on a scheduler tick. */
 function routeNotices(ctx: ControlContext, projectId: string, notice?: Notice) {
   const key = `signal-notices:${projectId}`;
   const cursor = ctx.store.get<SignalDelivery>('seen_cursors', key);
@@ -82,14 +80,12 @@ function routeNotices(ctx: ControlContext, projectId: string, notice?: Notice) {
       ctx.store.update('seen_cursors', { ...cursor, held: [] }, cursor.revision);
     return;
   }
-  // Held notices wait for the next resident; a new one without a resident is dropped.
   if (!resident) return;
   const now = ctx.store.now();
   const wakes = cursor?.wakes.filter((at) => at > now - HOUR) ?? [];
   const capped = wakes.length >= 6;
   if (!notice && capped) return;
   const session = ctx.store.get<Session>('sessions', resident.session_id);
-  // A refused flush on every tick would write a skip each time; the batch waits silently instead.
   if (!notice && !takesNotice(ctx, session)) return;
   const held = cursor?.held ?? [];
   if (notice && (capped || held.length > 0)) {
@@ -145,7 +141,6 @@ function save(ctx: ControlContext, issue: SignalIssue, change?: Change, wake = t
   }
 }
 
-/** The owning landing records its completed gate run in the same transaction. */
 export function recordGateSignals(
   ctx: ControlContext,
   projectId: string,
@@ -241,9 +236,7 @@ export function recordDaemonError(ctx: ControlContext, error: unknown) {
   try {
     if (ctx.store.db.isTransaction) record();
     else ctx.store.transaction(record);
-  } catch {
-    // Reporting a failure of diagnostic storage would recursively record the same error.
-  }
+  } catch {}
 }
 
 export function tickSignals(ctx: ControlContext) {

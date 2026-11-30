@@ -26,7 +26,6 @@ export async function tick(ctx: ControlContext): Promise<void> {
   ctx.busy = true;
   try {
     await stopConversations(ctx);
-    // The merge jobs see the merges turns that ended have admitted.
     await autoMergesRead(ctx);
     ctx.store.transaction(() => tickProjectBaselines(ctx));
     ctx.store.transaction(() => tickChangeStories(ctx));
@@ -35,9 +34,7 @@ export async function tick(ctx: ControlContext): Promise<void> {
       tickSessionStalls(ctx);
     });
     for (const out of ctx.store.pending()) {
-      // Shutdown began while an earlier job awaited; the rest stay pending for the next daemon.
       if (ctx.closing) break;
-      // A command may have settled the job while an earlier one awaited.
       if (
         ctx.store.db.prepare('SELECT state FROM outbox WHERE id=?').get(out.id)?.state !== 'pending'
       )
@@ -59,7 +56,6 @@ export async function tick(ctx: ControlContext): Promise<void> {
         await removeWorkspace(ctx, payload.workspace_id!, out.id);
       else if (out.kind === 'review.remove')
         removeReviewDirectories(ctx, payload.review_id!, out.id);
-      // A kind no handler takes any more would stay pending for good; the loop below sends permission.answer.
       else if (out.kind !== 'permission.answer') ctx.store.mark(out.id, 'done');
     }
     ctx.store.transaction(() => tickSignals(ctx));
@@ -70,8 +66,6 @@ export async function tick(ctx: ControlContext): Promise<void> {
       ctx.store.mark(out.id, 'sent');
       try {
         const receipt = await deliverPermissionAnswer(ctx, payload);
-        // Adapters register a request before raising it, so a running process without it lost it.
-        // A refused answer reopened its approval, which carries the reason.
         ctx.store.mark(
           out.id,
           receipt.ok || receipt.unknown_request || receipt.refused ? 'done' : 'pending',

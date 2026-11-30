@@ -86,7 +86,6 @@ export function sessionThread(
             ...(personal
               ? {}
               : {
-                  // conductor.message prefixes the text with a header line naming the main agent.
                   text: ctx.store
                     .get<SessionTurn>('session_turns', turn_id)
                     ?.input.replace(/^\[Pantheon\] From the main agent "[^\n]*":\n/, ''),
@@ -193,7 +192,6 @@ export function sessionThread(
     }
     after = events.at(-1)!.sequence;
   }
-  // An injected steer and a turn whose delivery failed can finish at delivery itself.
   for (const [turnId, at] of delivered) {
     if (ended.has(turnId)) continue;
     const turn = ctx.store.must<SessionTurn>('session_turns', turnId);

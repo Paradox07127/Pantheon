@@ -1,4 +1,3 @@
-/* The palette opens many times a day, so it and its scrim appear and go without motion. */
 .cmdk-scrim {
   position: fixed;
   inset: 0;

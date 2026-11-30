@@ -114,7 +114,6 @@ type Message =
   | { id: string; type: 'idle'; outcome: Outcome; error?: StructuredError }
   | { id: string; type: 'user' | 'synthetic' | 'system' | 'shell' | 'compaction' };
 type Outcome = 'succeeded' | 'failed' | 'interrupted';
-/** The data of the native events the adapter reads; each type fills only its own fields. */
 interface EventData {
   sessionID?: string;
   parentID?: string;
@@ -145,7 +144,6 @@ interface NativeEvent {
 }
 interface Pending {
   write: boolean;
-  /** An undefined decision withdraws the request; native false records an answer given elsewhere. */
   answer: (
     decision: PermissionDecision | undefined,
     answers?: Record<string, string>,
@@ -157,12 +155,9 @@ interface OpencodeTurn {
   id: string;
   readOnly: boolean;
   interrupted?: boolean;
-  /** An execution started and has not ended. */
   running?: boolean;
-  /** The id of the turn's input once OpenCode admitted it; undefined when it did not. */
   admitted: Promise<string | undefined>;
   steers: string[];
-  /** Assistant messages whose usage the turn counted. */
   steps: Set<string>;
   usage: { input: number; output: number; reasoning: number; read: number; write: number };
   cost: number;
@@ -170,10 +165,8 @@ interface OpencodeTurn {
   pauseClock: (paused: boolean) => void;
   finish: (status: 'completed' | 'failed' | 'interrupted', error?: string, code?: string) => void;
 }
-/** How much of one text or reasoning part the turn emitted. */
 interface Part {
   emitted: number;
-  /** Its deltas arrived from its start on the current stream. */
   live: boolean;
   ended: boolean;
 }
@@ -190,21 +183,16 @@ interface OpencodeSession {
   autoTitle: boolean;
   title?: string;
   stream?: AbortController;
-  /** Events held while a reconnect rebuilds the turn from the message history. */
   buffered?: NativeEvent[];
   parts: Map<string, Part>;
   toolNames: Map<string, string>;
   toolsStarted: Set<string>;
   toolsEnded: Set<string>;
-  /** Permission requests and forms already handled, by native id. */
   asked: Set<string>;
-  /** Request rule keys the user allowed for the rest of the session. */
   allowed: Set<string>;
   mode?: PermissionMode;
-  /** The rules last written to the session and its subagent sessions. */
   rules?: Rule[];
   children: Set<string>;
-  /** A turn past its deadline still has an execution OpenCode has not ended. */
   stale: boolean;
   instructions?: string;
   turn?: OpencodeTurn;
@@ -214,7 +202,6 @@ const DECLINED = 'The user declined this request.';
 const READ_ONLY = 'This turn may only read files.';
 const READ_ACTIONS = ['read', 'glob', 'grep', 'lsp', 'question', 'todowrite', 'task', 'skill'];
 const EDIT_ACTIONS = ['edit', 'write', 'patch'];
-// Actions a read-only turn refuses without asking the user.
 const WRITE_ACTIONS = [...EDIT_ACTIONS, 'bash'];
 const EXECUTION_ENDS = [
   'session.execution.succeeded',
@@ -232,7 +219,6 @@ const EFFORTS: readonly EffortLevel[] = [
   'ultra',
 ];
 
-/** The OpenCode rules of a permission mode; the last matching rule wins. */
 function permissionRules(mode: PermissionMode | undefined, readOnly: boolean): Rule[] {
   const rule = (action: string, effect: Rule['effect']): Rule => ({
     action,
@@ -245,12 +231,10 @@ function permissionRules(mode: PermissionMode | undefined, readOnly: boolean): R
       : [
           rule('*', 'ask'),
           ...READ_ACTIONS.map((action) => rule(action, 'allow')),
-          // OpenCode names MCP tools <server>_<tool>; Pantheon's server is registered as `pantheon`.
           rule('pantheon_*', 'allow'),
         ];
   if (mode === 'plan') rules.push(...WRITE_ACTIONS.map((action) => rule(action, 'deny')));
   if (mode === 'auto_edit') rules.push(...EDIT_ACTIONS.map((action) => rule(action, 'allow')));
-  // ask() refuses the writes of a read-only turn, so they must reach it.
   if (readOnly && (mode === 'auto_edit' || mode === 'full_access'))
     rules.push(...WRITE_ACTIONS.map((action) => rule(action, 'ask')));
   return rules;
@@ -302,7 +286,6 @@ function ownCapabilities(version: string): Record<string, Capability> {
   };
 }
 
-/** provider/model, with the effort as the model variant. */
 function modelRef(model: string, effort: EffortLevel | undefined): ModelRef | undefined {
   const slash = model.indexOf('/');
   if (slash <= 0 || slash === model.length - 1) return undefined;
@@ -319,7 +302,6 @@ const modelName = (ref: ModelRef | undefined): string | undefined =>
 const locationQuery = (directory: string): string =>
   `location%5Bdirectory%5D=${encodeURIComponent(directory)}`;
 
-/** A form's fields as question cards; undefined when one has no card or they exceed a card's limits. */
 function formQuestions(
   fields: FormField[],
 ): { field: FormField; question: ApprovalQuestion; values: Map<string, unknown> }[] | undefined {
@@ -350,14 +332,12 @@ function formQuestions(
       },
     });
   }
-  // Answers come back keyed by question text.
   const distinct = new Set(questions.map(({ question }) => question.question)).size;
   return questions.length && questions.length <= 4 && distinct === questions.length
     ? questions
     : undefined;
 }
 
-/** The value OpenCode takes for an answer text of a field. */
 function formValue(field: FormField, values: Map<string, unknown>, text: string): unknown {
   if (field.type === 'multiselect')
     return text.split(', ').map((label) => (values.get(label) as string | undefined) ?? label);
@@ -365,7 +345,6 @@ function formValue(field: FormField, values: Map<string, unknown>, text: string)
   return values.has(text) ? values.get(text) : text;
 }
 
-/** SSE frames of an event stream; ends when the stream does. */
 async function* sseFrames(
   body: ReadableStream<Uint8Array>,
 ): AsyncGenerator<{ event?: string; data: string }> {
@@ -400,12 +379,10 @@ async function* sseFrames(
 interface Server {
   child: ChildProcessWithoutNullStreams;
   exited: Promise<void>;
-  /** The base URL from the listening line; rejects when the server exits first or stays silent. */
   listening: Promise<string>;
   authorization: string;
 }
 
-/** Starts `opencode serve` on a free loopback port with a fresh password, in its own process group. */
 function serve(
   binary: string,
   args: string[],
@@ -441,7 +418,6 @@ function serve(
     );
     let out = '';
     child.stdout.setEncoding('utf8');
-    // Stdout stays drained after the address: a full pipe would stall the server.
     child.stdout.on('data', (chunk: string) => {
       out = (out + chunk).slice(-4096);
       const found = /server listening on (https?:\/\/\S+)/.exec(out);
@@ -469,7 +445,6 @@ function serve(
   };
 }
 
-/** One request to an OpenCode server; rejects on an error status with the server's message. */
 async function call<T>(
   server: { base: string; authorization: string },
   method: string,
@@ -492,9 +467,7 @@ async function call<T>(
     let message = text;
     try {
       message = (JSON.parse(text) as { message?: string }).message ?? text;
-    } catch {
-      // A plain text error body.
-    }
+    } catch {}
     throw new Error(
       `OpenCode ${method} ${route.split('?')[0]} failed (${response.status}): ${message}`,
     );
@@ -502,7 +475,6 @@ async function call<T>(
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-/** OpenCode 2 through the HTTP server of `opencode serve`, one server process per session. */
 export class OpencodeAdapter implements HarnessAdapter {
   readonly name = 'opencode';
   readonly generatesTitles = true;
@@ -545,7 +517,6 @@ export class OpencodeAdapter implements HarnessAdapter {
       ...(wrong ? { error: wrong } : {}),
     };
   }
-  /** Runs fn against a short-lived server in cwd, then stops it. */
   private async withServer<T>(
     cwd: string,
     fn: (server: { base: string; authorization: string }) => Promise<T>,
@@ -614,7 +585,6 @@ export class OpencodeAdapter implements HarnessAdapter {
     sink: AgentEventSink,
   ): Promise<SessionHandle> {
     validateSessionSpec(spec, this.report.version);
-    // The server listens on this machine's loopback only.
     if (spec.remote)
       throw new DomainError('unsupported_capability', 'Cannot honor remote device for OpenCode');
     const requested = spec.model === undefined ? undefined : modelRef(spec.model, spec.effort);
@@ -696,7 +666,6 @@ export class OpencodeAdapter implements HarnessAdapter {
     const timeout = this.requestTimeoutMs;
     try {
       session.base = await server.listening;
-      // The stream opens before the session so none of its events are missed.
       const stream = await this.subscribe(session);
       void this.pump(session, handle, stream);
       let info: SessionInfo;
@@ -736,7 +705,6 @@ export class OpencodeAdapter implements HarnessAdapter {
             timeout,
           )
         ).data;
-        // The saved rules may come from another mode or from a session OpenCode created.
         await this.writeRules(session, handle);
         if (model) {
           await call(
@@ -770,7 +738,6 @@ export class OpencodeAdapter implements HarnessAdapter {
       throw new SessionStartError(error instanceof Error ? error.message : String(error), stop);
     }
   }
-  /** Writes the rules of the mode and the running turn to the session and its subagent sessions when they changed. */
   private async writeRules(session: OpencodeSession, handle: SessionHandle): Promise<void> {
     const rules = permissionRules(session.mode, session.turn?.readOnly === true);
     if (JSON.stringify(rules) === JSON.stringify(session.rules)) return;
@@ -783,12 +750,10 @@ export class OpencodeAdapter implements HarnessAdapter {
     try {
       await write(handle.native_session_id);
     } catch (error) {
-      // The next write sends the rules again.
       delete session.rules;
       throw error;
     }
   }
-  /** Opens the event stream; rejects when the server refuses it. */
   private async subscribe(session: OpencodeSession): Promise<ReadableStream<Uint8Array>> {
     const controller = new AbortController();
     session.stream = controller;
@@ -801,7 +766,6 @@ export class OpencodeAdapter implements HarnessAdapter {
       throw new Error(`OpenCode event stream failed (${response.status})`);
     return response.body;
   }
-  /** Reads the stream until it ends, then reconnects and rebuilds what the gap lost. */
   private async pump(
     session: OpencodeSession,
     handle: SessionHandle,
@@ -818,10 +782,7 @@ export class OpencodeAdapter implements HarnessAdapter {
         if (typeof event?.type !== 'string' && frame.event) event = { ...event, type: frame.event };
         this.dispatch(session, handle, event);
       }
-    } catch {
-      // An aborted or broken stream ends like a closed one.
-    }
-    // Deltas after the gap no longer extend what the turn emitted.
+    } catch {}
     for (const part of session.parts.values()) part.live = false;
     while (!session.stopping && this.alive(session)) {
       try {
@@ -838,7 +799,6 @@ export class OpencodeAdapter implements HarnessAdapter {
       }
     }
   }
-  /** Emits what the message history holds of the running turn and the requests still pending. */
   private async resync(session: OpencodeSession, handle: SessionHandle): Promise<void> {
     const id = handle.native_session_id;
     const timeout = this.requestTimeoutMs;
@@ -864,7 +824,6 @@ export class OpencodeAdapter implements HarnessAdapter {
         }
         cursor = found ? undefined : page.cursor?.next;
       } while (cursor);
-      // An input still in the inbox has nothing of the turn after it.
       if (found)
         for (const message of messages.reverse()) {
           if (session.turn !== turn) break;
@@ -943,7 +902,6 @@ export class OpencodeAdapter implements HarnessAdapter {
     if (owner !== own) {
       if (event.type === 'session.created' && data.parentID === own) {
         session.children.add(owner);
-        // The child's own agent may bring rules of its own.
         if (session.rules)
           void call(
             session,
@@ -995,12 +953,10 @@ export class OpencodeAdapter implements HarnessAdapter {
       return;
     }
     if (!turn) {
-      // OpenCode waits on a request no turn can answer.
       this.request(session, event);
       return;
     }
     const kind = event.type.startsWith('session.reasoning.') ? 'reasoning' : 'text';
-    // OpenCode numbers text and reasoning parts separately, so one message has both at ordinal 0.
     const key = `${data.assistantMessageID}:${kind}:${data.ordinal}`;
     switch (event.type) {
       case 'session.execution.started':
@@ -1013,13 +969,11 @@ export class OpencodeAdapter implements HarnessAdapter {
         this.settle(turn, 'failed', data.error);
         return;
       case 'session.execution.interrupted':
-        // A steer supersedes the execution with one that carries on the turn.
         if (data.reason === 'superseded') return;
         if (data.reason === 'user' || turn.interrupted) this.settle(turn, 'interrupted');
         else turn.finish('failed', `OpenCode interrupted the execution: ${data.reason}`);
         return;
       case 'session.idle':
-        // The outcome is in the message history; the end event may have been lost.
         void this.resync(session, handle).catch(() => {});
         return;
       case 'session.text.started':
@@ -1078,7 +1032,6 @@ export class OpencodeAdapter implements HarnessAdapter {
         this.request(session, event);
     }
   }
-  /** Permission requests and forms, and their answers given outside Pantheon. */
   private request(session: OpencodeSession, event: NativeEvent): void {
     const data = event.data ?? {};
     if (event.type === 'permission.asked') this.ask(session, data as unknown as PermissionRequest);
@@ -1109,7 +1062,6 @@ export class OpencodeAdapter implements HarnessAdapter {
         : { turn_id: turn.id, kind: 'reasoning', text },
     );
   }
-  /** Emits what text holds past what the part emitted; text grows only at its end. */
   private text(
     session: OpencodeSession,
     turn: OpencodeTurn,
@@ -1155,7 +1107,6 @@ export class OpencodeAdapter implements HarnessAdapter {
     session.toolsEnded.add(id);
     session.emit({ turn_id: turn.id, kind: 'tool.completed', tool_call_id: id, ok, output });
   }
-  /** Adds a step's usage to the turn and reports the turn's totals. */
   private step(
     session: OpencodeSession,
     turn: OpencodeTurn,
@@ -1172,7 +1123,6 @@ export class OpencodeAdapter implements HarnessAdapter {
     usage.read += tokens.cache.read;
     usage.write += tokens.cache.write;
     turn.cost += cost;
-    // OpenCode counts cache and reasoning tokens apart from input and output.
     session.emit({
       turn_id: turn.id,
       kind: 'usage.updated',
@@ -1219,7 +1169,6 @@ export class OpencodeAdapter implements HarnessAdapter {
       reply('reject', READ_ONLY);
       return;
     }
-    // Allowed rules stay dormant in plan mode, as in the Claude and Codex adapters.
     if (session.mode !== 'plan' && session.allowed.has(rule)) {
       reply('once');
       return;
@@ -1238,10 +1187,8 @@ export class OpencodeAdapter implements HarnessAdapter {
       },
       write,
       (decision, _answers, reason) => {
-        // Always grants persist for the whole project in OpenCode, so a session grant stays here.
         if (decision === 'allow_session') session.allowed.add(rule);
         if (decision === undefined) reply('reject');
-        // A reject without a message ends the whole execution.
         else if (decision === 'deny') reply('reject', reason || DECLINED);
         else reply('once');
       },
@@ -1429,7 +1376,6 @@ export class OpencodeAdapter implements HarnessAdapter {
   async steer(handle: SessionHandle, turn: UserTurn): Promise<DeliveryReceipt> {
     const session = this.sessions.get(handle);
     const current = session?.turn;
-    // Queued input is sent by the control layer once the running turn ends.
     if (!session || !current || session.stopping)
       return { turn_id: turn.turn_id, status: 'queued', reason: 'No OpenCode turn to steer' };
     if (current.interrupted)
@@ -1469,7 +1415,6 @@ export class OpencodeAdapter implements HarnessAdapter {
     if (current.interrupted) return { ok: true, reason: 'The turn is already interrupting' };
     current.interrupted = true;
     for (const pending of current.pending.values()) pending.answer(undefined);
-    // Inputs still in the inbox would start a new execution after the interrupt.
     const admitted = await current.admitted;
     await Promise.all(
       [...(admitted ? [admitted] : []), ...current.steers].map((id) =>
@@ -1493,7 +1438,6 @@ export class OpencodeAdapter implements HarnessAdapter {
       current.interrupted = false;
       return { ok: false, reason: (error as Error).message };
     }
-    // Nothing was executing, so no interrupted event will end the turn.
     if (!result.interrupted) current.finish('interrupted');
     return { ok: true };
   }
@@ -1608,7 +1552,6 @@ export class OpencodeAdapter implements HarnessAdapter {
     const current = session.turn;
     if (current) {
       for (const pending of current.pending.values()) pending.answer(undefined);
-      // The session's database keeps an execution the server did not end as running.
       if (this.alive(session))
         await this.interruptNative(
           session,

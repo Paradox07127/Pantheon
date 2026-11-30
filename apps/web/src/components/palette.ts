@@ -5,22 +5,15 @@ export interface PaletteItem {
   id: string;
   group: 'action' | 'screen' | 'session' | 'project' | 'file' | 'message';
   label: string;
-  /** Muted text after the label: a session's state and runtime, a file's folder, a found message's session. */
   sub?: string;
-  /** The session whose state glyph leads the row. */
   session?: WorkbenchSession;
-  /** The id of the project whose monogram leads the row; the label is its name. */
   project?: string;
-  /** A found message or branch: who said it or a branch leads the row, and the label around the match. */
   found?: { lead: 'user' | 'agent' | 'branch' } & Excerpt;
-  /** The found session is archived, said at the row's end. */
   archived?: boolean;
-  /** The item's shortcut in aria-keyshortcuts notation, shown on the right. */
   keys?: string;
   run: () => void;
 }
 
-/** The named groups of an empty search, in their order; actions and screens are both commands. */
 export type PaletteGroup = 'session' | 'project' | 'command' | 'file' | 'message';
 
 interface Excerpt {
@@ -30,7 +23,6 @@ interface Excerpt {
 }
 
 export interface PaletteSection {
-  /** Null for the one flat list of a typed search. */
   group: PaletteGroup | null;
   items: PaletteItem[];
 }
@@ -54,7 +46,6 @@ const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hang
 const SENTENCE_WORDS = 3;
 const SENTENCE_CJK = 8;
 
-/** A leading `>` searches only the commands, `#` only the files and `@` only the projects; the text after it is matched. */
 export function paletteQuery(query: string): {
   scope: 'all' | 'commands' | 'files' | 'projects';
   text: string;
@@ -65,10 +56,6 @@ export function paletteQuery(query: string): {
   return { scope: 'all', text: query };
 }
 
-/**
- * Which group unprefixed text leads with: files for a path, projects for the start of a project or
- * folder name, commands for the start of a word in one.
- */
 export function paletteIntent(
   text: string,
   projects: readonly { name: string; roots: readonly string[] }[],
@@ -90,7 +77,6 @@ export function paletteIntent(
   return { lead, sentence: q !== '' && sentence };
 }
 
-/** A found file, a path in the project's folder, as its name and its folder. */
 export function fileItem(path: string, open: (path: string) => void): PaletteItem {
   const name = /[^/\\]*$/.exec(path)![0];
   const folder = path.slice(0, path.length - name.length).replace(/[/\\]$/, '');
@@ -103,7 +89,6 @@ export function fileItem(path: string, open: (path: string) => void): PaletteIte
   };
 }
 
-/** The excerpt on one line, from 16 characters before the match, with `…` where it was cut. */
 function excerptAround(
   excerpt: string,
   { start, length }: { start: number; length: number },
@@ -117,7 +102,6 @@ function excerptAround(
   };
 }
 
-/** The message and branch matches of a session search; title matches are left to the sessions. */
 export function searchHitItems(
   hits: readonly SessionSearchHit[],
   open: (projectId: string, sessionId: string) => void,
@@ -142,7 +126,6 @@ export function searchHitItems(
   });
 }
 
-/** 0 the label starts with the query, 1 a word in it does, 2 it holds the query, 3 it holds the query's characters in order; null no match. */
 function rank(label: string, q: string): number | null {
   const text = label.toLowerCase();
   const first = text.indexOf(q);
@@ -158,10 +141,6 @@ function rank(label: string, q: string): number | null {
   return n === chars.length ? 3 : null;
 }
 
-/**
- * An empty search: one named section per group, sessions led by `recent`. A typed one: one unnamed
- * list by rank then group order, then projects and files, with the `lead` group's items on top.
- */
 export function paletteSections(
   items: PaletteItem[],
   query: string,

@@ -10,7 +10,6 @@ import { t } from '../../i18n';
 import { useShell } from '../../store';
 import './diagnose.css';
 
-/** The diagnose tab's bar menu that starts an analysis of the window in a new session. */
 export function AnalyzeMenu({
   projectId,
   diagnostics,
@@ -20,9 +19,7 @@ export function AnalyzeMenu({
 }: {
   projectId: string;
   diagnostics: RuntimeDiagnostics;
-  /** Runtimes that can run an isolated analysis. */
   runtimes: string[];
-  /** The window as the bar writes it. */
   windowText: string | null;
   stale: boolean;
 }) {

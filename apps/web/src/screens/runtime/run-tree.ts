@@ -13,12 +13,10 @@ export interface RunCall {
   status: TraceSpan['status'];
   start: number | null;
   end: number | null;
-  /** Input plus output tokens. */
   tokens: number;
 }
 
 export interface RunNode {
-  /** The session id; the span id of a subagent. */
   id: string;
   kind: 'session' | 'subagent';
   runtime: string | null;
@@ -27,13 +25,9 @@ export interface RunNode {
   status: RunStatus;
   phase: Phase | null;
   start: number | null;
-  /** null while running or when unknown. */
   end: number | null;
-  /** Input plus output tokens of the node's own calls. */
   tokens: number;
-  /** The node's own ended turns that reported no tokens, nor did their calls; absent: 0. */
   unreported?: number;
-  /** Own calls only, by start, those without a start last. */
   calls: RunCall[];
   children: RunNode[];
 }
@@ -46,10 +40,8 @@ export interface RunForest {
 interface RunStats {
   duration_ms: number;
   tokens: number;
-  /** Ended turns that reported no tokens; tokens leaves them out. */
   unreported: number;
   llm: number;
-  /** Tool calls plus subagents. */
   tool: number;
   errors: number;
   running: number;
@@ -89,13 +81,8 @@ function sessionStatus(state: WorkbenchSession['state'], phase: Phase | null): R
 const byStart = (a: { start: number | null }, b: { start: number | null }) =>
   (a.start ?? Infinity) - (b.start ?? Infinity);
 
-/** A Task or Agent call as the daemon records it before the native transcript is indexed. */
 const spawns = (span: TraceSpan) => span.kind === 'tool' && SPAWN_TOOLS.has(span.name);
 
-/**
- * The nearest subagent span above span; null when the walk ends without one or the parent chain
- * loops, so a looping chain stays on the session.
- */
 function ownerOf(span: TraceSpan, byId: ReadonlyMap<string, TraceSpan>): TraceSpan | null {
   const seen = new Set([span.id]);
   let owner: TraceSpan | null = null;
@@ -110,10 +97,6 @@ function ownerOf(span: TraceSpan, byId: ReadonlyMap<string, TraceSpan>): TraceSp
   return owner;
 }
 
-/**
- * The session node with its calls and subagents filled from spans, the sessions it started first;
- * a start or end the head lacks comes from its own calls and turns, the end only once nothing runs.
- */
 export function sessionNode(
   head: Omit<RunNode, 'tokens' | 'calls' | 'children'>,
   spans: readonly TraceSpan[],
@@ -144,7 +127,6 @@ export function sessionNode(
     return node;
   };
   const turns: TraceSpan[] = [];
-  // Turn id → the tokens of its calls.
   const called = new Map<string, number>();
   for (const span of spans) {
     if (span.kind === 'turn') {
@@ -174,7 +156,6 @@ export function sessionNode(
     node.children.sort(byStart);
     node.tokens = node.calls.reduce((sum, call) => sum + call.tokens, 0);
   }
-  // A turn's own usage counts where its calls carry less: a Codex turn records usage without model calls.
   const own: TraceSpan[] = [];
   for (const turn of turns) {
     const owner = ownerOf(turn, byId);
@@ -201,7 +182,6 @@ export function sessionNode(
   return root;
 }
 
-/** Newest start or end in the subtree; -Infinity without any. */
 function newest(node: RunNode): number {
   return node.children.reduce(
     (at, child) => Math.max(at, newest(child)),
@@ -214,10 +194,6 @@ export type RunSession = Pick<
   'id' | 'title' | 'created_at' | 'baseline_started_at' | 'runtime' | 'model' | 'state' | 'run'
 >;
 
-/**
- * One tree per session that no listed session started, newest first; under each session the
- * sessions it started, in list order. parents maps a session to the session that started it.
- */
 export function runForest(
   sessions: readonly RunSession[],
   parents: ReadonlyMap<string, string>,
@@ -245,7 +221,6 @@ export function runForest(
       spans.get(session.id) ?? [],
       sessions.filter((child) => parentOf(child.id) === session.id).map(nodeOf),
     );
-    // A running or waiting session with no timed call yet runs from its creation.
     if (node.status === 'running' || node.status === 'waiting')
       node.start ??= Date.parse(session.created_at);
     return node;

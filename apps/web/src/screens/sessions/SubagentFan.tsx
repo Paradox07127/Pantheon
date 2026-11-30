@@ -11,7 +11,6 @@ import { clockText } from '../../lib/time-text';
 
 const mainName = () => t({ id: 'sessions.thread.main', defaultMessage: 'Main' });
 
-/** One message between two agents: who wrote it to whom, when, and its text. */
 function AgentMessage(props: {
   runtime: string;
   from: string;
@@ -34,15 +33,12 @@ function AgentMessage(props: {
   );
 }
 
-/** The subagents a run of calls dispatched, one row each; a row folds out the prompt, calls and report. */
 export function SubagentFan(props: {
   agents: ToolItem[];
-  /** Each agent's own calls, by the id of the call that dispatched it. */
   calls: ReadonlyMap<string, ToolItem[]>;
   ended: boolean;
   open: boolean;
   enter: string;
-  /** The session whose agent dispatched them. */
   sessionId: string;
   renderCalls: (calls: ToolItem[]) => ReactNode;
 }) {
@@ -52,7 +48,6 @@ export function SubagentFan(props: {
   const now = Date.now();
   const starts = props.agents.flatMap((a) => a.started_at ?? []);
   const done = props.agents.filter((a) => a.ok !== undefined).length;
-  // Whether one agent started before an earlier one ended; unknown while a start is missing.
   let together: boolean | null = null;
   if (props.agents.length > 1 && starts.length === props.agents.length) {
     let end = -Infinity;

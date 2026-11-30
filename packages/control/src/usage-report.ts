@@ -37,7 +37,6 @@ function foldUsage(
 ): void {
   const dates = period ? 'AND created_at >= $from AND created_at < $until' : '';
   const params = { project: projectId, ...(period && { from: period.from, until: period.until }) };
-  // A turn spanning both edges has no required event inside the window.
   const carryIn = period?.clipTurnTime
     ? `UNION SELECT id FROM (
         SELECT aggregate_id AS id FROM events INDEXED BY events_diagnostic_window
@@ -51,7 +50,6 @@ function foldUsage(
           AND project_id=$project AND kind='turn.running' AND created_at<$from
       )`
     : '';
-  // Select turns by activity, then recover their timing across both edges of the window.
   const turns = ctx.store
     .statement(
       `
@@ -108,7 +106,6 @@ function foldUsage(
   const sessionIds = new Set(toolCalls.map((call) => call.session));
   for (const turn of turns) {
     if (!turn.session_id) {
-      // A helper's queue record names its purpose. Its runtime records name both turn and session.
       const agent = ctx.store
         .statement(
           `
@@ -190,7 +187,6 @@ function foldUsage(
   for (const turn of turns) {
     const session = turn.session_id && roles.get(turn.session_id);
     if (!session || (turn.state === null && !session.deleted)) continue;
-    // Delivery can end a steer without a turn.completed. For a running send it is only a receipt.
     const deliveryEnd = turn.state === 'failed' || session.deleted ? turn.failed : null;
     const delivered =
       turn.state === 'completed' ||

@@ -18,12 +18,10 @@ import { decisionsForUser } from './decisions-for-user.js';
 import { personalCalled } from './personal-scope.js';
 import { needsYou } from './needs-you.js';
 
-/** One user's seen cursor of one project, keyed by JSON of [user id, project id]. */
 export interface SeenCursor extends Entity {
   user_id: string;
   project_id: string;
   at: number;
-  /** The side model's paragraph about the brief after since whose items hash to items_key. */
   prose?: ProjectBriefProse & {
     since: number;
     items_key: string;
@@ -35,7 +33,6 @@ export interface SeenCursor extends Entity {
 export const cursorId = (principal: Principal, projectId: string) =>
   JSON.stringify([principal.id, projectId]);
 
-/** The items the paragraph is about: the decided count moves with every approval a lead gives, so it is left out. */
 export const proseItems = (items: ProjectBriefItem[]) =>
   items.filter(
     (item): item is Exclude<ProjectBriefItem, { kind: 'decided' }> => item.kind !== 'decided',
@@ -49,7 +46,6 @@ const FAILURES: NeedsYouItem['kind'][] = [
 ];
 const BRIEF_EVENTS = ['session.merged'];
 
-/** The project's branches that `pantheon land` landed at or after from. */
 export const landedSince = (ctx: ControlContext, projectId: string, from: number) =>
   ctx.store
     .list<Landing>('landings')
@@ -57,7 +53,6 @@ export const landedSince = (ctx: ControlContext, projectId: string, from: number
       (l) => l.project_id === projectId && l.state === 'landed' && (l.finished_at ?? 0) >= from,
     );
 
-/** What a needs-you item links to: its approval, else its source's latest event. */
 function itemRef(ctx: ControlContext, item: NeedsYouItem): ProjectBriefRef {
   const { table, id } = item.source;
   if (table === 'approvals') return { kind: 'approval', id };
@@ -67,10 +62,6 @@ function itemRef(ctx: ControlContext, item: NeedsYouItem): ProjectBriefRef {
   return { kind: 'event', id: latest.event_id };
 }
 
-/**
- * What happened in the project after since, the caller's seen cursor by default, as counts and
- * links; given is the project's needs-you list when the caller has it already.
- */
 export function projectBrief(
   ctx: ControlContext,
   principal: Principal,
@@ -93,7 +84,6 @@ export function projectBrief(
       new: arrived.length,
       top: needs[0]!,
     });
-  // kindEventsSince reads from its bound on, and the brief starts after the cursor.
   const events = ctx.store.kindEventsSince(projectId, BRIEF_EVENTS, after + 1);
   for (const event of events)
     if (event.kind === 'session.merged')

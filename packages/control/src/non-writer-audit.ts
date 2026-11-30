@@ -10,7 +10,6 @@ interface WriteSnapshot {
   roots: string[];
   status: Record<string, string>;
   fingerprints: Record<string, string>;
-  /** Set for a writer without verified isolation; roots then hold its source checkout. */
   worktree?: string;
 }
 
@@ -37,7 +36,6 @@ const STATUS = ['status', '--porcelain=v1', '-z'];
 
 export type WrittenState = Pick<WriteSnapshot, 'status' | 'fingerprints'>;
 
-/** Tracked changes as git reported them per root, plus a stat fingerprint per changed path; no contents are read. */
 function worktreeState(roots: string[], results: GitResult[]): WrittenState {
   const status: Record<string, string> = {};
   const fingerprints: Record<string, string> = {};
@@ -50,7 +48,6 @@ function worktreeState(roots: string[], results: GitResult[]): WrittenState {
       if (!entry) continue;
       const code = entry.slice(0, 2);
       status[path.join(root, entry.slice(3))] = code;
-      // A rename or copy entry is followed by its source path.
       if (/[RC]/.test(code)) status[path.join(root, fields[++index]!)] = code;
     }
   }
@@ -71,7 +68,6 @@ async function currentState(roots: string[], untracked: boolean) {
   );
 }
 
-/** The baseline is durable so a reconciled session can still be audited after a daemon restart. */
 export async function startWriteAudit(
   ctx: ControlContext,
   spec: SessionSpec,
@@ -106,7 +102,6 @@ export async function startWriteAudit(
     if (previous) ctx.store.event('session.write_audit_disabled', session, session.project_id, {});
     return;
   }
-  // Protected entries outside the project are kept unwritable by the runtime sandbox.
   const candidates = spec.project_roots?.map((root) => root.path) ?? [spec.cwd];
   const git = await Promise.all(candidates.map(gitFolderAsync));
   const roots = candidates.filter((_, index) => git[index]);
@@ -119,12 +114,10 @@ export async function startWriteAudit(
   );
 }
 
-/** Compare tracked files and the session's persisted tool trace, including calls whose writes were undone. */
 export async function finishWriteAudit(ctx: ControlContext, sessionId: string): Promise<void> {
   const baseline = currentSnapshot(ctx, sessionId);
   if (!baseline) return;
   const { snapshot } = baseline;
-  // A hashed baseline also covered protected entries and cannot be retaken now, so only tools are checked.
   const current =
     'hashes' in snapshot
       ? undefined
@@ -132,7 +125,6 @@ export async function finishWriteAudit(ctx: ControlContext, sessionId: string): 
   recordWriteAudit(ctx, sessionId, baseline, current);
 }
 
-/** The roots a reconciled session's audit reads git status in, and whether it lists untracked files; no roots without a status baseline. */
 function reconciledWriteRoots(
   ctx: ControlContext,
   sessionId: string,
@@ -143,7 +135,6 @@ function reconciledWriteRoots(
     : { roots: snapshot.roots, untracked: snapshot.worktree !== undefined };
 }
 
-/** The handler of a reconciled close, given the tracked state its audit compares read before the transaction. */
 export function withReconciledState(
   ctx: ControlContext,
   sessionId: string,
@@ -158,7 +149,6 @@ export function withReconciledState(
   );
 }
 
-/** The tracked state of each session's reconciledWriteRoots, read before the transaction that closes them. */
 export async function reconciledStates(
   ctx: ControlContext,
   sessionIds: string[],
@@ -172,7 +162,6 @@ export async function reconciledStates(
   return new Map(read.flat());
 }
 
-/** finishWriteAudit inside the caller's transaction, against the state of reconciledWriteRoots read before it. */
 export function finishReconciledWriteAudit(
   ctx: ControlContext,
   sessionId: string,
@@ -183,7 +172,6 @@ export function finishReconciledWriteAudit(
   recordWriteAudit(ctx, sessionId, baseline, current);
 }
 
-/** The tool name, by its last segment or its title, of a call that writes files. */
 function writesFiles(tool: string): boolean {
   const name = tool
     .split(/__|[.:/]/)
@@ -197,7 +185,6 @@ function writesFiles(tool: string): boolean {
   );
 }
 
-/** The resolved path a file tool's input names, when it lies outside the worktree. */
 export function outsideWorktree(
   worktree: string,
   input: Record<string, unknown>,

@@ -1,4 +1,3 @@
-/* The share of files marked viewed leads the diff toolbar; the view switch and options follow. */
 .df-seen {
   display: inline-flex;
   align-items: center;
@@ -72,7 +71,6 @@
   font-size: var(--fs-xs);
 }
 
-/* A file row: its viewed box, then the button that scrolls to its diff. */
 .df-tf {
   display: flex;
   align-items: center;
@@ -119,7 +117,6 @@
   color: var(--mu);
 }
 
-/* Split view: the old side left of the new one, each with its own line number. */
 .df-sr {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -141,7 +138,6 @@
   text-overflow: ellipsis;
 }
 
-/* A stored comment under its line starts at the code column, past the numbers and the sign. */
 .df-cmt {
   display: flex;
   flex-direction: column;
@@ -182,7 +178,6 @@
 .df-cmta > .ghost {
   margin-left: auto;
 }
-/* Comments the diff cannot place, above the file list. */
 .df-loose {
   display: flex;
   flex-direction: column;

@@ -4,7 +4,6 @@ import { durationText } from '../lib/time-text';
 import { StateGlyph } from './SessionStateIcon';
 import './running-for.css';
 
-// Getters, so each label is read in the language loaded by then.
 export const RUNNING = {
   get writing() {
     return t({ id: 'components.running.writing', defaultMessage: 'Writing' });
@@ -17,7 +16,6 @@ export const RUNNING = {
   },
 };
 
-/** What is running, and for how long in whole seconds when its start is known. */
 export function RunningFor({ label, since }: { label: string; since: number | null }) {
   const now = useNow();
   return (

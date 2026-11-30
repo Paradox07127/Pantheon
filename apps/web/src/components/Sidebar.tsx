@@ -73,7 +73,6 @@ import { toast } from './Toast';
 import './sidebar-projects.css';
 import './sidebar-window.css';
 
-/** The sidebar's width and ⌘B folding from the stored layout; App needs it for the title bar's room. */
 export function useSidebarLayout() {
   const { sidebar } = useLayout();
 
@@ -106,11 +105,9 @@ function loadView(projectId: string | null): SessionListView {
   }
 }
 
-/** The session list's grouping and sort, stored per project. */
 function useSessionView(projectId: string | null) {
   const [stored, setStored] = useState(() => ({ projectId, view: loadView(projectId) }));
   if (stored.projectId !== projectId) setStored({ projectId, view: loadView(projectId) });
-  // Another window stored a view of the project: this one follows it.
   useEffect(() => {
     if (!projectId) return;
     const follow = (e: StorageEvent) => {
@@ -125,14 +122,11 @@ function useSessionView(projectId: string | null) {
     if (!projectId) return;
     try {
       localStorage.setItem(VIEW_KEY + projectId, JSON.stringify(view));
-    } catch {
-      // The view still applies for this session.
-    }
+    } catch {}
   };
   return [stored.view, change] as const;
 }
 
-// Labels are getters, so each is read in the language loaded by then.
 const GROUPINGS = [
   {
     value: 'lead',
@@ -198,7 +192,6 @@ const TYPES: Record<SessionType, { readonly label: string }> = {
   },
 };
 
-/** The list without one entry, or with it again. */
 const flip = <T,>(list: readonly T[] | undefined, value: T, keep: boolean): T[] =>
   keep ? (list ?? []).filter((each) => each !== value) : [...(list ?? []), value];
 
@@ -208,7 +201,6 @@ function ViewMenu({
   onChange,
 }: {
   view: SessionListView;
-  /** The runtimes of the project's sessions and those the view leaves out. */
   runtimes: readonly string[];
   onChange: (view: SessionListView) => void;
 }) {
@@ -321,7 +313,6 @@ interface Project {
   name: string;
 }
 
-/** The projects whose name holds the query, case aside. */
 export function matchProjects<P extends Project>(projects: readonly P[], query: string): P[] {
   const q = query.trim().toLowerCase();
   return projects.filter((p) => p.name.toLowerCase().includes(q));
@@ -339,7 +330,6 @@ const CONNECTION = {
   },
 };
 
-/** The list stop an element is: a session row or a group header. */
 const stopOf = (el: HTMLElement): string | undefined => el.dataset?.session ?? el.dataset?.stop;
 
 function Connection({ side }: { side: 'top' | 'right' }) {
@@ -395,7 +385,6 @@ function ProjectMenu({
         <Menu.Positioner side="bottom" align="start" sideOffset={4} style={{ zIndex: 40 }}>
           <Menu.Popup
             className="wmenu pjm pop"
-            // Base UI sets --available-height on the positioner; a long project list scrolls inside the window.
             style={{ maxHeight: 'var(--available-height)', overflowY: 'auto' }}
           >
             <label className="pjm-q">
@@ -409,7 +398,6 @@ function ProjectMenu({
                 })}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                // The menu's typeahead would take the typed letters; arrows and Escape still reach it.
                 onKeyDown={(e) => {
                   if (!['ArrowDown', 'ArrowUp', 'Escape', 'Tab'].includes(e.key))
                     e.stopPropagation();
@@ -473,7 +461,6 @@ function ProjectMenu({
   );
 }
 
-/** Every project as a row with what needs you, else what runs, on the all projects screen. */
 function ProjectList({
   projects,
   currentProjectId,
@@ -485,7 +472,6 @@ function ProjectList({
 }) {
   const summary = useProjectsSummary();
   const summaries = summary.data ?? [];
-  // The summary decides the order, so until it lands each row only holds its place.
   const sorted = summary.loading ? [] : sortProjects(projects, summaries);
   const label = t({ id: 'components.sidebar.openProject', defaultMessage: 'Open project' });
   const keys = shortcutKeys('open-project');
@@ -577,7 +563,6 @@ interface SidebarProps {
   currentProjectId: string | null;
   onChooseProject: (project_id: string) => void;
   list: ReturnType<typeof useSessionList>;
-  // The needs-you items of every project.
   allNeeds: NeedsYouState;
 }
 
@@ -595,9 +580,7 @@ export function Sidebar({
   const askedGroup = useShell((s) => s.sessionGroup);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const targetRef = useRef<HTMLElement>(null);
-  // Whether the rail's splitter is being dragged rather than moved with the arrow keys.
   const railDrag = useRef(false);
-  // The open sidebar floated over the main area while the pointer rests on the rail.
   const [peek, setPeek] = useState<'shut' | 'open' | 'closing'>('shut');
   const peekTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   if (!layout.collapsed && peek !== 'shut') setPeek('shut');
@@ -606,20 +589,16 @@ export function Sidebar({
   const runtimes = [
     ...new Set([...all.map((s) => s.runtime), ...(view.hiddenRuntimes ?? [])]),
   ].sort(compareRuntimes);
-  // The project whose list shows only the sessions that need the user; null when none does.
   const [waitingIn, setWaitingIn] = useState<string | null>(null);
   const waitingCount = (list.data ?? []).filter((s) => !s.archived_at && needsAttention(s)).length;
   const waitingOnly = waitingIn !== null && waitingIn === currentProjectId && waitingCount > 0;
   const now = useNow(30_000);
-  // Rows keep their order while one has keyboard focus or its menu open.
   const [focused, setFocused] = useState(false);
   const [menuOf, setMenuOf] = useState<string | null>(null);
   const shownId = screen === 'sessions' ? shownSessionId(sessionId, followed, list.data) : null;
-  // Without room for two panes side by side only the current one shows.
   const splitRoom = useSplitRoom();
   const leftHidden = useShell((s) => !!s.splitId && s.splitPane === 'right') && !splitRoom;
   const unread = useUnread(currentProjectId, list.data, leftHidden ? null : shownId);
-  // The check is a new function each render; the unread ids say when the groups change.
   const unreadIds = (list.data ?? []).filter(unread).map((s) => s.id);
   const fresh = useMemo(
     () =>
@@ -646,7 +625,6 @@ export function Sidebar({
     () => (waitingOnly ? onlyWaiting(ordered) : ordered),
     [ordered, waitingOnly],
   );
-  // Every listed session's title for the preview.
   const titleOf = (id: string | undefined) => {
     const found = id ? list.data?.find((s) => s.id === id) : undefined;
     return found && sessionRow(found).title;
@@ -660,9 +638,7 @@ export function Sidebar({
   }, [fresh]);
   const project = projects.find((p) => p.id === currentProjectId)?.name ?? null;
   const folded = (key: SidebarGroupKey, initial: boolean) => initial !== toggled.has(key);
-  // The list's one tab stop: the row or group header last focused.
   const [active, setActive] = useState<string | null>(null);
-  // Rows picked with the select key; the keyboard focus moves without changing them.
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const stops: {
     key: string;
@@ -684,13 +660,11 @@ export function Sidebar({
     }),
   ];
   const visible = stops.flatMap((stop) => (stop.session ? [stop.session] : []));
-  // The row previews name a session's default model from its runtime's list.
   const models = useRuntimeModels(currentProjectId, [...new Set(visible.map((s) => s.runtime))]);
   const tabStop =
     stops.find((stop) => stop.key === active)?.key ??
     stops.find((stop) => stop.key === shownId)?.key ??
     stops[0]?.key;
-  // Opened sessions, newest first; ⌃Tab walks it while ⌃ is held and reorders it on release.
   const recent = useRef<string[]>([]);
   const cycling = useRef<number | null>(null);
 
@@ -724,7 +698,6 @@ export function Sidebar({
     const release = (e: KeyboardEvent) => {
       if (e.key === 'Control') settle();
     };
-    // A window that loses focus never sees ⌃ come up.
     window.addEventListener('keyup', release);
     window.addEventListener('blur', settle);
     return () => {
@@ -741,13 +714,11 @@ export function Sidebar({
     useShell.getState().openSession(recent.current[cycling.current]!);
   };
 
-  // The session of the current one of two panes side by side.
   const paneId = () => {
     const { splitId, splitPane } = useShell.getState();
     return splitId && splitPane === 'right' ? splitId : shownId;
   };
 
-  // The row whose menu is open, else a focused row, else the current pane's session.
   const target = () =>
     list.data?.find((s) => s.id === menuOf) ??
     list.data?.find((s) => s.id === (focused ? active : null)) ??
@@ -809,7 +780,6 @@ export function Sidebar({
   );
   useShortcut('recent-next', () => stepRecent(1), listed);
   useShortcut('recent-back', () => stepRecent(-1), listed);
-  // This project's sessions needing attention in list order, then those of the other projects.
   useShortcut('next-attention', () => {
     const mine = fresh
       .flatMap((g) => g.rows.flatMap((r) => [r.session, ...r.children]))
@@ -829,8 +799,6 @@ export function Sidebar({
       useShell.getState().openProjectSession(next.projectId, next.id);
     else useShell.getState().openSession(next.id);
   });
-  // Of this project's sessions that need the user, the one whose needs-you item is oldest; those
-  // without an item come after, in list order.
   const openLongestWaiting = () => {
     const since = (id: string) =>
       Math.min(
@@ -879,7 +847,6 @@ export function Sidebar({
       });
     else if (shortcutMatches('list-unread', e) && session)
       (unread(session) ? markRead : markUnread)(currentProjectId, session);
-    // An archived session cannot be snoozed.
     else if (shortcutMatches('list-snooze', e) && session && !session.archived_at) {
       const revision =
         useBoard.getState().board?.sessions.find((s) => s.id === session.id)?.revision ?? null;
@@ -913,8 +880,6 @@ export function Sidebar({
     return () => window.removeEventListener('keydown', shut);
   }, [peek]);
 
-  // Unfold and scroll to the group asked for once the list has loaded; only the unfolded list
-  // grouped by state has every state group.
   useEffect(() => {
     if (!askedGroup || !list.data) return;
     if (askedGroup === 'inbox') {
@@ -923,7 +888,6 @@ export function Sidebar({
       if (layout.collapsed) layout.toggle();
       return;
     }
-    // The needs-you filter would hide the group asked for.
     if (waitingIn !== null) {
       setWaitingIn(null);
       return;
@@ -944,13 +908,11 @@ export function Sidebar({
   }, [askedGroup, list.data, groups, view, layout.collapsed, waitingIn]);
 
   const { openSession, openSettings, setScreen, startNewSession } = useShell.getState();
-  // The count of the visible projects' needs-you items; null when the read failed.
   const attention = allNeeds.error
     ? null
     : (allNeeds.items ?? []).filter((item) => projects.some((p) => p.id === item.project_id))
         .length;
   const menu = { projects, currentProjectId, onChooseProject, attention };
-  // A failed read keeps the last list, so the error goes below it rather than in its place.
   const listError = list.error && <LoadError message={list.error} onRetry={list.reload} />;
   const currentProject = projects.find((p) => p.id === currentProjectId);
   const swatch = currentProject ? (
@@ -961,7 +923,6 @@ export function Sidebar({
   const current = (s: typeof screen) => (screen === s ? 'page' : undefined);
   const changeCount = useProjectChanges(currentProjectId).read?.changes.length;
   const allProjects = screen === 'projects';
-  // A project window stays on its project: its head names it and nothing switches it.
   const projectWindow = globalThis.window?.pantheon?.windowContext?.().kind === 'project';
   const rowOf = (session: WorkbenchSession, tree?: TreeLine[]) => {
     const number = visible.indexOf(session) + 1;
@@ -984,7 +945,6 @@ export function Sidebar({
     );
   };
   const openSettingsHere = () => openSettings(currentProjectId);
-  // The open sidebar's content; the rail floats it in a panel too.
   const body = () => (
     <>
       <section
@@ -1346,7 +1306,6 @@ export function Sidebar({
             className="sb-peek"
             style={{ width: layout.width }}
             data-ending-style={peek === 'closing' ? '' : undefined}
-            // A pick goes somewhere; a fold or a menu trigger keeps the panel.
             onClick={(e) => {
               const hit = (e.target as Element).closest('button');
               if (hit && !hit.hasAttribute('aria-haspopup') && !hit.hasAttribute('aria-expanded'))
@@ -1366,7 +1325,6 @@ export function Sidebar({
           min={SIDEBAR.rail}
           max={SIDEBAR.max}
           edge="right"
-          // A drag opens the rail past the fold; an arrow step, which never reaches it, opens it too.
           onSize={(width) =>
             layout.resize(
               (railDrag.current ? width >= SIDEBAR.fold : width > SIDEBAR.rail)

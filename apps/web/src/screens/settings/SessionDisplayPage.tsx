@@ -16,7 +16,6 @@ import { Row, Section } from './parts';
 
 type DisplaySwitch = 'plan_bar' | 'reasoning' | 'context_usage';
 
-/** What a session's page shows: its glyphs' motion, timeline, overview, bar, thread and composer. */
 export function SessionDisplayPage() {
   const display = useSessionDisplay();
   const look = useLook();

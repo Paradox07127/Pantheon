@@ -48,7 +48,6 @@ function Card({ at, top, height }: { at: SeqParticipant; top: number; height: nu
   );
 }
 
-/** A head with its tip on `tip`, pointing along `direction` (1 right, -1 left). */
 const headPath = (tip: { x: number; y: number }, direction: number) =>
   `M${tip.x} ${tip.y}L${tip.x - direction * HEAD} ${tip.y + 3.5}L${tip.x - direction * HEAD} ${tip.y - 3.5}Z`;
 
@@ -113,7 +112,6 @@ function Segment({ segment }: { segment: SeqSegment }) {
 
 function SegmentChips({ segment }: { segment: SeqSegment }) {
   const { x, y, kind } = segment;
-  // A rect only shades its messages; its text is a colour.
   if (kind === 'rect') return null;
   return (
     <>
@@ -131,7 +129,6 @@ function SegmentChips({ segment }: { segment: SeqSegment }) {
   );
 }
 
-/** A sequence diagram drawn from mermaid's parse: participant cards over lifelines, then rows. */
 export function SequenceDiagram({
   id,
   layout,

@@ -23,12 +23,10 @@ export function nativeEnvironment(allowlist = NATIVE_ENV_ALLOWLIST): NodeJS.Proc
   return env;
 }
 
-/** An event before the adapter session gives it its key and provider sequence. */
 export type EventBody<E = AgentEvent> = E extends AgentEvent
   ? Omit<E, 'key' | 'provider_sequence'>
   : never;
 
-/** A path with its symlinks resolved, also for a target that does not exist yet. */
 export function realTarget(target: string): string {
   const absolute = path.resolve(target);
   try {
@@ -46,7 +44,6 @@ export function realTarget(target: string): string {
     return path.join(realTarget(parent), path.basename(absolute));
   }
 }
-// sysctl {CTL_KERN, KERN_PROC, KERN_PROC_PID} and sizeof(struct kinfo_proc) from <sys/sysctl.h>.
 const KINFO_PROC_SIZE = 648;
 let sysctl:
   | ((
@@ -58,10 +55,6 @@ let sysctl:
       inputLength: bigint,
     ) => number)
   | undefined;
-/**
- * Reads a process start time from the kernel, as ps does, since sandboxes cannot run setuid ps.
- * An exited process not yet reaped still reports its start time.
- */
 export function readProcessIdentity(pid: number): ProcessIdentity | undefined {
   if (process.platform === 'linux') return readLinuxProcessIdentity(pid);
   if (!sysctl) {
@@ -78,9 +71,7 @@ export function readProcessIdentity(pid: number): ProcessIdentity | undefined {
   const length = new BigUint64Array([BigInt(KINFO_PROC_SIZE)]);
   if (sysctl(new Int32Array([1, 14, 1, pid]), 4, info, length, null, 0n) !== 0)
     throw new Error(`Process ${pid} start time could not be read`);
-  // The kernel returns no entry for a pid that does not exist.
   if (length[0] === 0n) return undefined;
-  // kp_proc.p_pid at 40; kp_proc.p_starttime (tv_sec int64, tv_usec int32) at 0.
   if (length[0] !== BigInt(KINFO_PROC_SIZE) || info.readInt32LE(40) !== pid)
     throw new Error(`Process ${pid} start time could not be read`);
   return {
@@ -88,7 +79,6 @@ export function readProcessIdentity(pid: number): ProcessIdentity | undefined {
     start_time_us: Number(info.readBigInt64LE(0)) * 1_000_000 + info.readInt32LE(8),
   };
 }
-// USER_HZ, the unit of /proc starttime, is fixed at 100 by the kernel ABI on x86 and arm64.
 const LINUX_TICKS_PER_SECOND = 100;
 function readLinuxProcessIdentity(pid: number): ProcessIdentity | undefined {
   let stat: string;
@@ -98,20 +88,17 @@ function readLinuxProcessIdentity(pid: number): ProcessIdentity | undefined {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
   }
-  // The command name may hold spaces and parentheses; fields after its last ")" start at state.
   const starttime = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
   if (!Number.isSafeInteger(starttime))
     throw new Error(`Process ${pid} start time could not be read`);
   return { pid, start_time_us: linuxStartMicros(starttime) };
 }
-/** The epoch microseconds of a /proc starttime, in clock ticks since boot. */
 export function linuxStartMicros(ticks: number): number {
   const btime = Number(/^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8'))?.[1]);
   if (!Number.isSafeInteger(btime)) throw new Error('Boot time could not be read');
   return btime * 1_000_000 + ticks * (1_000_000 / LINUX_TICKS_PER_SECOND);
 }
 export function processIdentity(pid: number): ProcessIdentity {
-  // A child can exit before it is observed; a PID alone is not a verified start time.
   return readProcessIdentity(pid) ?? { pid };
 }
 export function validateSessionSpec(spec: SessionSpec, version: string): void {
@@ -120,7 +107,6 @@ export function validateSessionSpec(spec: SessionSpec, version: string): void {
     [spec.remote === undefined || spec.mcp_servers.length === 0, 'MCP servers on a remote device'],
     [spec.account_ref === undefined, 'account reference'],
     [(spec.device_id === 'local') === (spec.remote === undefined), 'remote device'],
-    // A backend key would have to appear on the device command line.
     [spec.remote === undefined || spec.backend === undefined, 'backend on a remote device'],
     [spec.locked_version === undefined || spec.locked_version === version, 'locked version'],
   ] as const)
@@ -130,7 +116,6 @@ function quote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 const DEVICE_GROUP = 'pantheon-device-group';
-/** The local transport command that runs command on the device in cwd with the device env. */
 export function remoteSpawn(
   remote: RemoteLaunch,
   command: string,
@@ -142,7 +127,6 @@ export function remoteSpawn(
     ([key, value]) => `${key}=${quote(value)}`,
   );
   const script = [
-    // sshd starts a command without a terminal in a new session, so this pid names its process group.
     `printf '${DEVICE_GROUP} %s\\n' "$$" >&2;`,
     ...(cwd === undefined ? [] : [`cd ${quote(cwd)} &&`]),
     'exec',
@@ -151,7 +135,6 @@ export function remoteSpawn(
   ].join(' ');
   return { command: remote.transport[0]!, args: [...remote.transport.slice(1), script] };
 }
-/** The device process group a remoteSpawn command reports on its standard error; undefined if it never does. */
 export function deviceGroupOf(child: ChildProcessWithoutNullStreams): Promise<number | undefined> {
   return new Promise((resolve) => {
     let head = '';
@@ -166,21 +149,14 @@ export function deviceGroupOf(child: ChildProcessWithoutNullStreams): Promise<nu
     child.stderr.once('close', () => resolve(undefined));
   });
 }
-/** A process group a runtime leads on another device, and what stops of it have learned. */
 export interface DeviceProcess {
   remote: RemoteLaunch;
   group: Promise<number | undefined>;
   allowlist: readonly string[];
   stopped?: boolean;
-  /** A stop saw the group empty; its number may since name another group, so it is never signalled again. */
   emptied?: boolean;
-  /** "pid start-time" of the processes stops saw in or under the group; once it emptied, those still running. */
   seen?: string[];
 }
-/**
- * Stops a device process group over the device link: closing the transport does not, as sshd sends
- * a command without a terminal no hang-up. Returns why the stop is not confirmed.
- */
 export async function stopOnDevice(
   device: DeviceProcess,
   deadline: number,
@@ -196,10 +172,6 @@ export async function stopOnDevice(
   if (group === undefined) return 'Device process group was not reported';
   const [command, ...args] = device.remote.plain_transport ?? device.remote.transport;
   const seen = device.seen ?? [];
-  // As on this machine: descendants that left the group are listed while it has members, then checked.
-  // Linux signals a group whose members have all exited but are not reaped; that group has stopped.
-  // A group an earlier stop left running is signalled only while a process that stop saw is still in it.
-  // Each process seen is printed before any signal, so a link cut at the deadline still reports it.
   const script = `g=${group}
 known=${quote(seen.join('\n'))}
 start() { set -- $(ps -o lstart= -p "$1" 2>/dev/null); echo "$*"; }
@@ -265,10 +237,6 @@ exit 3`;
           ? 'Device process group number may now belong to another process group'
           : 'Device process stop could not be checked over the device link';
 }
-/**
- * The real paths on the device of absolute paths, a missing tail kept as written, as realTarget does
- * on this machine. Undefined when the device link fails or the deadline passes.
- */
 export async function realPathsOnDevice(
   remote: RemoteLaunch,
   paths: readonly string[],
@@ -302,11 +270,6 @@ for p in ${paths.map(quote).join(' ')}; do r "$p" || exit 1; done`;
     .map((item) => path.posix.normalize(item));
   return real?.length === paths.length ? real : undefined;
 }
-/**
- * What a sandbox on the device rests on: whether it is Linux, its home, which of paths exist and
- * the text of each of files that is a regular file there; a file under `~/` is in that home.
- * Undefined when the device link fails or the deadline passes.
- */
 export async function sandboxFactsOnDevice(
   remote: RemoteLaunch,
   paths: readonly string[],
@@ -337,7 +300,6 @@ done`;
     files: parts.slice(3, -1).map((text) => (text.startsWith('+') ? text.slice(1) : undefined)),
   };
 }
-/** The standard output of a POSIX shell script run over the device link; undefined when it fails. */
 async function runOnDevice(
   remote: RemoteLaunch,
   script: string,
@@ -351,7 +313,6 @@ async function runOnDevice(
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     let text = '';
-    // A multi-byte character can straddle two pipe reads.
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => (text += chunk));
     const timer = setTimeout(() => child.kill('SIGKILL'), Math.max(0, deadline - Date.now()));
@@ -365,17 +326,14 @@ async function runOnDevice(
     });
   });
 }
-/** The SSH agent socket a process that runs ssh passes on, when this one has it. */
 export function sshAgentEnvironment(): { SSH_AUTH_SOCK?: string } {
   return process.env.SSH_AUTH_SOCK !== undefined
     ? { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK }
     : {};
 }
-/** The local environment of a transport process: the allowlist plus the SSH agent socket. */
 export function transportEnvironment(allowlist: readonly string[]): NodeJS.ProcessEnv {
   return { ...nativeEnvironment(allowlist), ...sshAgentEnvironment() };
 }
-/** own holds capabilities that follow from the adapter's code rather than from a probe of the runtime. */
 export function report(
   runtime: string,
   version: string,
@@ -440,7 +398,6 @@ export function descendants(root: number): LeftoverProcess[] {
   try {
     listing = execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' });
   } catch {
-    // A sandbox refuses the setuid ps; the group is still signalled, without a leftover check.
     return [];
   }
   const rows = listing
@@ -459,7 +416,6 @@ export function descendants(root: number): LeftoverProcess[] {
     }
   return found;
 }
-/** The processes of earlier with those of found it does not already hold; a reused pid is another process. */
 export function mergeProcesses(
   earlier: LeftoverProcess[],
   found: LeftoverProcess[],
@@ -472,7 +428,6 @@ export function mergeProcesses(
 function sameProcess(one: ProcessIdentity, other: ProcessIdentity): boolean {
   return one.pid === other.pid && one.start_time_us === other.start_time_us;
 }
-/** An exited descendant its parent has not reaped keeps its identity but runs nothing. */
 export function descendantRuns(entry: LeftoverProcess): boolean {
   if (readProcessIdentity(entry.pid)?.start_time_us !== entry.start_time_us) return false;
   try {
@@ -483,11 +438,9 @@ export function descendantRuns(entry: LeftoverProcess): boolean {
     return true;
   }
 }
-/** Whether one of members is still in process group pgid; false when the process list cannot be read. */
 export function groupHolds(pgid: number, members: ProcessIdentity[]): boolean {
   return !!groupMembers(pgid)?.some((member) => members.some((seen) => sameProcess(seen, member)));
 }
-/** The members of process group pgid; undefined when the process list cannot be read. */
 export function groupMembers(pgid: number): ProcessIdentity[] | undefined {
   let listing: string;
   try {
@@ -503,10 +456,7 @@ export function groupMembers(pgid: number): ProcessIdentity[] | undefined {
   });
 }
 const stoppedChildren = new WeakSet<ChildProcessWithoutNullStreams>();
-// A later stop sees an empty group, so it re-checks the processes an earlier stop saw leave it.
 const childLeftovers = new WeakMap<ChildProcessWithoutNullStreams, LeftoverProcess[]>();
-// The members of a group a stop left running: once its leader exits, the group may empty and its
-// number pass to another group, so a later stop signals it only while one of them is still in it.
 const childMembers = new WeakMap<ChildProcessWithoutNullStreams, ProcessIdentity[]>();
 export async function terminate(
   child: ChildProcessWithoutNullStreams,
@@ -531,14 +481,12 @@ export async function terminate(
     }
   };
   const members = childMembers.get(child);
-  // While the leader is unreaped, its pid and so its group number are still its own.
   const foreign =
     members !== undefined &&
     (child.exitCode !== null || child.signalCode !== null) &&
     alive() &&
     !groupHolds(child.pid!, members);
   const kill = (signal: NodeJS.Signals): void => {
-    // An empty group must never be signalled again, even if transport close is pending.
     if (foreign || !alive()) return;
     try {
       if (process.platform === 'win32') child.kill(signal);
@@ -549,7 +497,6 @@ export async function terminate(
         stoppedChildren.add(child);
     }
   };
-  // Snapshot only a live group: an exited leader's pid may already belong to another process.
   const snapshot = mergeProcesses(
     childLeftovers.get(child) ?? [],
     process.platform !== 'win32' && !foreign && alive() ? descendants(child.pid!) : [],
@@ -568,9 +515,7 @@ export async function terminate(
   }
   const empty = !alive();
   const observedGroup = !!child.pid && process.platform !== 'win32';
-  // A transport still open after the group is empty is held by a process that left the group.
   const confirmed = observedGroup && empty && closed;
-  // Once the group is empty, a surviving snapshot member must have left it; it is reported, never signalled.
   const leftovers = confirmed ? snapshot.filter(descendantRuns) : [];
   childLeftovers.set(child, confirmed ? leftovers : snapshot);
   if (observedGroup && !empty && !foreign) {
@@ -586,7 +531,6 @@ export async function terminate(
     evidence: {
       method: observedGroup ? 'process_group' : 'none',
       members: child.pid ? [{ pid: child.pid }] : [],
-      // Signal 0 establishes emptiness, not the number of members in a live group.
       live_count: confirmed ? 0 : undefined,
       reaped: observedGroup && empty ? true : undefined,
       signals,
@@ -605,10 +549,6 @@ export async function terminate(
 
 export const CLIENT_INFO = { name: 'pantheon', title: 'Pantheon', version: PANTHEON_VERSION };
 
-/**
- * Calls onLine with each line of stream, split only at "\n". readline also ends a line at U+2028
- * and U+2029, which JSON leaves unescaped inside strings, and so cuts a frame in two.
- */
 export function splitLines(stream: Readable, onLine: (line: string) => void): void {
   let rest: Buffer[] = [];
   stream.on('data', (chunk: Buffer) => {
@@ -652,9 +592,6 @@ export class JsonRpcProcess extends EventEmitter {
     cwd?: string,
     allowlist = NATIVE_ENV_ALLOWLIST,
     environment: NodeJS.ProcessEnv = {},
-    /** Stamps every outgoing frame with "jsonrpc": "2.0". */
-    /** With remote, environment and cwd apply on the device, not to the local transport. */
-    /** maxLine caps one stdout frame, in UTF-16 code units, and its unterminated part in bytes. */
     options: { jsonrpc?: boolean; remote?: RemoteLaunch; maxLine?: number } = {},
   ) {
     super();
@@ -681,7 +618,6 @@ export class JsonRpcProcess extends EventEmitter {
         detached: process.platform !== 'win32',
         stdio: ['pipe', 'pipe', 'pipe'],
       });
-    // A request cannot be written or answered once either pipe fails, though the runtime may live on.
     const fail = (error: Error): void => {
       this.closed = true;
       for (const p of this.pending.values()) {
@@ -694,7 +630,6 @@ export class JsonRpcProcess extends EventEmitter {
     this.child.stdin.on('error', fail);
     this.child.stderr.resume();
     let partial = 0;
-    // splitLines buffers an unterminated line without limit.
     this.child.stdout.on('data', (chunk: Buffer) => {
       const end = chunk.lastIndexOf(10);
       partial = end < 0 ? partial + chunk.length : chunk.length - end - 1;
@@ -741,7 +676,6 @@ export class JsonRpcProcess extends EventEmitter {
             answered = true;
             this.write({ id: frame.id, ...response });
           };
-          // Registering a request listener opts into owning the reply, including deferred replies.
           if (!this.emit('request', frame, reply)) {
             reply({
               error: { code: -32601, message: 'Pantheon has not granted this server request' },
@@ -777,7 +711,6 @@ export class JsonRpcProcess extends EventEmitter {
   notify(method: string, params: unknown = {}): void {
     this.write({ method, params });
   }
-  /** A null timeout waits until the response or the transport closes. */
   request<T = unknown>(
     method: string,
     params: unknown = {},
@@ -797,7 +730,6 @@ export class JsonRpcProcess extends EventEmitter {
       this.write({ id: key, method, params });
     });
   }
-  /** Defaults to the Codex handshake; a null notification sends nothing after the response. */
   async initialize(
     params: unknown = {
       clientInfo: CLIENT_INFO,
@@ -812,7 +744,6 @@ export class JsonRpcProcess extends EventEmitter {
   }
   async close(deadline = Date.now() + 10000): Promise<CancelReceipt> {
     const device = this.device;
-    // An empty device group is never signalled again; its id may pass to another process.
     const unconfirmed =
       device && !device.stopped ? await stopOnDevice(device, deadline) : undefined;
     if (device && unconfirmed === undefined) device.stopped = true;

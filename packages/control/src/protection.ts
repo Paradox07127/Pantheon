@@ -30,7 +30,6 @@ export interface ProtectionEntry {
   reason: string;
 }
 
-// A symlinked entry is protected under its own name too, so it cannot be swapped for a real file.
 function entryPaths(target: string): string[] {
   const named = path.join(resolvedPath(path.dirname(target)), path.basename(target)),
     resolved = resolvedPath(target);
@@ -67,7 +66,6 @@ export async function protectionList(input: ProtectionPaths): Promise<Protection
   return entries;
 }
 
-/** The entries of protectionList that need no git: all of them for an input without a workspace. */
 export function protectionListWithoutWorkspace(
   input: Omit<ProtectionPaths, 'workspacePath'>,
 ): ProtectionEntry[] {
@@ -91,7 +89,6 @@ export function protectionListWithoutWorkspace(
   return entries;
 }
 
-/** A linked worktree's .git is a pointer to its own metadata, which names the shared metadata. */
 function gitMetadata(root: string): { pointer?: string; gitDir: string; commonDir: string } {
   const pointer = path.join(root, '.git');
   if (!lstatSync(pointer, { throwIfNoEntry: false })?.isFile())
@@ -110,15 +107,10 @@ function gitMetadata(root: string): { pointer?: string; gitDir: string; commonDi
   };
 }
 
-/** Git appends a relative path to its folder and leaves the kernel to resolve the result. */
 function located(folder: string, value: string): string {
   return traversal(path.isAbsolute(value) ? value : `${folder}/${value}`).real;
 }
 
-/**
- * Resolves an absolute path as the kernel does, so '..' after a symlink leaves the symlink's
- * target. Lists every symlink passed, and the first component that is missing or not a folder.
- */
 function traversal(target: string): { links: string[]; real: string; stop?: string } {
   const links: string[] = [],
     pending = target.split('/');
@@ -132,9 +124,7 @@ function traversal(target: string): { links: string[]; real: string; stop?: stri
     let stat: Stats | undefined;
     try {
       stat = lstatSync(real, { throwIfNoEntry: false });
-    } catch {
-      // Git cannot read past a component the user cannot read either.
-    }
+    } catch {}
     if (stat?.isSymbolicLink() && links.length < 40) {
       links.push(real);
       const link = readlinkSync(real);
@@ -146,7 +136,6 @@ function traversal(target: string): { links: string[]; real: string; stop?: stri
   return { links, real, stop };
 }
 
-// Git answers about configuration files, kept while every file they came from stays unchanged.
 const userConfigs = new Map<string, { stamps: Map<string, string>; files: string[] }>();
 const includes = new Map<string, { stamp: string; paths: string[] }>();
 const readingUserConfigs = new Map<string, Promise<string[]>>();
@@ -157,7 +146,6 @@ function stamp(file: string): string {
   return stat ? `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}` : '';
 }
 
-/** The global and system configuration files git reads for a session that runs with this home. */
 async function userConfigFiles(home: string): Promise<string[]> {
   const key = `${home}\0${process.env.GIT_CONFIG_NOSYSTEM ?? ''}`,
     cached = userConfigs.get(key);
@@ -200,7 +188,6 @@ async function listUserConfigFiles(home: string, key: string): Promise<string[]>
   return files;
 }
 
-/** The include paths a configuration file names, as written. */
 async function includePaths(file: string): Promise<string[]> {
   const current = stamp(file),
     cached = includes.get(file);
@@ -215,14 +202,12 @@ async function includePaths(file: string): Promise<string[]> {
 }
 
 async function listIncludePaths(file: string, current: string): Promise<string[]> {
-  // Outside any checkout, so a commondir planted in one cannot make git refuse to read.
   const listed = await runGit(
     '/',
     ['config', '--file', file, '--null', '--get-regexp', '^include(if\\..*)?\\.path$'],
     undefined,
     true,
   );
-  // Status 1 means no include; any other failure is not kept.
   if (listed.exit_code !== 0 && listed.exit_code !== 1) return [];
   const paths =
     listed.exit_code === 0
@@ -236,11 +221,6 @@ async function listIncludePaths(file: string, current: string): Promise<string[]
   return paths;
 }
 
-/**
- * The paths inside roots that decide what git reads from these configuration files and every
- * file they include, whether or not an include's condition holds now: each symlink on the way,
- * and the file itself or its first component still missing.
- */
 async function configFiles(roots: string[], home: string, files: string[]): Promise<string[]> {
   const found = new Set<string>(),
     seen = new Set<string>(),
@@ -250,7 +230,6 @@ async function configFiles(roots: string[], home: string, files: string[]): Prom
     for (const target of [...links, stop ?? real])
       if (roots.some((root) => target !== root && inside(root, target))) found.add(target);
     if (stop !== undefined) continue;
-    // A relative include is relative to the folder of the name git opened, not of a symlink's target.
     const folder = traversal(path.dirname(named)).real,
       key = `${folder}\0${real}`;
     if (seen.has(key) || !statSync(real, { throwIfNoEntry: false })?.isFile()) continue;
@@ -267,7 +246,6 @@ async function configFiles(roots: string[], home: string, files: string[]): Prom
   return [...found];
 }
 
-/** A protected file with another hard link can be changed through that link, which no rule names. */
 function assertNoHardLinks(entries: ProtectionEntry[], writableRoots: string[]): void {
   const devices = new Set(
     writableRoots.flatMap((root) => statSync(root, { throwIfNoEntry: false })?.dev ?? []),
@@ -287,10 +265,6 @@ function assertNoHardLinks(entries: ProtectionEntry[], writableRoots: string[]):
   }
 }
 
-/**
- * A worktree commits through the source repository's objects and its own metadata folder, so
- * only those are writable; everything else in the source stays write-protected entry by entry.
- */
 export function worktreeSandbox(
   input: ProtectionPaths & {
     sourceRepo: string;
@@ -302,7 +276,6 @@ export function worktreeSandbox(
   const source = resolvedPath(input.sourceRepo),
     metadata = path.join(source, '.git'),
     worktrees = path.join(metadata, 'worktrees');
-  // A linked worktree, submodule or separate Git directory keeps its metadata elsewhere.
   requireThat(
     lstatSync(metadata, { throwIfNoEntry: false })?.isDirectory(),
     'source_metadata_unsupported',
@@ -314,7 +287,6 @@ export function worktreeSandbox(
     path.join(worktrees, input.worktreeId),
     input.tempDir,
   ];
-  // A session may replace its own writable root with a symlink; resolving it would grant the target.
   for (const root of roots) {
     const stat = lstatSync(root, { throwIfNoEntry: false });
     requireThat(
@@ -324,8 +296,6 @@ export function worktreeSandbox(
     );
   }
   const writable_roots = roots.map(resolvedPath);
-  // The source entries are replaced below, and the workspace's .git is a pointer file whose
-  // hooks and config paths cannot be resolved, so only its agent configuration entries remain.
   const entries = protectionListWithoutWorkspace({ ...input, sourceRepo: undefined });
   const add = (targets: string[], reason: string) => {
     for (const target of targets)
@@ -358,7 +328,6 @@ export function worktreeSandbox(
     'Worktree links to the source repository',
   );
   add([path.join(input.workspacePath, '.git')], 'Worktree git metadata pointer');
-  // Sandbox write denials override allowed roots, so a denial above a root would block commits.
   requireThat(
     !entries.some((entry) => writable_roots.some((root) => inside(entry.path, root))),
     'scope_violation',
@@ -368,10 +337,6 @@ export function worktreeSandbox(
   return { writable_roots, protected_entries: entries };
 }
 
-/**
- * A session in the user's own folder writes its project root directly, so the whole root is
- * writable and only the repository's settings, agent configuration and other worktrees are not.
- */
 export async function inPlaceSandbox(
   input: Omit<ProtectionPaths, 'sourceRepo' | 'workspacePath'> & {
     projectRoot: string;
@@ -381,7 +346,6 @@ export async function inPlaceSandbox(
   const entries = await protectionList({ ...input, workspacePath: input.projectRoot });
   const { gitDir, commonDir } = gitMetadata(input.projectRoot),
     worktrees = path.join(commonDir, 'worktrees'),
-    // A linked worktree commits through its own metadata folder and the shared objects and refs.
     linked = path.dirname(gitDir) === worktrees;
   const deny = (targets: string[], reason: string) => {
     for (const target of targets)
@@ -400,7 +364,6 @@ export async function inPlaceSandbox(
     );
   } else {
     deny([worktrees], 'Other worktree metadata');
-    // Linux leaves it writable: bwrap would mount /dev/null there, and git refuses an empty commondir.
     if (process.platform === 'darwin')
       deny([path.join(commonDir, 'commondir')], 'Workspace git metadata pointer');
   }
@@ -411,7 +374,6 @@ export async function inPlaceSandbox(
       ? [gitDir, ...['objects', 'refs', 'logs'].map((name) => path.join(commonDir, name))]
       : []),
   ];
-  // Every root arrives resolved, so a symlink at or above one was planted later; resolving it would grant the target.
   for (const root of roots)
     requireThat(
       lstatSync(root, { throwIfNoEntry: false })?.isDirectory() &&

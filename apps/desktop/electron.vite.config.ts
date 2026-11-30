@@ -55,7 +55,6 @@ export * as ReactFlow from '@xyflow/react';
         },
       },
       {
-        // The main process reads its icons from out/main/app-icons at run time.
         name: 'app-icons',
         generateBundle() {
           const icons = path.join(import.meta.dirname, 'src/main/app-icons');
@@ -71,21 +70,17 @@ export * as ReactFlow from '@xyflow/react';
         },
       },
     ],
-    // A packaged app has no node_modules beside its main bundle.
     build: { externalizeDeps: { exclude: ['@pantheon/protocol'] } },
   },
   preload: {
-    // Sandboxed preload scripts cannot run as ESM.
     build: { rolldownOptions: { output: { format: 'cjs' } } },
   },
   renderer: {
     root: webRoot,
     resolve: { alias: { '@': path.join(webRoot, 'src') } },
     define: { __WEB_VERSION__: JSON.stringify(webVersion) },
-    // electron-vite turns minify off for the renderer unless it is set here.
     build: {
       minify: true,
-      // Component names stay readable in a packaged build's stacks and debug reports.
       rolldownOptions: { input: path.join(webRoot, 'index.html'), output: { keepNames: true } },
     },
     plugins: [react(), tailwindcss()],

@@ -37,7 +37,6 @@ import './new-memory.css';
 type Kind = MemoryRecord['kind'];
 type Reference = Omit<MemoryReference, 'content_hash'>;
 
-/** The input of `memory.propose`. */
 export interface MemoryProposal {
   project_id: string;
   key: string;
@@ -54,19 +53,13 @@ export interface MemoryProposal {
 
 type SavedDraft = { id: string; revision: number | null };
 
-type SaveOutcome =
-  | { ok: true; id: string }
-  /** `id` and `revision` are the draft that was saved when only the confirmation failed. */
-  | ({ ok: false; error: string } & Partial<SavedDraft>);
+type SaveOutcome = { ok: true; id: string } | ({ ok: false; error: string } & Partial<SavedDraft>);
 
 export interface SaveOptions {
-  /** The draft already saved for this same proposal; it is committed instead of proposed again. */
   draft?: SavedDraft;
-  /** The draft this proposal takes the place of; it is discarded once the new draft is saved. */
   replaces?: SavedDraft;
 }
 
-// The protocol's limits on a proposal.
 const KEY_MAX = 120;
 const TITLE_MAX = 160;
 const SUMMARY_MAX = 400;
@@ -96,7 +89,6 @@ const KINDS: { kind: Kind; icon: LucideIcon; label: () => string }[] = [
 ];
 const kindOf = (kind: Kind) => KINDS.find((k) => k.kind === kind)!;
 
-/** Sends the proposal as a draft and, when `confirm` is set, commits that draft. */
 export async function saveMemory(
   input: MemoryProposal,
   confirm: boolean,
@@ -107,7 +99,6 @@ export async function saveMemory(
     const proposed = await sendProjectCommand('memory.propose', { ...input }, null);
     if (!proposed.ok) return { ok: false, error: proposed.error };
     saved = { id: proposed.receipt.id!, revision: proposed.receipt.revision };
-    // A replaced draft whose revision moved on is no longer this proposal's to discard.
     if (replaces)
       await sendProjectCommand('memory.archive', { memory_id: replaces.id }, replaces.revision);
   }
@@ -123,7 +114,6 @@ export async function saveMemory(
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-/** The last day an expiry still holds, as a date input's value; expiry is the start of the next day. */
 function expiryDay(at: number): string {
   const day = new Date(at - 1);
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
@@ -182,7 +172,6 @@ function proposalOf(
       ...(draft.tags.length ? { tags: draft.tags } : {}),
       ...(draft.references.length ? { references: draft.references } : {}),
       text,
-      // A decision cannot rest on another memory.
       dependencies: draft.kind === 'decision' ? [] : draft.dependencies,
       ...(draft.expiresAt ? { expires_at: draft.expiresAt } : {}),
       based_on: signature,
@@ -190,7 +179,6 @@ function proposalOf(
   };
 }
 
-/** The kind the draft must keep: confirming would replace the active original, which keeps its kind. */
 function lockedKind(draft: Draft, original: MemoryItem | null): Kind | null {
   if (original?.state !== 'active' || draft.key.trim() !== original.key) return null;
   return original.kind;
@@ -215,14 +203,12 @@ function MemoryForm({
   const [problem, setProblem] = useState<Problem | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // The draft this form saved and the proposal it holds, while that draft still waits.
   const [saved, setSaved] = useState<(SavedDraft & { input: string }) | null>(null);
   const read = useMemoryQuery<MemoryDirectory>('memory.read', projectId, {
     state: 'active',
     limit: 50,
   });
   const directory = read.data;
-  // Active records past the directory's first page, read for its signature.
   const [rest, setRest] = useState<{ signature: string; records: MemorySummary[] } | null>(null);
   useEffect(() => {
     const signature = directory?.signature;
@@ -262,7 +248,6 @@ function MemoryForm({
 
   const submit = async (confirm: boolean, from = draft) => {
     if (busy || !directory) return;
-    // A signature read before a refresh still guards: the daemon refuses it once memory moved on.
     const built = proposalOf(
       { ...from, kind: lockedKind(from, original) ?? from.kind },
       projectId,
@@ -308,7 +293,6 @@ function MemoryForm({
   const entryKeys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
     e.preventDefault();
-    // The form's ⌘↵ would submit the draft from before this entry.
     e.stopPropagation();
     const next = finishEntry();
     if (e.metaKey || e.ctrlKey) void submit(true, next);
@@ -636,7 +620,6 @@ function MemoryForm({
   );
 }
 
-/** The dialog that records a memory, or rewrites `original` as its next version; it closes itself once `onSubmit` succeeds. */
 export function NewMemoryDialog({
   open,
   onOpenChange,
@@ -647,12 +630,7 @@ export function NewMemoryDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
-  /** The entry to rewrite, with its body. */
   original?: MemoryItem | null;
-  /**
-   * `confirm` is set for a memory that takes effect at once rather than waiting as a draft;
-   * `options` names the drafts the save reuses or replaces, as `saveMemory` takes them.
-   */
   onSubmit: (input: MemoryProposal, confirm: boolean, options: SaveOptions) => Promise<SaveOutcome>;
 }) {
   const titleRef = useRef<HTMLInputElement>(null);

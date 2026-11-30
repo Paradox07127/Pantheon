@@ -22,7 +22,6 @@ export function CommandLine({ command }: { command: string }) {
 
 const lineKind = (line: string) => (line[0] === '+' ? 'add' : line[0] === '-' ? 'del' : 'ctx');
 
-/** A hunk's header and body lines, added lines green and removed lines red. */
 export function HunkLines({ hunk }: { hunk: DiffHunk }) {
   return (
     <div className="df-hunks mono">

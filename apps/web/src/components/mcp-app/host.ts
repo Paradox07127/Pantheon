@@ -13,7 +13,6 @@ let runtime:
     }
   | undefined;
 
-/** Loads the MCP packages; createAppHost runs only once this has resolved. */
 export async function loadAppHost() {
   const [bridge, client] = await Promise.all([
     import('@modelcontextprotocol/ext-apps/app-bridge'),
@@ -26,19 +25,14 @@ export async function loadAppHost() {
 export interface AppHostDeps {
   sendMessage(text: string): Promise<void>;
   setModelContext(text: string): Promise<void>;
-  /** True right after a click or key press in the interface's frame. */
   userGesture(): boolean;
-  /** False when the link was refused. */
   openLink(url: string): Promise<boolean>;
-  /** Returns the mode the interface ends up in. */
   setDisplayMode(mode: McpUiDisplayMode): McpUiDisplayMode;
   onSize(width?: number, height?: number): void;
   log?(entry: { server: string; level: string; logger?: string; data: unknown }): void;
-  /** Calls a tool of the interface's own server; absent when the session's runtime cannot. */
   callTool?(name: string, args: Record<string, unknown> | undefined): Promise<CallToolResult>;
 }
 
-/** The host context fields Pantheon sends; style variables may be any subset, as the spec allows. */
 export interface AppHostContext {
   theme: 'light' | 'dark';
   displayMode: McpUiDisplayMode;
@@ -55,31 +49,25 @@ interface AppHostOptions {
   toolName: string;
   server: string;
   hostContext: AppHostContext;
-  /** The policy the page was actually served with. */
   csp?: McpUiResourceCsp;
   permissions?: McpUiResourcePermissions;
   deps: AppHostDeps;
 }
 
-/** What the session's events say about the tool call so far. */
 interface AppToolUpdate {
   input?: Record<string, unknown>;
   result?: {
     ok: boolean;
     app_result?: { content: unknown[]; structuredContent?: unknown; isError?: boolean };
   };
-  /** The reason the call ended without a result. */
   cancelled?: string;
 }
 
-/** The version in apps/web/package.json, put in by the bundler's define. */
 declare const __WEB_VERSION__: string;
 const HOST_VERSION = __WEB_VERSION__;
 const TEARDOWN_WAIT_MS = 500;
-/** JSON-RPC server error the spec names for a refused link. */
 const REFUSED = -32000;
 
-// The package's ui/message schema takes only a list of blocks; the spec also allows one block.
 const anyParams: StandardSchemaV1<Record<string, unknown>> = {
   '~standard': {
     version: 1,
@@ -96,12 +84,10 @@ function texts(content: unknown): string[] {
   });
 }
 
-/** The host side of one MCP App interface: answers the view and passes it the tool call's progress. */
 export function createAppHost(options: AppHostOptions) {
   const { deps, server } = options;
   const { AppBridge } = runtime!.bridge;
   const { ProtocolError, ProtocolErrorCode } = runtime!.client;
-  // AppBridge answers ui/initialize with this object, so changes before the handshake go into it.
   const context = {
     ...options.hostContext,
     toolInfo: {
@@ -120,7 +106,6 @@ export function createAppHost(options: AppHostOptions) {
       ...(deps.callTool ? { serverTools: {} } : {}),
       sandbox: {
         csp: options.csp,
-        // The frame never gets camera, microphone or geolocation, so the view is not told it has them.
         permissions: options.permissions && {
           ...(options.permissions.clipboardWrite && { clipboardWrite: {} }),
         },
@@ -218,7 +203,6 @@ export function createAppHost(options: AppHostOptions) {
       else if (!ending && update.cancelled !== undefined) ending = { cancelled: update.cancelled };
       flush();
     },
-    /** Theme, size or display mode changed; the view hears of it once it is initialized. */
     setContext(partial: Partial<AppHostContext>) {
       Object.assign(context, partial);
       if (initialized) send(async () => bridge.sendHostContextChange(partial as McpUiHostContext));

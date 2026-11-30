@@ -1,7 +1,6 @@
 import { t } from '../i18n';
 import './context-ring.css';
 
-/** The share of the context window used; warns past 80%. */
 export function ContextRing({
   context,
 }: {

@@ -8,10 +8,8 @@ import { keyText } from '../../lib/shortcuts';
 import { appDisplay, useAppDisplay, type AppCall } from './app-display';
 import './app-panels.css';
 
-/** The width of the docked interface's panel, in px. */
 export const APP_DOCK_WIDTH = 400;
 
-/** Loads the call's interface again, page read included, wherever it shows. */
 export function reloadApp(sessionId: string, item: ToolItem) {
   if (item.app) dropAppResource(sessionId, item.app.server, item.app.resource_uri);
   appDisplay.getState().reload(item.id);
@@ -19,13 +17,7 @@ export function reloadApp(sessionId: string, item: ToolItem) {
 
 const display = appDisplay.getState;
 
-function Act(props: {
-  label: string;
-  onClick: () => void;
-  /** Marks the full screen button that focus goes back to when full screen ends. */
-  full?: string;
-  children: ReactNode;
-}) {
+function Act(props: { label: string; onClick: () => void; full?: string; children: ReactNode }) {
   return (
     <Tip content={props.label}>
       <button
@@ -49,13 +41,7 @@ const frameLabel = (item: ToolItem) =>
     { tool: appToolName(item.name), server: item.app!.server },
   );
 
-/** The interface under its tool call, with its actions while pointed at or focused. */
-export function InlineApp(props: {
-  sessionId: string;
-  call: AppCall;
-  /** The sessions screen shows this session's dock and full screen. */
-  hosted: boolean;
-}) {
+export function InlineApp(props: { sessionId: string; call: AppCall; hosted: boolean }) {
   const { sessionId, call } = props;
   const { item } = call;
   const reloads = useAppDisplay((s) => s.reloads[item.id] ?? 0);
@@ -97,7 +83,6 @@ export function InlineApp(props: {
   );
 }
 
-/** The docked interface: a panel at the right of the conversation. */
 export function AppDock(props: { sessionId: string; call: AppCall }) {
   const { sessionId, call } = props;
   const { item } = call;
@@ -156,7 +141,6 @@ export function AppDock(props: { sessionId: string; call: AppCall }) {
   );
 }
 
-/** The interface over the session's content, until Escape or its exit. */
 export function AppFullscreen(props: { sessionId: string; call: AppCall; title: string }) {
   const { sessionId, call } = props;
   const { item } = call;
@@ -166,13 +150,11 @@ export function AppFullscreen(props: { sessionId: string; call: AppCall; title: 
       if (!e.defaultPrevented && display().escape(sessionId, e.key)) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
-    // Keys typed inside the interface never reach this window, so focus starts on the exit button.
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>('.apd-full .apd-bar button')?.focus(),
     );
     return () => {
       window.removeEventListener('keydown', onKey);
-      // Focus goes back to the full screen button of the place the interface returns to.
       requestAnimationFrame(() =>
         document.querySelector<HTMLElement>(`[data-app-full="${CSS.escape(item.id)}"]`)?.focus(),
       );

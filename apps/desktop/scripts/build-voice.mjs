@@ -1,4 +1,3 @@
-// Compiles the built-in voice engine into apps/desktop/stage/voice/pantheon-voice; does nothing off macOS.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';

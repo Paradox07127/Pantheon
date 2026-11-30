@@ -29,13 +29,10 @@ export type WorkspaceRegistration = {
   kind: 'linked_worktree';
   source: string;
   base_ref: string;
-  /** The session title or task name the worktree folder is named after. */
   name?: string;
-  /** The id, when a ref named after it was written before the workspace is registered. */
   id?: string;
 };
 
-/** The caller owns the transaction, has checked project access and read gitFolderAsync of the source. */
 export function registerWorkspace(
   ctx: ControlContext,
   input: WorkspaceRegistration,
@@ -50,8 +47,6 @@ export function registerWorkspace(
     'scope_violation',
     'A worktree source must be a project folder that is itself a git checkout',
   );
-  // A linked worktree, submodule or separate Git directory keeps its metadata elsewhere, which
-  // the sandbox and the worktree reads cannot name.
   const metadata = path.join(source, '.git');
   requireThat(
     lstatSync(metadata, { throwIfNoEntry: false })?.isDirectory(),
@@ -89,18 +84,14 @@ export function registerWorkspace(
     ownership_epoch: 0,
   };
   mkdirSync(path.dirname(workspacePath), { recursive: true, mode: 0o700 });
-  // Reserve synchronously; `git worktree add` runs only after this metadata commits.
   mkdirSync(workspacePath, { mode: 0o700 });
   const reservation = lstatSync(workspacePath);
-  // Rollback removes only our still-empty reservation, never recursively removes new files.
   ctx.rollback?.push(() => {
     try {
       const current = lstatSync(workspacePath);
       if (current.dev === reservation.dev && current.ino === reservation.ino)
         rmdirSync(workspacePath);
-    } catch {
-      /* Preserve anything that arrived in the reserved directory. */
-    }
+    } catch {}
   });
   w.source = source;
   w.provisioning = {
@@ -112,11 +103,6 @@ export function registerWorkspace(
   return insert(ctx, 'workspaces', w, 'workspace.registered', project.id, cause);
 }
 
-/**
- * The one row for a folder of the user's own checkout, shared by every session adopted there and
- * never marked removed, since the path index covers removed rows too. Creates and provisions nothing.
- * The caller owns the transaction and has checked project access.
- */
 export function registerInPlaceWorkspace(
   ctx: ControlContext,
   input: { project_id: string; cwd: string },
@@ -126,7 +112,6 @@ export function registerInPlaceWorkspace(
   const folder = checkedPath(ctx, project, input.cwd);
   const existing = ctx.store.list<Workspace>('workspaces').find((w) => w.path === folder);
   const source = project.roots.find((root) => inside(root, folder))!;
-  // The row of a removed project's folder moves to the project that holds the folder now.
   if (
     existing?.kind === 'in_place' &&
     existing.project_id !== project.id &&
@@ -167,7 +152,6 @@ export function registerInPlaceWorkspace(
   );
 }
 
-/** The caller owns the transaction and has checked that the workspace is provisioning. */
 export function cancelProvisioning(
   ctx: ControlContext,
   workspace: Workspace,
@@ -186,10 +170,6 @@ export function cancelProvisioning(
   return next;
 }
 
-/**
- * Authorizes a read of a registered workspace and returns a Git runner that re-authorizes before
- * each spawn; git is undefined while the workspace is not ready or has no local Git metadata.
- */
 export function workspaceReadAccess(
   ctx: ControlContext,
   principal: Principal,
@@ -234,7 +214,6 @@ export function workspaceReadAccess(
   };
   authorize();
   if (!workspaceReady(workspace)) return { authorize, git: undefined };
-  // Linked/symlinked metadata may point outside the authorized workspace. Do not follow it.
   const gitPath = path.join(workspace.path, '.git');
   let metadata: Stats;
   try {
@@ -243,7 +222,6 @@ export function workspaceReadAccess(
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { authorize, git: undefined };
     throw error;
   }
-  // A worktree's pointer file may name only its own metadata folder in the source repository.
   const worktreeMetadata = path.join(
     realpathSync(workspace.source!),
     '.git/worktrees',

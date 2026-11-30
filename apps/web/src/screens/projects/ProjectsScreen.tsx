@@ -49,7 +49,6 @@ import './projects.css';
 type Project = BoardSnapshot['projects'][number];
 type CountKey = keyof ProjectSummary['counts'];
 
-// Each session count of a row and the session list group a click on it opens; labels are getters.
 const COUNTS: readonly {
   key: CountKey;
   label: string;
@@ -82,7 +81,6 @@ const COUNTS: readonly {
   },
 ];
 
-// The icon of each decision the user makes on what waits.
 const KIND_ICONS: Record<NonNullable<NeedsYouItem['decision']>, LucideIcon> = {
   question: MessageSquare,
   permission: ShieldCheck,
@@ -90,12 +88,10 @@ const KIND_ICONS: Record<NonNullable<NeedsYouItem['decision']>, LucideIcon> = {
   other: CircleDot,
 };
 
-// The rows shown before the switch to show all.
 const FOLDED_ROWS = 12;
 
 interface ProjectsScreenProps {
   onOpenSettings: (projectId: string) => void;
-  /** Makes the project current and shows its sessions. */
   onOpenProject: (projectId: string) => void;
 }
 
@@ -107,11 +103,9 @@ export function ProjectsScreen({ onOpenSettings, onOpenProject }: ProjectsScreen
   const candidates = useImportCandidates();
   const [removing, setRemoving] = useState<Project | null>(null);
   const [importing, setImporting] = useState(false);
-  // An import's failures stay on screen after the projects it did open appear.
   const [welcomeHeld, setWelcomeHeld] = useState(false);
   const now = useNow(30_000);
   const [all, setAll] = useState(false);
-  // Taken once per opening when both reads are in, so the rows keep their places while it is open.
   const held = useRef<string[] | null>(null);
 
   const projects = board ? visibleProjects(board.projects) : [];
@@ -121,7 +115,6 @@ export function ProjectsScreen({ onOpenSettings, onOpenProject }: ProjectsScreen
   if (!held.current && board && !summary.loading && !summary.refreshing && !needs.loading)
     held.current = sorted.map((p) => p.id);
   const order = held.current;
-  // A project opened since the order was taken comes last.
   const place = (id: string) => {
     const at = order!.indexOf(id);
     return at < 0 ? projects.length : at;
@@ -132,7 +125,6 @@ export function ProjectsScreen({ onOpenSettings, onOpenProject }: ProjectsScreen
     (c) => !findProjectByRoots(projects, [c.root]),
   );
   const fresh = importable.filter((c) => !c.excluded).length;
-  // The summary decides the order, so until it lands the rows stand empty in the places they take.
   const pending = !order;
   const openDialog = () => setOpening(true);
 
@@ -267,10 +259,6 @@ export function OpenProjectButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-/**
- * What needs you and what runs across the listed projects; null while the summary loads. Needs
- * you, running and ready open the list of what they count.
- */
 export function SummaryPanel({
   summaries,
   needs,
@@ -345,14 +333,12 @@ export function SummaryPanel({
   );
 }
 
-// The project is chosen before the one navigation, which would drop a navigation still owed.
 function openSessions(projectId: string) {
   useCurrentProject.getState().choose(projectId);
   useShell.getState().followFirstSession();
   useShell.getState().setScreen('sessions');
 }
 
-/** Up and down move the focus from a row's open button to the one above or below it. */
 function moveFocus(e: KeyboardEvent<HTMLDivElement>) {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   const opens = [...e.currentTarget.querySelectorAll<HTMLElement>('.pr-open')];
@@ -369,7 +355,6 @@ function openGroup(projectId: string, group: SessionGroupKey) {
   useShell.getState().openSessionGroup(group);
 }
 
-// As projects.summary counts them; the list may put those sessions under snoozed or inbox.
 const COUNTED: Partial<Record<WorkbenchSession['state'], CountKey>> = {
   starting: 'running',
   running: 'running',
@@ -379,7 +364,6 @@ const COUNTED: Partial<Record<WorkbenchSession['state'], CountKey>> = {
   failed: 'failed',
 };
 
-/** Opens the first list group holding a session the count counts, else the count's own group. */
 async function openCount(projectId: string, key: CountKey, group: SessionGroupKey) {
   const result = await readQuery('session.list', { project_id: projectId });
   const sessions = result.ok && Array.isArray(result.value) ? result.value : [];
@@ -395,7 +379,6 @@ async function openCount(projectId: string, key: CountKey, group: SessionGroupKe
 export function ProjectRow(props: {
   project: Project;
   summary: ProjectSummary | undefined;
-  /** The project's needs-you items. */
   needs: readonly NeedsYouItem[];
   now: number;
   onOpenSettings: (projectId: string) => void;
@@ -407,11 +390,9 @@ export function ProjectRow(props: {
   const idle = projectIdle(summary);
   const top = props.needs[0];
   const waiting = summary?.waiting;
-  // Most first; "other" has no name of its own, so it always folds into the rest.
   const counted = (
     Object.entries(waiting?.by_decision ?? {}) as [NonNullable<NeedsYouItem['decision']>, number][]
   )
-    // The daemon still counts the agent proposals the interface does not offer.
     .filter(([decision, count]) => count > 0 && decision in KIND_ICONS)
     .sort(([, a], [, b]) => b - a);
   const kinds = counted.filter(([decision]) => decision !== 'other');
@@ -475,12 +456,7 @@ export function ProjectRow(props: {
         ) : summary.needs_you > 0 ? (
           <span className="pr-nd">
             <span className="pr-top">
-              <button
-                type="button"
-                className="pr-n"
-                // The sidebar takes the inbox group as its only-waiting filter.
-                onClick={() => openGroup(project.id, 'inbox')}
-              >
+              <button type="button" className="pr-n" onClick={() => openGroup(project.id, 'inbox')}>
                 {t(
                   {
                     id: 'projects.row.decisionsWaiting',
@@ -495,7 +471,6 @@ export function ProjectRow(props: {
                   <Clip className="pr-tt" text={reasonText(top.reason)} />
                 </>
               )}
-              {/* Under a minute the notice card shows no wait either. */}
               {waiting && waiting.longest_wait_ms >= 60_000 && (
                 <span className="pr-age">{durationText(waiting.longest_wait_ms)}</span>
               )}
@@ -608,7 +583,6 @@ function RemoveProjectDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A removal's answer reaches the dialog only while it still shows the project removed.
   const opening = useRef(0);
   useEffect(() => {
     opening.current++;

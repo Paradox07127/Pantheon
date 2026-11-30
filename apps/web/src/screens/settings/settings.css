@@ -1,4 +1,3 @@
-/* The settings dialog: its frame, navigation, page header, setting rows, search results and the flash of a found setting. */
 .ps-scrim {
   position: fixed;
   inset: 0;
@@ -17,7 +16,6 @@
   transition-timing-function: var(--ease-out);
 }
 
-/* 24px of window stays clear on every side when the window is smaller than the frame. */
 .ps-frame {
   position: fixed;
   left: 50%;
@@ -202,7 +200,6 @@
   display: none;
 }
 
-/* A section is a caption over one frame; the frame's rows are split by hairlines. */
 .ps-cg .ps-sec {
   gap: 4px;
   border: 0;
@@ -236,7 +233,6 @@
   padding: 8px 16px;
 }
 
-/* Name and hint on the left, the controls of every row in one column on the right. */
 .ps-rows > .ps-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -257,7 +253,6 @@
   color: var(--mu);
 }
 
-/* Segmented choices, switches, menus and numbers take the board's control shapes. */
 .ps-cg .seg {
   display: inline-flex;
   border: var(--hair) solid var(--bd2);
@@ -290,7 +285,6 @@
   background: var(--on-ink);
   border-color: transparent;
 }
-/* The editor page's pickers and its shared select take one width and weight. */
 .ps-cg .tk-select {
   height: var(--ctl);
   min-width: 160px;
@@ -360,7 +354,6 @@
   margin-top: 12px;
 }
 
-/* 'on' paints at once; 'off' fades back before the attribute goes. */
 [data-flash] {
   border-radius: var(--r-sm);
   transition: background-color var(--dur-4) var(--ease-out);
@@ -373,12 +366,10 @@
   border-radius: 0;
 }
 
-/* The code font Appearance picks; the bundled one is the default --font-mono, a named one comes in on the body. */
 .pt[data-code-family='system'] {
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
 
-/* A width or text size typed in px. */
 .ps-px {
   width: 64px;
   height: var(--ctl);
@@ -398,12 +389,10 @@
 .ps-px:focus-visible {
   outline: 3px solid var(--focus-ring);
 }
-/* A text size's slider before its px field. */
 .ps-range {
   width: 160px;
   accent-color: var(--ink);
 }
-/* A custom font's name after its choices. */
 .ps-font {
   width: 160px;
   height: var(--ctl);
@@ -418,7 +407,6 @@
   outline: 3px solid var(--focus-ring);
 }
 
-/* The sample diff under the Diff page's choices. */
 .ps-dpv {
   border: var(--hair) solid var(--bd);
   border-radius: var(--r-sm);
@@ -426,7 +414,6 @@
   overflow: hidden;
 }
 
-/* The accent swatches; the default one shows the text colour, the theme's own ink. */
 .ps-acc {
   display: inline-flex;
   gap: 8px;

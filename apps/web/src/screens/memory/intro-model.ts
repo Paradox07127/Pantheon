@@ -1,7 +1,6 @@
 import type { ProjectIntro } from '@pantheon/domain';
 
 interface TreeCell {
-  /** The value's index in the input. */
   index: number;
   x: number;
   y: number;
@@ -13,7 +12,6 @@ type Item = { index: number; area: number };
 
 const sum = (row: readonly Item[]) => row.reduce((total, item) => total + item.area, 0);
 
-// The worst aspect ratio of a row laid along a side of this length.
 function worst(row: readonly Item[], side: number): number {
   const s = sum(row);
   const max = Math.max(...row.map((item) => item.area));
@@ -21,7 +19,6 @@ function worst(row: readonly Item[], side: number): number {
   return Math.max((side * side * max) / (s * s), (s * s) / (side * side * min));
 }
 
-/** A squarified treemap of the positive values over the box; each cell's area is its share of it. */
 export function squarify(values: readonly number[], width: number, height: number): TreeCell[] {
   const total = values.reduce((all, value) => all + Math.max(0, value), 0);
   if (!total || width <= 0 || height <= 0) return [];
@@ -69,20 +66,16 @@ export function squarify(values: readonly number[], width: number, height: numbe
   return cells;
 }
 
-/** The lowest commit count of each shade step: none, 1–3, 4–9, 10–19, 20 or more. */
 const COMMIT_STEPS = [0, 1, 4, 10, 20] as const;
 
 const commitStep = (commits: number): number =>
   COMMIT_STEPS.filter((min) => commits >= min).length - 1;
 
-/** The share of the text colour mixed into the track at each step, in percent. */
 export const SHADES = [0, 18, 36, 56, 76] as const;
-/** From this shade on a cell's text takes the surface colour. */
 export const DARK_SHADE = 56;
 
 export const commitShade = (commits: number): number => SHADES[commitStep(commits)]!;
 
-/** The legend text of a shade step. */
 export function stepRange(step: number): string {
   const min = COMMIT_STEPS[step]!;
   const next = COMMIT_STEPS[step + 1];
@@ -91,13 +84,11 @@ export function stepRange(step: number): string {
 }
 
 interface LanguagePart {
-  /** null stands for every language folded into the last part. */
   name: string | null;
   lines: number;
   share: number;
 }
 
-/** At most five parts by lines; with more languages the fifth holds all but the largest four. */
 export function languageParts(languages: ProjectIntro['languages']): LanguagePart[] {
   const total = languages.reduce((all, language) => all + language.lines, 0);
   if (!total) return [];
@@ -113,14 +104,12 @@ export function languageParts(languages: ProjectIntro['languages']): LanguagePar
   ];
 }
 
-/** A source reference as shown: a file path with its line, or the start of a commit SHA. */
 export function sourceText(source: string): string {
   if (source.startsWith('file:')) return source.slice('file:'.length);
   if (source.startsWith('commit:')) return source.slice('commit:'.length, 'commit:'.length + 7);
   return source;
 }
 
-/** The argv as a POSIX shell line: an argument with anything the shell would read is single-quoted. */
 export const shellLine = (argv: readonly string[]): string =>
   argv.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)).join(' ');
 
@@ -129,11 +118,9 @@ type ArchSpec = NonNullable<ProjectIntro['architecture']>;
 interface ArchEdge {
   from: string;
   to: string;
-  /** The graph also has the edge back; it is drawn with a head at each end. */
   both: boolean;
 }
 
-/** Each edge once; an edge back along an earlier one becomes that edge's second head. */
 export function mergeEdges(edges: readonly { from: string; to: string }[]): ArchEdge[] {
   const merged: ArchEdge[] = [];
   for (const { from, to } of edges) {
@@ -145,7 +132,6 @@ export function mergeEdges(edges: readonly { from: string; to: string }[]): Arch
   return merged;
 }
 
-/** Architecture node size, the gaps between columns and rows, and the space above and below. */
 const ARCH_NODE = { w: 140, h: 44 } as const;
 const ARCH_GAP = { x: 40, y: 22 } as const;
 const ARCH_PAD = 12;
@@ -154,19 +140,12 @@ interface ArchLayout {
   width: number;
   height: number;
   nodes: (ArchSpec['nodes'][number] & { x: number; y: number })[];
-  /** `d` is the SVG path from the edge's source node to its target node. */
   edges: (ArchEdge & { d: string })[];
 }
 
-/**
- * Nodes in columns by their longest path from a node nothing points at, in input order within a
- * column; a node on a cycle stays in the column its other sources put it in.
- */
 export function archLayout(
   spec: ArchSpec,
-  /** Node size, for nodes that hold more than an architecture node. */
   size: { w: number; h: number } = ARCH_NODE,
-  /** Gaps between columns and rows, for a diagram smaller than an architecture diagram. */
   gap: { x: number; y: number } = ARCH_GAP,
 ): ArchLayout {
   const ids = new Set(spec.nodes.map((node) => node.id));
@@ -195,13 +174,11 @@ export function archLayout(
     };
   });
   const at = new Map(nodes.map((node) => [node.id, node]));
-  // Rows and columns are separated by node-free channels; an edge that skips one runs along them.
   let reach = 0;
   const path = (from: { x: number; y: number }, to: { x: number; y: number }): string => {
     const { w, h } = size;
     if (from.x === to.x) {
       if (Math.abs(to.y - from.y) > h + gap.y) {
-        // Out of the right side into the gap after the column, at most three quarters across it.
         const x = from.x + w;
         reach = Math.max(reach, x + (gap.x * 3) / 4);
         const [y1, y2] = [from.y + h / 2, to.y + h / 2];
@@ -216,7 +193,6 @@ export function archLayout(
     const y1 = from.y + h / 2;
     const y2 = to.y + h / 2;
     if (Math.abs(to.x - from.x) > w + gap.x) {
-      // Into the column gap beside the source, along the row channel above it, out of the gap beside the target.
       const side = right ? gap.x / 2 : -gap.x / 2;
       const [g1, g2] = [x1 + side, x2 - side];
       const [m1, m2] = [(x1 + g1) / 2, (g2 + x2) / 2];
@@ -238,9 +214,7 @@ export function archLayout(
   };
 }
 
-/** The label a treemap cell this wide shows: the path, else its last segment, else nothing. */
 export function cellLabel(path: string, width: number): string | null {
-  // 7.2px is the advance of a 12px monospace glyph (0.6em); 16px is the label's two side gaps.
   const fits = (text: string) => text.length * 7.2 + 16 <= width;
   const tail = path.slice(path.lastIndexOf('/') + 1);
   return fits(path) ? path : fits(tail) ? tail : null;

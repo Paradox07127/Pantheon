@@ -2,7 +2,6 @@ import { Beaker, BookOpen, Bot, Compass, ListTree, ScanSearch, Wrench } from 'lu
 import type { LucideIcon } from 'lucide-react';
 import { t } from '../i18n';
 
-/** The subagent types with an icon, matched on the type the runtime reports; labels are getters. */
 const TYPES: { pattern: RegExp; icon: LucideIcon; readonly label: string }[] = [
   {
     pattern: /^explore/i,
@@ -55,11 +54,9 @@ const TYPES: { pattern: RegExp; icon: LucideIcon; readonly label: string }[] = [
   },
 ];
 
-/** The type's own label when it has an icon, else the type as the runtime reported it. */
 export const agentTypeName = (type: string): string =>
   TYPES.find((k) => k.pattern.test(type))?.label ?? type;
 
-/** A subagent's type: its line icon, or the first letter of a type without one in a square. */
 export function AgentTypeIcon({ type }: { type: string }) {
   const known = TYPES.find((k) => k.pattern.test(type));
   const label = t(

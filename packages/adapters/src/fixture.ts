@@ -35,7 +35,6 @@ interface FixtureSession {
   child?: ChildProcessWithoutNullStreams;
   exited?: Promise<void>;
   turn?: FixtureTurn;
-  /** The stop of a cancelled turn whose processes were not confirmed gone; close tries it again. */
   unconfirmedStop?: (deadline?: number) => Promise<CancelReceipt>;
 }
 interface FixtureTurn {
@@ -43,12 +42,9 @@ interface FixtureTurn {
   error?: string;
   error_code?: string;
   resets_at?: number;
-  /** The context usage a usage step set, reported when the turn ends. */
   usage?: ScriptUsage;
   finish: (code: number | null) => void;
-  /** Set for a script turn: ends its processes and its later steps. */
   stop?: (deadline?: number) => Promise<CancelReceipt>;
-  /** Answers to the pending permission requests of a script turn, by request id. */
   permissions?: Map<string, (decision: PermissionDecision, cancelled?: boolean) => void>;
 }
 type ScriptCall = { tool: string; input: Record<string, unknown> };
@@ -112,7 +108,6 @@ const groupEmpty = (child: ChildProcessWithoutNullStreams): boolean => {
     return (error as NodeJS.ErrnoException).code === 'ESRCH';
   }
 };
-/** Why a read-only turn or the session sandbox refuses writes to these resolved paths, if it does. */
 function writeRefusal(spec: SessionSpec, turn: UserTurn, targets: string[]): string | undefined {
   if (turn.read_only || spec.permission_mode === 'plan')
     return 'Fixture writes are refused in a read-only turn';
@@ -129,7 +124,6 @@ function writeRefusal(spec: SessionSpec, turn: UserTurn, targets: string[]): str
   }
 }
 
-/** Steps of a script turn (the first line that is `fixture-script`, then a JSON array on the next line; other lines ignored), or undefined for any other input. */
 function scriptSteps(input: string): ScriptStep[] | Error | undefined {
   const lines = input.split('\n');
   const marker = lines.indexOf('fixture-script');
@@ -358,10 +352,7 @@ export class FixtureAdapter implements HarnessAdapter {
         })?.isSymbolicLink()
       )
         throw new Error('Fixture write target is a symbolic link: fixture-output.txt');
-      // Fixed program, never evaluates a prompt or receives arbitrary shell text.
-      // A write sentinel opens its file once, never following a link put in its place later.
       const source = `const fs=require('node:fs');const c=fs.constants;const f=process.argv[1]==='write'?fs.openSync('fixture-output.txt',c.O_WRONLY|c.O_APPEND|c.O_CREAT|c.O_NOFOLLOW):undefined;const t=setInterval(()=>{if(f!==undefined)fs.writeSync(f,'tick\\n')},10);setTimeout(()=>{clearInterval(t);process.stdout.write('fixture completed\\n')},Number(process.argv[2]));`;
-      // A read turn only waits, and a shell starts far faster than Node.
       const shell = !this.writeSentinel && process.platform !== 'win32';
       const child = spawn(
         shell ? '/bin/sh' : process.execPath,
@@ -409,7 +400,6 @@ export class FixtureAdapter implements HarnessAdapter {
     }
     return { turn_id: turn.turn_id, status: 'delivered' };
   }
-  /** Runs the steps in order and finishes the turn; the returned stop ends its processes and later steps. */
   private runScript(
     session: FixtureSession,
     turn: UserTurn,
@@ -444,7 +434,6 @@ export class FixtureAdapter implements HarnessAdapter {
         let timer: NodeJS.Timeout | undefined;
         try {
           written = await Promise.race([
-            // The script reports write failures; stop only waits for them to settle.
             writing.then(
               () => true,
               () => true,
@@ -486,7 +475,6 @@ export class FixtureAdapter implements HarnessAdapter {
           (written ? undefined : 'Process stop not confirmed by deadline'),
       };
     };
-    /** exited resolves to undefined on exit code 0, otherwise to the reason with the stderr tail. */
     const launch = (command: string, args: string[], env: NodeJS.ProcessEnv) => {
       if (!live()) throw new Error('Fixture script stopped');
       const child = spawn(command, args, {
@@ -525,8 +513,6 @@ export class FixtureAdapter implements HarnessAdapter {
       try {
         const opened = await file.stat();
         if (!opened.isFile()) throw new Error(`Fixture write target is protected: ${destination}`);
-        // The checks resolved the path before the open, which follows a directory swapped for a link
-        // since; the file opened must still be the one at the checked path.
         const parent = await realpath(path.dirname(destination));
         const there = await lstatIfExists(destination);
         if (
@@ -549,13 +535,11 @@ export class FixtureAdapter implements HarnessAdapter {
         throw new Error(`Fixture write is outside the working directory: ${file}`);
       const root = await realpath(base);
       let ancestor = path.dirname(target);
-      // Validate before mkdir, so an outside directory link cannot create any directories.
       while (!(await lstatIfExists(ancestor))) ancestor = path.dirname(ancestor);
       const existing = await realpath(ancestor);
       if (existing !== root && !within(root, existing))
         throw new Error(`Fixture write is outside the working directory: ${file}`);
       const directory = path.join(existing, path.relative(ancestor, path.dirname(target)));
-      // The first directory mkdir creates must be writable as well as the file itself.
       const created = path.join(existing, path.relative(ancestor, target).split(path.sep)[0]!);
       const refusal = writeRefusal(session.spec, turn, [
         created,
@@ -573,7 +557,6 @@ export class FixtureAdapter implements HarnessAdapter {
       if (!live()) throw new Error('Fixture script stopped');
       await writeRegular(destination, text);
     };
-    /** Writes an absolute path judged only by the session sandbox, not by the working directory. */
     const writeOutside = async ({ path: file, text }: { path: string; text: string }) => {
       const target = path.resolve(file);
       let ancestor = path.dirname(target);
@@ -594,7 +577,6 @@ export class FixtureAdapter implements HarnessAdapter {
       if (!live()) throw new Error('Fixture script stopped');
       await writeRegular(destination, text);
     };
-    /** Resolves after ms, or never without ms; either ends at once when the script stops. */
     const pause = (ms?: number) =>
       new Promise<void>((resolve) => {
         const timer = ms === undefined ? undefined : setTimeout(done, ms);
@@ -610,7 +592,6 @@ export class FixtureAdapter implements HarnessAdapter {
         const request_id = id();
         permissions.set(request_id, (decision: PermissionDecision, cancelled?: boolean) => {
           if (!permissions.delete(request_id)) return;
-          // A request withdrawn by stop is still resolved before the turn completes.
           if (session.turn === current)
             session.emit({
               turn_id: turn.turn_id,
@@ -639,7 +620,6 @@ export class FixtureAdapter implements HarnessAdapter {
       return output;
     };
     const commit = async (message: string) => {
-      // A commit writes the git directory and its object store.
       const metadata = await git(['rev-parse', '--absolute-git-dir', '--git-path', 'objects']);
       const refusal = writeRefusal(
         session.spec,
@@ -757,7 +737,6 @@ export class FixtureAdapter implements HarnessAdapter {
           await (writing = writeOutside(step.write_outside));
           return emit({ kind: 'tool.completed', tool_call_id, ok: true });
         } catch (error) {
-          // A refused or failed write is a failed call; the script goes on.
           return emit({
             kind: 'tool.completed',
             tool_call_id,
@@ -791,7 +770,6 @@ export class FixtureAdapter implements HarnessAdapter {
       if (steps instanceof Error) throw steps;
       for (const [index, step] of steps.entries()) {
         if (!live()) return;
-        // Waiting is the point of these steps; the turn deadline and stop still end them.
         if ('wait' in step || 'hang' in step || 'ask' in step) {
           await perform(step, `${turn.turn_id}:${index}`);
           continue;
@@ -847,7 +825,6 @@ export class FixtureAdapter implements HarnessAdapter {
     answer(decision);
     return { ok: true };
   }
-  /** Stops only the turn's own fixture process; the session stays idle for the next send. */
   async interrupt(handle: SessionHandle): Promise<Receipt> {
     const session = this.sessions.get(handle);
     const current = session?.turn;

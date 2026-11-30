@@ -13,7 +13,6 @@ import { sessionRow } from '../sessions/model';
 import { conductorLabel } from '../sessions/session-groups';
 import { agentRows, overlapText, overlapsOf, takingTurns } from './project-model';
 
-/** The main agent and the sessions it spawned, one row each that opens it. */
 export function AgentList({
   main,
   sessions,
@@ -21,7 +20,6 @@ export function AgentList({
 }: {
   main: WorkbenchSession;
   sessions: readonly WorkbenchSession[] | null;
-  /** null while the overlap is unread or its read failed. */
   overlap?: ProjectOverlap | null;
 }) {
   const rows = agentRows(main, sessions);

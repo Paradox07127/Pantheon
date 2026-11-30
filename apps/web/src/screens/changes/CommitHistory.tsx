@@ -24,7 +24,6 @@ import { CommitDetail } from './CommitDetail';
 import { layoutCommitGraph, type CommitGraphLayout } from './commit-graph';
 import './commit-history.css';
 
-/** Commits read per page of the log. */
 const LOG_PAGE = 50;
 
 const ROW = 30;
@@ -43,7 +42,6 @@ function loadPicked(projectId: string | null): string | null {
   }
 }
 
-/** The opened commit, kept per project. */
 function usePickedCommit(projectId: string | null) {
   const [stored, setStored] = useState(() => ({ projectId, sha: loadPicked(projectId) }));
   if (stored.projectId !== projectId) setStored({ projectId, sha: loadPicked(projectId) });
@@ -53,14 +51,11 @@ function usePickedCommit(projectId: string | null) {
     try {
       if (sha) localStorage.setItem(PICKED_KEY + projectId, sha);
       else localStorage.removeItem(PICKED_KEY + projectId);
-    } catch {
-      // The choice holds in this window only.
-    }
+    } catch {}
   };
   return [stored.sha, choose] as const;
 }
 
-/** The log's first page, kept live, then the pages asked for after it. */
 function useLogPages(projectId: string | null) {
   const head = useRepoLog(projectId, LOG_PAGE, 0);
   const [pages, setPages] = useState<{ under: string | null; older: RepoLog[]; asked: number }>({
@@ -70,7 +65,6 @@ function useLogPages(projectId: string | null) {
   });
   const { older, asked } = pages;
   const top = head.read?.commits[0]?.sha ?? null;
-  // Later pages count from the first page's top commit, so a moved HEAD cannot shift them.
   const next = useRepoLog(
     asked > 0 ? projectId : null,
     LOG_PAGE,
@@ -78,7 +72,6 @@ function useLogPages(projectId: string | null) {
     top ?? undefined,
   );
   const landed = asked > 0 ? next.read : null;
-  // Clones of one repository share commits but not their attribution.
   const under = projectId && top ? `${projectId} ${top}` : null;
   if (under !== pages.under) setPages({ under, older: [], asked: 0 });
   const commits = useMemo(() => {
@@ -143,7 +136,6 @@ function GraphLines({ layout, filled }: { layout: CommitGraphLayout; filled: boo
   );
 }
 
-/** The project's commits as a graph, newest first; the opened one shows beside the list. */
 export function CommitHistory({
   projectId,
   sessions,
@@ -241,7 +233,6 @@ export function CommitHistory({
     globalThis.document?.getElementById(`chc-${sha}`)?.scrollIntoView({ block: 'nearest' });
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    // A key on a button in a row belongs to that button.
     if (e.target !== e.currentTarget) return;
     if (shortcutMatches('list-down', e) || shortcutMatches('list-next', e)) move(at + 1);
     else if (shortcutMatches('list-up', e) || shortcutMatches('list-previous', e)) move(at - 1);

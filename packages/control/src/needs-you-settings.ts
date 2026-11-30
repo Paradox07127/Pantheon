@@ -6,11 +6,9 @@ export const SETTING_PROPOSALS = 'setting_change_proposals';
 
 export type ProposedSetting = Pick<SettingProposal, 'command' | 'input'>;
 
-/** The gate root the input names; undefined for the other commands. */
 export const gateRoot = ({ command, input }: ProposedSetting) =>
   command === 'project.gate.set' ? resolvedPath(input.root as string) : undefined;
 
-/** The value the input sets, in the fields its proposal's before holds. */
 function settingAfter({ command, input }: ProposedSetting): Record<string, unknown> {
   const { project_id: _project, ...fields } = input;
   if (command === 'project.gate.set') {
@@ -22,7 +20,6 @@ function settingAfter({ command, input }: ProposedSetting): Record<string, unkno
   return fields;
 }
 
-/** Settings changes main agents proposed that wait for the user. */
 export function settingProposalItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouDraft[] {
   const { principal, listedProject } = scope;
   return ctx.store

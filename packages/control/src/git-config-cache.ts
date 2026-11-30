@@ -6,27 +6,19 @@ export const DRIVER_PATTERN =
   '^(filter\\..*\\.(clean|smudge|process|required)|merge\\..*\\.driver)$';
 const driverKey = new RegExp(DRIVER_PATTERN, 's');
 const LIMIT = 256;
-// A repository config changed within this time after a check still neutralizes the old driver list.
 export const RECHECK_INTERVAL_MS = 1000;
 
 interface Entry {
-  /** Every path whose change can alter which repository config git reads or what it says. */
   paths: string[];
-  /** Absent: unknown, so the next call asks git again. */
   state?: Map<string, string>;
-  /** Absent: this config is never cached, so every call runs the plain query. */
   overrides?: string[];
-  /** When `state` last matched the files, on the monotonic clock. */
   checked: number;
 }
 const entries = new Map<string, Entry>();
 
 export interface ConfigMiss {
-  /** Names the entry this miss fills. */
   key: string;
-  /** Takes `git rev-parse --path-format=absolute --git-dir --git-common-dir --show-toplevel`. */
   located(output: string): boolean;
-  /** Takes `git config --null --show-origin --list`; undefined means run the plain query. */
   listed(output: Buffer): string[] | undefined;
 }
 
@@ -34,22 +26,16 @@ function signature(file: string): string | undefined {
   try {
     const stat = lstatSync(file, { bigint: true, throwIfNoEntry: false });
     if (!stat) return 'missing';
-    // Discovery checks search permission on objects and refs, so mode and owner count.
     if (stat.isDirectory())
       return `directory ${stat.dev} ${stat.ino} ${stat.mode} ${stat.uid} ${stat.gid}`;
-    // Discovery only checks that HEAD is a symbolic ref or an object name; only `onbranch:` reads the branch.
     if (stat.isFile() && path.basename(file) === 'HEAD') {
       const head = readFileSync(file, 'latin1');
       if (head.startsWith('ref:')) return `head ${head}`;
       if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})\n?$/.test(head)) return 'head detached';
     }
-    // Content too: an in-place rewrite of equal size can keep every timestamp within their resolution.
     if (stat.isFile())
       return `file ${stat.dev} ${stat.ino} ${stat.size} ${stat.mtimeNs} ${stat.ctimeNs} ${readFileSync(file, 'latin1')}`;
-  } catch {
-    /* Unreadable paths are not cached. */
-  }
-  // Symbolic links would need their targets tracked too, so they are not cached.
+  } catch {}
   return undefined;
 }
 
@@ -71,10 +57,8 @@ function real(file: string) {
   }
 }
 
-// Mirrors git discovery from `start` upward; `located` checks the answer against git's own.
 function repositoryLayout(start: string) {
   const paths: string[] = [];
-  // As runGit does, a drive path a Windows tool wrote is read in the mount WSL gives that drive.
   const root = wslAutomountRoot();
   const resolve = (link: string, base: string) =>
     (root === undefined ? undefined : wslDrivePath(link, root)) ??
@@ -94,7 +78,6 @@ function repositoryLayout(start: string) {
         gitdir = realpathSync(raw);
       } else if (stat) return undefined;
       else {
-        // A directory that becomes a git directory itself would take over discovery.
         paths.push(
           ...['HEAD', 'commondir', 'objects', 'refs'].map((name) => path.join(directory, name)),
         );
@@ -130,10 +113,6 @@ function remember(key: string, entry: Entry) {
   entries.set(key, entry);
 }
 
-/**
- * The driver names to neutralize when they are known for `cwd`, undefined when the plain query
- * must run, or the steps that learn them from git.
- */
 export function cachedDriverConfig(
   cwd: string,
   workTree: string | undefined,
@@ -157,7 +136,6 @@ export function cachedDriverConfig(
   }
   const layout = repositoryLayout(start);
   if (!layout) return undefined;
-  // Include targets learned last time are read before git runs, so the cache can be filled now.
   const paths = [...new Set([...layout.paths, ...(previous?.paths ?? [])])];
   const before = snapshot(paths);
   if (!before) return undefined;
@@ -188,7 +166,6 @@ export function cachedDriverConfig(
         const split = entry.indexOf('\n');
         const name = split === -1 ? entry : entry.slice(0, split);
         if (driverKey.test(name)) overrides.add(name);
-        // Relative origins are relative to the top level, where git runs.
         const file = origin.startsWith('file:')
           ? path.isAbsolute(origin.slice(5))
             ? origin.slice(5)
@@ -199,7 +176,6 @@ export function cachedDriverConfig(
         const condition = /^includeif\.(.*)\.path$/s.exec(name)?.[1];
         if (name !== 'include.path' && condition === undefined) continue;
         const target = split === -1 ? '' : entry.slice(split + 1);
-        // Interpolated paths, and conditions on the branch or other state, are not tracked.
         if (
           !file ||
           target === '' ||
@@ -208,7 +184,6 @@ export function cachedDriverConfig(
             (!/^(gitdir|gitdir\/i|hasconfig):/.test(condition) || /[~%]/.test(condition)))
         )
           cacheable = false;
-        // Joined, not normalized: git resolves '..' after symbolic links, as lstat does.
         else targets.push(path.isAbsolute(target) ? target : `${path.dirname(file)}/${target}`);
       }
       const dependencies = [...new Set([...layout.paths, ...targets])];

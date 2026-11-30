@@ -2,7 +2,6 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Lengths, so a computed style reads each step of the type scale in px. */
 @property --fs-xs { syntax: '<length>'; inherits: true; initial-value: 12px; }
 @property --fs-sm { syntax: '<length>'; inherits: true; initial-value: 13px; }
 @property --fs-md { syntax: '<length>'; inherits: true; initial-value: 14px; }
@@ -14,7 +13,6 @@
 @property --lh-lg { syntax: '<length>'; inherits: true; initial-value: 28px; }
 @property --lh-xl { syntax: '<length>'; inherits: true; initial-value: 28px; }
 
-/* Type and geometry scale, shared by both themes; the type steps follow --fs-ui, which Appearance sets on the root. */
 :root {
   --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, 'PingFang SC', monospace;
   --fs-ui: 13px;
@@ -53,7 +51,6 @@
   --slot: 20px;
 }
 
-/* Design tokens, light then dark; --ring is --focus-ring here. */
 :root {
   --bg: #F3F3F1;
   --rail: #F3F3F1;
@@ -262,11 +259,9 @@
   color-scheme: dark;
 }
 
-/* The colour-blind palette, chosen in Appearance. */
 .pt[data-palette=colorblind]{--run:var(--cb-run);--wait:var(--cb-wait);--ok:var(--cb-ok);--bad:var(--cb-bad);--e-done:var(--cb-ok);--e-act:var(--cb-run);--wait-bg:color-mix(in srgb,var(--wait) 10%,var(--sf));--ok-bg:color-mix(in srgb,var(--ok) 10%,var(--sf));--bad-bg:color-mix(in srgb,var(--bad) 10%,var(--sf))}
 .dark .pt[data-palette=colorblind]{--wait-bg:color-mix(in srgb,var(--wait) 16%,var(--sf));--ok-bg:color-mix(in srgb,var(--ok) 16%,var(--sf));--bad-bg:color-mix(in srgb,var(--bad) 16%,var(--sf))}
 
-/* Motion: exits run one step shorter than entries. */
 :root {
   --dur-1: 120ms;
   --dur-2: 180ms;
@@ -279,12 +274,10 @@
   --st-on: color-mix(in srgb, var(--tx) 10%, transparent);
 }
 
-/* Floating layers blur what lies under them. */
 :root {
   --blur-md: 12px;
 }
 
-/* shadcn aliases; --ring is a color here, the focus outline color is --focus-ring. */
 :root {
   --background: var(--bg);
   --foreground: var(--tx);
@@ -374,7 +367,6 @@
   --radius-bar: 3px;
 }
 
-/* kit, only the classes the shell uses */
 body {
   margin: 0;
   background: var(--bg);
@@ -383,22 +375,16 @@ body {
 .pt *{box-sizing:border-box}
 .pt :is(h1,h2,h3,h4,h5,h6){text-wrap:balance}
 .pt a{color:var(--tx);text-decoration:none}
-/* An image or a link dragged out of the window would land in Finder as a file; elements that are dragged say draggable themselves. */
 .pt :is(img,a):not([draggable=true]){-webkit-user-drag:none}
 .pt :where(:focus-visible){outline:1.5px solid var(--focus-ring);outline-offset:1.5px}
-/* Only what the user copies is selectable; the controls inside it stay unselectable. */
 :is(.ss-thread,.md,pre,code,.trc-an-t,.trc-an-p,.tr-err,.app-banner,.ps-cg .mono,.ps-cg .path,input,textarea,[contenteditable]){user-select:text}
 :is(.ss-thread,.md) :is(button,summary,[role=button],[role=tab]){user-select:none}
-/* Compact density: lower controls, one step less spacing, no margins around panels; type keeps its sizes. */
 .pt[data-density=compact]{--h-ctl:28px;--sp-3:8px;--sp-4:12px}
 .pt[data-density=compact] .sb-pz{margin:0}
-/* The interface text in the code font; a named interface font comes in as --font-sans on the body. */
 .pt[data-ui-family=mono]{--font-sans:var(--font-mono)}
-/* Code blocks take their small step from the chosen code size. */
 .pt :is(.tr-pre,.ps-term,.df-hunks,.ss-tio pre,.ss-dl){--fs-xs:var(--fs-code)}
 .mono{font-family:var(--font-mono)}
 .mu{color:var(--mu)}
-/* Keep the filename end visible when even the last two segments exceed the available width. */
 .path{display:flex;min-width:0;overflow:hidden;white-space:nowrap}
 .path>span:first-child{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .path>span:last-child{flex:0 0 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
@@ -407,18 +393,13 @@ body {
 .idt-copy:hover{background:var(--sf2)}
 .glass{background:var(--sf);border:var(--hair) solid var(--bd)}
 .pop{background:var(--ov);border:var(--hair) solid var(--bd-ov);border-radius:var(--r-lg);backdrop-filter:blur(var(--blur-md));transform-origin:var(--transform-origin);transition:opacity var(--dur-2) var(--ease-in),transform var(--dur-2) var(--ease-in)}
-/* Base UI popups mount in their starting style and hold the ending style until the exit transition ends. */
 .pop:is([data-starting-style],[data-ending-style]),.tip:is([data-starting-style],[data-ending-style]){opacity:0;transform:scale(.97)}
 .pop[data-ending-style],.tip[data-ending-style]{transition-duration:var(--dur-1);transition-timing-function:var(--ease-out)}
-/* A page that draws its own top bar: the bar sits in the window's title bar, the page's frame fills the content surface. */
 .tb-pg{position:absolute;inset:0}
 .tb{container:tb/inline-size;position:fixed;left:var(--main-x);right:calc(var(--end-x) + var(--end-w, 0px));top:0;height:var(--titlebar);z-index:20;display:flex;align-items:center;gap:var(--sp-2);padding:0 var(--sp-3) 0 var(--sp-4);background:transparent;color:var(--tx);font-size:var(--fs-sm);white-space:nowrap;-webkit-app-region:drag;user-select:none}
-/* Every heading under .pt sets text-wrap, which turns wrapping back on. */
 .tb h1{margin:0;font-size:var(--fs-sm);line-height:20px;font-weight:600;white-space:nowrap}
 .tb-ct{color:var(--mu);font-variant-numeric:tabular-nums}
 .tb-end{margin-left:auto;display:flex;align-items:center;gap:var(--sp-2)}
-/* Page tabs and the segmented switch: the only two switchers of a top bar. */
-/* Tabs that do not fit scroll sideways; the padding keeps the focus ring inside the scroll box. */
 .tb-tabs{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none;padding:3px;margin:-3px}
 .tb-tab{height:var(--ctl);padding:0 10px;display:inline-flex;align-items:center;gap:6px;border:0;border-radius:var(--r-sm);background:none;color:var(--mu);font:inherit;font-weight:500;transition:background-color var(--dur-1) var(--ease-std),color var(--dur-1) var(--ease-std)}
 .tb-tab:is(:hover,[aria-selected=true]){color:var(--tx);background:var(--sel)}
@@ -426,22 +407,14 @@ body {
 .tb-seg [role=radio]{height:22px;padding:0 8px;display:inline-flex;align-items:center;border-radius:max(calc(var(--r-sm) - 2px),4px);color:var(--mu);font-size:var(--fs-xs);font-weight:500;transition:background-color var(--dur-1) var(--ease-std),color var(--dur-1) var(--ease-std)}
 .tb-seg [role=radio]:hover{color:var(--tx)}
 .tb-seg [data-checked]{background:var(--sf);outline:var(--hair) solid var(--bd);color:var(--tx)}
-/* A narrow bar shows only the icon of a button whose text sits in .tb-lbl; the button keeps its name in aria-label and title. */
 @container tb (width < 1180px){.tb-end .btn:not(.pri):has(>.tb-lbl){min-width:var(--h-ctl);padding:0 6px;justify-content:center}.tb-end .btn:not(.pri)>.tb-lbl{display:none}}
-/* Controls in a drag region swallow no clicks only when marked no-drag. */
 .tb :is(a,button,input,select,[role=radio],[role=button]){-webkit-app-region:no-drag}
-/* On macOS, while the sidebar is folded, the title starts 12px past the right edge of .wc's last button. .wc's left comes from the window buttons (trafficLightPosition in the main process). */
 .mac-titlebar .app.sb-off :is(.tb,.ss-head){padding-left:calc(82px + (var(--h-ctl) - 12px) / 2 + 2 * var(--h-ctl) + 4px + var(--sp-3) - var(--main-x))}
-/* Elsewhere .wc holds the menu button, the sidebar toggle and search, 4px apart. */
 .overlay-titlebar .app.sb-off :is(.tb,.ss-head){padding-left:calc(var(--sp-2) + 3 * var(--h-ctl) + 2 * 4px + var(--sp-3) - var(--main-x))}
-/* The window's title bar runs from the content's left edge (--main-x, set by App) to the global controls (TitleBarEnd sets --end-w). */
 .app{position:fixed;inset:0;display:flex;background:var(--bg);--end-x:var(--sp-2);--tbe-wait:48px;--end-w:0px}
-/* Outside macOS the system draws the window buttons at the title bar's right end; the global controls sit left of them. */
 .overlay-titlebar .app{--end-x:calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--sp-2))}
-/* The content is one surface under the title bar, 8px in from the window and flush against the open sidebar. */
 .app-main{position:relative;flex:1;min-width:0;margin:var(--titlebar) var(--sp-2) var(--sp-2) 0;background:var(--sf);border:var(--hair) solid var(--bd);border-radius:var(--r-xl);overflow:hidden}
 .app.sb-off .app-main{margin-left:var(--sp-2)}
-/* First-time setup has no sidebar or global controls: its bar stays inside the content surface. */
 .app.app-setup .app-main{margin-top:var(--sp-2)}
 .app.app-setup .tb{position:absolute;left:0;right:0;height:var(--bar);border-bottom:var(--hair) solid var(--bd2);background:var(--sf)}
 .mac-titlebar .app.app-setup .tb{padding-left:calc(82px + (var(--h-ctl) - 12px) / 2 + var(--h-ctl) - 48px)}
@@ -449,12 +422,9 @@ body {
 .app-main>.lerr{margin:var(--sp-4)}
 .app-main[data-switching] *,.app-main[data-switching] *::before,.app-main[data-switching] *::after{transition:none!important}
 .app-banner{position:absolute;top:var(--sp-2);left:50%;z-index:30;transform:translateX(-50%);max-width:calc(100% - 2 * var(--sp-3));margin:0;padding:var(--sp-1) var(--sp-3);border:var(--hair) solid var(--bd);border-radius:var(--r-sm);background:var(--bad-bg);color:var(--bad);font-size:var(--fs-sm)}
-/* The open sidebar: under the title bar, 8px in, its blocks 4px apart. */
 .sb{position:relative;flex:none;display:flex;flex-direction:column;gap:var(--sp-1);min-height:0;padding:var(--titlebar) var(--sp-2) 0;background:var(--bg);user-select:none}
 .sb-top{position:absolute;top:0;left:0;right:0;height:var(--titlebar);-webkit-app-region:drag}
-/* The project zone: the project row, its pages and the session list share one block. */
 .sb-pz{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--sp-1)}
-/* Rows put a 16px glyph in a 20px slot 8px in, so their text starts 32px in. */
 .sb-pj{display:flex;align-items:center;gap:var(--sp-1);flex:none;width:100%;height:36px;padding:0 7px;border-radius:var(--r-sm);background:transparent;color:var(--tx);font:inherit;font-size:var(--fs-sm);text-align:left;transition:background-color var(--dur-1) var(--ease-std)}
 .sb-pj>:first-child{margin:0 2px}
 .sb-pj>svg{margin-left:var(--sp-1);color:var(--mu)}
@@ -468,46 +438,36 @@ body {
 .sb-it:active:not(:disabled){background:var(--st-on)}
 .sb-it[aria-current]{background:var(--sel);color:var(--tx);font-weight:500}
 .sb-n{margin-left:auto;color:var(--mu);font-weight:400;font-variant-numeric:tabular-nums}
-/* The sessions title row: the label, then the needs-you count, group and sort, and new session. */
 .sb-sh{flex:none;display:flex;align-items:center;gap:var(--sp-1);height:var(--row);margin-top:var(--sp-3);padding:0 var(--sp-2);font-size:var(--fs-xs);font-weight:500;color:var(--mu)}
 .sb-sh>span{flex:1}
 .sb-sh .ib{width:22px;height:22px}
 .sb-sh .ib[aria-current]{background:var(--sel);color:var(--tx)}
-/* The count of the sessions that need the user after the waiting glyph, a dot in a ring; pressed, the list shows only those. */
 .sb-wait{display:inline-flex;align-items:center;gap:5px;flex:none;height:20px;padding:0 6px;border:0;border-radius:var(--r-sm);background:var(--sf2);color:var(--tx2);font:inherit;font-variant-numeric:tabular-nums;transition:background-color var(--dur-1) var(--ease-std)}
 .sb-wait::before{content:'';flex:none;width:8px;height:8px;margin:3px;border-radius:50%;background:var(--wait);outline:1.5px solid var(--wait);outline-offset:1.5px}
 .sb-wait:hover{background:var(--st-hov);color:var(--tx)}
 .sb-wait[aria-pressed=true]{background:var(--st-on);color:var(--tx)}
 .sb-sep{flex:none;height:0;margin:0;border:0;border-top:var(--hair) solid var(--bd2)}
-/* The global zone: settings and the connection, what holds across projects. */
 .sb-gz{flex:none;display:flex;align-items:center;gap:var(--sp-2);height:40px;padding-bottom:var(--sp-1)}
 .sb-gz>.sb-it{flex:1;min-width:0}
 .sb-conn{flex:none;width:8px;height:8px;border-radius:50%;background:var(--wait);outline:none}
 .sb-conn[data-state=live]{background:var(--ok)}
 .sb-conn[data-state=offline]{background:var(--bad)}
 .sb-conn:focus-visible{outline:1.5px solid var(--focus-ring);outline-offset:1.5px}
-/* The folded sidebar: one column of icon buttons. */
 .sb-rail{width:48px;align-items:center;padding-top:var(--titlebar);border-right-color:transparent}
 :is(.sb-rail>.ib,.sb-rail-end .ib,.wc .ib){position:relative}
 :is(.sb-rail,.wc) .ib[aria-current]{background:var(--sel);color:var(--tx)}
 .sb-rail .ib:disabled{opacity:.45;cursor:not-allowed}
 .sb-rail .ib b,.wc .ib b{position:absolute;top:var(--sp-1);right:var(--sp-1);width:8px;height:8px;border-radius:50%;background:var(--wait)}
-/* A count whose read failed. */
 .sb-rail .ib b:not(:empty),.wc .ib b:not(:empty){width:auto;height:auto;background:none;color:var(--tx2);font-size:var(--fs-xs);line-height:1}
 .sb-rail-end{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);padding-bottom:var(--sp-3)}
 .sb-rail-end .sb-conn{margin:var(--sp-2) 0}
-/* The whole title bar drags the window, also on pages that put no bar in it. */
 .app-drag{position:fixed;top:0;left:0;right:0;height:var(--titlebar);-webkit-app-region:drag}
-/* The sidebar toggle and search, beside the macOS window buttons. */
 .wc{position:fixed;top:calc((var(--titlebar) - var(--h-ctl)) / 2);left:var(--sp-2);z-index:21;display:flex;gap:4px;-webkit-app-region:no-drag}
-/* The green button ends near 78px (18 + 2 × 23.5 + 13 as drawn); a lucide glyph draws 12 of its 16px, so the first glyph sits one glyph gap (4px + var(--h-ctl) - 12px) past it. */
 .mac-titlebar .wc{left:calc(82px + (var(--h-ctl) - 12px) / 2)}
-/* The rail's hover peek: the open sidebar floated over the main area below the title bar. */
 .sb-peek{--peek-x:-8px;position:fixed;left:0;top:var(--titlebar);bottom:0;z-index:26;display:flex;flex-direction:column;gap:var(--sp-1);min-height:0;padding:var(--sp-2) var(--sp-2) 0;background:var(--ov);border:var(--hair) solid var(--bd-ov);border-radius:var(--r-lg);backdrop-filter:blur(var(--blur-md));transition:opacity var(--dur-3) var(--ease-in),transform var(--dur-3) var(--ease-in)}
 @starting-style{.sb-peek{opacity:0;transform:translateX(var(--peek-x))}}
 .sb-peek[data-ending-style]{opacity:0;transform:translateX(var(--peek-x));pointer-events:none;transition-duration:var(--dur-2);transition-timing-function:var(--ease-out)}
 .pt[data-motion=reduced] .sb-peek{--peek-x:0px}
-/* A pane's splitter: a 6px hit area centred on the pane's 1px border; the line takes the accent after a hover pause. */
 .split{position:absolute;top:0;bottom:0;z-index:25;width:6px;cursor:col-resize;touch-action:none}
 .split[data-edge=right]{right:-3px}
 .split[data-edge=left]{left:-3px}
@@ -515,7 +475,6 @@ body {
 .split[data-edge=left]::before{left:3px}
 .split:hover::before{background:var(--ink);transition-delay:var(--dur-4)}
 .split[data-dragging]::before{background:var(--ink);transition-delay:0s}
-/* The paddings of these sidebar controls count a transparent 1px border. */
 .sb :is(.sb-pj,.sb-it,.ss-row,.ss-gh,.ib){border:var(--hair) solid transparent}
 .sb-vm-h{padding:4px 10px 2px;color:var(--mu);font-weight:500}
 .sb-vm{width:196px}
@@ -539,7 +498,6 @@ body {
 .ib:active:not(:disabled){background:var(--st-on)}
 .ib svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5}
 .sb-row{position:relative}
-/* Takes the place of the last activity time while the row is hovered, focused or its menu is open. */
 .sb-more{position:absolute;top:calc(50% - 11px);right:4px;width:24px;height:22px;opacity:0;transition:opacity var(--dur-1) var(--ease-std)}
 .sb-more:hover{background:var(--sf)}
 .sb-row:hover .sb-more,.sb-row:focus-within .sb-more,.sb-more[data-popup-open]{opacity:1}
@@ -548,17 +506,12 @@ svg.lucide{width:16px;height:16px;stroke-width:1.5;flex:none}
 svg.lucide.ic-sm{width:14px;height:14px}
 .g{width:8px;height:8px;border-radius:50%;flex:0 0 8px;display:inline-block}
 .g.ok{background:var(--ok)}.g.bad{background:var(--bad)}.g.wait{background:var(--wait)}
-/* Base UI positions the tip 8px above the trigger. */
 .tip{white-space:pre;padding:4px 8px;font-size:var(--fs-xs);font-weight:500;line-height:1.4;background:var(--ov);border:var(--hair) solid var(--bd-ov);border-radius:var(--r-lg);backdrop-filter:blur(var(--blur-md));color:var(--tx);pointer-events:none;transform-origin:var(--transform-origin);transition:opacity var(--dur-2) var(--ease-in),transform var(--dur-2) var(--ease-in)}
 .empty{text-wrap:balance;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mu);font-size:var(--fs-xs);line-height:1.5;padding:8px 12px;text-align:center}
-/* Fades and colour changes stay; movement and loops stop. Centring transforms are left alone. */
 .pt[data-motion=reduced] *,.pt[data-motion=reduced] *::before,.pt[data-motion=reduced] *::after{animation:none!important;transition-property:opacity,color,background-color,border-color!important}
-/* Status animation chosen in Session display: the waiting glyphs keep their loop unless it is off. */
 .pt:is([data-state-motion=waiting],[data-state-motion=off]) :is(.si-breathe,.si-spin,.ss-badge[data-badge=running],.ss-badge[data-badge=starting],.ss-badge[data-badge=stopping],.ss-badge[data-badge=merging],.sh-pip,.eq>i,.tr-shine,.ct-working){animation:none}
 .pt[data-state-motion=off] :is(.rq-wait,.ss-gwait,.ct-st[data-state=wait])::after{animation:none}
-/* /kit */
 
-/* kit classes the Run and Takeover screens use */
 .btn{display:inline-flex;align-items:center;gap:6px;height:var(--h-ctl);padding:0 10px;border-radius:var(--r-sm);border:var(--hair) solid var(--bd);background:var(--sf);color:var(--tx);font:inherit;font-size:var(--fs-sm);font-weight:500;white-space:nowrap;transition:transform var(--dur-1) var(--ease-std),background-color var(--dur-1) var(--ease-std),border-color var(--dur-1) var(--ease-std),opacity var(--dur-1) var(--ease-std)}
 .btn:hover{background:var(--sf2);border-color:var(--bd3)}
 .btn:active{transform:scale(.97)}
@@ -572,7 +525,6 @@ svg.lucide.ic-sm{width:14px;height:14px}
 .inp{height:var(--ctl);padding:0 var(--sp-2);border-radius:var(--r-sm);border:var(--hair) solid var(--bd);background:var(--sf);color:var(--tx);font:inherit;min-width:0;transition:border-color var(--dur-1) var(--ease-std)}
 .inp:is(:hover,:focus){border-color:var(--bd3)}
 .inp::placeholder{color:var(--faint)}
-/* A search box: an icon and a borderless input inside one input frame. */
 .field{display:flex;align-items:center;gap:var(--sp-2);height:var(--ctl);padding:0 var(--sp-2);border-radius:var(--r-sm);border:var(--hair) solid var(--bd);background:var(--sf);color:var(--mu);min-width:0;transition:border-color var(--dur-1) var(--ease-std)}
 .field:is(:hover,:focus-within){border-color:var(--bd3)}
 .field input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;color:var(--tx)}
@@ -581,7 +533,6 @@ svg.lucide.ic-sm{width:14px;height:14px}
 .nch{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:var(--fs-xs);padding:0 6px;border-radius:var(--r-sm);background:var(--code);color:var(--tx2);white-space:nowrap}
 .nch.ok svg{color:var(--ok)}.nch.bad svg{color:var(--bad)}
 .nch.wait::before{content:'';flex:none;width:6px;height:6px;border-radius:50%;background:var(--wait)}
-/* An instrument panel: one frame whose cells are divided by hairlines. */
 .panel{display:grid;gap:1px;background:var(--bd2);border:var(--hair) solid var(--bd);border-radius:var(--r-lg);overflow:hidden}
 .panel>.cell{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0;padding:var(--sp-4);background:var(--sf);transition:background-color var(--dur-2) var(--ease-std)}
 .panel>:is(a,button).cell:hover{background:var(--sf2)}
@@ -592,11 +543,9 @@ svg.lucide.ic-sm{width:14px;height:14px}
 .legend{display:flex;flex-wrap:wrap;gap:var(--sp-3);font-size:var(--fs-xs);color:var(--mu)}
 .legend>span{display:inline-flex;align-items:center;gap:5px}
 
-/* Run screen */
 .run-err{font-size:var(--fs-xs);color:var(--bad);overflow-wrap:anywhere}
 .run-err.ln{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* Takeover screen */
 .tk-editor{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .tk-select{min-width:120px;justify-content:space-between}
 .tk-menu{padding:4px;min-width:var(--anchor-width);font-size:var(--fs-xs);color:var(--tx);outline:none}
@@ -610,9 +559,7 @@ svg.lucide.ic-sm{width:14px;height:14px}
 .wmenu [data-keys]::after{content:attr(data-keys);margin-left:auto;color:var(--mu);font-variant-numeric:tabular-nums}
 .wmenu-sep{margin:var(--sp-1) 0;border-top:var(--hair) solid var(--bd)}
 
-/* Needs-you drawer and Inbox */
 .kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;font-family:var(--font-mono);font-size:var(--fs-xs);font-weight:500;padding:0 4px;border:var(--hair) solid var(--bd);border-radius:4px;color:var(--mu);background:var(--sf2)}
-/* A key hint: hidden until ⌘ has been held (data-cmd on the body); on an icon button's corner. */
 .hk{opacity:0;pointer-events:none;transition:opacity var(--dur-1) var(--ease-out)}
 .pt[data-cmd] .hk{opacity:1;transition-timing-function:var(--ease-in);transition-duration:var(--dur-2)}
 :is(.ib,.btn):has(>.hk){position:relative}
@@ -623,7 +570,6 @@ svg.lucide.ic-sm{width:14px;height:14px}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--tx2)}
 .btn.ghost:hover{background:var(--sel);color:var(--tx)}
 
-/* Transcript screen */
 .tr-msg{font-size:var(--fs-sm);line-height:1.62;color:var(--tx);white-space:pre-wrap;overflow-wrap:anywhere}
 .tr-typing{display:flex;flex-direction:column;gap:6px;width:min(420px,100%)}
 .tr-evt{display:flex;align-items:center;gap:8px;font-size:var(--fs-xs);padding:6px 10px;border-radius:var(--r-md);border:var(--hair) dashed var(--bd);min-width:0}
@@ -637,10 +583,8 @@ svg.lucide.ic-sm{width:14px;height:14px}
 .tr-st.bad{--dot:var(--bad)}.tr-st.run{--dot:var(--run)}.tr-st.wait{--dot:var(--wait)}.tr-st.ok{--dot:var(--ok)}.tr-st.unk{--dot:var(--unk)}
 .tr-err{font-size:var(--fs-xs);color:var(--bad);overflow-wrap:anywhere}
 .tr-why{font-size:var(--fs-xs);color:var(--mu);overflow-wrap:anywhere}
-/* Entry of a message that arrived after the history loaded. */
 .tr-in{transition:opacity var(--dur-2) var(--ease-in),transform var(--dur-2) var(--ease-in)}
 @starting-style{.tr-in{opacity:0;transform:translateY(4px)}}
-/* The text stays solid for contrast; the sweep is a decorative copy laid over it. */
 .tr-status{position:relative;align-self:flex-start;font-size:var(--fs-xs);color:var(--mu);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tr-status.waiting{color:var(--tx2)}
 .tr-shine{position:absolute;inset:0;pointer-events:none;color:transparent;background:linear-gradient(90deg,transparent 40%,color-mix(in srgb,var(--sf) 85%,transparent) 50%,transparent 60%) 100% 0/300% 100% no-repeat;-webkit-background-clip:text;background-clip:text;animation:tr-shine 2s linear infinite}
@@ -654,7 +598,6 @@ svg.lucide.ic-sm{width:14px;height:14px}
 @keyframes tr-blink{50%{opacity:0}}
 .tr-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* Projects screen */
 .pj-home{position:absolute;left:0;right:0;top:0;bottom:0;overflow-y:auto;padding:12px 32px 48px}
 .pj-col{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
 .wmenu .pj-danger{color:var(--bad)}
@@ -682,7 +625,6 @@ svg.lucide.ic-sm{width:14px;height:14px}
 .pj-df{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:var(--sp-3) var(--sp-4);border-top:var(--hair) solid var(--bd2);flex:0 0 auto}
 .pj-err>.mono:only-child{color:var(--bad)}
 
-/* Project settings, tools */
 .ps-group{display:flex;flex-direction:column;gap:2px}
 .ps-page{display:flex;align-items:center;width:100%;height:var(--h-ctl);padding:0 8px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--tx2);font:inherit;font-size:var(--fs-sm);text-align:left;transition:background-color var(--dur-1) var(--ease-std)}
 .ps-page:hover{background:var(--st-hov);color:var(--tx)}
@@ -702,7 +644,6 @@ svg.lucide.ic-sm{width:14px;height:14px}
 .ps-sec-hd .mu{font-size:var(--fs-xs);overflow-wrap:anywhere}
 .ps-sec-bd{display:flex;flex-direction:column;gap:8px;padding:0 14px 12px;min-width:0}
 .ps-sec-ft{display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:var(--hair) solid var(--bd2)}
-/* A group of settings: one per row, its name, then its control at the end. */
 .ps-rows{display:flex;flex-direction:column;min-width:0}
 .ps-row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);min-height:44px;padding:var(--sp-1) 0;font-size:var(--fs-sm)}
 .ps-row+.ps-row{border-top:var(--hair) solid var(--bd2)}
@@ -731,16 +672,12 @@ svg.lucide.ic-sm{width:14px;height:14px}
 .ps-err{font-size:var(--fs-xs);color:var(--bad);overflow-wrap:anywhere}
 .ps-tg{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);}
 
-/* tasks screen; cards and panels layer by border only */
 .tk-err{font-size:var(--fs-xs);color:var(--bad);overflow-wrap:anywhere;overflow:hidden;text-overflow:ellipsis}
-/* sprint screen */
 
-/* Project home */
 .hm-line{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hm-rc{font-size:var(--fs-xs)}
 button.chip{font:inherit;font-size:var(--fs-xs);}
 .hm-pick{margin:0;padding:6px 10px 8px;border:var(--hair) solid var(--bd2);border-radius:var(--r-md);display:flex;flex-direction:column;gap:3px;min-width:0}
-/* Five whole rows, then the rest scrolls. */
 .hm-pis{display:flex;flex-direction:column;gap:3px;max-height:calc(5 * var(--lh-sm) + 4 * 3px);overflow-y:auto;min-width:0;line-height:var(--lh-sm)}
 .hm-pick legend{padding:0 4px;font-size:var(--fs-xs);color:var(--tx2)}
 .hm-pi{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;font-size:var(--fs-xs)}
@@ -767,7 +704,6 @@ button.chip{font:inherit;font-size:var(--fs-xs);}
 .df-ln.add{background:var(--ok-bg);color:var(--ok)}
 .df-ln.del{background:var(--bad-bg);color:var(--bad)}
 .df-note{padding:4px 8px;border-top:var(--hair) solid var(--bd2);font-size:var(--fs-xs)}
-/* Model-written Markdown; block spacing comes from the sibling rule so the first child stays flush. */
 .md{white-space:normal;overflow-wrap:anywhere;min-width:0}
 .md :where(p,ul,ol,pre,table,blockquote,h1,h2,h3,h4){margin:0}
 .md p{text-wrap:pretty}
@@ -906,10 +842,8 @@ button.chip{font:inherit;font-size:var(--fs-xs);}
 .gs-revert{display:flex;flex-direction:column;gap:6px}
 .gs-rv{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:var(--fs-xs)}
 
-/* Sessions: conversation, then the inspector at its stored width. */
 .ss{--ss-pw:400px;position:absolute;left:0;right:0;top:0;bottom:0;display:grid;grid-template-columns:minmax(0,1fr) var(--ss-pw);min-height:0;background:var(--bg)}
 .ss.ss-np{grid-template-columns:minmax(0,1fr)}
-/* Maximized: the inspector covers the conversation, which stays laid out and mounted under it. */
 .ss.ss-max>.ss-convo{grid-area:1/1;visibility:hidden;opacity:0}
 .ss.ss-max>.ss-panel{grid-area:1/1/2/3;border-left-color:transparent;transition:opacity var(--dur-2) var(--ease-in),transform var(--dur-2) var(--ease-in)}
 @starting-style{.ss.ss-max>.ss-panel{opacity:.6;transform:translateX(12px)}}
@@ -919,30 +853,25 @@ button.chip{font:inherit;font-size:var(--fs-xs);}
 button.ss-gh:hover{background:var(--st-hov)}
 .ss-gn{font-variant-numeric:tabular-nums}
 .ss-chev{margin-left:auto;font-size:var(--fs-xs)}
-/* One line: tree columns, runtime glyph with its status mark, title, lead crown and last activity; the title starts 32px in like the page rows. */
 .ss-row{position:relative;display:flex;align-items:center;gap:var(--sp-1);width:100%;height:var(--row);padding:0 7px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--tx2);font:inherit;font-size:var(--fs-sm);text-align:left;transition:background-color var(--dur-1) var(--ease-std)}
 .ss-row:hover{background:var(--st-hov)}
 .ss-row:active{background:var(--st-on)}
 .ss-row.on{background:var(--sel);color:var(--tx);font-weight:500}
 .ss-row[data-unread] .ss-ttl{font-weight:600}
 .ss-ttl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* A 20px slot; the status mark cuts into the glyph's corner in the row's colour, the sidebar under the row's fill. */
 .ss-av{--cut:var(--bg);--cut-tint:transparent;position:relative;display:grid;place-items:center;flex:none;width:var(--slot);height:var(--slot)}
 .ss-row:hover .ss-av{--cut-tint:var(--st-hov)}
 .ss-row.on .ss-av{--cut-tint:var(--sel)}
-/* An 8px dot ringed in the row's own colour: --cut-tint over --cut, as the row draws its hover and selection. */
 .ss-badge{--c:var(--idle);position:absolute;right:-1px;bottom:-1px;width:8px;height:8px;border:1.5px solid transparent;border-radius:50%;background:linear-gradient(var(--c) 0 0) padding-box,linear-gradient(var(--cut-tint) 0 0) border-box var(--cut)}
 .ss-badge[data-badge=running],.ss-badge[data-badge=starting],.ss-badge[data-badge=stopping],.ss-badge[data-badge=merging]{animation:ss-breathe 1.6s ease-in-out infinite}
 .ss-badge[data-badge=queued]{--c:transparent;width:7px;height:7px;border-color:var(--idle)}
 .ss-hc .ss-av{--cut:var(--sf)}
-/* Tree columns before a session listed under the one it came from, the line under the parent glyph's centre and over the 4px row gap; a fork's elbow is dashed. */
 .ss-tw{position:relative;flex:none;align-self:stretch;width:16px}
 .ss-tw:is([data-line=more],[data-line=end])::before{content:'';position:absolute;left:10px;top:-4px;width:6px;height:calc(50% + 4px);border:solid var(--bd3);border-width:0 0 var(--hair) var(--hair);border-bottom-left-radius:6px}
 .ss-tw:is([data-line=more],[data-line=pass])::after{content:'';position:absolute;left:10px;top:-4px;bottom:0;border-left:var(--hair) solid var(--bd3)}
 .ss-tw[data-fork]::before{border-style:dashed}
 .ss-chg{display:inline-flex;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ss-time{margin-left:auto;font-size:var(--fs-xs);color:var(--mu);white-space:nowrap;font-variant-numeric:tabular-nums}
-/* The row's preview beside it: a heading, the facts in two columns, then its actions. */
 .ss-hc{width:288px;padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-3);font-size:var(--fs-xs);color:var(--tx2)}
 .ss-hc-h{display:flex;flex-direction:column;gap:var(--sp-1)}
 .ss-hc-h b{font-size:var(--fs-sm);font-weight:500;color:var(--tx)}
@@ -972,8 +901,6 @@ button.ss-gh:hover{background:var(--st-hov)}
 .ss-user{align-self:flex-end;max-width:80%;padding:8px 12px;border-radius:var(--r-lg);background:var(--sf2);color:var(--tx);font-size:var(--fs-md);line-height:var(--lh-md);white-space:pre-wrap;overflow-wrap:anywhere}
 .ss-turn{display:flex;flex-direction:column;gap:12px;min-width:0}
 .ss-turn[data-rolled-back]{opacity:.6}
-/* Off-screen turns skip rendering; 240px is a request, the folded work row and a short answer, kept as the real height once shown. The last turn grows while streaming and is left out. */
-/* The paint containment it brings would clip the 3px focus ring of a control at the turn's edge. */
 .ss-turn:has(~ .ss-turn){content-visibility:auto;contain-intrinsic-size:auto 240px;overflow-clip-margin:4px}
 .ss-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ss-uh{align-self:flex-end;display:flex;align-items:flex-start;gap:4px;max-width:80%;min-width:0}
@@ -1018,7 +945,6 @@ button.ss-gh:hover{background:var(--st-hov)}
 .ss-dl[data-nowrap]>.ss-ln{width:max-content;min-width:100%}
 .ss-dl[data-nowrap] .ss-code{white-space:pre;word-break:normal}
 
-/* Toasts: older ones beyond the limit stay hidden. */
 .tst{background:var(--ov);border:var(--hair) solid var(--bd-ov);border-radius:var(--r-lg);backdrop-filter:blur(var(--blur-md));color:var(--tx);transition:opacity var(--dur-2) var(--ease-in),transform var(--dur-2) var(--ease-in)}
 .tst:is([data-starting-style],[data-ending-style]){opacity:0;transform:translateY(8px)}
 .tst[data-ending-style]{transition-duration:var(--dur-1);transition-timing-function:var(--ease-out)}

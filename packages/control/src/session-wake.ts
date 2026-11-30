@@ -16,12 +16,10 @@ function noticeRefusal(
   }
 }
 
-/** Whether a notice to the session would go in now. */
 export function takesNotice(ctx: ControlContext, session: Session | undefined): session is Session {
   return session !== undefined && noticeRefusal(ctx, session) === undefined;
 }
 
-/** Whether the turn is a notice that has not reached its session yet; stored rows may say tracker. */
 export function waitingNotice(turn: SessionTurn): boolean {
   return (
     turn.state === 'queued' &&
@@ -30,7 +28,6 @@ export function waitingNotice(turn: SessionTurn): boolean {
   );
 }
 
-/** Sends the text to the session as a turn of its own; undefined when the session takes no turn. */
 export function notifySession(
   ctx: ControlContext,
   sessionId: string,
@@ -77,7 +74,6 @@ export function notifySession(
   return turn;
 }
 
-/** Starts the turn on an idle session; on a running one it waits, outside the outbox, for that turn to end. */
 export function queueTurn(
   ctx: ControlContext,
   session: Session,
@@ -95,7 +91,6 @@ export function queueTurn(
         ...rest,
         state: 'running' as const,
         turn_count: session.turn_count + 1,
-        // A blocked merge waits for the user, and the notice of the block itself starts a turn here.
         merge: session.merge?.state === 'blocked' ? session.merge : undefined,
       },
       session.revision,
@@ -113,7 +108,6 @@ export function queueTurn(
   return turn;
 }
 
-/** Opens a session of Pantheon's own, bound to what it works on, with the brief as its one queued turn. */
 export function openSideSession(
   ctx: ControlContext,
   project: Project,
@@ -140,7 +134,6 @@ export function openSideSession(
   const turn = queuedTurn(session, brief, 'send');
   ctx.store.insert('session_turns', turn);
   ctx.store.enqueue('session.turn', { turn_id: turn.id });
-  // The events carry the purpose, not the rows, so insert() does not fit here.
   ctx.store.event('session.opened', session, project.id, { purpose }, cause);
   ctx.store.event('turn.queued', turn, project.id, { purpose }, cause);
   return session;

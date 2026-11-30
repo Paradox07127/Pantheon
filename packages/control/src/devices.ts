@@ -15,7 +15,6 @@ import { readUserConfig, writeUserConfig } from './user-config.js';
 
 type DeviceConfig = NonNullable<UserConfig['devices']>[string];
 type DeviceSave = ReturnType<(typeof inputSchemas)['device.save']['parse']>;
-/** What a probe finds on a device. */
 type DeviceProbe = Pick<
   DeviceStatus,
   | 'os'
@@ -36,12 +35,9 @@ type DeviceObservation = Entity & { last_online_at: string };
 
 const PROBE_TIMEOUT_MS = 20_000;
 const refreshing = new WeakMap<ControlContext, Promise<void>>();
-/** The latest probe of each device id while it runs; an older one finishing later is not kept. */
 const latestProbes = new WeakMap<ControlContext, Map<string, Promise<DeviceStatus>>>();
 
-/** The command a probe runs before its script, reaching the device over SSH. */
 export function deviceTransport(ssh: string): string[] {
-  // A device that stops answering ends the connection after a minute instead of holding it open.
   return [
     'ssh',
     '-o',
@@ -56,12 +52,10 @@ export function deviceTransport(ssh: string): string[] {
   ];
 }
 
-/** Device commands over SSH, and git reaching the device's repositories at `<ssh>:<path>`. */
 export function sshDeviceLink(ssh: string) {
   return {
     transport: deviceTransport(ssh),
     gitUrl: (path: string) => `${ssh}:${path}`,
-    /** A transport whose command can reach the local socket at the device socket while it runs. */
     withSocket: (localSocket: string, deviceSocket: string) => ({
       transport: [
         ...deviceTransport(ssh).slice(0, -1),
@@ -76,10 +70,6 @@ export function sshDeviceLink(ssh: string) {
   };
 }
 
-/**
- * Prints one `key=value` per line. Non-interactive SSH leaves the user's tool directories off PATH,
- * so the script takes the login shell's PATH and adds the usual install directories.
- */
 const DEVICE_PROBE_SCRIPT = String.raw`login_path=$("${'$'}{SHELL:-/bin/sh}" -lc 'printf "\n%s" "$PATH"' 2>/dev/null | tail -n 1)
 export PATH="${'$'}{login_path:+$login_path:}$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 case "$(uname -s)" in
@@ -118,7 +108,6 @@ xcodebuild -version >/dev/null 2>&1 && echo label.xcode=1
 exit 0
 `;
 
-/** Reads the probe script's output; lines it does not know and empty values are skipped. */
 export function parseDeviceProbe(output: string): DeviceProbe {
   const found: DeviceProbe = { labels: [], runtimes: {}, tools: {} };
   const labels: string[] = [];
@@ -143,7 +132,6 @@ export function parseDeviceProbe(output: string): DeviceProbe {
   return found;
 }
 
-/** Runs the probe script through the transport; a failed or timed-out run is an offline device. */
 export function probeDevice(transport: string[]): Promise<DeviceProbeResult> {
   const [command, ...args] = transport;
   return new Promise((resolve) => {
@@ -172,7 +160,6 @@ export function probeDevice(transport: string[]): Promise<DeviceProbeResult> {
   });
 }
 
-/** This machine, read from node:os rather than probed. */
 function localDevice(): DeviceStatus {
   const platform =
     process.platform === 'darwin' ? 'macos' : process.platform === 'linux' ? 'linux' : undefined;
@@ -206,7 +193,6 @@ function deviceStatus(
   return { id, name, ...described, ...probed, checked_at: checkedAt };
 }
 
-/** A device status without the times its probe ran, to tell whether a probe changed it. */
 const probeFacts = ({ checked_at: _, last_online_at: __, ...facts }: DeviceStatus) =>
   JSON.stringify(facts);
 
@@ -231,8 +217,6 @@ function probeAndKeep(
     if (latest.get(id) === probe) {
       const before = ctx.devices?.get(id);
       ctx.devices?.set(id, status);
-      // A reader that read the list during the probe reads again; the 5-minute refresh of an
-      // unchanged device writes nothing.
       if (!before || probeFacts(before) !== probeFacts(status))
         ctx.store.event('device.probed', { id, revision: 1 }, '', { online: status.online });
     }
@@ -245,7 +229,6 @@ function probeAndKeep(
   return probe;
 }
 
-/** Probes every configured device; a refresh still running is shared instead of starting another. */
 export function refreshDevices(
   ctx: ControlContext,
   transport: (ssh: string) => string[] = deviceTransport,
@@ -264,7 +247,6 @@ export function refreshDevices(
   return refresh;
 }
 
-/** Probes the one configured device again unless a probe of it still runs; this machine is read. */
 export async function reprobeDevice(
   ctx: ControlContext,
   id: string,
@@ -278,7 +260,6 @@ export async function reprobeDevice(
 
 type SshConfigHost = Omit<SshHost, 'device_id'>;
 
-/** Splits arguments as OpenSSH does: quotes join words, and a word starting with `#` ends the line. */
 function sshArguments(text: string): string[] {
   const args: string[] = [];
   for (const [, word] of text.matchAll(/((?:"[^"]*"|'[^']*'|[^\s"'])+)/g)) {
@@ -288,13 +269,8 @@ function sshArguments(text: string): string[] {
   return args;
 }
 
-/**
- * The hosts an OpenSSH config names without wildcards or negation, in file order, each with the
- * HostName and User of the first block naming it; Include is followed one level deep.
- */
 export function sshConfigHosts(file: string): SshConfigHost[] {
   const hosts = new Map<string, SshConfigHost>();
-  // Include paths are relative to the directory of the user's config, ~/.ssh.
   const expand = (pattern: string): string[] => {
     const full = path.resolve(path.dirname(file), pattern.replace(/^~(?=\/)/, os.homedir()));
     const name = path.basename(full);
@@ -340,7 +316,6 @@ export function sshConfigHosts(file: string): SshConfigHost[] {
   return [...hosts.values()];
 }
 
-/** The hosts of the user's SSH config, each with the configured device that reaches it. */
 export function sshHosts(
   ctx: ControlContext,
   file = path.join(os.homedir(), '.ssh', 'config'),
@@ -352,7 +327,6 @@ export function sshHosts(
   });
 }
 
-/** This machine first, then the configured devices by id with their last probe. */
 export function listDevices(ctx: ControlContext): DeviceStatus[] {
   const config = readUserConfig(ctx.userConfigDir),
     devices = config.devices ?? {};
@@ -382,7 +356,6 @@ function configDirectory(ctx: ControlContext): string {
   return ctx.userConfigDir;
 }
 
-/** Refuses while a session keeps a worktree on the device: its sync reaches it through the configured SSH target. */
 function deviceUnused(ctx: ControlContext, id: string): void {
   const user = ctx.store.list<Session>('sessions').find((session) => {
     const workspace =
@@ -394,7 +367,6 @@ function deviceUnused(ctx: ControlContext, id: string): void {
   requireThat(!user, 'resource_busy', `Session ${user?.id} still has a worktree on device ${id}`);
 }
 
-/** Writes the device into the user configuration, then probes it once. */
 export function saveDevice(
   ctx: ControlContext,
   principal: Principal,
@@ -419,7 +391,6 @@ export function removeDevice(ctx: ControlContext, principal: Principal, id: stri
   writeUserConfig(directory, {
     devices: Object.fromEntries(Object.entries(devices).filter(([other]) => other !== id)),
   });
-  // A probe still running then keeps its result out of ctx.devices.
   latestProbes.get(ctx)?.delete(id);
   ctx.devices?.delete(id);
 }
@@ -427,7 +398,6 @@ export function removeDevice(ctx: ControlContext, principal: Principal, id: stri
 export const deviceHandlers: Handlers = {
   'device.save': (ctx, p, c) => {
     const input = inputSchemas['device.save'].parse(c.input);
-    // The receipt does not wait for the probe; device.list shows its result.
     void saveDevice(ctx, p, input);
     ctx.store.event('device.saved', { id: input.id, revision: 1 }, '', input, c.command_id);
     return input;

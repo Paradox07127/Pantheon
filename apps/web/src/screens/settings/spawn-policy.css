@@ -1,4 +1,3 @@
-/* A number field and, when it holds no limit, why under it. */
 .spw-num {
   display: flex;
   flex-direction: column;
@@ -11,13 +10,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Holds the place of a row's way back to the global value while it follows it. */
 .spw-slot {
   width: var(--ctl);
   flex: none;
 }
 
-/* One route: kind, preferred choice and removal, then its fallbacks in order under it. */
 .ps-rows > .ps-row.spw-route {
   display: flex;
   flex-direction: column;

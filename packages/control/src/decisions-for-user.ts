@@ -3,7 +3,6 @@ import type { DecisionForUser, DecisionsForUser } from '@pantheon/protocol';
 import { truncateApprovalInput } from './approvals.js';
 import { projectAccess, type ControlContext } from './context.js';
 
-/** Project decisions and commands sessions ran as the user, newest first from the inclusive since time. */
 export function decisionsForUser(
   ctx: ControlContext,
   principal: Principal,
@@ -23,10 +22,8 @@ export function decisionsForUser(
     ],
     since ?? 0,
   );
-  // Tool input can hold secrets, and a stored rule can be a whole command line.
   const personal = principal.role === 'personal';
   const seen = new Set<string>();
-  // Events run newest first, so the first event of a request is the one that stands.
   const items = [...events].reverse().flatMap((event): DecisionForUser[] => {
     if (event.kind === 'session.ran_as_user') {
       const { command_type } = event.payload as { command_type: string };
@@ -60,19 +57,16 @@ export function decisionsForUser(
       ];
     }
     const answered = event.payload as Omit<Approval, 'input_summary' | 'command'>;
-    // A delivered answer changes nothing; a refusal or a withdrawal leaves no decision standing.
     if (event.kind === 'approval.resolved' && answered.state !== 'void') return [];
     if (seen.has(event.aggregate_id)) return [];
     seen.add(event.aggregate_id);
     if (event.kind === 'approval.refused' || event.kind === 'approval.resolved') return [];
     const byRule = event.kind === 'approval.approved' && !!answered.answered_by_rule;
-    // A decline with a reason is the daemon's, for a session that went away before delivery.
     const byMainAgent =
       !!answered.conductor_reason &&
       !!answered.decided_by?.startsWith('session:') &&
       !answered.reason;
     if (!byRule && !byMainAgent) return [];
-    // The event payload leaves out the input summary; the row is gone once its session was deleted.
     const approval = ctx.store.get<Approval>('approvals', event.aggregate_id);
     if (byRule)
       return [
@@ -87,7 +81,6 @@ export function decisionsForUser(
             : { input_summary: approval?.input_summary, rule: answered.answered_by_rule }),
         },
       ];
-    // The main agent's answer leaves with its session.
     if (!approval) return [];
     const summary = approval.command
       ? truncateApprovalInput(approval.command)

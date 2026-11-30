@@ -24,20 +24,14 @@ import { t } from '../../i18n';
 import { moveBefore, stepKey } from '../../lib/key-order';
 import './memory-diagrams.css';
 
-/** The project's pinned visuals, their redraws and the layout editing. */
 export interface DiagramsState {
   read: VisualRead<Visual[]>;
   editing: boolean;
   setEditing: (editing: boolean) => void;
-  /** The pinned visuals whose session is still there to draw them again. */
   refreshable: readonly Visual[];
-  /** Ids of the visuals waiting on a redraw. */
   refreshing: ReadonlySet<string>;
-  /** When each redraw's turn was sent, by visual id. */
   started: ReadonlyMap<string, number>;
-  /** Ids of the visuals whose redraw ended without drawing them again. */
   failed: ReadonlySet<string>;
-  /** The redraw of every visual while it runs. */
   progress: { done: number; total: number } | null;
   refreshAll: () => void;
   error: string | null;
@@ -46,7 +40,6 @@ export interface DiagramsState {
 const NO_VISUALS: Visual[] = [];
 const SIZES: VisualSize[] = ['S', 'M', 'L'];
 const WIDTHS: VisualWidth[] = [4, 6, 8, 12];
-// A visual pinned without a width spans half the grid.
 const VISUAL_SPAN: VisualWidth = 6;
 
 export function useDiagrams(projectId: string): DiagramsState {
@@ -88,7 +81,6 @@ export function useDiagrams(projectId: string): DiagramsState {
 const sameOrder = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
 
-/** The section's controls: redraw every visual and edit the layout, or finish editing. */
 function DiagramsTools({ diagrams, empty }: { diagrams: DiagramsState; empty: boolean }) {
   if (diagrams.editing)
     return (
@@ -136,7 +128,6 @@ function DiagramsTools({ diagrams, empty }: { diagrams: DiagramsState; empty: bo
   );
 }
 
-/** The pinned visuals in pinned order on 12 columns; while editing each can move, resize or leave. */
 export function DiagramsGrid({
   projectId,
   diagrams,
@@ -145,14 +136,12 @@ export function DiagramsGrid({
   diagrams: DiagramsState;
 }) {
   const { editing } = diagrams;
-  // The pinned order sent last, shown until the read returns it.
   const [arranging, setArranging] = useState<readonly string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const grips = useRef(new Map<string, HTMLButtonElement>());
   const refocus = useRef<string | null>(null);
   const headingId = useId();
-  // A card moved from the keyboard keeps the focus on its handle.
   useEffect(() => {
     if (refocus.current) grips.current.get(refocus.current)?.focus();
     refocus.current = null;
@@ -331,7 +320,6 @@ export function DiagramsGrid({
   );
 }
 
-/** The memory's diagrams tab: the visuals agents drew and the user pinned. */
 export function DiagramsPage({ projectId }: { projectId: string }) {
   const diagrams = useDiagrams(projectId);
   return <DiagramsGrid projectId={projectId} diagrams={diagrams} />;

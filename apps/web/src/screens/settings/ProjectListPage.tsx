@@ -39,7 +39,6 @@ const SETTING_NAME: Record<ProjectSettingKey, () => string> = {
   session_defaults: () => t({ id: 'settings.pages.defaults', defaultMessage: 'Default model' }),
 };
 
-/** What a project sets itself for one setting, in a few words. */
 function ownText(key: ProjectSettingKey, value: ProjectSettingValues[ProjectSettingKey]): string {
   if (key === 'workflow_policy')
     return listText(
@@ -60,7 +59,6 @@ export const ownCount = (count: number) =>
     { count },
   );
 
-/** Every project with how many settings it sets itself; a project opens its own page. */
 export function ProjectListPage() {
   const detail = useSettingsView((s) => s.detail);
   const setDetail = useSettingsView((s) => s.setDetail);
@@ -99,7 +97,6 @@ export function ProjectListPage() {
   );
 }
 
-/** One project's own page: the settings it sets itself, then its gates, worktrees, budget, extensions and environment. */
 function ProjectDetail({ project }: { project: Project }) {
   const read = useProjectDefaults();
   const [busy, setBusy] = useState(false);
@@ -176,7 +173,6 @@ function ProjectDetail({ project }: { project: Project }) {
 }
 
 export function ProjectEnvironment({ project }: { project: Project }) {
-  // from: the project revision the rows were numbered at; draftOf numbers them afresh.
   const [edit, setEdit] = useState<{
     name: string;
     draft: EnvironmentDraft;
@@ -185,7 +181,6 @@ export function ProjectEnvironment({ project }: { project: Project }) {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [saving, setSaving] = useState(false);
   const sending = useRef(false);
-  // Keep the submitted edit until the board catches up; edits made meanwhile stay drafts.
   const [savedAt, setSavedAt] = useState<{ revision: number; edit: typeof edit } | null>(null);
 
   useEffect(() => {
@@ -260,7 +255,6 @@ export function ProjectEnvironment({ project }: { project: Project }) {
           />
         </div>
         <div data-setting-id="project.variables">
-          {/* Row ids name other rows once renumbered, so values shown before stay hidden. */}
           <VariableFields
             key={current.from}
             value={current.draft.env}
@@ -273,7 +267,6 @@ export function ProjectEnvironment({ project }: { project: Project }) {
   );
 }
 
-/** Removes the project from Pantheon once confirmed, then closes the settings; its folders stay on disk. */
 export function RemoveProject({ project }: { project: Project }) {
   const close = useSettingsView((s) => s.close);
   const [open, setOpen] = useState(false);

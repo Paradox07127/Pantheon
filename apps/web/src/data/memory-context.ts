@@ -10,13 +10,11 @@ import { useFocusTick, useRefetchTick } from './workbench-sessions';
 
 export type { MemoryContext, MemoryDirectory };
 
-/** One row of `memory.recent`, newest first. */
 export interface MemoryRecentItem {
   at: number;
   kind: 'proposed' | 'committed' | 'archived' | 'restored' | 'retraction_undone';
   memory_id: string;
   memory_kind: MemoryRecord['kind'];
-  /** Why the record is archived now, on a record that is. */
   reason?: NonNullable<MemoryRecord['reason']>;
   key: string;
   title: string;
@@ -28,11 +26,9 @@ export interface ContextError {
   message: string;
 }
 
-/** What a `memory_budget_exceeded` refusal of `memory.commit` carries; the bytes are absent when its details did not come through. */
 export interface BudgetRefusal {
   used_bytes?: number;
   limit_bytes?: number;
-  /** The largest confirmed decisions, largest first. */
   largest_records: { id: string; title: string; bytes: number }[];
 }
 
@@ -41,7 +37,6 @@ export const budgetRefusal = (error: { code: string }): BudgetRefusal => ({
   ...(error as { details?: Partial<BudgetRefusal> }).details,
 });
 
-/** How many of one kind wait for the user, and when the oldest of them arrived. */
 export interface Waiting {
   count: number;
   oldest: number | null;
@@ -52,7 +47,6 @@ async function readContext(project_id: string): Promise<BridgeResult<MemoryConte
   return result as BridgeResult<MemoryContext>;
 }
 
-/** What agents of the project get now, read again when the project's events move or the stream comes back. */
 export function useMemoryContext(projectId: string) {
   const sequence = useBoard(
     (s) =>
@@ -60,7 +54,6 @@ export function useMemoryContext(projectId: string) {
       0,
   );
   const live = useBoard((s) => s.status.state === 'live');
-  // Counts the times the stream went live, so a disconnect alone reads nothing.
   const reconnects = useRef({ live, count: 0 });
   if (reconnects.current.live !== live)
     reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
@@ -102,7 +95,6 @@ export function useMemoryContext(projectId: string) {
 export const useMemoryRecent = (projectId: string, limit = 5) =>
   useMemoryQuery<{ items: MemoryRecentItem[] }>('memory.recent', projectId, { limit });
 
-/** The project's memory drafts, oldest included; the directory reads at most 50 per page. */
 export const useMemoryDrafts = (projectId: string) =>
   useMemoryQuery<MemoryDirectory>('memory.read', projectId, { state: 'draft', limit: 50 });
 

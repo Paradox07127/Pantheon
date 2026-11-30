@@ -1,4 +1,3 @@
-/* The dialog that records a memory or rewrites one. */
 .mnw-dlg {
   width: min(560px, calc(100vw - 96px));
   overflow: hidden;

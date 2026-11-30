@@ -2,31 +2,23 @@ import type { LandingRecord } from '@pantheon/domain';
 import type { PlanRevision } from '@pantheon/protocol';
 import { BREAK_SHARE, timeAxis } from '../../lib/time-axis';
 
-/** Quiet stretches shorter than this stay on the axis at their length. */
 const QUIET_MS = 6 * 3_600_000;
-/** The axis share each revision and landing keeps around itself before quiet stretches fold. */
 const EVENT_SHARE = 0.02;
-/** Milestones brought in closer than this share of the axis are named on one label. */
 const MILESTONE_GAP = 0.05;
 
 type SpanEnd = { at: number; kind: 'removed' | 'dropped' };
 
 export interface TimelineRow {
   id: string;
-  /** Its title in the newest revision that has it. */
   title: string;
-  /** Each stretch it was in the plan and not dropped, oldest first; x1 and x2 are axis shares. */
   spans: { added: number; ended: SpanEnd | null; x1: number; x2: number }[];
-  /** How its last span ended; null while it is in the plan. */
   ended: SpanEnd | null;
   landings: { at: number; x: number; state: LandingRecord['state'] }[];
 }
 
 export interface PlanTimeline {
   rows: TimelineRow[];
-  /** A line where milestones first appear, with their newest titles. */
   milestones: { revision: number; at: number; x: number; titles: string[] }[];
-  /** Revisions that removed or moved items; titles as the revision before had them. */
   replans: {
     revision: number;
     at: number;
@@ -34,13 +26,10 @@ export interface PlanTimeline {
     removed: string[];
     moved: { title: string; from: string | null; to: string | null }[];
   }[];
-  /** Folded quiet stretches, as shares of the axis. */
   breaks: { x: number; width: number }[];
-  /** The axis start, the end of each fold and the axis end. */
   ticks: { at: number; x: number }[];
 }
 
-/** Milestone names, close ones joined on one label at the first one's place. */
 export function milestoneLabels(milestones: PlanTimeline['milestones']) {
   const labels: { x: number; titles: string[] }[] = [];
   for (const m of milestones) {
@@ -51,12 +40,6 @@ export function milestoneLabels(milestones: PlanTimeline['milestones']) {
   return labels;
 }
 
-/**
- * The plan over time: a row per item from the revision that added it to the one that removed or
- * dropped it, a mark per landing of a session the item named in the revision in force when it
- * ended, and the revisions that brought milestones in or replanned. The axis runs from the first
- * revision to `now`.
- */
 export function planTimeline(
   revisions: readonly PlanRevision[],
   landings: readonly LandingRecord[],

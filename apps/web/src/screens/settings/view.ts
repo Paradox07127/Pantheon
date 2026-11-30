@@ -23,13 +23,11 @@ export type SettingsPage =
   | 'extensions'
   | 'projects';
 
-/** The navigation's page for a page; a part of one project's page is on the projects page. */
 export const navPage = (page: SettingsPage): SettingsPage =>
   SETTINGS_PAGES.find((p) => p.key === page)?.group === 'project' ? 'projects' : page;
 
 export type SettingsSection = 'general' | 'models' | 'project' | 'connections' | 'data';
 
-/** The navigation's groups in order, each with its name. */
 export const SETTINGS_SECTIONS: { key: SettingsSection; label: string }[] = [
   {
     key: 'general',
@@ -63,8 +61,6 @@ export const SETTINGS_SECTIONS: { key: SettingsSection; label: string }[] = [
   },
 ];
 
-/** The settings pages in navigation order, each in its navigation group and with its scope: this computer, every project, or a part of one project's page, which the navigation does not list. */
-// Labels are getters, so each is read in the language loaded by then.
 export const SETTINGS_PAGES: {
   key: SettingsPage;
   label: string;
@@ -225,10 +221,8 @@ export const SETTINGS_PAGES: {
   },
 ];
 
-/** State the settings dialog shares with its pages and its header. */
 interface SettingsView {
   open: boolean;
-  /** The project the projects page shows; null lists them all. */
   detail: string | null;
   setDetail: (detail: string | null) => void;
   close: () => void;
@@ -236,7 +230,6 @@ interface SettingsView {
   setRuntime: (runtime: Runtime) => void;
   page: SettingsPage;
   setPage: (page: SettingsPage) => void;
-  /** The navigation's search text. */
   query: string;
   setQuery: (query: string) => void;
 }
@@ -249,7 +242,6 @@ export const useSettingsView = create<SettingsView>((set) => ({
   runtime: RUNTIMES[0]!,
   setRuntime: (runtime) => set({ runtime }),
   page: 'general',
-  // Choosing the projects page lists them all; a part of one project is opened by setting detail after.
   setPage: (page) => set(page === 'projects' ? { page, detail: null } : { page }),
   query: '',
   setQuery: (query) => set({ query }),

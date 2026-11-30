@@ -29,14 +29,9 @@ export const DEFAULT_WORKFLOW_POLICY: PolicySettings = {
   max_spawned: SPAWNED_SESSION_LIMIT,
 };
 
-/** The settings a project follows from the global values unless it sets them itself. */
 const INHERITED = workflowPolicyParams;
 const SETTINGS: (keyof PolicySettings)[] = [...INHERITED, 'project_budget', 'main_agent_commands'];
 
-/**
- * The settings the stored policy sets itself; one stored before global values sets each it holds.
- * A setting no longer in use is left out, and a stored `handback` reads as `stop`.
- */
 export function ownPolicySettings(stored: WorkflowPolicy | undefined): Partial<PolicySettings> {
   if (!stored) return {};
   return Object.fromEntries(
@@ -49,7 +44,6 @@ export function ownPolicySettings(stored: WorkflowPolicy | undefined): Partial<P
 const readSetting = (param: InheritedParam, value: unknown) =>
   param === 'gate_on_fail' && value === 'handback' ? 'stop' : value;
 
-/** The built-in defaults under the global values, which a project follows where it sets nothing. */
 export function inheritedPolicy(ctx: ControlContext): PolicySettings {
   return {
     ...structuredClone(DEFAULT_WORKFLOW_POLICY),
@@ -57,7 +51,6 @@ export function inheritedPolicy(ctx: ControlContext): PolicySettings {
   };
 }
 
-/** The project's own settings over the inherited ones, at version 0 when it has no stored policy. */
 export function workflowPolicy(ctx: ControlContext, projectId: string): WorkflowPolicy {
   const stored = ctx.store.get<WorkflowPolicy>('workflow_policies', projectId);
   const settings = { ...inheritedPolicy(ctx), ...ownPolicySettings(stored) };
@@ -81,7 +74,6 @@ export const ownParams = (ctx: ControlContext, projectId: string) =>
     ownPolicySettings(ctx.store.get<WorkflowPolicy>('workflow_policies', projectId)),
   ) as InheritedParam[];
 
-/** Settings whose value, or whether the project sets them itself, differs between the two. */
 function changedParams(
   current: WorkflowPolicy,
   next: WorkflowPolicy,
@@ -95,7 +87,6 @@ function changedParams(
   );
 }
 
-/** The runtime catalog includes supported runtimes that are currently uninstalled. */
 export function checkPolicyDefaults(settings: {
   runtime_parallel?: Record<string, number> | null;
 }): void {
@@ -117,7 +108,6 @@ function checkPolicy(policy: WorkflowPolicy): void {
   );
 }
 
-/** What the project spent of its budget, and when it reached it; undefined without a budget. */
 export function projectBudgetUse(
   ctx: ControlContext,
   projectId: string,
@@ -138,7 +128,6 @@ export function projectBudgetUse(
   };
 }
 
-/** True once the project's ended turns spent its whole budget. */
 export function projectOverBudget(ctx: ControlContext, projectId: string): boolean {
   return projectBudgetUse(ctx, projectId)?.reached_at !== undefined;
 }
@@ -152,7 +141,6 @@ function writePolicy(
   commandId?: string,
 ): WorkflowPolicy {
   const old = ctx.store.get<WorkflowPolicy>('workflow_policies', current.project_id);
-  // Stored settings outside overridden only record what the project followed when written.
   const value = {
     ...next,
     overridden,
@@ -179,7 +167,6 @@ function writePolicy(
   return stored;
 }
 
-/** Drops the project's own settings and budget, or only the named setting, so it follows the global values. */
 export function clearPolicyOverrides(
   ctx: ControlContext,
   projectId: string,
@@ -204,7 +191,6 @@ export function clearPolicyOverrides(
   return writePolicy(ctx, current, next, overridden, changed, commandId);
 }
 
-/** Records each setting the global values changed, for the projects that follow them. */
 export function writeGlobalPolicyChanges(
   ctx: ControlContext,
   before: PolicySettings,
@@ -256,7 +242,6 @@ export const workflowPolicyHandlers: Handlers = {
     }
     if (main_agent_commands !== undefined) next.main_agent_commands = main_agent_commands;
     const overridden = [...overrides];
-    // A changed budget keeps counting from when the first one was set.
     if (project_budget === null) delete next.project_budget;
     else if (project_budget)
       next.project_budget = {

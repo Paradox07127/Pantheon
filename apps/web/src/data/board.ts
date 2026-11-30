@@ -9,7 +9,6 @@ declare global {
 }
 
 interface BoardState extends SyncView {
-  /** browser makes this window answer the sessions' browser tool calls. */
   start: (project_id?: string, browser?: (request: BrowserRequest) => void) => void;
   stop: () => void;
   refresh: () => void;

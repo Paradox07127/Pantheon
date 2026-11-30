@@ -7,7 +7,6 @@ import { revealSetting } from './settings-jump';
 import { allProjects, thisComputer } from './SettingsNav';
 import { SETTINGS_PAGES, useSettingsView, type SettingsPage } from './view';
 
-/** The page's groups in order, each with the first setting it holds; a setting outside a section is its own group. */
 function pageGroups(page: SettingsPage): { label: Message; id: string }[] {
   const groups = new Map<string, { label: Message; id: string }>();
   for (const record of SETTINGS_INDEX) {
@@ -18,7 +17,6 @@ function pageGroups(page: SettingsPage): { label: Message; id: string }[] {
   return [...groups.values()];
 }
 
-/** The bar over a settings page: its name and scope (or the search's while one is typed), a jump to each of its groups, its tools and the close. */
 export function CategoryHeader({
   page,
   scope,
@@ -26,11 +24,8 @@ export function CategoryHeader({
   end,
 }: {
   page: SettingsPage;
-  /** The scope chip's text instead of the page group's. */
   scope?: string;
-  /** A marker after the scope. */
   tools?: ReactNode;
-  /** The page's own controls at the header's end, before the close. */
   end?: ReactNode;
 }) {
   const { label, group } = SETTINGS_PAGES.find((p) => p.key === page)!;

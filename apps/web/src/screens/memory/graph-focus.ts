@@ -6,12 +6,10 @@ export type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 
 export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 2;
-/** The zoom buttons move between multiples of a tenth. */
 const STEPS = 10;
 
 const clamp = (zoom: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
 
-/** The nodes within `depth` links of the selected one, either way along a link, itself included. */
 export function graphNear(
   edges: readonly Pick<GraphEdge, 'from' | 'to'>[],
   selected: string,
@@ -38,7 +36,6 @@ export function graphNear(
 const count = (layout: GraphLayout, kind: GraphEdge['kind'], end?: 'from' | 'to', id?: string) =>
   layout.edges.filter((e) => e.kind === kind && (!end || e[end] === id)).length;
 
-/** One sentence that tells a screen reader what the drawing shows. */
 export function graphSummary(
   layout: GraphLayout,
   selected: string | null,
@@ -98,10 +95,6 @@ export function graphSummary(
   );
 }
 
-/**
- * The node nearest to `from` on screen in the arrow's direction; sideways distance counts double,
- * so the walk keeps to rows and columns.
- */
 export function nextNode(layout: GraphLayout, from: string, key: ArrowKey): string | null {
   const centre = (n: GraphLayout['nodes'][number]) => [n.x + n.w / 2, n.y + n.h / 2] as const;
   const start = layout.nodes.find((n) => n.id === from);
@@ -125,7 +118,6 @@ export function nextNode(layout: GraphLayout, from: string, key: ArrowKey): stri
   return best?.id ?? null;
 }
 
-/** The zoom at which the whole drawing fits the viewport, at most its own size, even under ZOOM_MIN. */
 export function fitZoom(layout: GraphLayout, viewport: { width: number; height: number }): number {
   return Math.min(
     1,
@@ -134,7 +126,6 @@ export function fitZoom(layout: GraphLayout, viewport: { width: number; height: 
   );
 }
 
-/** The next tenth up or down from `zoom`, within the zoom limits. */
 export function stepZoom(zoom: number, by: 1 | -1): number {
   const at = zoom * STEPS;
   return clamp((by > 0 ? Math.floor(at + 1e-6) + 1 : Math.ceil(at - 1e-6) - 1) / STEPS);

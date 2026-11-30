@@ -21,19 +21,15 @@ export type MemoryTab = 'overview' | 'entries' | 'diagrams' | 'graph';
 
 export type Theme = 'light' | 'dark' | 'system';
 
-/** One of the two panes of sessions side by side. */
 export type SplitPane = 'left' | 'right';
 
-/** A screen that belongs to one project. */
 export type ProjectScreen = Exclude<Screen, 'projects'>;
 
-/** Where the viewer last was in one project. */
 interface ProjectPlace {
   screen: ProjectScreen;
   sessionId: string | null;
 }
 
-/** One step of back and forward. */
 interface ShellLocation {
   projectId: string | null;
   screen: Screen;
@@ -41,12 +37,10 @@ interface ShellLocation {
 }
 
 const THEME_KEY = 'pantheon.theme';
-// Project id → ProjectPlace.
 const PLACES_KEY = 'pantheon.projectPlaces';
 const HISTORY_LIMIT = 50;
 const PROJECT_SCREENS: readonly string[] = ['sessions', 'project', 'changes', 'trace', 'memory'];
 
-/** The stored theme; anything unreadable follows the system. */
 export function readTheme(storage?: Pick<Storage, 'getItem'>): Theme {
   try {
     const value = (storage ?? localStorage).getItem(THEME_KEY);
@@ -61,7 +55,6 @@ export function resolveTheme(theme: Theme, prefersDark: boolean): 'light' | 'dar
   return prefersDark ? 'dark' : 'light';
 }
 
-/** The sessions when a project was chosen before, else the project picker. */
 export function startScreen(storedProjectId: string | null): Screen {
   return storedProjectId ? 'sessions' : 'projects';
 }
@@ -75,7 +68,6 @@ function readPlaces(): Record<string, ProjectPlace> {
   }
 }
 
-/** The project's remembered place; the sessions screen when there is none. */
 function readPlace(projectId: string): ProjectPlace {
   const place = readPlaces()[projectId];
   const sessionId = typeof place?.sessionId === 'string' ? place.sessionId : null;
@@ -88,85 +80,54 @@ function readPlace(projectId: string): ProjectPlace {
 function writePlace(projectId: string, place: ProjectPlace) {
   try {
     localStorage.setItem(PLACES_KEY, JSON.stringify({ ...readPlaces(), [projectId]: place }));
-  } catch {
-    // The switch then lands on the sessions, as with no memory.
-  }
+  } catch {}
 }
 
 export interface ShellState {
   screen: Screen;
   theme: Theme;
-  // The Sessions screen's session: null follows the first open session, '' is the new-session composer.
   sessionId: string | null;
-  // The session shown while sessionId is null; it stays shown while its group is unfolded.
   followed: string | null;
-  // sessionId came from project memory or history and was not yet checked against the list.
   sessionRestored: boolean;
-  // The side panel tab to show first for sessionId; null keeps the default tab.
   sessionTab: PanelTab | null;
-  // The gate run the checks tab shows first for sessionId; null shows the newest.
   sessionRun: string | null;
-  // The session list group to unfold and scroll to; null when none was asked for.
   sessionGroup: SessionGroupKey | null;
-  // Counts openings, so opening the same session or the composer again still moves to it.
   sessionOpened: number;
-  // The session ⌘⌥R asked to rename: the thread header renames the shown one, its row any other.
   renaming: string | null;
-  // The session shown in a right pane beside sessionId's, of the same project; null shows one.
   splitId: string | null;
-  // The pane the keys act on; the left one while there is one pane.
   splitPane: SplitPane;
-  // Shows the session beside the shown one; nothing while no session or that one is shown.
   openSplit: (sessionId: string) => void;
-  // Closing the left pane leaves the right one's session as the only one.
   closeSplit: (pane: SplitPane) => void;
   focusPane: (pane: SplitPane) => void;
-  // Places for back and forward, oldest first; historyIndex is the one shown.
   history: ShellLocation[];
   historyIndex: number;
-  // The tab the trace and memory pages show; other pages set them before switching there.
   traceTab: TraceTab;
   memoryTab: MemoryTab;
-  // Per project, the last discard the changes screen's local tab offers to undo; at is Unix milliseconds.
   lastDiscard: Record<string, { undoId: string; title: string; toast: string; at: number }>;
-  // Per project, the plan list's edits not yet sent to the main agent; present while the list is in edit.
   planDrafts: Record<string, PlanDraft>;
-  // Per project, the items the last edits sent to the main agent named.
   planPending: Record<string, PlanPending>;
-  // Per project, whether the plan list's edits are on their way to the main agent.
   planSending: Record<string, true>;
-  // Per project, why the last send of the plan list's edits failed; cleared by another send or a discard.
   planErrors: Record<string, string>;
-  // The one session the trace's runs tab shows; null shows them all.
   runsSession: string | null;
   runsView: 'now' | 'history';
-  // Opens the trace's runs tab on the session, or on every session for null.
   showRuns: (sessionId: string | null) => void;
   setTraceTab: (tab: TraceTab) => void;
   setMemoryTab: (tab: MemoryTab) => void;
   setScreen: (screen: Screen) => void;
-  // The current project's sessions; opening a project lands here.
   openSessions: () => void;
   openSession: (sessionId: string, tab?: PanelTab, runId?: string) => void;
   openSessionGroup: (group: SessionGroupKey) => void;
   startNewSession: () => void;
   followFirstSession: () => void;
   follow: (sessionId: string | null) => void;
-  // null opens the app settings, or the only project's when there is exactly one.
   openSettings: (projectId: string | null) => void;
-  // Makes the project current and returns to where the viewer was in it.
   openProject: (projectId: string) => void;
-  // Makes the project current and opens one of its sessions, in one switch.
   openProjectSession: (projectId: string, sessionId: string) => void;
-  // Makes the project current and opens its sessions, in one switch.
   openProjectSessions: (projectId: string) => void;
-  // Makes the project current and opens one tab of its memory, in one switch.
   openProjectMemory: (projectId: string, tab: MemoryTab) => void;
-  // Makes the project current and opens the trace's list of what was approved for the user.
   openProjectApproved: (projectId: string) => void;
   back: () => void;
   forward: () => void;
-  // Drops a restored session the project's list no longer has.
   checkRestoredSession: (sessionIds: readonly string[]) => void;
   setTheme: (theme: Theme) => void;
   renameSession: (sessionId: string | null) => void;
@@ -177,13 +138,11 @@ type ShellPatch = Partial<ShellState> | ((state: ShellState) => Partial<ShellSta
 const sameLocation = (a: ShellLocation | undefined, b: ShellLocation) =>
   a?.projectId === b.projectId && a.screen === b.screen && a.sessionId === b.sessionId;
 
-// The project App shows: the stored one, or the only project when none is stored.
 function shownProjectId(): string | null {
   const stored = useCurrentProject.getState().projectId;
   return currentProject(useBoard.getState().board, stored)?.id ?? stored;
 }
 
-// Remembers the place in its project and, unless it came from history, adds it to history.
 function arrive(fromHistory: boolean) {
   const s = useShell.getState();
   const here: ShellLocation = {
@@ -191,28 +150,23 @@ function arrive(fromHistory: boolean) {
     screen: s.screen,
     sessionId: s.sessionId,
   };
-  // The places are the main window's; a window of one project leaves them.
   if (here.screen !== 'projects' && here.projectId && !windowProjectId())
     writePlace(here.projectId, {
       screen: here.screen,
       sessionId: here.sessionId,
     });
   if (fromHistory || sameLocation(s.history[s.historyIndex], here)) return;
-  // A session window steps only between the sessions opened in it.
   if (shownWindow().kind === 'session' && (here.screen !== 'sessions' || !here.sessionId)) return;
   const history = [...s.history.slice(0, s.historyIndex + 1), here].slice(-HISTORY_LIMIT);
   useShell.setState({ history, historyIndex: history.length - 1 });
 }
 
-// Every screen switch goes through here.
 function navigate(patch: ShellPatch, projectId: string | null = null, fromHistory = false) {
   const fixed = windowProjectId();
   if (fixed && projectId && projectId !== fixed) {
-    // A window of one project shows another project in the main window.
     const { sessionId } = typeof patch === 'function' ? patch(useShell.getState()) : patch;
     void window.pantheon?.showInMainWindow({
       project_id: projectId,
-      // '' asks for the new-session composer, so only an absent session is left out.
       ...(typeof sessionId === 'string' ? { session_id: sessionId } : {}),
     });
     return;
@@ -245,7 +199,6 @@ function step(by: number) {
   navigate({ ...restore(location), historyIndex: to }, location.projectId, true);
 }
 
-// The main window opens on the place last left in its project; other windows on their own start.
 async function startLocation(): Promise<ShellLocation> {
   const shown = shownWindow();
   if (shown.kind === 'session')
@@ -260,7 +213,6 @@ async function startLocation(): Promise<ShellLocation> {
   if (!projectId || kind !== 'main' || !readPlaces()[projectId]) return fresh;
   const place = readPlace(projectId);
   if (place.screen !== 'sessions' || !place.sessionId) return { projectId, ...place };
-  // A session deleted or archived since, or a list that cannot be read, opens the sessions instead.
   const result = await readQuery('session.list', { project_id: projectId });
   const sessions =
     result.ok && Array.isArray(result.value) ? (result.value as WorkbenchSession[]) : null;
@@ -270,7 +222,6 @@ async function startLocation(): Promise<ShellLocation> {
     : fresh;
 }
 
-// The first frame waits for the start place, so it already shows that place.
 const start = await startLocation();
 
 export const useShell = create<ShellState>((set) => ({
@@ -278,7 +229,6 @@ export const useShell = create<ShellState>((set) => ({
   theme: readTheme(),
   sessionId: start.sessionId,
   followed: null,
-  // Only a session on the sessions page was checked against the list.
   sessionRestored: start.screen !== 'sessions' && !!start.sessionId,
   sessionTab: null,
   sessionRun: null,
@@ -345,14 +295,11 @@ export const useShell = create<ShellState>((set) => ({
       sessionRestored: false,
       sessionOpened: s.sessionOpened + 1,
     })),
-  // With two panes the right one's session stays as the only one.
   followFirstSession: () =>
     set((s) => ({ sessionId: s.splitId, sessionRestored: false, ...ONE_PANE })),
   follow: (followed) => set((s) => (s.followed === followed ? s : { followed })),
-  // The settings open as a dialog over the current screen, outside history, the same whichever project is current.
   openSettings: (projectId) =>
     useSettingsView.setState((v) => {
-      // Only the default page yields to the project's; openSettingsPage has set any other page before this call.
       const page = projectId && v.page === 'general' ? 'projects' : v.page;
       return {
         open: true,
@@ -422,9 +369,7 @@ export const useShell = create<ShellState>((set) => ({
   setTheme: (theme) => {
     try {
       localStorage.setItem(THEME_KEY, theme);
-    } catch {
-      // The choice still applies for this session.
-    }
+    } catch {}
     set({ theme });
   },
   renameSession: (renaming) => set({ renaming }),
@@ -450,12 +395,10 @@ export const useShell = create<ShellState>((set) => ({
   focusPane: (splitPane) => set((s) => (s.splitPane === splitPane ? s : { splitPane })),
 }));
 
-// Sessions side by side are of one project and two sessions; the runs tab's session is of one project too.
 useCurrentProject.subscribe((now, before) => {
   if (now.projectId !== before.projectId) useShell.setState({ ...ONE_PANE, runsSession: null });
 });
 
-// Another window stored a theme: this one follows it.
 if (typeof window !== 'undefined')
   window.addEventListener('storage', (e) => {
     if (e.key === THEME_KEY) useShell.setState({ theme: readTheme({ getItem: () => e.newValue }) });

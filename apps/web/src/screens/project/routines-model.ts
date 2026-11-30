@@ -7,7 +7,6 @@ export type { RoutineInput };
 const MINUTE = 60_000;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** The form's fields, as typed. */
 export interface RoutineDraft {
   name: string;
   prompt: string;
@@ -24,7 +23,6 @@ export interface RoutineDraft {
 
 export type DraftField = 'name' | 'prompt' | 'every' | 'at' | 'from' | 'to' | 'argv' | 'timeout';
 
-/** The draft of a new routine, or of the saved one being edited. */
 export function draftOf(routine: RoutineInput | null): RoutineDraft {
   return {
     name: routine?.name ?? '',
@@ -44,7 +42,6 @@ export function draftOf(routine: RoutineInput | null): RoutineDraft {
   };
 }
 
-// The daemon puts the routine's last wake, or its save time, in place of {since}; jq fails on an empty list, so no new issue wakes no one.
 const GITHUB_ISSUES_ARGV = [
   'gh',
   'issue',
@@ -64,7 +61,6 @@ const GITHUB_ISSUES_ARGV = [
 export const githubIssuesName = () =>
   t({ id: 'project.routines.githubName', defaultMessage: 'My GitHub issues' });
 
-/** The draft of a routine that looks at the open issues involving the user every 30 minutes. */
 export function githubIssuesDraft(): RoutineDraft {
   return {
     ...draftOf(null),
@@ -78,7 +74,6 @@ export function githubIssuesDraft(): RoutineDraft {
   };
 }
 
-/** One argument per line, as typed; only the empty line after a final newline is dropped. */
 const argvOf = (text: string): string[] => {
   const lines = text.split('\n');
   if (lines.at(-1) === '') lines.pop();
@@ -88,7 +83,6 @@ const argvOf = (text: string): string[] => {
 const wholeIn = (text: string, min: number, max: number) =>
   /^\d+$/.test(text) && Number(text) >= min && Number(text) <= max;
 
-/** The fields the daemon would refuse, checked against the same rules it applies. */
 export function problemsOf(draft: RoutineDraft): Set<DraftField> {
   const problems = new Set<DraftField>();
   if (!/\S/.test(draft.name)) problems.add('name');
@@ -101,14 +95,12 @@ export function problemsOf(draft: RoutineDraft): Set<DraftField> {
     if (!CLOCK.test(draft.to) || draft.to === draft.from) problems.add('to');
   }
   if (draft.precheck) {
-    // A blank program would only fail when the precheck runs.
     if (!/\S/.test(argvOf(draft.argv)[0] ?? '')) problems.add('argv');
     if (draft.timeout !== '' && !wholeIn(draft.timeout, 1, 3600)) problems.add('timeout');
   }
   return problems;
 }
 
-/** The routine a valid draft saves; an edit keeps the routine's id, and its arguments while their box is untouched. */
 export function inputOf(
   draft: RoutineDraft,
   id: string | undefined,
@@ -133,7 +125,6 @@ export function inputOf(
   return input;
 }
 
-/** The saved routine as `project.routine.save` takes it, without the read's own fields. */
 export function savedInput(routine: Routine): RoutineInput {
   const { next_at: _next, state: _state, last_run: _last, ...input } = routine;
   return input;
@@ -160,7 +151,6 @@ export function scheduleText(routine: RoutineInput): string {
   );
 }
 
-/** Whether and when the routine wakes the resident next. */
 export function stateText(routine: Routine, now: number): string | null {
   switch (routine.state) {
     case 'paused':
@@ -185,7 +175,6 @@ export function stateText(routine: Routine, now: number): string | null {
   }
 }
 
-/** The outcome of the last run; its age is shown beside it. */
 export function runText(run: NonNullable<Routine['last_run']>): string {
   if (run.outcome === 'woken') return t({ id: 'project.routines.woken', defaultMessage: 'Woken' });
   switch (run.reason) {

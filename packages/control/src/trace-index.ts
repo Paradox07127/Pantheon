@@ -18,25 +18,18 @@ const PARSER_VERSION = 8;
 const HEAD_BYTES = 4096;
 const CHUNK_BYTES = 4 * 1024 * 1024;
 const UNASSIGNED = 'unassigned';
-// Files handled between yields to the event loop.
 const YIELD_FILES = 200;
 
 interface TraceIndexOptions {
-  /** Cache file, for example <data directory>/trace-cache.sqlite. */
   file: string;
-  /** Claude configuration directories, each holding projects/. */
   claudeHomes: string[];
-  /** Codex homes, each holding sessions/. */
   codexHomes: string[];
-  /** Managed native history: <dir>/<project>/claude is a Claude home, <dir>/<project>/codex a Codex home. */
   nativeSessionsDir?: string;
 }
 export interface TraceProject {
   id: string;
   roots: string[];
-  /** Paths of registered workspaces. */
   workspaces: string[];
-  /** Pantheon sessions. */
   sessions: { session_id: string; runtime: string; native_id: string }[];
 }
 
@@ -56,7 +49,6 @@ interface FileRow {
   state: string | null;
   title: string | null;
 }
-/** The columns a scan reads for every file; the reducer state is read only for a file that changed. */
 type KnownRow = Pick<
   FileRow,
   'path' | 'dev' | 'ino' | 'size' | 'mtime' | 'offset' | 'meta' | 'lane_key'
@@ -126,7 +118,6 @@ async function entries(dir: string) {
   }
 }
 
-// The runtimes whose native transcripts are read; a lane of any other runtime has no native spans.
 const REDUCERS = new Map<string, (meta: TraceMeta) => TraceReducer>([
   [
     'claude',
@@ -145,7 +136,6 @@ function reducerOf(meta: TraceMeta): TraceReducer | undefined {
   return REDUCERS.get(meta.runtime)?.(meta);
 }
 
-/** A disposable cache of spans read from native Claude and Codex transcripts. */
 export class TraceIndex {
   readonly epoch: string;
   private readonly db: DatabaseSync;
@@ -154,9 +144,7 @@ export class TraceIndex {
   private changes = 0;
   private finished:
     { at: number; progress: { done_files: number; total_files: number } } | undefined;
-  /** The projects the unassigned files were last placed against. */
   private placedFor: string | undefined;
-  /** Size and mtime of each file whose last probe found no metadata row. */
   private readonly pendingProbes = new Map<string, string>();
 
   constructor(private readonly options: TraceIndexOptions) {
@@ -171,18 +159,15 @@ export class TraceIndex {
     this.epoch = opened.epoch;
   }
 
-  /** Counts the changes indexed since this index was opened. */
   get revision(): number {
     return this.changes;
   }
 
-  /** When the last scan finished, and its progress. */
   get lastScan():
     { at: number; progress: { done_files: number; total_files: number } } | undefined {
     return this.finished;
   }
 
-  /** Discovers files and ingests them for at most budgetMs, stopping before the next chunk. */
   scan(
     projects: TraceProject[],
     budgetMs: number,
@@ -192,7 +177,6 @@ export class TraceIndex {
     return run;
   }
 
-  /** The lanes of a project with their spans, ordered by the earliest span start; from and to keep the spans starting between them, laneKey keeps that lane. */
   lanes(
     projectId: string,
     from?: number,
@@ -206,7 +190,6 @@ export class TraceIndex {
     return this.readLanes(projectId, from, to, { limit, laneKey });
   }
 
-  /** Subagent calls per indexed lane, including zero for a transcript with no calls. */
   subagentCounts(projectId: string): Map<string, number> {
     const rows = this.db
       .prepare(
@@ -218,7 +201,6 @@ export class TraceIndex {
     return new Map(rows.map((row) => [row.lane_key, row.count]));
   }
 
-  /** Matches complete command lines from the cached reducer inputs, before their summaries were cut. */
   matchingCommands(projectId: string, command: string): Map<string, Set<string>> {
     const rows = this.db
       .prepare('SELECT lane_key, state FROM files WHERE project_id = ? AND state IS NOT NULL')
@@ -307,7 +289,6 @@ export class TraceIndex {
     };
   }
 
-  /** Full tool input retained by the native reducer, scoped to its project and lane. */
   toolInput(projectId: string, laneKey: string, spanId: string): unknown {
     const rows = this.db
       .prepare(
@@ -321,7 +302,6 @@ export class TraceIndex {
     }
   }
 
-  /** Reads only cached tool spans. No discovery, parser work or raw transcript reads. */
   runtimeTools(projectId: string, from: number, to: number, limit = 1024) {
     type Row = { lane_key: string; json: string; start: number };
     const read = (kindFilter: string, at = 's.start') =>
@@ -332,11 +312,9 @@ export class TraceIndex {
         ORDER BY ${at} DESC LIMIT ?`,
         )
         .all(projectId, from - 24 * 60 * 60 * 1000, to, limit + 1) as Row[];
-    // Separate queries retain the partial indexes for tools and compactions on historical caches.
     const rows = [
       ...read("s.json ->> '$.kind' IN ('tool', 'subagent')"),
       ...read("s.json ->> '$.kind' = 'compact'"),
-      // Spans the reducer could only time by their end.
       ...read(
         "s.start IS NULL AND s.json ->> '$.kind' IN ('tool', 'subagent', 'compact')",
         "s.json ->> '$.end'",
@@ -354,7 +332,6 @@ export class TraceIndex {
     };
   }
 
-  /** Discovered files outside every project, and line types the reducers skipped. */
   stats(): { unassigned: number; unknown: Record<string, number> } {
     const { count } = this.db
       .prepare('SELECT COUNT(*) AS count FROM files WHERE lane_key = ?')
@@ -374,7 +351,6 @@ export class TraceIndex {
     return { unassigned: count, unknown };
   }
 
-  /** Main transcripts outside every project, with the folder each was recorded in. */
   unassignedRecords(): { runtime: string; native_id: string; path: string; cwd: string }[] {
     return this.db
       .prepare(
@@ -383,7 +359,6 @@ export class TraceIndex {
       .all(UNASSIGNED) as { runtime: string; native_id: string; path: string; cwd: string }[];
   }
 
-  /** Main transcripts of a project's external lanes, newest first. */
   importable(projectId: string): {
     native_session_id: string;
     runtime: TraceMeta['runtime'];
@@ -422,7 +397,6 @@ export class TraceIndex {
     return sessions.sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''));
   }
 
-  /** Returns the transcripts of a deleted session to the external lanes they came from. */
   release(sessionId: string): void {
     this.transaction(() => {
       const { changes } = this.db
@@ -448,7 +422,6 @@ export class TraceIndex {
     const started = Date.now();
     const over = () => Date.now() - started >= budgetMs;
     const listed = await this.discover();
-    // A session may record its native id after its transcript was placed in an external lane.
     const external = this.db.prepare(
       "SELECT lane_key FROM files WHERE runtime = ? AND native_id = ? AND lane_key LIKE 'native:%'",
     );
@@ -475,14 +448,11 @@ export class TraceIndex {
           .all() as unknown as KnownRow[]
       ).map((row) => [row.path, row]),
     );
-    // An unassigned file is placed again only against changed projects or sessions.
     const fingerprint = JSON.stringify(projects),
       reassign = fingerprint !== this.placedFor;
     const metas: [string, TraceMeta][] = [];
-    // Files left unprobed once the budget is spent; they are not done.
     const deferred = new Set<string>();
     let probed = 0;
-    // A subagent file waits on its parent's lane, so parents are probed first.
     const sub = (file: string) => Number(path.basename(path.dirname(file)) === 'subagents');
     for (const [index, file] of [...listed].sort((a, b) => sub(a) - sub(b)).entries()) {
       if (index > 0 && index % YIELD_FILES === 0)
@@ -509,19 +479,15 @@ export class TraceIndex {
         if (meta !== 'pending') {
           this.pendingProbes.delete(file);
           metas.push([file, meta]);
-        }
-        // A subagent also waits on its .meta.json, which changes neither size nor mtime.
-        else if (!sub(file)) this.pendingProbes.set(file, stamp);
+        } else if (!sub(file)) this.pendingProbes.set(file, stamp);
       }
     }
-    // A subagent file follows its parent, so parents are placed first.
     metas.sort(([, a], [, b]) => Number(!!a.parent_native_id) - Number(!!b.parent_native_id));
     const upsert = this.db.prepare(
       `INSERT INTO files (path, runtime, native_id, meta, lane_key, project_id) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(path) DO UPDATE SET runtime = excluded.runtime, native_id = excluded.native_id, meta = excluded.meta, lane_key = excluded.lane_key, project_id = excluded.project_id`,
     );
     const lanes: (Lane | null)[] = [];
-    // Lanes placed by this scan, by runtime and native id, for subagents placed after their parents.
     const placed = new Map<string, Lane>();
     for (const [, meta] of metas) {
       const lane = await this.assign(meta, projects, placed);
@@ -746,8 +712,6 @@ export class TraceIndex {
         state = null;
       }
       if (offset >= size) return { finished: true, stopped: false };
-      // The stored json of each span by id, so a chunk writes only the spans it added or changed;
-      // null when the file's rows are rewritten.
       let stored: Map<string, string> | null = null;
       if (state !== null) {
         reducer.restore(JSON.parse(state));
@@ -758,18 +722,15 @@ export class TraceIndex {
         const chunk = Buffer.alloc(Math.min(length, size - offset));
         const { bytesRead } = await handle.read(chunk, 0, chunk.length, offset);
         const end = chunk.subarray(0, bytesRead).lastIndexOf(0x0a);
-        // A line longer than the chunk needs a longer read to reach its newline.
         if (end === -1 && offset + bytesRead < size) {
           length *= 2;
           continue;
         }
         length = CHUNK_BYTES;
-        // The text after the last newline is an unfinished line; it waits for the next scan.
         if (end === -1) break;
         for (const line of chunk.subarray(0, end).toString('utf8').split('\n'))
           if (line !== '') reducer.push(line);
         offset += end + 1;
-        // The last span of an id is the one kept.
         const spans = new Map(
           reducer
             .spans()

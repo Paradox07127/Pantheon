@@ -9,7 +9,6 @@ import { keyText } from '../../lib/shortcuts';
 import { tellState } from '../changes/tell-model';
 import { sessionRow } from '../sessions/model';
 
-/** A message to the main agent: sent while it is idle, steered into its running turn; ⌘↵ sends. */
 export function ConductorComposer({ main }: { main: WorkbenchSession }) {
   const target = useBoard((s) => s.board?.sessions.find((x) => x.id === main.id));
   const [text, setText] = useState('');

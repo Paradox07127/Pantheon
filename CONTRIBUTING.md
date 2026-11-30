@@ -19,12 +19,14 @@ pnpm test
 pnpm format:check
 node scripts/api-doc.mjs --check
 node scripts/check-design.mjs
+node scripts/check-comments.mjs
 ```
 
 - Put each new test in the `tests/<area>/` directory of the code that it tests.
 - Tests use only fixture adapters. A test must not call a real model or need an account.
 - If you change `packages/protocol`, run `pnpm build && node scripts/api-doc.mjs` and commit the updated `docs/api.md`.
 - If you change behavior that a document describes, change the document in the same pull request.
+- Code under `apps/` and `packages/` takes no comments. `node scripts/check-comments.mjs` fails when a file has more comments than `scripts/comment-baseline.json`; after you delete comments, run it with `--update` and commit the baseline. Record a decision in `docs/adr/` instead.
 
 ## Conventions
 

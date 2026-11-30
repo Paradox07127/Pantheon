@@ -11,7 +11,6 @@ import type { UserConfig } from '@pantheon/protocol';
 
 type RuntimeConfig = NonNullable<UserConfig['runtimes']>[string];
 
-/** Builds a replacement without changing the registry or any existing sessions. */
 export async function createRuntimeAdapter(
   name: string,
   config: RuntimeConfig,

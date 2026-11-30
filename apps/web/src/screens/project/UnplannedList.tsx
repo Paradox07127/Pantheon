@@ -8,7 +8,6 @@ import { useShell } from '../../store';
 import { gateText, RowMark, STATUS_GLYPH } from '../changes/ChangesScreen';
 import { overlapText, overlapsOf } from './project-model';
 
-/** One change as a row: status, title, runtime, diff size and gate; a session's row opens it. */
 export function ChangeLine({ row, shared = null }: { row: ChangeRow; shared?: string | null }) {
   const sessionId = changeSessionId(row);
   const body = (
@@ -51,7 +50,6 @@ export function ChangeLine({ row, shared = null }: { row: ChangeRow; shared?: st
   );
 }
 
-/** The changes no plan item names. */
 export function UnplannedList({
   rows,
   sessions = null,
@@ -59,7 +57,6 @@ export function UnplannedList({
 }: {
   rows: readonly ChangeRow[] | null;
   sessions?: readonly WorkbenchSession[] | null;
-  /** null while the overlap is unread or its read failed. */
   overlap?: ProjectOverlap | null;
 }) {
   const title = t({ id: 'project.unplanned.title', defaultMessage: 'Unplanned' });

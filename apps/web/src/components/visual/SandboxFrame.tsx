@@ -4,16 +4,12 @@ import { Drawing } from './shared';
 import { VisualError } from './VisualError';
 import './sandbox-frame.css';
 
-// With no hosts this is the offline policy; each host opens every kind of request to it alone.
 const policy = (hosts: string[]): string => {
   const at = hosts.map((host) => ` ${host}`).join('');
   return `default-src 'none'; script-src 'unsafe-inline'${at}; style-src 'unsafe-inline'${at}; img-src${at} data: blob:; font-src${at} data:${hosts.length > 0 ? `; connect-src${at}` : ''}`;
 };
-// Runs before the page's own scripts and tells the app each address the policy blocked and each
-// script error. It stays on the first line, so an error's line is the line in the page's own HTML.
 const REPORTER =
   "<script>document.addEventListener('securitypolicyviolation',function(e){parent.postMessage({blocked:e.blockedURI},'*')});addEventListener('error',function(e){parent.postMessage({error:String(e.error||e.message),line:e.lineno},'*')})</script>";
-// Only a plain https origin goes into the policy, which sits inside an attribute.
 const HTTPS_ORIGIN = /^https:\/\/[a-z0-9.-]+(:\d+)?$/;
 
 export function SandboxFrame({
@@ -34,18 +30,13 @@ export function SandboxFrame({
   const frame = useRef<HTMLIFrameElement>(null);
   const report = useRef(onBlocked);
   report.current = onBlocked;
-  // The hosts the page tried while offline, which are the ones the card asks to allow.
   const [asked, setAsked] = useState<string[]>([]);
-  // The desktop app serves the page from its own origin, under the policy it sends with it.
   const serve = window.pantheon?.visualServe;
-  // The doctype keeps the page out of quirks mode; a second one in the page's own HTML is ignored.
   const doc = serve
     ? `<!doctype html>${REPORTER}${spec.html}`
     : `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy(network ? asked : [])}">${REPORTER}${spec.html}`;
   const [served, setServed] = useState<{ doc: string; url: string } | null>(null);
   const [unserved, setUnserved] = useState<{ doc: string; message: string } | null>(null);
-  // The app puts these hosts in the policy it sends with the page; the frame keeps the page it
-  // shows until the page served with them replaces it.
   const allowed = serve && network ? asked : [];
   const hosts = allowed.join(' ');
   useEffect(() => {
@@ -69,7 +60,6 @@ export function SandboxFrame({
       if (!own || event.source !== own) return;
       const data = event.data as { blocked?: unknown; error?: unknown; line?: unknown } | null;
       const url = data?.blocked;
-      // The page can post this message itself, so the address may not parse.
       if (typeof url === 'string' && /^https?:/i.test(url) && URL.canParse(url)) {
         report.current(url);
         const origin = new URL(url).origin;

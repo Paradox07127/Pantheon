@@ -3,10 +3,6 @@ import { onMac } from './shortcuts';
 
 const HOLD_MS = 400;
 
-/**
- * Sets `data-cmd` on the body once ⌘ (Ctrl off macOS) alone has been held for 400ms, so the key
- * hints show; releasing it or leaving the window clears it. Returns the stop.
- */
 export function holdModifier(): () => void {
   const modifier = onMac() ? 'Meta' : 'Control';
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -17,7 +13,6 @@ export function holdModifier(): () => void {
   };
   const down = (e: KeyboardEvent) => {
     if (e.key !== modifier) {
-      // A shortcut is being pressed, not looked up.
       clearTimeout(timer);
       timer = undefined;
       return;
@@ -42,5 +37,4 @@ export function holdModifier(): () => void {
   };
 }
 
-/** Mounts the held-modifier watch for the window's lifetime. */
 export const useHeldModifier = () => useEffect(holdModifier, []);

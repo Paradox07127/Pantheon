@@ -3,19 +3,15 @@ import type { AttachmentMeta, EffortLevel, WorkbenchSession } from '@pantheon/pr
 import type { FeedbackItem } from './feedback';
 import type { RoutineInput } from './project-routines';
 
-/** A file a message carries; a rewritten turn's files come without their size. */
 export type DraftAttachment = Pick<AttachmentMeta, 'id' | 'name' | 'mime'> & {
-  /** The line count of text pasted as a file. */
   lines?: number;
 };
 
-/** A skill a Codex turn loads by path. */
 export interface SkillRef {
   name: string;
   path: string;
 }
 
-/** A pull request or issue a message refers to, as listed when picked. */
 export interface GithubRef {
   kind: 'pr' | 'issue';
   number: number;
@@ -26,26 +22,19 @@ export interface GithubRef {
 export const githubRefKey = (ref: Pick<GithubRef, 'kind' | 'number'>) =>
   `${ref.kind}:${ref.number}`;
 
-/** A message as a composer holds it. */
 export interface DraftMessage {
   text: string;
   attachments: readonly DraftAttachment[];
   skills: readonly SkillRef[];
-  /** Sessions the message refers to, as listed when picked; absent is none. */
   refs?: readonly WorkbenchSession[];
-  /** Pull requests and issues the message refers to; absent is none. */
   github?: readonly GithubRef[];
-  /** Stored diff comments the message carries, marked sent when it is sent; absent is none. */
   comments?: readonly { id: string; revision: number }[];
 }
 
-/** Where a new session edits: a worktree of its own or the project's checkout. */
 export type DraftWorkspace = 'worktree' | 'in_place';
 
-/** The branch or session a new session's worktree starts from. */
 export type DraftStart = { branch: string } | { session_id: string };
 
-/** The runtime, backend, model and effort the new-session composer chose. */
 interface DraftModel {
   runtime: string;
   backend: string | null;
@@ -53,40 +42,27 @@ interface DraftModel {
   effort: EffortLevel | null;
 }
 
-/** What a new main agent takes on as the project's resident. */
 export interface DraftResident {
-  /** Whether it becomes the resident; absent is so only while the project has none. */
   on?: boolean;
   instructions: string;
   routines: readonly RoutineInput[];
 }
 
-/** A composer's unsent message and the number of files still uploading into it. */
 export interface Draft extends DraftMessage {
   refs: readonly WorkbenchSession[];
   github: readonly GithubRef[];
-  /** The files and code symbols a session's message refers to, as chips on its box; absent is none. */
   mentions?: readonly FeedbackItem[];
   uploading: number;
-  /** The new-session composer's chosen workspace; absent is the project folder while no session writes there. */
   workspace?: DraftWorkspace;
-  /** The new-session composer's chosen start point; absent is the project's checkout. */
   from?: DraftStart;
-  /** The new-session composer's chosen model; absent is the project's default. */
   model?: DraftModel;
-  /** The new-session composer's chosen permission mode; absent is the default. */
   mode?: WorkbenchSession['permission_mode'];
-  /** Whether the new-session composer turned fast mode on. */
   fast?: boolean;
-  /** Whether the new-session composer turned ultracode on. */
   ultracode?: boolean;
-  /** Whether the new-session composer starts a main agent. */
   conductor?: boolean;
-  /** The new-session composer's resident part of a main agent. */
   resident?: DraftResident;
 }
 
-/** A question card's picked options and typed answer, one entry per question. */
 export interface Answers {
   picked: readonly (readonly string[])[];
   typed: readonly string[];
@@ -101,15 +77,9 @@ export const EMPTY_DRAFT: Draft = {
   uploading: 0,
 };
 
-/**
- * The draft of a session's composer; with a null session, of the project's new-session composer,
- * one per task it is bound to.
- */
 export const draftKey = (projectId: string, sessionId: string | null, taskId?: string): string =>
   JSON.stringify([projectId, sessionId ?? 'new', taskId ?? null]);
 
-// Each draft is stored under this prefix and its draftKey, so it outlives the window and every
-// window shows it.
 const STORED = 'pantheon.draft.';
 
 const isStart = (from: unknown): from is DraftStart =>
@@ -176,9 +146,7 @@ function loadDrafts(): Record<string, Draft> {
       const draft = key?.startsWith(STORED) ? readDraft(localStorage.getItem(key)) : null;
       if (draft) drafts[key!.slice(STORED.length)] = draft;
     }
-  } catch {
-    // Unreadable storage starts with no drafts.
-  }
+  } catch {}
   return drafts;
 }
 
@@ -222,23 +190,15 @@ function storeDraft(key: string, draft: Draft | undefined) {
         }),
       );
     else localStorage.removeItem(STORED + key);
-  } catch {
-    // The draft still holds in this window.
-  }
+  } catch {}
 }
 
 interface Drafts {
-  /** Each composer's draft by draftKey, as stored. */
   drafts: Readonly<Record<string, Draft>>;
-  /** Each question card's answers by approval id. */
   answers: Readonly<Record<string, Answers>>;
-  /** Changes the draft; an absent one starts empty. */
   update: (key: string, change: (draft: Draft) => Partial<Draft>) => void;
-  /** Starts the draft with the text unless there is one. */
   start: (key: string, text: string) => void;
-  /** Appends the message's text and joins its attachments; its skill replaces a picked one of the same name. */
   put: (key: string, message: DraftMessage) => void;
-  /** Takes off what a sent message carried and keeps later changes; forgets a draft left empty. */
   sent: (
     key: string,
     message: {
@@ -246,11 +206,8 @@ interface Drafts {
       attachments: readonly string[];
       skills: readonly string[];
       refs?: readonly string[];
-      /** Keys of the pull requests and issues, by githubRefKey. */
       github?: readonly string[];
-      /** Ids of the stored comments. */
       comments?: readonly string[];
-      /** Ids of the file and symbol references. */
       mentions?: readonly string[];
       workspace?: DraftWorkspace;
       from?: DraftStart;
@@ -346,7 +303,6 @@ export const useDrafts = create<Drafts>()((set, get) => {
             ? { resident: draft.resident }
             : {}),
         };
-        // Comments alone keep no draft: they belong to the text they came with.
         const kept =
           left.text ||
           left.attachments.length ||
@@ -372,8 +328,6 @@ export const useDrafts = create<Drafts>()((set, get) => {
   };
 });
 
-// Another window stored a draft: this one shows it, keeping its own uploads into it, also when
-// the other window sent or cleared it.
 if (typeof window !== 'undefined')
   window.addEventListener('storage', (e) => {
     if (!e.key?.startsWith(STORED)) return;
@@ -387,7 +341,6 @@ if (typeof window !== 'undefined')
     });
   });
 
-/** Resolves once no file is uploading into the draft. */
 export const whenUploaded = (key: string): Promise<void> =>
   new Promise((resolve) => {
     const done = () => !useDrafts.getState().drafts[key]?.uploading;

@@ -3,13 +3,10 @@ import { useSyncExternalStore } from 'react';
 export const LAYOUT_KEY = 'pantheon.layout.v1';
 export const APPEARANCE_KEY = 'pantheon.appearance.v1';
 
-/** Widths in px; dragging below `fold` folds the pane. */
 export const SIDEBAR = { min: 200, max: 420, initial: 248, fold: 140, rail: 48 } as const;
 export const INSPECTOR = { min: 320, max: 640, initial: 400, fold: 240 } as const;
-/** The session panels' widths and the terminal's height, each under its own key. */
 export const PANEL_WIDTHS_KEY = 'pantheon.panel-widths';
 export const TERMINAL_HEIGHT_KEY = 'pantheon.terminal-height';
-/** The thread keeps at least this much beside the inspector column, else the inspector is a sheet. */
 export const THREAD_MIN = 360;
 
 interface SidebarLayout {
@@ -20,7 +17,6 @@ interface SidebarLayout {
 export interface Layout {
   sidebar: SidebarLayout;
   inspector: number;
-  /** The sidebar opens folded at every start of the app. */
   collapse_sidebar_at_start: boolean;
 }
 
@@ -52,7 +48,6 @@ const parse = (raw: string | null): unknown => {
   }
 };
 
-/** The stored layout; anything unreadable is the default. */
 export function readLayout(raw: string | null): Layout {
   const value = parse(raw) as {
     sidebar?: unknown;
@@ -70,14 +65,12 @@ export function readLayout(raw: string | null): Layout {
   };
 }
 
-/** The sidebar a drag asks for: below the fold it becomes the rail and keeps its last width. */
 export function sidebarDrag(width: number, now: SidebarLayout): SidebarLayout {
   return width < SIDEBAR.fold
     ? { collapsed: true, width: now.width }
     : { collapsed: false, width: clampSidebarWidth(width) };
 }
 
-/** The widest the inspector gets beside a main area this wide; the thread keeps THREAD_MIN. */
 function inspectorMax(main: number): number {
   return Math.max(INSPECTOR.min, Math.min(INSPECTOR.max, Math.floor(main / 2), main - THREAD_MIN));
 }
@@ -86,12 +79,10 @@ export function inspectorWidth(main: number, stored: number): number {
   return clamp(stored, INSPECTOR.min, inspectorMax(main));
 }
 
-/** The inspector slides in over the thread when a default-width column would leave the thread too little room. */
 export function inspectorIsSheet(main: number): boolean {
   return main - INSPECTOR.initial < THREAD_MIN;
 }
 
-// Only the start folds the sidebar; another window's save keeps what it stored.
 function loadLayout(): Layout {
   try {
     const stored = readLayout(localStorage.getItem(LAYOUT_KEY));
@@ -104,9 +95,7 @@ function loadLayout(): Layout {
 }
 
 let layout = loadLayout();
-// Counts "fold all side panes"; mounted panes close when it changes.
 let folds = 0;
-// Counts resets and other windows' changes of the sizes below; the sessions screen reads them again.
 let sizeChanges = 0;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -117,7 +106,6 @@ const changed = () => listeners.forEach((listener) => listener());
 
 export const getLayout = () => layout;
 
-/** Changes the layout in memory; saveLayout stores it. */
 export function setLayout(patch: Partial<Layout> | ((now: Layout) => Partial<Layout>)) {
   layout = { ...layout, ...(typeof patch === 'function' ? patch(layout) : patch) };
   changed();
@@ -126,12 +114,9 @@ export function setLayout(patch: Partial<Layout> | ((now: Layout) => Partial<Lay
 export function saveLayout() {
   try {
     localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
-  } catch {
-    // The layout still applies for this session.
-  }
+  } catch {}
 }
 
-/** Puts the sizes back; folding the sidebar at start is an Appearance setting and stays. */
 export function resetLayout() {
   layout = { ...DEFAULT_LAYOUT, collapse_sidebar_at_start: layout.collapse_sidebar_at_start };
   sizeChanges++;
@@ -140,12 +125,9 @@ export function resetLayout() {
   try {
     localStorage.removeItem(PANEL_WIDTHS_KEY);
     localStorage.removeItem(TERMINAL_HEIGHT_KEY);
-  } catch {
-    // The defaults still apply for this session.
-  }
+  } catch {}
 }
 
-/** Folds the sidebar and closes the inspector that is open. */
 export function foldAll() {
   layout = { ...layout, sidebar: { ...layout.sidebar, collapsed: true } };
   folds++;
@@ -168,16 +150,11 @@ export function useSizeChanges(): number {
 }
 
 export type Density = 'standard' | 'compact';
-/** When a session's inspector opens by itself: with a wide window, always or never. */
 export type InspectorOpening = 'auto' | 'always' | 'never';
-/** The line height of interface text: tighter than the type scale, as it is, or looser. */
 export type LineHeight = 'compact' | 'standard' | 'relaxed';
-/** The widest a session's thread and composer get, in px. */
 export type ReadingWidth = 680 | 760 | 960 | 'none';
 
-/** The interface text size in px, which every step of the type scale follows. */
 export const TEXT_SIZE = { min: 11, max: 20, initial: 13 } as const;
-/** The named text sizes, in px. */
 export const TEXT_PRESETS = { small: 12, standard: 13, large: 15 } as const;
 const LINE_HEIGHTS: readonly LineHeight[] = ['compact', 'standard', 'relaxed'];
 export const READING_WIDTHS: readonly ReadingWidth[] = [680, 760, 960, 'none'];
@@ -188,7 +165,6 @@ const sizeIn = (value: unknown, range: { min: number; max: number }): value is n
 export interface Appearance {
   density: Density;
   inspector: InspectorOpening;
-  /** The interface text size in px, under the name of the chat text size it took over. */
   chat_font: number;
   line_height: LineHeight;
   reading_width: ReadingWidth;
@@ -223,7 +199,6 @@ export function readAppearance(raw: string | null): Appearance {
 
 const LINE_GAPS: Record<LineHeight, string> = { compact: '-2px', standard: '0px', relaxed: '4px' };
 
-/** Sets the text size and line height on the root element, where the type scale is worked out. */
 export function applyText(
   appearance: Appearance,
   style: { setProperty(name: string, value: string): void },
@@ -248,9 +223,7 @@ export function setAppearance(patch: Partial<Appearance>) {
   changed();
   try {
     localStorage.setItem(APPEARANCE_KEY, JSON.stringify(appearance));
-  } catch {
-    // The choice still applies for this session.
-  }
+  } catch {}
 }
 
 export function useAppearance(): Appearance {
@@ -259,28 +232,19 @@ export function useAppearance(): Appearance {
 
 export const LOOK_KEY = 'pantheon.look.v1';
 
-/** The text size of tool output, terminal blocks and diffs, in px. */
 export const CODE_SIZE = { min: 10, max: 24, initial: 12 } as const;
-/** The font of code: the one the app bundles, the system's monospace font, or one named. */
 export type CodeFamily = 'bundled' | 'system' | 'custom';
-/** The font of interface text: the app's own, the code font, or one named. */
 export type UiFamily = 'default' | 'mono' | 'custom';
-/** Whether movement stops: as the system asks, always, or never. */
 export type Motion = 'system' | 'reduced' | 'full';
-/** Whether a turn's tool calls show folded, folded but for the failed ones, or opened. */
 export type Transcript = 'folded' | 'open-failed' | 'expanded';
-/** The key that sends the composer's message; with ⌘Enter, Enter starts a new line. */
 export type SendKey = 'enter' | 'meta-enter';
 
-/** The colours, code and interface fonts, motion and send key chosen in Appearance, and the tool call folding chosen in Session display. */
 export interface Look {
   colorblind: boolean;
   code_font: number;
   code_family: CodeFamily;
-  /** The font a custom code family names. */
   code_font_name: string;
   ui_family: UiFamily;
-  /** The font a custom interface family names. */
   ui_font_name: string;
   motion: Motion;
   transcript: Transcript;
@@ -336,14 +300,9 @@ interface LookTarget {
   style: { setProperty(name: string, value: string): void; removeProperty(name: string): unknown };
 }
 
-/** A font stack that starts with the named font; null without a name. */
 const namedFont = (name: string, generic: string) =>
   name.trim() === '' ? null : `"${name.trim().replace(/["\\]/g, '\\$&')}", ${generic}`;
 
-/**
- * Sets the look on the body: its choices as data attributes, its code size and named fonts as properties.
- * Motion is set as reduced or full, the system's setting deciding while the choice follows it.
- */
 export function applyLook(look: Look, { dataset, style }: LookTarget, systemReduced: boolean) {
   dataset.palette = look.colorblind ? 'colorblind' : 'standard';
   dataset.codeFamily = look.code_family;
@@ -376,9 +335,7 @@ export function setLook(patch: Partial<Look>) {
   changed();
   try {
     localStorage.setItem(LOOK_KEY, JSON.stringify(look));
-  } catch {
-    // The choice still applies for this session.
-  }
+  } catch {}
 }
 
 export function toggleTranscript() {
@@ -389,10 +346,8 @@ export function useLook(): Look {
   return useSyncExternalStore(subscribe, getLook, getLook);
 }
 
-/** Read by the first-frame script in index.html; keep the two in step. */
 export const ACCENT_KEY = 'pantheon.accent.v1';
 
-/** The colour of the ink role over any theme; 'default' keeps the theme's own ink, 'system' takes the system accent colour. */
 export type Accent =
   'default' | 'system' | 'bronze' | 'lapis' | 'terracotta' | 'verdigris' | 'porphyry';
 export const ACCENTS: readonly Accent[] = [
@@ -410,11 +365,9 @@ export function readAccent(raw: string | null): Accent {
   return ACCENTS.find((accent) => accent === value?.accent) ?? 'default';
 }
 
-/** The system accent colour as #rrggbb the desktop app reported; null without one. */
 let systemAccent: string | null = null;
 export const getSystemAccent = () => systemAccent;
 
-/** The WCAG relative luminance of red, green and blue channels from 0 to 255. */
 const luminance = (channels: number[]): number => {
   const [r, g, b] = channels.map((value) => {
     const channel = value / 255;
@@ -422,26 +375,20 @@ const luminance = (channels: number[]): number => {
   });
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 };
-// The dark theme's --on-ink; hex colours stay in the theme blocks of index.css.
 const DARK_TEXT = [20, 20, 19];
 
-/** The text colour on a #rrggbb fill: white while it contrasts at least 3:1 with it, else near black. */
 export function onInk(colour: string): string {
   const fill = luminance([1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16))) + 0.05;
-  // macOS and Windows put white text on their accent buttons; 3:1 is WCAG's floor for UI components.
   return 1.05 / fill >= 3 ? 'rgb(255 255 255)' : `rgb(${DARK_TEXT.join(' ')})`;
 }
 
-/** The ink tokens an accent sets in both schemes; null for the default, and for the system one without a system colour. */
 export function accentCss(accent: Accent, system: string | null = systemAccent): string | null {
   if (accent === 'default' || (accent === 'system' && system === null)) return null;
   const colour = accent === 'system' ? system! : `var(--accent-${accent})`;
   const text = accent === 'system' ? onInk(system!) : 'var(--on-accent)';
-  // Four :root outrank a theme's `:root[data-user-theme=…]` blocks wherever either sheet stands.
   return `:root:root:root:root{--ink:${colour};--ac:${colour};--ac2:${colour};--focus-ring:${colour};--on-ink:${text};}`;
 }
 
-/** Puts the accent's tokens in one style element; the default takes it away. */
 function applyAccent(accent: Accent, doc: Document = document) {
   const css = accentCss(accent);
   let style = doc.getElementById('pt-accent');
@@ -473,25 +420,20 @@ export function setAccent(next: Accent) {
   changed();
   applyAccent(next);
   try {
-    // index.html paints the first frame from the stored CSS.
     localStorage.setItem(ACCENT_KEY, JSON.stringify({ accent: next, css: accentCss(next) }));
-  } catch {
-    // The choice still applies for this session.
-  }
+  } catch {}
 }
 
 export function useAccent(): Accent {
   return useSyncExternalStore(subscribe, getAccent, getAccent);
 }
 
-/** Keeps the system accent colour and repaints the accent while it follows the system. */
 export function setSystemAccent(colour: string | null) {
   systemAccent = colour;
   changed();
   if (accent === 'system') setAccent('system');
 }
 
-/** Follows the system accent colour the desktop app reports; returns the function that stops. */
 export function watchSystemAccent(): () => void {
   const bridge = window.pantheon;
   if (!bridge) return () => {};
@@ -503,7 +445,6 @@ export function useSystemAccent(): string | null {
   return useSyncExternalStore(subscribe, getSystemAccent, getSystemAccent);
 }
 
-// Another window stored a change: this one follows it.
 if (typeof window !== 'undefined')
   window.addEventListener('storage', (e) => {
     if (e.key === LAYOUT_KEY) layout = readLayout(e.newValue);

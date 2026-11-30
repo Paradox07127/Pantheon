@@ -25,11 +25,8 @@ import './shortcut-settings.css';
 const SCOPES = Object.keys(SCOPE_LABELS) as ShortcutScope[];
 
 interface Editing {
-  /** The entry the next press gives its keys. */
   recording: ShortcutId | null;
-  /** The keys an entry could not take, and the entry that holds them. */
   conflict: { id: ShortcutId; keys: string; holder: ShortcutId } | null;
-  /** A name typed, or keys pressed when byKeys. */
   query: string;
   byKeys: boolean;
 }
@@ -47,10 +44,6 @@ const edit = (patch: Partial<Editing>) => {
   editors.forEach((listener) => listener());
 };
 
-/**
- * The entry's current keys as a keycap that shows only while ⌘ is held; inside an icon button it
- * sits on the button's corner. `digit` writes one key of the session number entry.
- */
 export function KeyHint({ id, digit }: { id: ShortcutId; digit?: number }) {
   useShortcutOverrides();
   const keys = shortcutKeys(id);
@@ -65,10 +58,8 @@ export function KeyHint({ id, digit }: { id: ShortcutId; digit?: number }) {
 const labelOf = (id: ShortcutId) => SHORTCUTS.find((s) => s.id === id)!.label;
 const pressKeys = () => t({ id: 'components.shortcuts.pressKeys', defaultMessage: 'Press keys' });
 
-// Tab and Shift+Tab still move focus out of a field that reads keys.
 const movesFocus = (e: KeyboardEvent) => e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey;
 
-/** The keys a field that reads keys takes from the event; the window's shortcuts do not see it. */
 function takeKeys(e: KeyboardEvent): string | null {
   e.preventDefault();
   e.stopPropagation();
@@ -80,14 +71,12 @@ function record(id: ShortcutId, scope: ShortcutScope, e: KeyboardEvent) {
   const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
   const keys = takeKeys(e);
   if (keys === 'Escape') return edit({ recording: null });
-  // Global keys without ⌘, ⌃ or ⌥ would be taken from typing.
   if (keys === null || (plain && (scope === 'app' || scope === 'projects'))) return;
   if (!recordable(id, keys)) return;
   const holder = setShortcut(id, keys);
   edit({ recording: null, conflict: holder ? { id, keys, holder } : null });
 }
 
-/** Every registry entry with the keys in use, one table per scope. */
 export function ShortcutList() {
   useShortcutOverrides();
   return SCOPES.map((scope) => {
@@ -113,7 +102,6 @@ export function ShortcutList() {
   });
 }
 
-/** One entry on the settings page: its name and its keycap, which records keys on a click. */
 function keyRow(id: ShortcutId, scope: ShortcutScope, now: Editing) {
   const { recording, conflict } = now;
   const name = labelOf(id);
@@ -160,11 +148,9 @@ function keyRow(id: ShortcutId, scope: ShortcutScope, now: Editing) {
   );
 }
 
-/** The shortcuts settings page: a search over the entries, then one group per scope whose rows record keys. */
 export function ShortcutSettings() {
   useShortcutOverrides();
   const now = useSyncExternalStore(subscribe, getEditing, getEditing);
-  // Leaving the page ends a recording and clears the search.
   useEffect(() => () => edit(IDLE), []);
   const { query, byKeys } = now;
   const name = query.trim().toLowerCase();
@@ -228,7 +214,6 @@ export function ShortcutSettings() {
   );
 }
 
-/** ?: the shortcut list over the current screen. */
 export function ShortcutSheet({
   open,
   onOpenChange,

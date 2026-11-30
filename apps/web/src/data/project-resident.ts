@@ -14,7 +14,6 @@ const isResident = (value: unknown): boolean => {
   );
 };
 
-/** Events that change the resident, its turn counts, its budget or its wakes; a closed, discarded or deleted session is no longer resident. */
 const RESIDENT_KINDS: ReadonlySet<string> = new Set([
   'project.resident_set',
   'resident.woken',
@@ -30,7 +29,6 @@ const RESIDENT_KINDS: ReadonlySet<string> = new Set([
   'turn.cancelled',
 ]);
 
-/** GET /v1/project.resident: the project's resident main agent, its turns, budget and wakes. */
 export function useProjectResident(projectId: string | null) {
   return useProjectQuery<ProjectResident>('project.resident', projectId, isResident, undefined, {
     kinds: RESIDENT_KINDS,

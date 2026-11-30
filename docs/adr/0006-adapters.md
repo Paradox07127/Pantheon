@@ -1,0 +1,510 @@
+# 0006 packages/adapters: decisions moved out of comments
+
+Status: accepted, 2026-11-30
+
+These decisions were comments in `packages/adapters` until ADR 0001 removed comments from production code. Each section is a source file under `packages/adapters/`; each entry starts with the symbol it constrains.
+
+## `src/acp-profiles.ts`
+
+- `AcpProfile.listArgs`: AcpProfile.listArgs are extra arguments for the short-lived process that only lists models; they keep that process out of the runtime's session history (for example muse --no-session-log).
+- `AcpProfile.permissionModes`: AcpProfile.permissionModes lists the Pantheon permission modes that permissionEnv sets at launch; when absent, the runtime's own permission modes apply instead.
+- `AcpProfile.sandboxPatch`: AcpProfile.sandboxPatch returns the contents of a --patch file that lets the agent's sandbox write the session's roots; returning undefined adds no patch.
+- `AcpProfile.handleRequest`: When AcpProfile.handleRequest returns undefined, the agent's request is left to the transport, which answers it with method-not-found.
+- `acpProfiles.dsh.permissionEnv`: dsh's sandbox mode is chosen only at process launch (via DSH_PERMISSION_MODE), so a permission mode change needs a relaunch; plan maps to read-only, full_access to danger-full-access, and other modes to workspace-write, which asks before going outside the workspace.
+- `acpProfiles.dsh.sandboxPatch`: dsh's sandbox patch adds the session roots as additional writable roots because a linked git worktree commits into the source repository's object store and its own git folder, both outside the worktree; without them commits fail under workspace-write.
+
+## `src/acp.ts`
+
+- `PromptUsage`: In the unstable ACP PromptResponse.usage, inputTokens excludes cached read and write tokens, and thoughtTokens is already included in outputTokens; input_tokens must add the cache counts and reasoning tokens must not be added to output again.
+- `AcpTurn.ended`: A turn marked ended has had its completion reported to control, but its session/prompt request may still be open until the agent answers it, so the turn can still own usage and block the session.
+- `AcpTurn.costBase`: costBase is the cumulative session cost in USD at the moment the turn started; a turn's cost is the reported cumulative cost minus this base.
+- `AcpTurn.costSource`: A turn's cost source comes from the latest usage_update notification and is reused when the prompt response later reports the token counts, because the prompt response carries no cost.
+- `AcpTurn.permissions`: Calling a pending permission answer with an undefined decision withdraws the request with the ACP cancelled outcome; if the callback returns a reason string, the decision was refused and the request stays pending.
+- `AcpTurn.tools`: ACP tool_call and tool_call_update frames carry only the fields that changed, so each tool call's state must be merged across all its frames before kind, title or status is read.
+- `AcpSession.costUsd`: costUsd is the latest cumulative session cost in USD that the agent reported, not a per-turn amount.
+- `AcpSession.configuring`: Model changes are serialized through the configuring promise: each change waits for the previous one, so a rollback after a failed change cannot undo a later successful change.
+- `AcpSession.queued`: queued holds input that waits for an ended (deadline-cancelled) turn's prompt to settle; interrupt and setTurnReadOnly must apply to this queued input, not only to the running turn.
+- `AcpSession.sentInstructions`: Some ACP agents title the session from the first text block, which is the control instructions, so a session_info_update title that is a prefix of the sent instructions is dropped instead of emitted as title.generated.
+- `rpcErrorText`: A JSON-RPC error message is JSON, but request timeouts and a closed transport produce plain-text errors, so a failed JSON.parse is expected and the text is returned as-is.
+- `WRITE_KINDS`: Tool calls of kind edit, delete, move or execute are denied automatically, without asking the user, when the turn is read-only.
+- `resumeMethod`: session/resume is preferred over session/load because agy's session/load also succeeds for session ids that do not exist.
+- `CANCEL_GRACE_MS`: After a turn is cancelled at its deadline, the next send waits up to 10 seconds for the agent to answer the cancelled prompt before it proceeds.
+- `elicitedFields`: Elicitation answers come back keyed by question text, so a form whose fields share a question text cannot be shown as question cards.
+- `reportedModel`: The reported model is the option's display name rather than its value, because the value may be an encoding that only the agent understands.
+- `listedModels`: The ACP adapter never sets an ACP permission mode; only a profile's launch environment picks one, so each model lists the profile's permission modes.
+- `listedModels`: A listed model's resolved field must equal what reportedModel returns for that choice, so the two stay comparable.
+- `grokInventory`: A managed grok session links only the skill folders directly inside ~/.grok/skills, ~/.claude/skills and ~/.agents/skills, so only skills there are marked as the user's own.
+- `AcpAdapter constructor`: When requestTimeoutMs is unset, the grok inventory call uses 5000 ms to match the default timeout a JsonRpcProcess request waits.
+- `AcpAdapter constructor`: Resume is reported as supported before any handshake because control resumes only a runtime whose resume is supported, possibly before initialize runs; open checks the declared resume method and fails if there is none.
+- `AcpAdapter constructor`: A profile that picks the sandbox at launch (permissionEnv) keeps the write_isolation verdict its runtime was verified with; only profiles without it are marked unsupported.
+- `AcpAdapter.open`: Native state (agy/grok) is prepared only for local sessions because it lives on this machine; a session on another device runs without it.
+- `AcpAdapter.open`: The sandbox patch file is written to a fresh private temp folder and removed as soon as the agent has read it (after initialize), because the agent may be allowed to write temporary folders.
+- `AcpAdapter.open update`: usage_update cost is attributed to session.turn even when that turn is already ended past its deadline, because its open prompt still spends.
+- `AcpAdapter.open update`: ACP agents report the cumulative session cost; the emitted cost_usd is the amount added since the turn's costBase.
+- `AcpAdapter.open update`: Before the session is ready, config_option_update frames were applied as they arrived, ahead of the session/new or set responses after them; replaying them after ready must not overwrite those newer options.
+- `AcpAdapter.open update`: A config_option_update that changes the reported model means the agent switched models itself (a fallback or its own model command), and is emitted as a new session.started with the new reported_model.
+- `AcpAdapter.open`: Only session/update notifications are handled; vendor notifications (methods starting with _) carry nothing the event contract maps and are ignored.
+- `AcpAdapter.open request_permission`: A permission request may name only the toolCallId; its other fields came in earlier tool_call frames and must be merged from the turn's tool map before the kind is inferred.
+- `AcpAdapter.open request_permission`: A deny decision is always accepted: when the agent offers no reject option, the request ends with the cancelled outcome instead of being refused.
+- `AcpAdapter.open`: The sandbox patch folder can be deleted once initialize settles, because the agent composes its configuration before it answers initialize.
+- `AcpAdapter.send`: Input sent while a deadline-ended turn's prompt is still open waits (up to CANCEL_GRACE_MS) for the agent to answer the cancel before it starts.
+- `AcpAdapter.send expire`: On deadline the turn is reported failed, but it keeps holding the session until the agent answers the cancelled prompt or exits.
+- `AcpAdapter.send`: session/prompt is sent with no request timeout because the prompt spans the whole turn; only its response or the transport ending finishes it, and the turn deadline is enforced separately.
+- `AcpAdapter.send`: Usage from a prompt response is attributed to that prompt's own turn, so a late answer after the deadline still counts for the turn that sent it.
+- `AcpAdapter.setModel`: When a model change is refused and setting the model back also fails, the agent sits on a model control does not record, so a session.started with the actual reported_model is emitted.
+- `AcpAdapter.applyModel`: If setting the effort fails after the model was set, the model is set back so the session stays on the model control has recorded.
+- `AcpAdapter.interrupt`: Interrupt sends session/cancel and relies on the agent answering the open prompt with stopReason cancelled to finish the turn as interrupted.
+
+## `src/capabilities.ts`
+
+- `MIN_VERSIONS`: MIN_VERSIONS holds, per runtime, the oldest version on which the verified capability evidence was observed; older versions are not covered by that evidence.
+- `verifiedCapabilities`: Each runtime's platforms list names the operating systems where its verified capability evidence was observed; on any other platform the evidence does not apply.
+
+## `src/claude.ts`
+
+- `READ_ONLY_TOOLS`: READ_ONLY_TOOLS are allowed without asking the user in ask, plan and auto modes, and are the only non-Bash tools a read-only turn allows.
+- `readOnlyBash`: readOnlyBash fails closed: any command whose effect it cannot be certain of is treated as not read-only.
+- `readOnlyBash`: The redirections 2>&1, >/dev/null, 1>/dev/null and 2>/dev/null are stripped before the read-only check because they only discard output or merge it into the pipe.
+- `readOnlyBash`: A command with unquoted braces, globs (including zsh extended glob ^) or parentheses is never read-only, because shell expansion produces words the per-word checks never see.
+- `readOnlyBash`: A command with an unbalanced quote is never read-only, because an open quote would hide later separators from the command splitters.
+- `readableDirectory`: A cd or git -C target counts as readable only if it is an absolute path inside a readable project root; relative paths are refused because the shell keeps its directory between commands and CDPATH can redirect cd.
+- `readOnlyPipeline`: Quotes and backslashes are removed from each word before matching, so obfuscated words like "-exec" or -e\xec cannot slip past the option checks.
+- `readOnlyPipeline`: git branch is read-only only with listing options (-a, -r, -v, -vv, --all, --remotes, --list, --show-current); any other option creates, moves or deletes branches.
+- `readOnlyPipeline`: rg with --pre or --hostname-bin is not read-only because both options run a program the caller names.
+- `closeConnectors`: Opening any connector requires the global connector switch to stay on, so listed connectors that were not opened are denied by MCP server name; toggleMcpServer is not used because it writes the user's own settings.
+- `homeExtensions`: Local MCP servers in ~/.claude.json are keyed by folder, and a linked worktree's servers may be keyed under its source repository folder, so both are read.
+- `linkedMainGit`: For a linked worktree, Claude Code's sandbox lets commands write the main repository's .git, so that folder must be added to the denied write paths.
+- `buildClaudeOptions`: permissionMode is a getter read on every tool call so that a mode change applies to the already running query; it must not be captured once.
+- `buildClaudeOptions`: allowedRules is a getter read on every tool call so that a rule allowed mid-run applies to the already running query.
+- `buildClaudeOptions`: readOnly is a getter read on every tool call, so a turn becoming read-only mid-query takes effect immediately.
+- `buildClaudeOptions`: turnActive is a getter read on every tool call and reports whether a user turn is running on the long-lived query; tool calls outside a turn are denied.
+- `buildClaudeOptions`: mounted reports whether the sandbox may name a protected path outside the writable roots; on Linux only an existing path may be named (see the /dev/null mount issue), on other platforms always.
+- `buildClaudeOptions settle`: settle gives Pantheon's own answers ahead of the permission mode, allowed rules and the user. It returns a promise only for device sessions, so for a local session the call reaches the user in the same tick.
+- `buildClaudeOptions settle`: A background agent can outlive its turn; any tool call made when no user turn is active is denied.
+- `buildClaudeOptions settle`: ToolSearch is always allowed because it only loads tool definitions.
+- `buildClaudeOptions settle`: The read-only turn check runs before the permission mode, allowed rules and the user, so none of them can widen a read-only turn.
+- `buildClaudeOptions settle`: AskUserQuestion and ExitPlanMode stay allowed in read-only turns because they write nothing.
+- `buildClaudeOptions mountedOnLinux`: On Linux the Claude Code sandbox mounts /dev/null over a missing path named by an Edit deny rule or denyWrite, which makes git fail to read the source repository's packed-refs; so a missing protected path is named only when it lies inside a writable root. Outside allowWrite nothing can be created anyway, and the PreToolUse gate still refuses file tools there.
+- `buildClaudeOptions`: A user session gets no Pantheon sandbox options; it runs in whatever sandbox its own Claude settings choose.
+- `buildClaudeOptions`: allowAppleEvents, allowNestedUserNamespaces, enableWeakerNetworkIsolation and allowAllUnixSockets are forced off because inherited user settings can turn them on and each lets a command leave the sandbox.
+- `buildClaudeOptions`: A device session with no writable roots and a shell not limited to reads denies writes to / because the device's home directory is unknown here.
+- `buildClaudeOptions`: A local session with no writable roots denies writes to home, cwd and project roots instead of /, because Claude Code writes each command's working directory under /tmp/claude-<uid>, which denying / would block.
+- `buildClaudeOptions hooks`: Settings allow rules, bypassPermissions and user hooks can bypass canUseTool, so a PreToolUse hook returns an SDK ask decision for every call, which routes every tool call back through Pantheon's canUseTool permission gate.
+- `buildClaudeOptions hooks`: In auto and full_access modes, and in any mode for a user session, the PreToolUse hook only applies Pantheon's own refusals (settle) and leaves the rest to the classifier, bypass, or native permission rules instead of forcing an ask.
+- `buildClaudeOptions`: allowDangerouslySkipPermissions is set for sandboxed sessions only so setPermissionMode can enter bypassPermissions later; it does not change the starting mode.
+- `buildClaudeOptions canUseTool`: Pantheon MCP tools are trusted only when the server came from the command line (mcpServer.source dynamic) and is named pantheon, because a configured server named like pantheon__x would give its tools the same mcp__pantheon__ prefix.
+- `buildClaudeOptions canUseTool`: In plan mode, allowed rules do not auto-approve Pantheon ask tools either; they stay dormant until the session leaves plan mode.
+- `buildClaudeOptions canUseTool`: In plan mode, allowed rules stay dormant: anything but read-only tools, read-only commands, ExitPlanMode and AskUserQuestion is denied with the plan mode instruction.
+- `buildClaudeOptions canUseTool`: A user session has no Pantheon sandbox bounding its reads, so even read-only tools that the native rules route to canUseTool are asked rather than auto-allowed; the branch is intentionally empty.
+- `buildClaudeOptions`: The SDK maxTurns counts each tool round as a turn while Pantheon's max_turns counts user turns, so maxTurns is passed only to tool-less sessions.
+- `askedQuestions`: Question cards built from AskUserQuestion input deliberately leave out option previews.
+- `toolDenial`: In a user session the native rules govern dangerouslyDisableSandbox, worktree changes and writes; only read_write protected entries stay denied by Pantheon.
+- `settingsBase`: Relative paths in Claude sandbox settings resolve from the settings file's folder (~/.claude) for user settings and from the project folder otherwise.
+- `settingsTarget`: A glob in a settings path entry is checked as the literal folder it starts in.
+- `refuseInheritedReadAllows`: The Claude CLI lets an inherited sandbox allowRead override the denyRead Pantheon sets, so a session whose inherited settings allow reading a protected path is refused.
+- `refuseInheritedWriteAllows`: The Claude CLI runs excludedCommands unsandboxed and adds sandbox allowWrite and permissions.allow Edit paths to its writable paths, so any inherited rule that writes outside the writable roots refuses the session.
+- `refuseInheritedWriteAllows`: Managed settings are the administrator's and are not checked as user widening; an excludedCommands entry or an Edit allow rule without a target always counts as widening the sandbox.
+- `refuseInheritedWriteAllows`: In Claude Edit permission rules, //x is an absolute path, /x is relative to the settings file base, and x is relative to the working folder.
+- `deviceSandbox`: deviceSandbox checks a device session's sandbox against the device's own settings and paths and returns a predicate for which protected paths the sandbox may name; if the device cannot be checked, the session is refused.
+- `userContent`: The Agent SDK has no input item for skills; a skill is invoked by prefixing the user input with /name. Non-image attachments are sent as file paths appended to the text, images as base64 blocks.
+- `TokenTotals`: TokenTotals are summed over every model, and input_tokens includes cache read and cache write tokens.
+- `ClaudeQuery.sent`: A query keeps every client uuid it submitted so a late result can be attributed to the right turn across turns of the long-lived query.
+- `ClaudeQuery.resumed`: The first result of a resumed query carries the cost of the earlier queries of the native session and must be offset by the saved baseline.
+- `ClaudeQuery.cost`: cost is total_cost_usd of the latest result, in USD, which the SDK reports cumulatively per query rather than per turn.
+- `ClaudeQuery.tokens`: tokens holds the modelUsage totals of the latest result, cumulative per query like the cost.
+- `ClaudeQuery.background`: background tracks live background tasks of this CLI process that count as activity, by task id; when one ends the CLI starts a new native turn.
+- `ClaudeQuery.overrides`: overrides are the inherited extension overrides plus disables for every user-level item the project has not opened.
+- `ClaudeProcess.groupEmpty`: Once the CLI's process group is seen empty, its group id may be reused by another process, so that group is never signalled again.
+- `ClaudeProcess.descendants`: descendants holds the CLI's descendant processes that a stop saw while the CLI ran and has not yet seen gone; some may have left its process group and cannot be reached through it.
+- `ClaudeProcess.members`: members records group members a stop left running; after the CLI exits the group may empty and its number be reused, so a later stop signals the group only while one of these recorded members is still in it.
+- `stoppedProcesses`: The CLI's descendants are read before any waiting, because once the CLI exits a tool that left its process group has no parent chain back to it.
+- `stoppedProcesses`: Tools the CLI started can outlive it in its process group, so the group is signalled even after the CLI itself exited.
+- `stoppedProcesses`: A failed kill of the process group while stopping is ignored because the group can empty between the liveness check and the signal.
+- `stoppedProcesses`: After the process group is empty, any descendant still running has left the group; it is reported as escaped and never signalled.
+- `ClaudeSession.fastModeSeen`: fastModeSeen stores the fast mode state and reason of the last event so repeats in status and result messages are not re-emitted.
+- `ClaudeSession.costBaseline`: costBaseline holds the totals of the native session's latest result; a resumed query starts counting from them because its first result includes earlier queries.
+- `ClaudeSession.autoTitle`: Claude Code names a new session itself; until that title is read, autoTitle.input holds the first message as a stand-in.
+- `ClaudeSession.turn.pauseClock`: The turn's wall clock stops while a permission request waits for the user; restarting it keeps the time that was left.
+- `ClaudeSession.turn.sent`: turn.sent holds every client uuid sent for the turn, including sends that earlier results already answered.
+- `ClaudeSession.turn.unanswered`: turn.unanswered holds the client uuids of the turn's sends that no result has echoed yet; the turn ends only when it is empty.
+- `ClaudeSession.turn.interrupted`: When the user interrupts a turn, its next result ends it.
+- `ClaudeSession.turn.release`: release ends a turn whose last result came while only background tasks kept it open.
+- `ClaudeSession.turn.usage`: turn.usage accumulates the usage of the turn's results so far; finish reports it however the turn ends.
+- `ClaudeSession.turn.usage.tokensCarried`: tokensCarried marks that a resumed query's first result carried tokens of earlier queries, which must be subtracted.
+- `costFile`: The last query total of a native session is saved in a file named after the native session id, because the folder is shared by all sessions of a project.
+- `appTools`: An MCP tool has an app interface when its _meta declares a ui:// resource; the nested _meta.ui.resourceUri wins over the flat _meta["ui/resourceUri"] key.
+- `publishedArtifact`: Only an Artifact publish call returns a page (url and path); its other actions (list, read, assets) return no page.
+- `closeQuery`: After closeQuery the session's next send resumes the native session in a new query.
+- `closeQuery`: Errors from closing the SDK stream are not logged or rethrown because SDK errors can contain private account or configuration data.
+- `readTitle`: readTitle reads the title Claude Code generated, or generates and saves one, and never replaces a title the user gave; generateSessionTitle exists in the SDK runtime but is not declared in its types, hence the cast.
+- `ACCOUNT_CHECK_MS`: A session's turn waits at most 30 seconds for the CLI to report its account.
+- `REFUSED_ARGS`: Claude CLI flags that replace the permissions, settings, tools, MCP servers, folders, session, model, turn limit or stream format Pantheon passes are refused in user-supplied extra arguments.
+- `deviceLaunch`: On a device launch, environment variables from the local allowlist are not forwarded to the device, except a variable that the session's own env names.
+- `extraArgs`: Extra CLI args map --flag value to {flag: value} and bare --flag to {flag: null}. The SDK takes one value per key, so repeated values become --flag=value keys, and a repeated value moves its key last because the CLI keeps a single-value flag's last value.
+- `checkAccount`: With a backend, the backend key reaches the Claude CLI as ANTHROPIC_AUTH_TOKEN, which the CLI reports as the token source; any other token source means the account is not using the backend key.
+- `checkAccount`: The Claude CLI sets tokenSource only for non-claude.ai sources such as environment OAuth tokens; a claude.ai subscription login reports subscriptionType instead, so any tokenSource without a backend means an unsupported channel (or logged out when it is none).
+- `ClaudeAdapter.userCostBaselines`: User sessions have no native folder for a cost file, so their query totals are kept in memory by native session id.
+- `ClaudeAdapter.mcpStatus`: For a session without a live query, mcpStatus returns the last reported servers instead of a local probe, because a probe would start servers the session does not have, outside its sandbox and device.
+- `ClaudeAdapter.inventory`: The discovery query receives the session's overrides so the MCP servers, plugins and apps the session disables are not started just to list them.
+- `ClaudeAdapter.inventory`: The discovery query enables the Skill tool because without it the CLI leaves skills out of the context breakdown used to identify user skills.
+- `ClaudeAdapter.inventory`: For a device session the settings files are on the device, so local settings are not resolved during inventory.
+- `ClaudeAdapter.inventory`: Only the context usage breakdown (skillFrontmatter source userSettings) tells which skills come from the user's own settings.
+- `ClaudeAdapter.inventory`: The inventory returns only identifiers and enabled flags; it must never return config, descriptions, paths or errors from the SDK, which can contain private data.
+- `ClaudeAdapter.inventory`: MCP servers of scope local are the user's own entry for this folder in ~/.claude.json, so they are marked user like scope user.
+- `ClaudeAdapter.inventory`: The SDK Query has no public API to list hooks and the discovery session disables user hooks, so hooks is always empty and only hooks_enabled from settings is reported.
+- `ClaudeAdapter.models`: getSettings exists in the SDK runtime but is missing from the Query types; its applied field is what the next request will send.
+- `ClaudeAdapter.models`: SDK ModelInfo names neither a default model nor a default effort; the default model is the row whose value is 'default'.
+- `ClaudeAdapter.models`: A session that names no effort runs with the user's settings effort for its model, so default_effort is the applied effort only for the model that applied.model resolves to.
+- `ClaudeAdapter.prepareQuery`: Inherited sandbox widening checks are skipped for user sessions because a user session has no Pantheon sandbox for its settings to widen.
+- `ClaudeAdapter.prepareQuery`: When a session has a local managed configuration folder (native_state_dir), that folder holds only the user-level MCP servers and skills the project opened, so no listing is needed for them; a device session runs on the device's own configuration instead.
+- `ClaudeAdapter.prepareQuery`: The extension listing query starts every MCP server it does not deny, and the user's own servers would run unsandboxed, so user-level servers are disabled for the probe.
+- `ClaudeAdapter.prepareQuery`: Extensions are listed again for every query because the user may have added a server since the last one.
+- `ClaudeAdapter.prepareQuery`: If extension listing fails for a session without a managed configuration folder, the session does not start, because its user-level MCP servers and skills would otherwise stay open; with a managed folder the failure is only logged.
+- `ClaudeAdapter.prepareQuery`: A project's sessions share the managed configuration folder and rewrite it, so the folder's contents are not the only filter; user extensions are also closed through overrides.
+- `ClaudeAdapter.prepareQuery`: The SDK leaves the Artifact tool off by default, so CLAUDE_CODE_ARTIFACT=1 is set for sessions without a backend; those run on a claude.ai subscription, the only account type that can publish, or fail the account check.
+- `ClaudeAdapter.prepareQuery`: The Claude CLI is spawned detached in its own process group so the tools it starts are in that group and a stop can find them.
+- `ClaudeAdapter.prepareQuery`: On CLI exit the process group is checked immediately, before an empty group's id can be reused by another process.
+- `ClaudeAdapter.prepareQuery canUseTool`: When a permission is approved, the read-only check is repeated because the turn may have become read-only while approval was pending; Pantheon's own ask tools (dynamic pantheon MCP server) are asked in read-only turns too, so they stay answerable.
+- `ClaudeAdapter.prepareQuery canUseTool`: After approval, a device session's file tool target is resolved and checked again because a symlink may have changed while approval was pending.
+- `ClaudeAdapter.prepareQuery`: If closing the SDK stream fails during start cleanup, the failure is ignored because the owned child process exit remains the stop evidence.
+- `ClaudeAdapter.resume`: Passing a title option turns off the title Claude Code generates for a new session, so native_title is set only when the spec names a title or auto_title is off for a new session.
+- `ClaudeAdapter.resume`: If the saved query total cannot be read, there is no cost baseline and the first resumed result reports an unknown cost.
+- `ClaudeAdapter.send finish`: The control layer keeps one usage record per user turn, so the usage of all native turns in a user turn is summed and emitted once at finish.
+- `ClaudeAdapter.steer`: After a steer is delivered, the turn's release is cleared because only a result answering the steer may end the turn.
+- `ClaudeAdapter.interrupt`: The SDK runtime's interrupt accepts {cancelQueued: true} even though its declared signature has no parameter, hence the cast.
+- `ClaudeAdapter.interrupt`: If every send of the turn was dropped before it ran, no result will arrive, so interrupt finishes the turn itself.
+- `ClaudeAdapter.setPermissionMode`: The new permission mode is saved into session.spec because a later query is built from the spec and the live query's canUseTool reads it on each call.
+- `ClaudeAdapter.setModel`: An effortLevel change sent alone turns ultracode off, so ultracode is re-sent with every flag settings change when the spec has it on.
+- `ClaudeAdapter.setModel`: When a model change is refused, both the model and the effort are set back so the live query agrees with the saved spec.
+- `ClaudeAdapter.setModel`: If restoring the previous model and effort after a refused model change also fails, the live query is aborted and closed so the next turn resumes from the last saved spec, rather than letting another turn run on a model the UI says was not selected.
+- `ClaudeAdapter.setModel`: Control copies the handle's requested and reported models into the session on every event, so the handle must be updated when the model changes.
+- `ClaudeAdapter.read`: Main-agent messages whose text already arrived as stream deltas are tracked by message id so the full assistant message text is not emitted twice.
+- `ClaudeAdapter.read`: The CLI names the sends a native turn answers only on some of its frames, so the last named list is remembered for the frames that omit it.
+- `ClaudeAdapter.read advanceTotals`: When a result's modelUsage covers several models, the context window of the model holding the context is unknown, so context_window is reported only when exactly one model was used.
+- `ClaudeAdapter.read advanceTotals`: A mid-session /clear restarts the SDK's cumulative query cost from zero, so a total lower than the previous one is taken as the whole increment.
+- `ClaudeAdapter.read advanceTotals`: result.usage covers only the main loop; token totals are summed from modelUsage, which also includes subagents and compaction.
+- `ClaudeAdapter.read advanceTotals`: Like the cost, a mid-session /clear restarts the query token totals from zero, so if any total decreased the new totals are taken whole.
+- `ClaudeAdapter.read`: Every result advances the query totals, even one that arrives after an interrupt already ended its turn, so the next turn counts only what it used.
+- `ClaudeAdapter.read`: Interrupt can finish a user turn before its native turn ends; that native turn's later messages, its result included, are skipped for the next turn even though the query totals still advance.
+- `ClaudeAdapter.read`: An assistant or stream_event message means a native turn is running and its result will end the user turn, so a pending release is cleared.
+- `ClaudeAdapter.read`: The model reported in system/init belongs to this native query, including resumed turns; a requested model alias is not evidence of the model the runtime actually selected, so only init sets reported_model.
+- `ClaudeAdapter.read`: If reading the loaded extensions fails, a warning is logged, the extensions.applied receipt is left to the next init, and the turn continues.
+- `ClaudeAdapter.read`: Isolated sessions have no inherited plugins to resolve; in inherit mode reloadPlugins is called because it returns the canonical name@marketplace plugin ids that system/init lacks.
+- `ClaudeAdapter.read`: system/init lists every discovered skill, while the context usage breakdown lists only the callable ones and omits the field when there are none, so in inherit mode the loaded skills come from the breakdown.
+- `ClaudeAdapter.read`: loaded.hooks reports whether hooks are enabled, not which hooks loaded, because the SDK cannot enumerate inherited hooks.
+- `ClaudeAdapter.read`: Context token counts come only from main-agent assistant messages; subagent messages carry their own context, not the session's.
+- `ClaudeAdapter.read`: Per assistant message only the context fields are emitted in usage.updated; control keeps the turn's other usage fields until the turn ends.
+- `ClaudeAdapter.read`: Mid-turn context usage reports cost_source unknown because the cost is known only once a result arrives.
+- `ClaudeAdapter.read`: A session's first turn has no known context window yet, so the context report waits for one getContextUsage read of it.
+- `ClaudeAdapter.read`: Subagent text is not emitted as message deltas because it is the subagent's own working, not the main conversation.
+- `ClaudeAdapter.read`: The thinking block signature is not shown; it only lets the API verify the block.
+- `ClaudeAdapter.read`: A result that echoes none of the turn's unanswered sends clears them all, leaving queued_turn_count as the only signal that more native turns follow.
+- `ClaudeAdapter.read`: A steer the CLI could not fold into the running turn runs as its own native turn whose result follows, and a background task's end also starts a native turn belonging to the same user turn; so a user turn ends only when every send of it is answered and no background task keeps it open.
+- `ClaudeAdapter.read`: The CLI reports rate limit resetsAt in Unix epoch seconds; it is converted to milliseconds for resets_at.
+- `ClaudeAdapter.read`: getContextUsage rawMaxTokens is the window Claude Code applies, including the user's autoCompactWindow setting, and overrides the modelUsage window.
+- `ClaudeAdapter.read`: A steer delivered while the context usage was being read belongs to this turn, so the turn stays open until its result arrives.
+- `ClaudeAdapter.read`: When the stream ends, all background tasks are cleared because the CLI's background tasks end with its process.
+- `ClaudeAdapter.stopBackground`: The CLI starts no native turn after a background task is stopped, so if that task alone kept the turn open, stopBackground releases the turn itself.
+- `ClaudeAdapter.cancel`: stoppedProcesses is started before the abort so it reads the CLI's process tree while the CLI still runs.
+
+## `src/codex.ts`
+
+- `usedUpReset`: usedUpReset returns the reset time of the later rate-limit window that is fully used up, in Unix epoch milliseconds, or undefined when no window is at 100 percent.
+- `usedUpReset`: Codex reports rate-limit resetsAt in Unix epoch seconds, so the adapter multiplies it by 1000 to get the Unix milliseconds Pantheon uses everywhere.
+- `PLANNER_PERSONA`: The Codex planner persona text must stay byte-identical for every session (no per-session interpolation) so the model provider can cache the prompt prefix.
+- `TYPE_ONLY_FRAMES`: Codex frames listed in TYPE_ONLY_FRAMES are logged with only their type because no reader uses their body; a frame whose body some reader needs must not be added to this set.
+- `writerFilesystem`: For a session on a remote device, writerFilesystem adds no .git entries under writable roots, because a device worktree's .git is a file and Codex's Linux sandbox fails to start when an entry sits under a file.
+- `writerFilesystem`: When a writable root is a linked worktree whose .git is a file, writerFilesystem marks that .git file read-only and adds no .git/hooks or .git/config entries, because Codex on Linux fails to start for an entry below a file; its read-only mount also means the .git file cannot be removed, renamed or rewritten.
+- `writerFilesystem`: Invariant of writerFilesystem: a writable root nested inside a protected path, or a weaker protection, must never reopen a protected path; each entry is reduced to the strongest protection of every protected path that contains it.
+- `writerFilesystem`: writerFilesystem drops every entry that lies inside a denied path because Codex on Linux fails to start when it mounts an entry inside a path it has already hidden.
+- `patchPaths`: patchPaths returns undefined when the patch must be refused as written (no targets, or a target that is not a non-empty string or contains a NUL byte); otherwise it returns unresolved protected paths, roots and targets for the denial check.
+- `patchPaths`: For a user-opened Codex session the user approves writes anywhere except paths hidden by a read_write protection; no writable-root containment check applies (roots is omitted).
+- `patchPaths`: patchPaths protects a linked worktree's whole .git file (since no path exists below it) and otherwise protects .git/hooks and .git/config, mirroring writerFilesystem.
+- `patchDenied`: Approving a Codex patch lets Codex write each target's directory, so every target, including a move destination, must resolve inside a writable root and outside every protected path; any error during the check denies the patch.
+- `checkBillingChannel`: checkBillingChannel returns undefined for a backend session, which bills the backend's API key rather than a login; the loggedOut callback fires when the runtime reports no account, before the billing refusal is thrown.
+- `checkBillingChannel`: An omitted Codex model_provider means OpenAI, but a user-defined model_providers entry named 'openai' is not the built-in provider and is refused as a custom provider.
+- `readExtensions`: The origins map in Codex's config/read reply gives, for each dotted config key, the config layer it came from (e.g. type 'user').
+- `readExtensions userServer`: An MCP server counts as user-level only when every config key declaring it comes from the 'user' layer, i.e. $CODEX_HOME/config.toml.
+- `readExtensions`: readExtensions projects only identifiers (names, tool names, flags) from Codex config; configuration values such as commands, env or URLs must never reach events or inventory results.
+- `readExtensions`: When plugin/read fails for an enabled plugin its MCP servers are unknown, so no prompting policy can cover them; the plugin is reported as unreadable and the session disables it.
+- `readExtensions`: mcpServerStatus/list is called per server name rather than unscoped, because an unscoped list carries every user server's full tool catalog, which can be megabytes.
+- `readExtensions`: mcpServerStatus/list gets a 60 s timeout because Codex starts each MCP server to list its tools and one server alone may take its whole startup timeout (10 s by default).
+- `readExtensions`: A plugin MCP server's tool_names include the tool keys of its config policy as well as the listed tools, because a tool not discovered at list time can still carry a manifest-level approval override.
+- `readExtensions`: A null tool catalog from mcpServerStatus/list means the server's tools are unknown; the server is marked tools_error because no prompting policy can cover unknown tools.
+- `readExtensions`: Threadless mcpServerStatus/list omits project settings, so a plugin server that did not appear is added with no tools and tools_error set rather than inheriting a tool policy Pantheon never saw.
+- `CODEX_MAX_LINE`: The Codex JSON-RPC line limit is 64 MiB because one MCP status reply holds whole tool catalogs whose output schemas can run to megabytes.
+- `appResult`: appResult returns the MCP CallToolResult an app interface receives, dropping structuredContent and _meta when the whole result exceeds APP_RESULT_LIMIT, and returns undefined when even the content alone is too long.
+- `rawToolEvent`: Tool call input that fails JSON.parse is kept as the raw string on purpose, because custom tools and invalid calls can carry plain text input.
+- `toolOutputOutcome`: toolOutputOutcome leaves ok undefined when the output reports neither an exit code nor a sandbox refusal; callers then decide the default.
+- `toolOutputOutcome`: In Codex tool output, Codex's own wrapper lines (exit code, sandbox failures) come before a line reading 'Output:', and everything after it is the tool's own output; only the wrapper part is scanned for exit codes and refusals.
+- `CodexSession.effortSent`: A reasoning effort sent with Codex turn/start stays in force for later turns until another replaces it, so effortSent records that one was sent and a later turn without a spec effort sends effort null to clear it.
+- `CodexSession.tierChange`: Model and speed changes on a Codex session are chained through tierChange: each change waits for the previous one, so when calls race the later call's value wins.
+- `CodexSession.profiles`: A Codex thread has a writer and a read-only permission profile; a profile selected by turn/start stays in force for later turns until another turn/start selects a different one.
+- `CodexSession.profileSent`: profileSent is the permission profile the last turn/start selected; undefined means no turn has selected one yet, so the thread's default writer profile is in force.
+- `CodexSession.userSandbox`: userSandbox holds the sandbox the user's own Codex config gave a user-opened session; it is sent again on the first turn after a read-only turn, because a turn/start sandbox otherwise stays in force.
+- `CodexSession.userReviewer`: userReviewer records who answers approvals in a user-opened Codex session as the thread reported it; a read-only turn overrides it with 'user' and the next writable turn restores it.
+- `CodexSession.commands`: CodexSession.commands holds running commandExecution items by item id; an entry gets background set once the turn that started it has ended while the command keeps running.
+- `CodexSession.mcpTools`: mcpTools holds the MCP tools from the latest successful MCP status read on this app-server process; it is empty until one succeeds, so an empty map does not mean the servers have no tools.
+- `CodexSession.appCalls`: appCalls maps each MCP app interface, keyed by JSON.stringify([server, resource_uri]), to the id of the latest tool call that showed it.
+- `CodexSession.subagents`: subagents is keyed by subagent thread id; each value holds the id of the collab spawn call that started that thread and whether its task has already been ended.
+- `CodexSession.turn.usageBase`: usageBase is the thread's cumulative token totals before the turn's first model request; a turn's own usage is the thread total minus this base.
+- `CodexSession.turn.compactions`: Codex announces one compaction twice, by a thread/compacted notice and by a completed contextCompaction item; compactions counts each channel separately so the second announcement adds no event.
+- `CodexSession.turn.patches`: A Codex fileChange approval request carries no target paths, so the adapter keeps each patch item's changes from its item/started frame and checks those paths when the approval arrives.
+- `CodexSession.turn.pauseClock`: The turn's wall-clock deadline is paused while a permission request waits for the user; resuming it keeps the time that was left rather than restarting the full deadline.
+- `CodexSession.turn.interrupted`: interrupted marks that the user interrupted a turn whose native id is not yet known; turn/interrupt is sent once bindNativeTurn learns the native id.
+- `CodexSession.autoTitle`: autoTitle is set when Pantheon must name a new Codex thread; its input holds the thread's first user message until the title is requested.
+- `CodexSession.titleThread`: The hidden thread that generates a Codex thread title routes its frames to titleThread.frame only; they must never reach the session's events.
+- `interruptNativeTurn`: interruptNativeTurn ends one native Codex turn and the commands it started, but leaves the app-server process and the thread open.
+- `interruptNativeTurn`: Codex keeps an interrupted turn's commands running as background terminals, so interruptNativeTurn terminates the terminals of that turn's commands explicitly and leaves those started by earlier turns running.
+- `EFFORT_LEVELS`: Codex reports reasoning efforts as free strings; only values in Pantheon's EffortLevel set are kept and unknown ones are dropped.
+- `startNativeTurn`: Codex 0.164 failed turns whose permission profile came from a turn/start permissions field, so startNativeTurn sends permissions only when the wanted profile differs from the one in force.
+- `startNativeTurn`: A sandbox sent with turn/start stays in force for later turns, so in a user-opened session the first writable turn after a read-only turn re-sends the user's own sandbox and approvals reviewer.
+- `startNativeTurn`: A read-only turn of a user-opened Codex session sets approvalsReviewer to 'user', because the user's auto reviewer would otherwise approve an escalation past the read-only sandbox.
+- `THREAD_TITLE_*`: The Codex thread-title constants (36 characters, model, 960-byte prompt, instructions, schema) are copied from codex-rs rust-v0.166.0 tui/src/app/thread_title.rs so Pantheon names threads as the Codex TUI does.
+- `TITLE_THREAD_CONFIG`: The hidden title-generation thread runs with every tool, extension and environment access disabled and a read-only default permission, matching codex-rs rust-v0.166.0 tui/src/temporary_structured_request.rs.
+- `TITLE_THREAD_CONFIG`: TITLE_THREAD_CONFIG mirrors codex-rs rust-v0.166.0 tui/src/temporary_structured_request.rs; update it against that file when upgrading Codex.
+- `generateThreadTitle`: In generateThreadTitle the answer promise's rejection is caught and ignored on purpose: a transport close before turn/start answers fails that request instead, so the answer rejection would otherwise surface as an unhandled rejection.
+- `backendConfig`: backendConfig points the Codex app-server at a Pantheon backend via -c overrides, but the API key is never put in arguments; the provider reads it from the PANTHEON_BACKEND_KEY environment variable.
+- `REFUSED_ARGS`: User-supplied Codex arguments that replace the sandbox or approval policy (bypass flags, --full-auto, -s/--sandbox, -a/--ask-for-approval, and sandbox/approval_policy config) are refused because Pantheon must control those per session.
+- `REFUSED_ARGS`: -p/--profile is refused in user Codex arguments because a Codex profile can carry its own sandbox and approval settings.
+- `CodexAdapter.reconnect`: reconnect runs the billing check only to prove Codex is reachable: a billing_channel_mismatch (refused account or provider) is not an outage and is ignored, while any other failure marks Codex down.
+- `CodexAdapter.callMcpTool`: callMcpTool passes a null timeout on purpose: Pantheon sets no client deadline on an MCP tool call and lets it run as long as the Codex runtime allows.
+- `CodexAdapter.inventory`: inventory initializes the Codex app-server with experimentalApi enabled because app/list, used to read account connectors, is an experimental method.
+- `CodexAdapter.open`: Pantheon's prepared native state (CODEX_HOME and its args/env) lives on the local machine, so a Codex session running on another device starts without it.
+- `CodexAdapter.open`: The user's configured Codex arguments are placed before Pantheon's own -c settings so that Pantheon's settings come later and take precedence.
+- `CodexAdapter.open`: Planner and reviewer sessions disable plugins with a process-level -c features.plugins=false argument, because Codex reads the plugins feature once per app-server process, not per thread.
+- `CodexAdapter.open`: In a local Codex session's environment, project variables have the lowest precedence: allowlisted native variables and native-state variables override them, except that a project TMPDIR is kept; the backend key is added last.
+- `CodexAdapter.open notification`: The hidden title thread's thread/started frame arrives before its id is known, so it is recognised by threadSource 'thread_title' and dropped.
+- `CodexAdapter.open notification`: Frames from other threads are shown only when the thread is a known subagent and the item is a commandExecution, fileChange or mcpToolCall; they appear under the spawn call that dispatched the subagent.
+- `CodexAdapter.open notification`: Command start and end are tracked before turn filtering because a commandExecution's item/completed arrives tagged with the turn that started it, which may have ended long before.
+- `CodexAdapter.open notification`: In Codex thread/tokenUsage/updated, last covers one model request and total the whole thread; a turn's usage is total minus the thread total before the turn's first request (total minus last at the first update).
+- `CodexAdapter.open`: Codex background terminals end with the app-server process, so when the transport closes every tracked command is dropped and an empty background list is emitted.
+- `requestPermission`: A declined request_user_input is answered with an empty answers map because the Codex model reads an empty map as no answer from the user.
+- `requestPermission`: Only a named MCP tool gets a session-wide allow rule; command and patch approvals are too broad for one and answer only the single request.
+- `requestPermission`: Codex command approval requests carry no marker for require_escalated commands, and approving one widens the permission profile, so Pantheon declines every command approval in managed sessions.
+- `requestPermission`: A user-opened Codex session forwards command approvals to the user as bare Codex does, unless the session may not write (read-only turn or plan mode), where they are declined.
+- `requestPermission`: A fileChange approval is declined in read-only turns and plan mode, and a grantRoot request is declined outside user-opened sessions, because approving it would write past the read-only profile.
+- `requestPermission`: MCP allow rules are encoded as mcp: followed by JSON.stringify([server, tool]) because server and tool names may both contain dots.
+- `requestPermission`: A subagent's permission request carries its own thread's turn id, so it is accepted when its thread is a known subagent and the main-turn id match is skipped.
+- `requestPermission`: MCP elicitations may omit turnId and are then accepted for the current turn; built-in approvals must carry exactly the current native turn id or are declined.
+- `requestPermission`: The grantRoot a user-opened session's patch asks to keep writing is added to the patch targets and checked like a target path.
+- `requestPermission`: The patch changes are placed first in the approval input object so the approval summary leads with the target paths.
+- `requestPermission`: Saved allow rules are not applied in plan mode (matching the Claude adapter) or in read-only turns; the request goes to the user instead.
+- `requestPermission`: If a turn is made read-only while a fileChange approval waits, the eventual answer is turned into a deny so the patch is not written.
+- `requestPermission`: An allow_session answer adds a session rule only when the request has a rule (a named MCP tool); otherwise it answers this one request only.
+- `CodexAdapter.open`: The account email from the billing check is stripped before the auth.checked event; the email must stay out of session events.
+- `CodexAdapter.open inventoryOptional`: A user-opened Codex session that closes no extensions may start even when the extension inventory cannot be read, like a plain codex exec; the read error is recorded instead of failing the start.
+- `CodexAdapter.open disabledSkills`: Codex's skills.config override replaces the whole array, so the session's skill list re-includes every skill the user already disabled in the harness; otherwise the override would turn them back on.
+- `CodexAdapter.open disabledSkills`: An extension override must never re-enable a skill the user disabled in the Codex harness.
+- `CodexAdapter.open openedApps`: Codex apps are on by default, so when the user opened specific connectors the config disables _default and turns only the opened ones back on.
+- `CodexAdapter.open permissions`: Pantheon's Codex permission profile gets a fresh random name (pantheon_<id>) per session so config merging cannot retain broader entries from a user profile of the same name.
+- `CodexAdapter.open permissions`: A user-opened Codex session gets no Pantheon permission profile; it runs on the sandbox and approvals of the user's own Codex config.
+- `CodexAdapter.open`: Pantheon's writer profile is set as default_permissions in thread config rather than through a permissions field, because Codex 0.164 fails every turn's account check when the profile comes from the permissions field.
+- `CodexAdapter.open`: When the extension inventory was not read (optional for a user-opened session), no MCP, plugin or app policies are written, exactly as if the inventory were empty.
+- `CodexAdapter.open apps config`: Each apps entry Pantheon writes replaces the user's entry, whose enabled key defaults to true, so every entry sets enabled explicitly.
+- `CodexAdapter.open`: sessionMcpServers puts the Pantheon channel first when the session has one, so index 0 with pantheon_mcp identifies the Pantheon server that gets auto-approve and a longer timeout.
+- `CodexAdapter.open`: The Pantheon MCP server gets tool_timeout_sec 250 because Codex otherwise gives up on a tool call after 60 s, while a landing command first commits through the user's git hooks.
+- `CodexAdapter.open`: Managed writer sessions enable default_mode_request_user_input because Codex otherwise allows request_user_input only in Plan collaboration mode.
+- `CodexAdapter.open`: Thread start, resume and fork pass modelProvider explicitly so a resumed thread stays on the provider that passed the billing check.
+- `CodexAdapter.open`: A user-opened session in plan mode routes approvals to the user, because this adapter declines escalations in plan mode and the user's auto reviewer would approve them.
+- `CodexAdapter.open`: Managed Codex sessions set approvalsReviewer to 'user' because the user's auto_review setting would let a Codex agent approve escalations and MCP calls; start fails if Codex does not confirm it.
+- `CodexAdapter.open reported_model`: reported_model comes only from the model the Codex server returns on thread start/resume; when an older server omits it, reported_model stays undefined and is never filled from the requested model.
+- `CodexAdapter.open reported_model`: Never manufacture a reported model from the request when the Codex server omits the model field.
+- `CodexAdapter.open session.started`: The session.started event carries no requested_model, because it is emitted before start returns and the spec's model would overwrite a model the user picked during startup.
+- `turn finish`: A Codex turn ended by cancel, a lost transport or the deadline gets no turn/completed frame, so finish emits the usage update and turn.completed itself for every ending.
+- `turn finish`: Raw-response tool events are emitted only at turn end and only for calls without a v2 item, because a v2 item may arrive after both raw items and is preferred for the whole call.
+- `turn finish`: Codex ends a turn without waiting for its commands; commands still running at turn end are marked background and reported as background tasks.
+- `CodexAdapter.send`: A turn waits for any pending model or speed change before turn/start, so a change called before the turn decides the values that turn/start carries.
+- `CodexAdapter.send`: After awaiting a pending model change, send must recheck that the turn is still current, because a cancel or deadline during the change may already have ended it.
+- `CodexAdapter.setModel`: setModel on Codex takes effect at the next turn/start; a running turn keeps its own model, effort and speed.
+- `CodexAdapter.setModel`: setModel writes requested_model and requested_effort onto the handle and clears reported_model because control copies the handle's models back into the session on every event.
+- `CodexAdapter.setTurnReadOnly`: setTurnReadOnly affects only later fileChange approvals of the running Codex turn; writes the turn's sandbox profile already allows still go through until the next turn/start.
+- `CodexAdapter.steer`: steer returns status queued when no native turn can be steered; the control layer then sends the queued input once the running turn ends.
+- `CodexAdapter.steer`: A failed turn/steer RPC error message holds the server's JSON error; steer rethrows only its code, not the server's message.
+- `CodexAdapter.stopBackground`: stopBackground only requests termination; the terminal is removed from the background list later, when Codex's exit watcher sends item/completed for it.
+- `CodexAdapter.answerPermission`: A Codex decline carries no message, so a deny reason is delivered by steering it as user input into the same turn.
+
+## `src/fixture.ts`
+
+- `FixtureSession.unconfirmedStop`: When a cancelled fixture turn's processes were not confirmed gone, its stop function is kept in unconfirmedStop so a later cancel or close tries it again.
+- `FixtureTurn.stop`: FixtureTurn.stop is set only for script turns; calling it ends the script's processes and skips its remaining steps. A plain fixture turn has no stop and is ended through its child process.
+- `scriptSteps`: A fixture script turn is recognised by a line that is exactly 'fixture-script' followed by a JSON array of steps on the next line; other lines are ignored. Any other input is a plain fixture turn (undefined), and a malformed array returns an Error.
+- `FixtureAdapter.send`: The plain fixture turn runs a fixed program; it never evaluates the prompt or passes arbitrary shell text, so user input cannot run code through it.
+- `FixtureAdapter.send`: The fixture write sentinel opens fixture-output.txt once with O_NOFOLLOW and keeps that descriptor, so a symlink put in its place later is never followed.
+- `FixtureAdapter.send`: A read-only fixture turn runs /bin/sh sleep instead of Node because it only waits and a shell starts far faster than Node; Windows and write turns use Node.
+- `runScript stop`: stop waits for an in-flight fixture write to settle, treating rejection as settled, because the script step itself reports write failures; stop only needs to know the write is no longer running.
+- `writeRegular`: The write checks resolve the path before open, and open can follow a directory swapped for a symlink since; writeRegular therefore re-checks after opening that the parent's real path and the file's dev/inode still match the checked path.
+- `writeRegular`: The file a fixture write opened must still be the file at the checked path, or the write fails as moved.
+- `runScript write`: A fixture write validates the nearest existing ancestor before mkdir, so a directory symlink pointing outside the working directory cannot cause any directory to be created.
+- `runScript write`: The sandbox check covers the first directory mkdir would create as well as the target file, since creating that directory is itself a write.
+- `runScript writeOutside`: The write_outside fixture step writes an absolute path judged only by the session sandbox (read-only turn, protected entries, writable roots), not confined to the working directory.
+- `runScript pause`: pause resolves after ms, or never when ms is undefined (the hang step); either way it resolves at once when the script is stopped.
+- `runScript ask`: A fixture permission request withdrawn by stop still emits permission.resolved while the turn is current, so every request is resolved before the turn completes.
+- `runScript commit`: The fixture commit step checks the git directory and its object store against the sandbox, because a commit writes both.
+- `runScript perform`: A refused or failed write_outside step is reported as a failed tool call and the script continues, unlike write and commit failures, which end the script.
+- `runScript run`: wait, hang and ask steps run without the per-step timeout because waiting is their purpose; the turn deadline and stop still end them.
+- `FixtureAdapter.interrupt`: Interrupting a fixture turn stops only that turn's processes; the session stays idle and accepts the next send.
+
+## `src/mcp.ts`
+
+- `sessionMcpServers`: sessionMcpServers always lists the Pantheon channel first, under the name 'pantheon', before the spec's own servers; adapters rely on index 0 being the Pantheon channel when the session has one.
+
+## `src/native-state.ts`
+
+- `agySkillDirs`: agySkillDirs lists the user-level skill folders agy reads when it runs without --gemini-dir: ~/.gemini/config/skills and ~/.agents/skills.
+- `prepareNativeState`: A managed native state directory deliberately excludes the provider's sessions, history, SQLite databases and app activity state. Configuration files are copied as private (0600) snapshots, while account credentials and installed capabilities are symlinked to their source; settings and credential values are never logged.
+- `prepareNativeState`: A spec without native_state_dir gets no managed state (empty env and args): the runtime uses the user's own provider home. Control leaves it unset for legacy-store resumes, sessions in the user's own folder and user-opened sessions.
+- `prepareNativeState link`: An existing real .tmp/marketplaces directory in the managed state is left in place instead of being replaced by a link, because the runtime populated it and replacing it could discard local capability state.
+- `prepareNativeState`: All sessions of one project and runtime share the managed native state directory, so a session without extension settings keeps the skill and config projection an earlier session wrote.
+- `prepareNativeState`: agy and grok have no per-session plugin switch Pantheon can set, so a project that disables a plugin makes session start fail with invalid_user_config telling the user to re-enable it for that runtime.
+- `prepareNativeState`: grok layers the user's config.toml above managed_config.toml, so a user config setting allowed_mcp_servers, denied_mcp_servers, allow_managed_hooks_only or skills.ignore would undo Pantheon's managed config and is refused.
+- `prepareNativeState`: When a copied user config file (config.toml, hooks.json, settings.json, settings.local.json) has been deleted from the provider home, its managed copy is removed so its hooks and settings stop applying.
+- `prepareNativeState`: Older managed stores linked CLAUDE.md, AGENTS.md and skills straight to the provider home; prepareNativeState removes such links (after checking they still point there) before writing the projected versions.
+- `prepareNativeState skillId`: Skill ids differ by runtime: Claude, agy and grok identify a skill by its directory name, Codex by the real path of its SKILL.md.
+- `prepareNativeState`: Only symlinks in the managed skills folder are managed and pruned; real entries such as Codex's own .system folder are never touched.
+- `prepareNativeState grok`: If the project's .mcp.json is missing or unreadable, grok's allowlist gets no project servers from it, so only opened user servers (and .grok/config.toml servers) are allowed; this fails closed.
+- `prepareNativeState grok`: grok also reads project MCP servers from every .grok/config.toml from the working folder up to the repository root, so those server names are added to the allowlist too.
+- `prepareNativeState grok`: Outside a git repository only the working folder's .grok/config.toml counts for project MCP servers, and the home directory is never treated as a project folder.
+- `prepareNativeState grok`: grok reads ~/.agents/skills in place and cannot load a symlink into an ignored folder, so instead of linking, each unopened skill folder there is listed by its own path in skills.ignore.
+- `prepareNativeState grok`: grok's allowed_mcp_servers also blocks project servers, so the allowlist Pantheon writes names the project's servers as well as the opened user servers.
+- `prepareNativeState grok`: Server names are written into grok TOML with JSON.stringify because a JSON string is a valid TOML basic string.
+- `prepareNativeState grok`: When every user MCP server is opened no allowlist is written, so servers the project disabled are denied by name with denied_mcp_servers instead.
+- `prepareNativeState claude`: The projects section of ~/.claude.json holds last prompts, session ids and metrics alongside settings; the managed copy keeps only an allowlisted set of configuration keys per project, never the activity or history payload.
+- `prepareNativeState claude`: CLAUDE_SECURESTORAGE_CONFIG_DIR is set to an empty string because Claude 2.1.312 treats an empty secure-storage override as the original default keychain/file credential slot, independent of CLAUDE_CONFIG_DIR, so the managed config home still uses the user's login.
+- `prepareNativeState codex`: Codex's bundled marketplace discovery requires a path rooted in CODEX_HOME, so the openai-bundled marketplace source is set to the managed state's linked .tmp/bundled-marketplaces path.
+- `prepareNativeState codex`: The managed bundled-marketplace path is a link to the exact installed catalog in the provider home, not a separate copy.
+
+## `src/native-transcript.ts`
+
+- `TraceReducer.push`: TraceReducer.push takes exactly one raw transcript line with its trailing newline already removed.
+- `TraceReducer.state`: TraceReducer.state() returns a JSON-serializable snapshot; calling restore() with it on a fresh reducer continues reading from that point, so persisted state must stay plain JSON.
+- `TraceReducer.unknown`: TraceReducer.unknown() counts skipped lines keyed by their native row type, or by the key invalid_json for lines that are not a JSON object.
+- `TraceReducer.title`: TraceReducer.title() returns the session's custom title when one exists, otherwise the first line of the first prompt the user typed (runtime-injected text excluded).
+- `COMMIT_LINE`: COMMIT_LINE also matches git's '[detached HEAD <sha>]' commit output because a session worktree is on a detached HEAD.
+- `ClaudeState.seen`: The Claude trace reducer records every row uuid it has read, because a resumed Claude session replays its history under the same uuids and those rows must not be counted twice.
+- `createClaudeReducer turnOf`: A Claude transcript without turnPosition rows, such as a subagent's file, is treated as a single turn 1 opened at its first row.
+- `createClaudeReducer`: A Claude LLM span's input tokens count the whole prompt, input plus cache reads plus cache creation, to match how Codex reports input usage.
+- `createClaudeReducer`: Only work rows (non-summary user rows, assistant, api-request and non-compaction system rows) extend a Claude turn's end time, because queued prompts, titles, compaction and its summary can be written long after the turn's work.
+- `CodexState.calls`: CodexState.calls holds the model-initiated call ids of the current turn in start order; item spans are parented to the latest such call that covers them.
+- `CodexState.base`: CodexState.base is the cumulative token usage at the start of the current turn; turn usage is total minus base.
+- `CodexState.total`: CodexState.total is the latest cumulative (whole-rollout) token usage, null until a usage record is read.
+- `CodexState.inherited`: CodexState.inherited is true while a spawned agent's rollout is still repeating its parent's history, false once its own rows begin, and null before session_meta is read.
+- `CodexState.spawn`: CodexState.spawn is the parent's spawn_agent call id that started this agent and becomes the parent of its turn spans; null in a rollout nobody spawned.
+- `CodexState.aborted`: CodexState.aborted is the parent's running turn id, which Codex records as aborted at the end of the repeated history in a spawned agent's rollout.
+- `createCodexReducer`: In a Codex rollout the first session_meta record is the rollout's own; a spawned agent's rollout then repeats its parent's records, so inherited is decided from the first session_meta only.
+- `createCodexReducer`: A spawned agent's repeated parent history ends at the agent's own first task_started whose turn_attribution.parent_turn_id names the parent turn that was aborted at the end of that history.
+- `createCodexReducer`: An open Codex turn's end is extended to the timestamp of every line read, so it lasts at least until the last line.
+- `createCodexReducer`: A Codex turn interrupted by turn_aborted ends at the abort with status ok, the same way a cancelled Pantheon turn ends ok.
+- `createCodexReducer`: Tool call input that is not valid JSON is kept as the raw string on purpose, because custom tools can carry plain-text input.
+- `createCodexReducer`: Paginated Codex rollouts give a command item the id of its call; the existing call span is updated with timing and status but keeps its name and input.
+- `createCodexReducer`: An item span's parent call must have started at or before the item began; a call that started later cannot have run the item even if it overlaps the item's end.
+- `createCodexReducer`: A Codex rollout records a shell command as [shell, '-lc' or '-c', script]; the script element is used for the command summary.
+- `ROW_LIMIT`: metaRecord skips any row longer than ROW_LIMIT (64 MiB) unparsed, so the transcript probe never holds more than that in memory.
+- `metaRecord`: metaRecord reads rows from the start until the row that names the session: a Codex session_meta payload or a Claude row with sessionId and cwd. The first row decides the runtime: a row with an object payload means Codex.
+- `metaRecord take`: In metaRecord, take returns true once the scan can stop (the naming row was found or the runtime's row was decided), false to keep reading.
+- `metaRecord take`: A row that fails to parse is skipped rather than treated as an error, because the last line of a file still being written can be cut off and is not a record yet.
+
+## `src/one-shot.ts`
+
+- `claudeSubscription`: claudeSubscription caches only a positive answer per Claude binary; a negative answer or failed probe is dropped from the cache and probed again next time, because the user can log in while Pantheon runs.
+- `claudeSubscription`: The claude auth status probe runs detached in its own process group (except on Windows) so that on timeout the whole group, including anything it started, can be killed.
+- `claudeSubscription`: The probe's close event waits for its stdout pipe, which a descendant process can hold open, so the 10 s deadline kills the group, destroys stdout and resolves false instead of waiting for close.
+- `claudeOneShot`: claudeOneShot sends one prompt to a Claude model through the claude.ai subscription login with no tools, settings, MCP servers or persisted session, in a temporary folder, so no session list or trace ever sees it; it resolves to the reply text and token usage.
+- `claudeOneShot`: claudeOneShot checks signal.throwIfAborted after adding its abort listener because an abort that fired while the temporary folder was being created happened before the listener existed.
+- `claudeOneShot`: One-shot input tokens include cache reads and cache writes, the same way session turns count input.
+
+## `src/opencode.ts`
+
+- `Pending.answer`: In the OpenCode adapter a pending request's answer with an undefined decision withdraws the request (reported as a cancelled deny). Calling it with native=false only records an answer that was already given outside Pantheon (permission.replied / form.replied events) and sends nothing back to OpenCode.
+- `OpencodeTurn.admitted`: OpencodeTurn.admitted resolves to the id OpenCode gave the turn's prompt input once it accepted it, or to undefined when the prompt was rejected; resync and interrupt use that id to find the turn in the message history and to remove it from the inbox.
+- `OpencodeTurn.steps`: OpencodeTurn.steps holds the ids of the assistant messages whose usage the turn already added, so a step reported both by a live event and by a history replay is counted once.
+- `Part.live`: A text/reasoning Part is live only when its deltas arrived from its start on the current event stream; only live parts may extend output from deltas, and after a stream gap every part is set non-live so the remaining text comes from the full text on its end event or the history.
+- `OpencodeSession.buffered`: While the OpenCode adapter reconnects its event stream and rebuilds the running turn from the message history, new stream events are held in session.buffered and dispatched only after the resync, so history replay and live events do not interleave.
+- `OpencodeSession.asked`: OpencodeSession.asked holds the native ids of permission requests and forms already handled, so a request seen again via resync or a duplicate event is not asked twice.
+- `OpencodeSession.allowed`: OpencodeSession.allowed holds the request rule keys (action(resources)) the user allowed for the rest of the session; Pantheon answers those itself because OpenCode's own always grant would persist for the whole project.
+- `OpencodeSession.rules`: OpencodeSession.rules caches the permission rules last written to the OpenCode session and its subagent sessions; writeRules skips the write when they are unchanged, and an absent value forces the next write.
+- `OpencodeSession.stale`: OpencodeSession.stale is set when a turn hit its deadline while OpenCode still had an execution running; the adapter ignores the session's own events until an execution end event arrives.
+- `WRITE_ACTIONS`: WRITE_ACTIONS (edit, write, patch and bash) are the OpenCode actions a read-only turn rejects without asking the user; bash counts as a write.
+- `permissionRules`: In OpenCode permission rules the last matching rule wins, so permissionRules lists the general ask/allow rule first and appends mode-specific overrides after it; order matters.
+- `permissionRules`: OpenCode names MCP tools <server>_<tool>, and Pantheon registers its MCP server as `pantheon`, so the rule pantheon_* allows all Pantheon tools without asking.
+- `permissionRules`: For a read-only turn in auto_edit or full_access mode, write actions are set back to ask so the request reaches the adapter's ask(), which refuses it; an allow rule would let OpenCode write without the adapter seeing it.
+- `formQuestions`: Answers to question cards come back keyed by question text, so formQuestions rejects a form whose shown fields would produce two questions with the same text.
+- `serve`: The opencode serve child's stdout keeps being read after the listening address is found, because a full stdout pipe would stall the server.
+- `OpencodeAdapter`: The OpenCode adapter drives only OpenCode 2 through the HTTP server of `opencode serve`, and starts one server process per Pantheon session (so another daemon cannot reattach to it).
+- `OpencodeAdapter.open`: The OpenCode adapter refuses sessions on a remote device because the OpenCode server it starts listens only on this machine's loopback.
+- `OpencodeAdapter.open`: The OpenCode event stream is subscribed before the session is created or opened, so no event of the session is missed.
+- `OpencodeAdapter.open`: On resume the OpenCode adapter always rewrites the permission rules, because the rules saved on the native session may come from another mode or from a session OpenCode created itself.
+- `writeRules`: When writing permission rules to the OpenCode session fails, writeRules clears the cached rules so the next write sends them again instead of treating them as unchanged.
+- `pump`: pump treats an aborted or broken OpenCode event stream the same as a closed one: it reconnects and resyncs from the message history while the session is alive.
+- `pump`: After an event stream gap every text part is marked non-live, because later deltas no longer continue exactly what the turn emitted; the rest of such a part comes from its full text.
+- `resync`: resync replays history only when it finds the turn's admitted input message; an input not yet in the history is still in the OpenCode inbox and nothing of the turn follows it.
+- `dispatch`: When OpenCode creates a subagent session, the adapter writes the parent's permission rules onto it, because the child's own agent may bring rules of its own.
+- `dispatch`: A permission request or form that arrives while no Pantheon turn runs is still handled (and rejected), because OpenCode would otherwise wait on a request no turn can answer.
+- `dispatch`: OpenCode numbers text and reasoning parts separately, so a message can have both at ordinal 0; part keys must include the kind (message:kind:ordinal).
+- `dispatch`: An OpenCode execution interrupted with reason superseded comes from a steer, which replaces the execution with one that continues the same turn; it must not end the turn.
+- `dispatch`: On session.idle the adapter resyncs from the message history, because the execution end event may have been lost and the history holds the outcome.
+- `OpencodeAdapter.text`: The OpenCode adapter assumes a part's text only grows at its end, so it emits the slice past the count of characters already emitted; part.emitted is a UTF-16 length.
+- `step`: OpenCode reports cache read/write tokens apart from input and reasoning tokens apart from output, so Pantheon's input_tokens is input+cache read+cache write and output_tokens is output+reasoning.
+- `ask`: Session-allowed rules are not applied in plan mode, matching the Claude and Codex adapters.
+- `ask`: OpenCode's always reply persists for the whole project, so an allow-for-session decision is kept in the adapter's allowed set and answered with once, never with always.
+- `ask`: An OpenCode permission reject without a message ends the whole execution, so a user deny always sends a message (the reason or a default declined text).
+- `steer`: When there is no running OpenCode turn to steer, steer returns queued, and the control layer sends the input once the running turn ends.
+- `interrupt`: Before interrupting, the adapter deletes the turn's admitted input and steers from the OpenCode inbox, because inputs left there would start a new execution after the interrupt.
+- `interrupt`: When OpenCode reports that nothing was executing on interrupt, no interrupted event will arrive, so the adapter ends the turn itself.
+- `cancel`: cancel interrupts the running execution before killing the server, because OpenCode's database would otherwise keep that execution marked running.
+
+## `src/preflight.ts`
+
+- `readVersion`: readVersion closes the child's stdin right away, because a runtime binary that reads stdin would otherwise wait forever for input during `--version`.
+- `readVersion`: readVersion has its own 7 s SIGKILL deadline on top of execFile's 5 s timeout, because execFile's timeout waits for the child to close, which a child that ignores signals never does.
+- `withInstallFolders`: withInstallFolders appends the folders CLI installers use (~/.local/bin, ~/.npm-global/bin, ~/.bun/bin, /opt/homebrew/bin, /usr/local/bin) to PATH, because a daemon started outside a login shell, such as from Finder, gets only the system folders, where no agent runtime is installed.
+
+## `src/process.ts`
+
+- `KINFO_PROC_SIZE / readProcessIdentity`: On macOS, readProcessIdentity calls sysctl with the MIB {CTL_KERN=1, KERN_PROC=14, KERN_PROC_PID=1, pid}, and KINFO_PROC_SIZE (648) is sizeof(struct kinfo_proc); both values come from <sys/sysctl.h>.
+- `readProcessIdentity`: Process start times are read from the kernel (sysctl on macOS, /proc on Linux) as ps does, because sandboxes cannot run the setuid ps; an exited but not yet reaped process still reports its start time.
+- `readProcessIdentity`: For a pid that does not exist, the macOS sysctl succeeds but returns a zero length; readProcessIdentity maps that to undefined rather than an error.
+- `readProcessIdentity`: In macOS struct kinfo_proc, kp_proc.p_pid is an int32 at byte offset 40 and kp_proc.p_starttime is at offset 0 (tv_sec int64, then tv_usec int32 at offset 8); start_time_us is built from these.
+- `LINUX_TICKS_PER_SECOND`: /proc/<pid>/stat starttime is in USER_HZ clock ticks since boot, and USER_HZ is fixed at 100 by the Linux kernel ABI on x86 and arm64, so it is hard-coded instead of read from sysconf.
+- `readLinuxProcessIdentity`: The command name in /proc/<pid>/stat may contain spaces and parentheses, so fields are counted from after its last ')' (the state field); starttime is the 20th field from there.
+- `linuxStartMicros`: linuxStartMicros takes a /proc starttime in clock ticks since boot and returns Unix epoch microseconds, using btime from /proc/stat as the boot time.
+- `processIdentity`: A child can exit before its start time is read; processIdentity then returns only the pid, and a ProcessIdentity without start_time_us is not a verified identity.
+- `validateSessionSpec`: A backend is refused on a remote device because its key would have to appear on the device command line, where other users can read it.
+- `remoteSpawn`: sshd starts a command without a terminal in a new session, so the remote shell's pid ($$), which remoteSpawn prints on stderr before exec, is also the process group id of the runtime on the device.
+- `DeviceProcess.emptied`: DeviceProcess.emptied is set once a stop saw the device process group empty; its number may since have passed to another group, so it is never signalled again.
+- `DeviceProcess.seen`: DeviceProcess.seen holds 'pid start-time' strings (start time as ps lstart prints it) of the processes stops saw in or under the device group; once the group emptied it holds only those still running.
+- `stopOnDevice`: A device process group must be stopped by a separate command over the device link: closing the ssh transport does not stop it, because sshd sends no hang-up to a command without a terminal. stopOnDevice returns the reason when the stop is not confirmed, undefined when it is.
+- `stopOnDevice`: stopOnDevice mirrors the local terminate: descendants that left the group are listed while the group still has members and are checked after it empties.
+- `stopOnDevice`: Linux still accepts signals for a process group whose members have all exited but are not reaped; the device stop script treats a group of only zombies as stopped.
+- `stopOnDevice`: A device group that an earlier stop left running is signalled again only while a process that earlier stop saw is still in it; otherwise its number may belong to another group (exit code 4).
+- `stopOnDevice`: The device stop script prints each process it sees before sending any signal, so if the link is cut at the deadline the processes are still reported.
+- `realPathsOnDevice`: realPathsOnDevice resolves absolute paths on the remote device the same way realTarget does locally: symlinks resolved, a missing tail kept as written; it returns undefined when the device link fails, the deadline passes, or a path contains a newline.
+- `sandboxFactsOnDevice`: sandboxFactsOnDevice reads what a sandbox on the device depends on: whether it is Linux, its home, which paths exist and the text of each file that is a regular file; a file given as ~/... is read relative to the device's home. It returns undefined when the link fails or the deadline passes.
+- `runOnDevice`: Device script output is decoded with setEncoding('utf8') rather than per-chunk toString, because a multi-byte character can straddle two pipe reads.
+- `report`: The own argument of report holds capabilities that follow from the adapter's code rather than from a probe of the runtime; they override every default and verified capability.
+- `mergeProcesses`: Processes are identified by pid plus start time; a reused pid with a different start time is a different process, so mergeProcesses keeps both.
+- `descendantRuns`: An exited descendant that its parent has not reaped keeps its pid and start time but runs nothing, so descendantRuns treats a zombie (ps stat Z) as not running.
+- `groupHolds`: groupHolds returns false when the process list cannot be read, so terminate then treats the group number as possibly foreign and does not signal it.
+- `childLeftovers`: childLeftovers keeps, per child, the processes an earlier stop saw leave its group, because a later stop finds the group empty and must re-check those processes itself.
+- `childMembers`: childMembers keeps the members of a process group a stop left running: once its leader exits the group may empty and its number pass to another group, so a later stop signals that number only while one of those members is still in it.
+- `terminate`: While a group leader is exited but unreaped its pid, and so its group number, still belong to it; terminate treats the group as possibly foreign only once the leader exited and none of the remembered members is still in the group.
+- `terminate`: Once a process group is seen empty it must never be signalled again, even while the transport's close is still pending, because its number may be reused.
+- `terminate`: terminate snapshots descendants only of a live group, because an exited leader's pid may already belong to another process.
+- `terminate`: A stop is confirmed only when the group is empty and the transport closed; a transport still open after the group emptied is held by a process that left the group.
+- `terminate`: Once the group is empty, any snapshot member still running must have left the group; terminate reports it as a leftover and never signals it.
+- `terminate`: Signal 0 to a process group only proves whether it is empty, not how many members a live group has, so evidence.live_count is 0 when confirmed and undefined otherwise.
+- `splitLines`: splitLines splits only at newline instead of using readline, because readline also ends lines at U+2028 and U+2029, which JSON leaves unescaped inside strings, and would cut a frame in two.
+- `JsonRpcProcess`: With options.remote, JsonRpcProcess applies the environment and cwd on the remote device, not to the local transport process, which gets only the allowlist plus the SSH agent socket.
+- `JsonRpcProcess`: options.maxLine (default 4 MiB) caps one stdout frame measured in UTF-16 code units, and caps its unterminated part measured in bytes.
+- `JsonRpcProcess`: When either the stdin or stdout pipe fails, JsonRpcProcess rejects all pending requests and refuses new ones, even though the runtime process may still be alive.
+- `JsonRpcProcess`: splitLines buffers an unterminated line without limit, so JsonRpcProcess counts the unterminated tail separately and destroys stdout when it exceeds maxLine.
+- `JsonRpcProcess`: A component that registers a 'request' listener on JsonRpcProcess takes over replying to server requests, including replying later; without a listener the request is answered with error -32601 and a deniedRequest event.
+- `JsonRpcProcess.request`: A null timeout in JsonRpcProcess.request waits until the response arrives or the transport closes; the default is 5000 ms.
+- `JsonRpcProcess.initialize`: JsonRpcProcess.initialize defaults to the Codex app-server handshake; passing null as the notification sends nothing after the initialize response.
+- `JsonRpcProcess.close`: An emptied device process group is never signalled again because its id may pass to another process; close marks the device stopped once stopOnDevice confirms it and does not repeat the device stop.
+
+## `src/trace.ts`
+
+- `imageLimit`: imageLimit (4 MiB) is the maximum number of base64 characters of one image a tool returned that an event may carry.
+- `needsYouLimit`: needsYouLimit (65536 characters) is the payload limit of the personal needs_you tool result, which the thread parses whole rather than truncated; it fits about 40 items.
+- `tracePayload`: tracePayload bounds a payload to 16384 characters in total with each string cut at 4096; when a limit is given, it replaces both caps, so a single string may fill the whole limit.

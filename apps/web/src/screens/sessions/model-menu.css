@@ -1,9 +1,6 @@
-/* Model menu: providers on the left; the provider's models above its settings on the right */
-
 .cp-mm {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
-  /* The row takes the height the window leaves, so the columns scroll instead of running past it. */
   grid-template-rows: minmax(0, 1fr);
   width: min(640px, var(--available-width));
   overflow: hidden;
@@ -22,7 +19,6 @@
 .cp-mml .cp-mi[data-checked] {
   background: var(--sel);
 }
-/* A provider's name stays whole; why it cannot start gives way first. */
 .cp-mml .cp-mil {
   flex: none;
 }
@@ -35,7 +31,6 @@
 .cp-mml .cp-mi > .rtg {
   margin-right: var(--sp-1);
 }
-/* The model's name stays whole on the button; the backend, effort and mode after it give way first. */
 .cp-mdl > .rtg {
   margin-right: var(--sp-1);
 }
@@ -104,7 +99,6 @@
   width: 14px;
   height: 14px;
 }
-/* Model rows share the columns of mark, name, description and check, so descriptions start in line. */
 .cp-mdt {
   display: grid;
   grid-template-columns: calc(16px + var(--sp-1)) minmax(0, max-content) minmax(0, 1fr) auto;

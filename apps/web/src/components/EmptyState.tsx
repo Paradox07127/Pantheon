@@ -5,7 +5,6 @@ import './empty-state.css';
 interface EmptyAction {
   icon?: ReactNode;
   label: string;
-  /** In aria-keyshortcuts notation, such as `Meta+N`. */
   keys?: string;
   onClick: () => void;
 }
@@ -13,13 +12,11 @@ interface EmptyAction {
 type EmptyStateProps =
   | {
       inline?: false;
-      /** A 20px status glyph or icon. */
       graphic: ReactNode;
       title: string;
       note?: string;
       action?: EmptyAction;
     }
-  /** One line of text in a panel, table or list that has nothing to show. */
   | { inline: true; title: string };
 
 export function EmptyState(props: EmptyStateProps) {

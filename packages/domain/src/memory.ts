@@ -1,13 +1,11 @@
 import type { Entity } from './index.js';
 
-/** The board task a stored record was scoped to. */
 export interface MemoryTaskScope {
   lead_session_id: string;
   id: string;
   generation?: number;
 }
 
-/** An immutable text version. Only lifecycle metadata changes; a replacement gets a new id. */
 export interface MemoryRecord extends Entity {
   project_id: string;
   key: string;
@@ -26,29 +24,23 @@ export interface MemoryRecord extends Entity {
   based_on: string;
   source_signature?: string;
   created_at: number;
-  /** When a session last read it with memory.get, stamped at most once a day. */
   last_used_at?: number;
-  /** HEAD of the project's first root when a session proposed it with a file reference. */
   verified_commit?: string;
   expires_at?: number;
   committed_at?: number;
   archived_at?: number;
-  /** Set on a record a plan wrote; the plan decided it, not the user. */
   origin?: MemoryOrigin;
   reason?: 'superseded' | 'expired' | 'retracted' | 'stale';
   superseded_by?: string;
   restored_from?: string;
-  /** Durable pre-retraction states and the revisions produced by that operation. */
   retraction?: {
     records: { record: Omit<MemoryRecord, 'retraction'>; archived_revision: number }[];
-    /** Already committed versions; a later commit of the same scope prevents undo. */
     committed_ids: string[];
   };
 }
 export interface MemoryOrigin {
   kind: 'plan';
   lead_session_id: string;
-  /** The milestone entity the assumption or risk rested on. */
   milestone_id?: string;
   subject: 'assumption' | 'risk';
   subject_id: string;
@@ -83,13 +75,11 @@ export interface MemoryContext {
   bytes: number;
 }
 
-/** Reference identity only. The original project file or URL remains authoritative. */
 export interface MemoryReference {
   kind: 'file' | 'url';
   uri: string;
   label?: string;
   root?: number;
-  /** Captured when the referenced project file is small enough to hash. */
   content_hash?: string;
 }
 export interface MemorySummary {
@@ -120,9 +110,7 @@ export interface MemorySummary {
 }
 export interface MemoryFilters {
   state?: MemoryRecord['state'] | 'all';
-  /** Several kinds match any of them; an empty list matches none. */
   kind?: MemoryRecord['kind'] | MemoryRecord['kind'][];
-  /** A record matches when it has every tag given. */
   tag?: string | string[];
   q?: string;
 }
@@ -160,7 +148,6 @@ export interface MemoryGraph {
     memory_id?: string;
     summary?: string;
     uri?: string;
-    /** A file source's project root, as in its reference. */
     root?: number;
   }[];
   edges: {

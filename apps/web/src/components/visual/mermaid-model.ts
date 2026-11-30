@@ -13,19 +13,15 @@ interface ErAttribute {
   comment: string;
 }
 export interface ErEntity {
-  /** The name the source gives it; relationships refer to it by this. */
   id: string;
-  /** The alias in brackets, without the name when it starts with it. */
   alias?: string;
   attributes: ErAttribute[];
 }
 export interface ErRelationship {
   from: string;
   to: string;
-  /** How many of `from` take part, drawn at its end. */
   fromCardinality: Cardinality;
   toCardinality: Cardinality;
-  /** A solid line; a non-identifying one is dashed. */
   identifying: boolean;
   label: string;
 }
@@ -42,9 +38,7 @@ export type SegmentKind = 'loop' | 'alt' | 'opt' | 'par' | 'rect' | 'critical' |
 export interface Participant {
   id: string;
   title: string;
-  /** The lines after the first of its label. */
   description?: string;
-  /** Absent for a plain participant. */
   type?: ParticipantType;
 }
 interface SequenceBox {
@@ -56,7 +50,6 @@ export type SequenceItem =
   | {
       item: 'note';
       placement: 'left' | 'right' | 'over';
-      /** One participant, or the first and last it spans. */
       participants: string[];
       text: string;
     }
@@ -64,7 +57,6 @@ export type SequenceItem =
   | {
       item: 'segment';
       kind: SegmentKind;
-      /** The first branch is the segment's own; `else`, `and` and `option` start the others. */
       branches: { label: string; items: SequenceItem[] }[];
     };
 export interface SequenceModel {
@@ -76,9 +68,7 @@ export interface SequenceModel {
 
 export interface UmlMember {
   visibility: '' | '+' | '-' | '#' | '~';
-  /** A method's name has its parameters in parentheses. */
   name: string;
-  /** An attribute's type, a method's return type; empty when the source gives none. */
   type: string;
   classifier?: 'static' | 'abstract';
 }
@@ -86,13 +76,11 @@ export interface UmlClass {
   id: string;
   label: string;
   generic?: string;
-  /** Such as `interface`, without the guillemets. */
   annotations: string[];
   attributes: UmlMember[];
   methods: UmlMember[];
   namespace?: string;
 }
-/** The mark where a relation meets a class. */
 export type RelationEnd = 'inheritance' | 'composition' | 'aggregation' | 'arrow';
 export type RelationKind =
   | 'inheritance'
@@ -103,7 +91,6 @@ export type RelationKind =
   | 'dependency'
   | 'link';
 export interface UmlRelation {
-  /** A triangle or diamond is at `from`: the parent or the whole. */
   from: string;
   to: string;
   kind: RelationKind;
@@ -116,7 +103,6 @@ export interface UmlRelation {
 }
 interface UmlNote {
   lines: string[];
-  /** The class it is attached to; a note without one stands alone. */
   for?: string;
   namespace?: string;
 }
@@ -130,7 +116,6 @@ export interface ClassModel {
   relations: UmlRelation[];
   notes: UmlNote[];
   namespaces: UmlNamespace[];
-  /** Only when the source sets one. */
   direction?: 'LR' | 'RL' | 'TB' | 'BT';
 }
 
@@ -149,19 +134,14 @@ const HEADERS: Record<string, MermaidModel['type']> = {
   stateDiagram: 'state',
 };
 
-/** What a flowchart or state diagram may use that Pantheon's graph cannot show; mermaid draws it. */
 const UNSHOWN: readonly RegExp[] = [
-  // State forks and joins, and concurrent regions.
   /<<(?:fork|join)>>|\[\[(?:fork|join)\]\]/,
   /^\s*--\s*$/m,
-  // Icons and images on flowchart nodes.
   /\bfa[bklrs]?:fa-[\w-]/,
   /@\{[^}]*\b(?:icon|img)\s*:/,
 ];
-/** What a class diagram may use that Pantheon's class cards cannot show: lollipop interfaces. */
 const CLASS_UNSHOWN: readonly RegExp[] = [/\(\)[ \t]*(?:--|\.\.)|(?:--|\.\.)[ \t]*\(\)/];
 
-/** The diagram's type when its first statement is a header Pantheon draws itself. */
 export function nativeType(source: string): MermaidModel['type'] | undefined {
   const lines = source.split('\n');
   let at = 0;
@@ -179,7 +159,6 @@ export function nativeType(source: string): MermaidModel['type'] | undefined {
   return unshown.some((feature) => feature.test(source)) ? undefined : type;
 }
 
-/** A label's lines: mermaid breaks lines with `<br>`; other markup is dropped. */
 export const labelLines = (text: string): string[] =>
   text
     .split(/<br\s*\/?>|\n/i)
@@ -230,7 +209,6 @@ function erModel(db: ErDb): ErModel {
         })),
       };
     }),
-    // A relationship to a subgraph has no table to end on.
     relationships: db.getRelationships().flatMap((r) => {
       const [from, to] = [named.get(r.entityA), named.get(r.entityB)];
       if (from === undefined || to === undefined) return [];
@@ -238,7 +216,6 @@ function erModel(db: ErDb): ErModel {
         {
           from,
           to,
-          // The parser keeps the left end's cardinality as `cardB`.
           fromCardinality: CARDINALITY[r.relSpec.cardB] ?? 'one',
           toCardinality: CARDINALITY[r.relSpec.cardA] ?? 'one',
           identifying: r.relSpec.relType === 'IDENTIFYING',
@@ -336,7 +313,6 @@ function sequenceModel(db: SequenceDb): SequenceModel {
       const segment: Extract<SequenceItem, { item: 'segment' }> = {
         item: 'segment',
         kind: starts[type],
-        // A rect's text is its colour.
         branches: [{ label: type === L.RECT_START ? '' : text, items: [] }],
       };
       into().push(segment);
@@ -381,7 +357,6 @@ function sequenceModel(db: SequenceDb): SequenceModel {
 interface ClassDbMember {
   memberType: 'method' | 'attribute';
   visibility: UmlMember['visibility'];
-  /** An attribute's whole text, a method's name. */
   id: string;
   classifier: string;
   parameters?: string;
@@ -417,10 +392,8 @@ interface ClassDb {
 }
 
 const CLASSIFIERS: Record<string, UmlMember['classifier']> = { $: 'static', '*': 'abstract' };
-/** Mermaid writes a generic between tildes. */
 const generics = (text: string) => text.replace(/~([^~]*)~/g, '<$1>');
 
-/** An attribute is `type name` or `name: type`. */
 function umlMember(member: ClassDbMember): UmlMember {
   let [name, type] = [`${member.id}(${member.parameters ?? ''})`, member.returnType ?? ''];
   if (member.memberType === 'attribute') {
@@ -443,7 +416,6 @@ function umlMember(member: ClassDbMember): UmlMember {
   };
 }
 
-/** Styles, class definitions, clicks and links are left out. */
 function classModel(db: ClassDb, source: string): ClassModel {
   const R = db.relationType;
   const ends: Record<number, RelationEnd> = {
@@ -471,7 +443,6 @@ function classModel(db: ClassDb, source: string): ClassModel {
         { id: r.id1, end: endOf(r.relation.type1), cardinality: cardinality(r.relationTitle1) },
         { id: r.id2, end: endOf(r.relation.type2), cardinality: cardinality(r.relationTitle2) },
       ];
-      // A relation runs from its triangle or diamond, so a parent or whole lays out first.
       if (!ends[0]!.end && ends[1]!.end && ends[1]!.end !== 'arrow') ends = ends.reverse();
       const [from, to] = ends as [(typeof ends)[number], (typeof ends)[number]];
       const dashed = r.relation.lineType === db.lineType.DOTTED_LINE;
@@ -504,7 +475,6 @@ function classModel(db: ClassDb, source: string): ClassModel {
     notes: [...db.getNotes().values()].map((note) => {
       const namespace = note.parent ?? (note.class && parents.get(note.class));
       return {
-        // Mermaid breaks a note's lines at a written `\n`.
         lines: labelLines(note.text.replace(/\\n/g, '\n')),
         ...(note.class && { for: note.class }),
         ...(namespace && { namespace }),
@@ -515,7 +485,6 @@ function classModel(db: ClassDb, source: string): ClassModel {
       label: labelLines(namespace.label).join(' ') || namespace.id,
       ...(namespace.parent !== undefined && { parent: namespace.parent }),
     })),
-    // Mermaid gives a direction whether or not the source sets one.
     ...(/^\s*direction\s/m.test(source) && {
       direction: db.getDirection() as NonNullable<ClassModel['direction']>,
     }),
@@ -532,7 +501,6 @@ const KINDS: readonly string[] = [
 ] satisfies NodeKind[];
 const kindOf = (classes: string[]) =>
   classes.find((c) => KINDS.includes(c)) as NodeKind | undefined;
-/** The first class that names one of `names`, which Pantheon defines as it does the kinds. */
 const namedBy =
   <T extends string>(names: readonly T[]) =>
   (classes: string[]) =>
@@ -540,7 +508,6 @@ const namedBy =
 const statusOf = namedBy(GRAPH_STATUSES);
 const colorOf = namedBy(GRAPH_COLORS);
 
-// Mermaid's names for the diamond and for the cylinder shapes.
 const DIAMONDS = new Set(['diamond', 'diam', 'decision', 'question']);
 const CYLINDERS = new Set([
   'cylinder',
@@ -562,7 +529,6 @@ const directionOf = (dir: string | undefined): GraphSpec['direction'] =>
       ? 'TB'
       : undefined;
 
-/** A node with its first label line as its title and the others as its detail. */
 function graphNode(
   id: string,
   lines: string[],
@@ -588,7 +554,6 @@ function graphNode(
   };
 }
 
-/** The graph, with only the edges that end on a node or on a group with a node in it. */
 function graphOf(
   nodes: GraphSpec['nodes'],
   edges: GraphSpec['edges'],
@@ -616,7 +581,6 @@ interface FlowDb {
 
 const STROKES: Record<string, EdgeStyle> = { thick: 'main', dotted: 'async' };
 
-/** Styles, link styles, clicks and class definitions other than the kinds are left out. */
 function flowModel(db: FlowDb): GraphSpec {
   const subgraphs = db.getSubGraphs();
   const groupOf = new Map<string, string>();
@@ -624,7 +588,6 @@ function flowModel(db: FlowDb): GraphSpec {
     for (const member of subgraph.nodes) if (!groupOf.has(member)) groupOf.set(member, subgraph.id);
   const named = new Set(subgraphs.map((subgraph) => subgraph.id));
   const nodes = [...db.getVertices().values()]
-    // An edge to a subgraph makes a vertex of its name too.
     .filter((vertex) => !named.has(vertex.id))
     .map((vertex) =>
       graphNode(vertex.id, labelLines(vertex.text ?? vertex.id), {
@@ -644,7 +607,6 @@ function flowModel(db: FlowDb): GraphSpec {
       ...(label && { label }),
       ...(style && { style }),
     };
-    // A link with a head at each end is the edge both ways, which the graph draws as one.
     return link.type?.startsWith('double_')
       ? [edge, { ...edge, from: link.end, to: link.start }]
       : [edge];
@@ -683,7 +645,6 @@ const STATE_SHAPES: Record<string, NodeShape> = {
   choice: 'decision',
 };
 
-/** Notes are left out; a composite state is a group. */
 function stateModel(db: StateDb): GraphSpec {
   const data = db.getData();
   const shown = data.nodes.filter((node) => node.shape !== 'note' && node.shape !== 'noteGroup');
@@ -717,15 +678,10 @@ function stateModel(db: StateDb): GraphSpec {
     const label = labelLines(edge.label ?? '').join(' ');
     return { from: edge.start, to: edge.end, ...(label && { label }) };
   });
-  // Mermaid gives a direction whether or not the source sets one at the top.
   const set = db.getRootDocV2().doc?.some((statement) => statement.stmt === 'dir');
   return graphOf(nodes, edges, groups, set ? directionOf(db.getDirection()) : undefined);
 }
 
-/**
- * Parses a diagram with mermaid's own parser into a plain model. A source mermaid cannot parse
- * throws mermaid's error.
- */
 export async function parseMermaid(
   mermaid: Mermaid,
   source: string,

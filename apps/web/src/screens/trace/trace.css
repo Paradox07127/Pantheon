@@ -1,4 +1,3 @@
-/* Trace screen: totals, the activity strip and one lane per session, the day heatmap and the session analysis */
 .trc {
   position: absolute;
   left: 0;
@@ -147,7 +146,6 @@ button.trc-kpi:focus-visible {
   flex-direction: column;
   gap: var(--sp-3);
 }
-/* The workflow tab scrolls as a whole, so a tall graph keeps its height. */
 .trc-flow {
   flex: 1;
   min-width: 0;
@@ -160,7 +158,6 @@ button.trc-kpi:focus-visible {
   flex: none;
 }
 
-/* Bars stand on the bottom edge; the band above the tallest one holds the error marks. */
 .trc-strip {
   position: relative;
   flex: none;
@@ -209,7 +206,6 @@ button.trc-kpi:focus-visible {
   background-color: color-mix(in srgb, var(--ink) 12%, transparent);
   pointer-events: none;
 }
-/* Keyboard ends of the selection; each reaches inward from its edge so the strip does not clip its ring. */
 .trc-edge {
   position: absolute;
   top: 0;
@@ -222,11 +218,6 @@ button.trc-kpi:focus-visible {
   outline-offset: -2px;
 }
 
-/*
- * Replay: the playhead rides --ph-strip on the strip and --ph on the lanes, written each frame.
- * Rows carry the axis share of their first activity (--row-s), bars their ends' (--seg-s, --seg-e)
- * and lane marks their own (--mark-at).
- */
 .trc-main[data-replay] {
   --ph: 0;
   --ph-strip: 0;
@@ -260,7 +251,6 @@ button.trc-kpi:focus-visible {
   color: var(--tx2);
   font-variant-numeric: tabular-nums;
 }
-/* Columns match a lane row's so the playhead falls on the track column only. */
 .trc-ph {
   position: sticky;
   top: 0;
@@ -290,10 +280,8 @@ button.trc-kpi:focus-visible {
   background-color: var(--ink);
 }
 
-/* One card: the head with its moments, the break lengths and the scrolling rows. */
 .trc-lcard {
   container: trc-lanes / inline-size;
-  /* Every row and layer: the name, the track and the now column. */
   --trc-now: 216px;
   --trc-cols: 172px minmax(0, 1fr) var(--trc-now);
   flex: 1;
@@ -432,7 +420,6 @@ button.trc-kpi:focus-visible {
 .trc-head[aria-expanded='true'] .trc-chev {
   transform: rotate(90deg);
 }
-/* Runtime by colour; a Pantheon session is a filled dot, an external one a ring. */
 .trc-rt {
   flex: none;
   width: 8px;
@@ -547,7 +534,6 @@ button.trc-kpi:focus-visible {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* A turn that did not end done. */
 .trc-st {
   flex: none;
   width: 6px;
@@ -564,7 +550,6 @@ button.trc-kpi:focus-visible {
 .trc-st[data-status='ok'] {
   background-color: var(--ok);
 }
-/* A subagent's name under its session's, and the count of those a closed lane leaves out. */
 .trc-sa {
   display: flex;
   align-items: center;
@@ -580,13 +565,11 @@ button.trc-kpi:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* From the session row's middle down to where the subagent starts. */
 .trc-fork {
   position: absolute;
   bottom: 50%;
   border-left: 1px dashed var(--series-3);
 }
-/* What the row does at the playhead, in the rows' last column. */
 .trc-now {
   position: absolute;
   top: 0;
@@ -633,7 +616,6 @@ button.trc-kpi:focus-visible {
   font-size: var(--fs-xs);
   text-overflow: ellipsis;
 }
-/* Below this width the now column gives its room back to the track. */
 @container trc-lanes (width < 1100px) {
   .trc-axis,
   .trc-gaps,
@@ -647,7 +629,6 @@ button.trc-kpi:focus-visible {
     right: var(--sp-3);
   }
 }
-/* A step's name starts under its turn's start time, one indent per nesting level. */
 .trc-sn {
   min-width: 0;
   padding-left: 40px;
@@ -668,7 +649,6 @@ button.trc-kpi:focus-visible {
   display: block;
   height: 16px;
 }
-/* An idle stretch cut from the axis. */
 .trc-brk {
   position: absolute;
   top: 0;
@@ -708,7 +688,6 @@ button.trc-kpi:focus-visible {
 .trc-seg[data-kind='wait'] {
   background-color: var(--wait);
 }
-/* A session state; queued is striped and idle faint, so neither reads as work. */
 .trc-seg[data-state='run'] {
   background-color: var(--run);
 }
@@ -729,11 +708,9 @@ button.trc-kpi:focus-visible {
   background-image: repeating-linear-gradient(135deg, var(--idle) 0 3px, transparent 3px 6px);
   opacity: 0.7;
 }
-/* Wide enough that the shortest step still shows. */
 .trc-step {
   min-width: 2px;
 }
-/* The moving end of a running bar at now; under replay the playhead is that end. */
 .trc-seg[data-live]::after {
   position: absolute;
   top: -3px;
@@ -748,14 +725,12 @@ button.trc-kpi:focus-visible {
 .trc-main[data-replay] .trc-seg[data-live]::after {
   display: none;
 }
-/* Under replay a bar shows only its part left of the playhead. */
 .trc-main[data-replay] :is(.trc-seg, .trc-turn) {
   transform: scaleX(
     clamp(0, (var(--ph) - var(--seg-s)) / max(var(--seg-e) - var(--seg-s), 1e-9), 1)
   );
   transform-origin: left;
 }
-/* 1 from the moment the playhead reaches the row's first activity, else 0. */
 .trc-main[data-replay] .trc-row {
   opacity: clamp(0, (var(--ph) - var(--row-s)) * 1e9 + 1, 1);
   transition: opacity var(--dur-2) var(--ease-in);
@@ -768,7 +743,6 @@ button.trc-kpi:focus-visible {
     opacity: 0;
   }
 }
-/* Over the lanes' track column: the length each break mark cuts, centred on the mark. */
 .trc-gaps {
   flex: none;
   display: grid;
@@ -792,7 +766,6 @@ button.trc-kpi:focus-visible {
   white-space: nowrap;
 }
 
-/* The activity list's rows. */
 .trc-evl {
   margin: 0;
   padding: 0;
@@ -828,7 +801,6 @@ button.trc-kpi:focus-visible {
   color: var(--ok);
 }
 
-/* Activity: kind toggles over one card of rows per day. */
 .trc-act {
   flex: 1;
   min-height: 0;
@@ -952,7 +924,6 @@ button.trc-kpi:focus-visible {
   white-space: nowrap;
 }
 
-/* Day heatmap: the header and the title column stay put while the grid scrolls. */
 .trc-heat {
   flex: 1;
   min-height: 0;
@@ -1036,7 +1007,6 @@ button.trc-hn:focus-visible {
   text-align: center;
   white-space: nowrap;
 }
-/* The month's first day writes the month and covers the next days' numbers. */
 .trc-hd[data-m] {
   position: relative;
   z-index: 1;
@@ -1104,7 +1074,6 @@ button.trc-hn:focus-visible {
   border-radius: 50%;
   background-color: var(--series-6);
 }
-/* Hour heatmap: a narrow hour column and short rows under the same day columns. */
 .trc-hh[data-by='hour'] {
   grid-template-columns: 48px minmax(0, 1fr);
 }
@@ -1133,7 +1102,6 @@ button.trc-hn:focus-visible {
   height: 14px;
 }
 
-/* Session analysis: beside the lanes on a wide screen, over them on a narrow one. */
 .trc-an {
   flex: none;
   width: 300px;
@@ -1205,7 +1173,6 @@ button.trc-hn:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Right-to-left so a long path loses its start; bdi keeps the path itself left-to-right. */
 .trc-an-p {
   flex: 1;
   min-width: 0;
@@ -1236,7 +1203,6 @@ button.trc-hn:focus-visible {
 .pt[data-motion='reduced'] .trc-main[data-replay] .trc-row {
   transition-duration: 0s;
 }
-/* Under reduced motion a bar shows whole once the playhead reaches its start. */
 .pt[data-motion='reduced'] .trc-main[data-replay] :is(.trc-seg, .trc-turn) {
   transform: scaleX(clamp(0, (var(--ph) - var(--seg-s)) * 1e9 + 1, 1));
 }

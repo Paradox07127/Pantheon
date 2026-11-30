@@ -13,26 +13,18 @@ import { kindIcon } from './memory-kind';
 import './entry-actions.css';
 
 export interface PendingCardProps {
-  /** The draft. */
   item: MemoryItem;
-  /** Every record with the item's key, drafts included, in any order. */
   versions: MemoryItem[];
-  /** The directory signature now; a draft proposed against it is still the latest. */
   signature?: string;
-  /** The session that proposed the draft. */
   author?: { title: string; runtime: string };
-  /** Confirming was refused because the sources changed after the draft was proposed. */
   rejected?: boolean;
-  /** Confirming was refused because the confirmed decisions would not fit the context budget. */
   overBudget?: BudgetRefusal;
   busy?: boolean;
   onCommit: () => void;
   onDiscard: () => void;
   onOpen: () => void;
   onRewrite: () => void;
-  /** Opens the session that proposed the draft. */
   onOpenSession: () => void;
-  /** Opens a record a refusal names. */
   onRecord?: (id: string) => void;
 }
 
@@ -63,7 +55,6 @@ export function PendingCard({
   onRecord,
 }: PendingCardProps) {
   const title = item.title ?? item.key;
-  // The discard button asks in an alert dialog before dropping the draft.
   const discard = (className: string) => (
     <ConfirmDialog
       alert
@@ -207,7 +198,6 @@ export function PendingCard({
     );
   }
   const numbers = versionNumbers(versions);
-  // The version in effect when the draft was proposed, not one confirmed since.
   const base = versions.find(
     (v) =>
       v.id !== item.id &&

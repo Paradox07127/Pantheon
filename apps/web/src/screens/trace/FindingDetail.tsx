@@ -65,7 +65,6 @@ const CATEGORY: Record<NonNullable<RuntimeFinding['tool_category']>, () => strin
   other: () => t({ id: 'trace.diagnose.category.other', defaultMessage: 'Other' }),
 };
 
-/** Why its turn failed, else the category of its tool. */
 export function findingReason(finding: RuntimeFinding): string | null {
   if (finding.error) return finding.error;
   return finding.tool_category ? CATEGORY[finding.tool_category]() : null;
@@ -73,7 +72,6 @@ export function findingReason(finding: RuntimeFinding): string | null {
 
 const NONE = '—';
 
-// Labels are getters, so each is read in the language loaded by then.
 const EVIDENCE_SOURCE: Record<RuntimeFinding['source'], string> = {
   get native() {
     return t({ id: 'trace.diagnose.evidence.native', defaultMessage: 'Native span' });
@@ -118,7 +116,6 @@ function summary(finding: RuntimeFinding, slowToolMs: number | undefined): strin
   );
 }
 
-/** The finding's turn, numbered from 1 by start among its session's turns; nothing until known. */
 function FindingTurn({ lane, turnId }: { lane: string; turnId: string }) {
   const stored = useCurrentProject((s) => s.projectId);
   const projectId = useBoard((s) => currentProject(s.board, stored)?.id ?? null);
@@ -135,7 +132,6 @@ function FindingTurn({ lane, turnId }: { lane: string; turnId: string }) {
   );
 }
 
-/** The side panel of the picked finding, right of the findings. */
 export function FindingDetail({
   finding,
   title,
@@ -144,11 +140,9 @@ export function FindingDetail({
   slowToolMs,
 }: {
   finding: RuntimeFinding;
-  /** The title of the finding's session, empty without one. */
   title: string;
   onClose: () => void;
   onShowInTimeline: () => void;
-  /** From this long on a tool call counts as slow, ms; the diagnostics' threshold. */
   slowToolMs?: number;
 }) {
   const Icon = FINDING_ICONS[finding.kind];

@@ -20,7 +20,6 @@ import { useThreadFind } from './ThreadFind';
 import './runtime-events.css';
 
 interface TurnScopes {
-  /** The turn whose changes the inspector shows next, by session id. */
   scopes: Readonly<Record<string, string>>;
   set: (sessionId: string, turnId: string) => void;
   take: (sessionId: string) => string | undefined;
@@ -40,11 +39,9 @@ export const useTurnScope = create<TurnScopes>()((set, get) => ({
   },
 }));
 
-/** The session's revision when a command is sent: the turn rows do not render again as it moves. */
 const revisionNow = (sessionId: string) =>
   useBoard.getState().board?.sessions.find((s) => s.id === sessionId)?.revision ?? null;
 
-/** Copies the text; the icon then says whether it worked until the pointer leaves. */
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
   const copy = async () => {
@@ -82,10 +79,6 @@ export const forkStepLabel = () =>
 
 type RollbackScope = 'both' | 'files' | 'conversation';
 
-/**
- * The actions under a message the user sent: copy, and on an ended turn of a live worktree session
- * rewrite, roll back and fork; the menu holds the turn's changes and the search of the thread.
- */
 export function TurnActions(props: {
   sessionId: string;
   turnId: string;
@@ -93,20 +86,15 @@ export function TurnActions(props: {
   attachments: readonly DraftAttachment[];
   skills: readonly SkillRef[];
   refs: NonNullable<SessionTurn['refs']>;
-  /** An ended turn of a live worktree session: it can be rolled back to and forked from. */
   rollable: boolean;
-  /** The turn started from a checkpoint, so its own changes can be read and rolled back to. */
   checkpointed: boolean;
   busy: boolean;
-  /** The project's listed sessions, read when a rewrite puts the turn's references back. */
   sessions?: () => readonly WorkbenchSession[];
 }) {
-  // Each turn has these actions, so the Base UI roots mount only once the pointer or focus reaches the menu.
   const [reached, setReached] = useState<'pointer' | 'focus' | 'click' | null>(null);
   const [dialog, setDialog] = useState<'rollback' | 'rewrite' | 'fork' | null>(null);
   const [asked, setAsked] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  // The trigger that took focus was replaced by the menu's own.
   useEffect(() => {
     if (reached === 'focus') trigger.current?.focus();
   }, [reached]);
@@ -228,10 +216,6 @@ export function TurnActions(props: {
   );
 }
 
-/**
- * Copy, and fork when `fork` is set, under an ended turn's reply. A fork starts from the next turn's
- * checkpoint, or after the last turn from the current files; a merging session refuses it.
- */
 export function ReplyActions(props: {
   sessionId: string;
   text: string;
@@ -276,7 +260,6 @@ export function ReplyActions(props: {
   );
 }
 
-/** The way back to the checkpoint taken before `turnId`: rolls the worktree back to it once confirmed. */
 export function CheckpointBack(props: { sessionId: string; turnId: string; busy: boolean }) {
   const [open, setOpen] = useState(false);
   const [asked, setAsked] = useState(false);
@@ -310,12 +293,10 @@ export function CheckpointBack(props: { sessionId: string; turnId: string; busy:
   );
 }
 
-/** Opens a new worktree session from the checkpoint before `before`, else the current files, with `input` as its first message. */
 export function ForkDialog(props: {
   open: boolean;
   sessionId: string;
   before: string | null;
-  /** The tool call of a turn the fork starts before, in place of `before`. */
   beforeSpan?: string;
   input: string;
   attachments: readonly DraftAttachment[];
@@ -344,7 +325,6 @@ export function ForkDialog(props: {
         ...(props.skills.length ? { skills: props.skills } : {}),
         ...(props.refs?.length ? { refs: props.refs } : {}),
       },
-      // The fork is a new session; the source's revision would be refused.
       null,
     ).catch(fail);
     setBusy(false);
@@ -410,14 +390,8 @@ export function ForkDialog(props: {
 
 export function RollbackDialog(props: {
   open: boolean;
-  /** Puts the turn's input, attachments and skills back into the composer once rolled back. */
   rewrite: boolean;
-  /** Asked from the checkpoint row, which names the checkpoint rather than the turn after it. */
   checkpoint?: boolean;
-  /**
-   * The words of a place that shows neither the turn nor its checkpoint, so they name both; such a
-   * place restores the files only and offers no choice.
-   */
   copy?: { title: string; body: string };
   sessionId: string;
   turnId: string;
@@ -425,16 +399,13 @@ export function RollbackDialog(props: {
   attachments: readonly DraftAttachment[];
   skills: readonly SkillRef[];
   refs?: NonNullable<SessionTurn['refs']>;
-  /** The project's listed sessions, which give the cards of the sessions in `refs`. */
   sessions?: () => readonly WorkbenchSession[];
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scope, setScope] = useState<RollbackScope>('both');
-  // The words of another place say what goes back, so it offers no choice.
   const scoped = !props.copy;
-  // Rewriting sends the turn again, which only a conversation without it can take.
   const rewrite = props.rewrite && scope !== 'files';
 
   const rollback = async () => {
@@ -456,7 +427,6 @@ export function RollbackDialog(props: {
       const refs = (props.refs ?? []).flatMap((r) =>
         r.kind === 'session' ? listed.filter((s) => s.id === r.id) : [],
       );
-      // The turn keeps no title of a pull request or issue, so its card shows the number alone.
       const github = (props.refs ?? []).flatMap((r): GithubRef[] =>
         r.kind === 'session' ? [] : [{ kind: r.kind, number: r.number, title: '' }],
       );

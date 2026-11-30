@@ -81,7 +81,6 @@ import { imageLimit, needsYouLimit, tracePayload } from './trace.js';
 import { plannerInstructions } from './planner.js';
 import { nativeSessionTitle, prepareNativeState } from './native-state.js';
 
-/** Tools that ask and plan mode allow without asking the user. */
 const READ_ONLY_TOOLS = new Set([
   'Read',
   'Glob',
@@ -123,7 +122,6 @@ const READ_ONLY_GIT = new Set([
   'blame',
 ]);
 
-/** Splits a command on `;`, `&&` and `||`, or with `pipes` on `|`, outside quotes and backslash escapes. */
 function simpleCommands(command: string, pipes = false): string[] {
   const parts: string[] = [];
   let start = 0;
@@ -148,15 +146,11 @@ function simpleCommands(command: string, pipes = false): string[] {
   return [...parts, command.slice(start)];
 }
 
-/** True for a command list whose every pipeline only reads; anything uncertain is false. */
 function readOnlyBash(
   command: string,
   spec: Pick<SessionSpec, 'cwd' | 'project_roots' | 'sandbox'>,
 ): boolean {
-  // These redirections only discard output or merge it into the pipe.
   const unredirected = command.replace(/(^|\s)(?:2>&1|[12]?>\/dev\/null)(?=$|[\s;&|])/g, '$1');
-  // Unquoted braces, globs (with the zsh extended glob ^) and parentheses expand into words the checks below never see.
-  // A quote left open would hide the separators after it from the splitters.
   if (/[{}*?[\]()^'"]/.test(unredirected.replace(/'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]/g, '')))
     return false;
   return simpleCommands(unredirected).every((part) => {
@@ -165,10 +159,6 @@ function readOnlyBash(
   });
 }
 
-/**
- * True for an absolute directory inside a project root the session may read. Relative paths are
- * refused: the shell keeps its directory between commands and CDPATH can redirect cd.
- */
 function readableDirectory(
   directory: string,
   spec: Pick<SessionSpec, 'cwd' | 'project_roots' | 'sandbox'>,
@@ -189,7 +179,6 @@ function readOnlyPipeline(
   spec: Pick<SessionSpec, 'cwd' | 'project_roots' | 'sandbox'>,
 ): boolean {
   return simpleCommands(command, true).every((segment) => {
-    // Dropping quotes and backslashes keeps `"-exec"` or `-e\xec` from passing as another word.
     const [program = '', ...args] = segment
       .trim()
       .split(/\s+/)
@@ -203,7 +192,6 @@ function readOnlyPipeline(
       }
       const [sub = '', ...rest] = options;
       if (!READ_ONLY_GIT.has(sub)) return false;
-      // Other branch options create, move or delete branches.
       if (sub === 'branch')
         return rest.every((arg) =>
           ['-a', '-r', '-v', '-vv', '--all', '--remotes', '--list', '--show-current'].includes(arg),
@@ -214,7 +202,6 @@ function readOnlyPipeline(
       return !args.some((arg) =>
         /^-(exec|execdir|ok|okdir|delete|fprint0?|fprintf|fls)$/.test(arg),
       );
-    // Both options run a program named by the caller.
     if (program === 'rg') return !args.some((arg) => /^--(pre|hostname-bin)/.test(arg));
     return READ_ONLY_PROGRAMS.has(program);
   });
@@ -238,10 +225,6 @@ const CLAUDE_EFFORTS: Record<ClaudeEffortLevel, true> = {
 const isClaudeEffort = (effort: EffortLevel): effort is ClaudeEffortLevel =>
   Object.hasOwn(CLAUDE_EFFORTS, effort);
 
-/**
- * An opened connector needs the connector switch on, so the listed ones not opened are denied by
- * server name; toggleMcpServer would write the user's own settings.
- */
 function closeConnectors(
   overrides: ExtensionOverrides,
   listed: ExtensionInventory['connectors'],
@@ -260,7 +243,6 @@ function closeConnectors(
   };
 }
 
-/** The user-level MCP servers and skills of this machine's home that a session in cwd can load. */
 function homeExtensions(
   cwd: string,
   userConfigDir?: string,
@@ -273,7 +255,6 @@ function homeExtensions(
       mcpServers?: object;
       projects?: Record<string, { mcpServers?: object }>;
     };
-    // Local servers are keyed by folder, and a linked worktree's can sit under its source repository.
     const folders = [cwd, ...linkedMainGit(cwd).map((git) => path.dirname(git))];
     for (const entry of [
       value.mcpServers,
@@ -306,7 +287,6 @@ function homeExtensions(
   };
 }
 
-/** The main repository's .git when dir is a linked worktree; Claude Code's sandbox lets commands write it. */
 function linkedMainGit(dir: string): string[] {
   const marker = path.join(dir, '.git');
   if (!statSync(marker, { throwIfNoEntry: false })?.isFile()) return [];
@@ -317,7 +297,6 @@ function linkedMainGit(dir: string): string[] {
   return path.basename(path.dirname(worktree)) === 'worktrees' && existsSync(main) ? [main] : [];
 }
 
-/** Session-only options; the caller supplies environment and process state. */
 export function buildClaudeOptions(
   spec: Pick<
     SessionSpec,
@@ -362,18 +341,12 @@ export function buildClaudeOptions(
     | 'spawnClaudeCodeProcess'
     | 'extraArgs'
   >,
-  /** Skill names a listing found; without one the skills option is left out. */
   listedSkills?: readonly string[],
   requestPermission?: CanUseTool,
-  /** Read on every tool call, so a mode change applies to the running query. */
   permissionMode: () => SessionSpec['permission_mode'] = () => spec.permission_mode,
-  /** Read on every tool call, so a rule allowed mid-run applies to the running query. */
   allowedRules: () => SessionSpec['allowed_rules'] = () => spec.allowed_rules,
-  /** Read on every tool call: whether the current user turn may only read. */
   readOnly: () => boolean = () => false,
-  /** Read on every tool call: whether a user turn is running on this query. */
   turnActive: () => boolean = () => true,
-  /** Whether the sandbox can name a protected path that lies outside the writable roots. */
   mounted: (target: string) => boolean = (target) =>
     process.platform !== 'linux' || existsSync(target),
 ): Options {
@@ -406,15 +379,10 @@ export function buildClaudeOptions(
         }
       : {}),
   } satisfies NonNullable<Options['settings']>;
-  /**
-   * Pantheon's answers that come before the permission mode, the allowed rules and the user. Only a
-   * device session's answer is a promise, so a local call reaches the user in the same tick.
-   */
   const settle = (
     tool: string,
     input: Record<string, unknown>,
   ): PermissionResult | undefined | Promise<PermissionResult | undefined> => {
-    // A background agent can outlive its turn; nothing grants its tools then.
     if (!turnActive()) return { behavior: 'deny', message: 'Tool request has no active turn' };
     if (
       tool === 'Skill' &&
@@ -430,12 +398,9 @@ export function buildClaudeOptions(
           return { behavior: 'deny', message: 'Only read-only shell commands are enabled' };
       } else return { behavior: 'deny', message: 'Only read-only file tools are enabled' };
     }
-    // ToolSearch only loads tool definitions.
     if (tool === 'ToolSearch') return { behavior: 'allow', updatedInput: input };
     const after = (denial: string | undefined): PermissionResult | undefined => {
       if (denial) return { behavior: 'deny', message: denial };
-      // Before the mode, allowed rules and the user, so none of them can widen a read-only turn.
-      // Questions to the user and leaving plan mode write nothing, so they keep their usual flow.
       if (readOnly() && !['AskUserQuestion', 'ExitPlanMode'].includes(tool)) {
         const allowed =
           tool === 'Bash'
@@ -449,9 +414,6 @@ export function buildClaudeOptions(
       ? deviceToolDenial(spec, spec.remote, tool, input, spec.env_allowlist ?? []).then(after)
       : after(toolDenial(spec, tool, input));
   };
-  // On Linux the sandbox mounts /dev/null over a missing path that Edit rules or denyWrite name, and
-  // git then fails to read the source repository's packed-refs. Outside allowWrite nothing can be
-  // created anyway, and the PreToolUse gate still refuses file tools there.
   const mountedOnLinux = (target: string) =>
     mounted(target) ||
     (spec.sandbox?.writable_roots ?? []).some((root) => {
@@ -506,7 +468,6 @@ export function buildClaudeOptions(
           },
         }
       : {}),
-    // A user session runs in the sandbox its own Claude settings choose, if any.
     ...(spec.sandbox && !spec.user_session
       ? {
           sandbox: {
@@ -514,7 +475,6 @@ export function buildClaudeOptions(
             failIfUnavailable: true,
             autoAllowBashIfSandboxed: false,
             allowUnsandboxedCommands: false,
-            // Inherited user settings can turn these on; each one lets a command leave the sandbox.
             allowAppleEvents: false,
             allowNestedUserNamespaces: false,
             enableWeakerNetworkIsolation: false,
@@ -530,10 +490,8 @@ export function buildClaudeOptions(
                 ...(spec.sandbox.writable_roots.length
                   ? []
                   : spec.remote && !spec.read_only_shell
-                    ? // The device's home is unknown here, and its shell is not limited to reads.
-                      ['/']
-                    : // Claude Code writes each command's working directory under /tmp/claude-<uid>, which '/' denies.
-                      [
+                    ? ['/']
+                    : [
                         ...new Set([
                           ...(spec.remote ? [] : [os.homedir(), ...linkedMainGit(spec.cwd)]),
                           spec.cwd,
@@ -546,16 +504,12 @@ export function buildClaudeOptions(
           },
         }
       : {}),
-    // Settings allow rules, bypassPermissions and user hooks can bypass canUseTool.
-    // An SDK ask decision routes every call back through Pantheon's permission gate.
     hooks: {
       PreToolUse: [
         {
           hooks: [
             async (input) => {
               const mode = permissionMode();
-              // The classifier or bypass decides what Pantheon's own checks do not refuse; in a user
-              // session the native permission rules decide in every mode.
               if (
                 input.hook_event_name === 'PreToolUse' &&
                 (spec.user_session || mode === 'auto' || mode === 'full_access') &&
@@ -601,11 +555,8 @@ export function buildClaudeOptions(
     permissionMode: spec.permission_mode
       ? NATIVE_PERMISSION_MODES[spec.permission_mode]
       : 'dontAsk',
-    // Lets setPermissionMode enter bypassPermissions later; the starting mode is the one above.
     ...(spec.sandbox ? { allowDangerouslySkipPermissions: true } : {}),
     canUseTool: async (tool, input, options) => {
-      // The server passed in mcpServers comes from the command line ('dynamic'); a configured
-      // server named like pantheon__x would give its tools the same prefix.
       if (
         spec.pantheon_mcp &&
         options.mcpServer?.source === 'dynamic' &&
@@ -615,7 +566,6 @@ export function buildClaudeOptions(
         if (!turnActive()) return { behavior: 'deny', message: 'Tool request has no active turn' };
         if (!spec.pantheon_mcp.ask_tools?.includes(tool.slice('mcp__pantheon__'.length)))
           return { behavior: 'allow', updatedInput: input };
-        // Allowed rules stay dormant in plan mode here too.
         if (permissionMode() !== 'plan' && allowedRules()?.includes(permissionRule(tool, input)))
           return { behavior: 'allow', updatedInput: input };
         return requestPermission
@@ -628,7 +578,6 @@ export function buildClaudeOptions(
       const readOnlyCommand =
         tool === 'Bash' && typeof input.command === 'string' && readOnlyBash(input.command, spec);
       const mode = permissionMode();
-      // Allowed rules stay dormant until the session leaves plan mode.
       if (
         mode === 'plan' &&
         !READ_ONLY_TOOLS.has(tool) &&
@@ -639,7 +588,6 @@ export function buildClaudeOptions(
       if (allowedRules()?.includes(permissionRule(tool, input)))
         return { behavior: 'allow', updatedInput: input };
       if (spec.user_session) {
-        // No Pantheon sandbox bounds its reads: what the native rules send here is asked.
       } else if (mode === 'ask' || mode === 'plan' || mode === 'auto') {
         if (READ_ONLY_TOOLS.has(tool) || readOnlyCommand)
           return { behavior: 'allow', updatedInput: input };
@@ -687,14 +635,12 @@ export function buildClaudeOptions(
                 : []),
             ].join('\n\n'),
           }),
-    // The SDK counts each tool round as a turn; Pantheon's max_turns counts user turns.
     ...(spec.sandbox || spec.pantheon_mcp ? {} : { maxTurns: spec.budget.max_turns }),
     model: spec.model,
     ...(spec.effort && isClaudeEffort(spec.effort) ? { effort: spec.effort } : {}),
   };
 }
 
-/** The parts of AskUserQuestion input a question card shows; option previews are left out. */
 function askedQuestions(questions: unknown[]): ApprovalQuestion[] {
   return (questions as Partial<ApprovalQuestion>[]).map((q) => ({
     question: String(q.question),
@@ -714,7 +660,6 @@ function toolDenial(
   resolve: (target: string) => string = realTarget,
 ): string | undefined {
   if (!spec.sandbox) return 'Tools are not enabled for the text probe';
-  // In a user session the native rules govern these and writes; only read_write entries stay denied.
   if (tool === 'Bash' && input.dangerouslyDisableSandbox && !spec.user_session)
     return 'Bash must run inside the sandbox';
   if (
@@ -758,7 +703,6 @@ function toolDenial(
   }
 }
 
-/** toolDenial for a session on a device, whose files only the device can resolve. */
 async function deviceToolDenial(
   spec: Pick<SessionSpec, 'cwd' | 'sandbox' | 'user_session'>,
   remote: RemoteLaunch,
@@ -790,23 +734,19 @@ const within = (root: string, target: string): boolean => {
   return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..');
 };
 
-// Relative entries start at ~/.claude for user settings and at the project otherwise.
 const settingsBase = (cwd: string, source: string, file: string | undefined): string =>
   source === 'user' && file ? path.dirname(file) : cwd;
 
 const settingsTarget = (entry: string, home: string, base: string): string => {
-  // A glob is checked as the folder it starts in.
   const literal = entry.replace(/[^/]*[*?[{].*$/, '');
   return literal === '~' || literal.startsWith('~/')
     ? path.join(home, literal.slice(1))
     : path.resolve(base, literal);
 };
 
-/** The CLI lets an inherited sandbox allowRead win over the denyRead Pantheon sets. */
 async function refuseInheritedReadAllows(
   cwd: string,
   sandbox: NonNullable<SessionSpec['sandbox']>,
-  /** A device session's settings and home, and its paths resolved on the device. */
   device?: Pick<ResolvedSettings, 'sources'> & {
     home: string;
     resolve: (paths: string[]) => Promise<string[]>;
@@ -839,11 +779,9 @@ async function refuseInheritedReadAllows(
     );
 }
 
-/** The CLI runs excluded commands unsandboxed and adds allowWrite and Edit allow paths to its writable paths. */
 async function refuseInheritedWriteAllows(
   cwd: string,
   sandbox: NonNullable<SessionSpec['sandbox']>,
-  /** A device session's settings and home, and its paths resolved on the device. */
   device?: Pick<ResolvedSettings, 'sources'> & {
     home: string;
     resolve: (paths: string[]) => Promise<string[]>;
@@ -852,7 +790,6 @@ async function refuseInheritedWriteAllows(
   const { sources } =
     device ?? (await resolveSettings({ cwd, settingSources: ['user', 'project', 'local'] }));
   const home = device?.home ?? os.homedir();
-  // Managed settings are the administrator's, not the user's. A rule without a target always widens.
   const rules = sources
     .filter((entry) => ['user', 'project', 'local'].includes(entry.source))
     .flatMap(({ source, path: file, settings }): { rule: string; target?: string }[] => {
@@ -870,7 +807,6 @@ async function refuseInheritedWriteAllows(
           const target = /^Edit(?:\((.*)\))?$/.exec(rule)?.[1];
           const label = `permissions.allow ${JSON.stringify(rule)}${where}`;
           if (target === undefined) return rule === 'Edit' ? [{ rule: label }] : [];
-          // `//x` is absolute, `/x` starts at the settings base and `x` at the working folder.
           return [
             {
               rule: label,
@@ -905,10 +841,6 @@ const MANAGED_SETTINGS = [
   '/Library/Application Support/ClaudeCode/managed-settings.json',
 ];
 
-/**
- * Checks a device session's sandbox against the device's own settings and paths, and returns
- * which protected paths its sandbox can name. Refuses the session when the device cannot be checked.
- */
 async function deviceSandbox(
   spec: Pick<SessionSpec, 'cwd' | 'env' | 'env_allowlist' | 'extensions' | 'user_session'>,
   remote: RemoteLaunch,
@@ -1000,10 +932,6 @@ const IMAGE_MIMES: Record<ImageMime, true> = {
 const isImage = (attachment: TurnAttachment): attachment is TurnAttachment & { mime: ImageMime } =>
   Object.hasOwn(IMAGE_MIMES, attachment.mime);
 
-/**
- * Plain text without attachments; otherwise the text, with file paths appended, then one block per
- * image. The SDK has no input item for skills; its user input invokes a skill as `/name`.
- */
 function userContent(turn: UserTurn): UserContent {
   const attachments = turn.attachments ?? [];
   const input = [...(turn.skills ?? []).map((skill) => `/${skill.name}`), turn.input].join(' ');
@@ -1025,7 +953,6 @@ function userContent(turn: UserTurn): UserContent {
   ];
 }
 
-/** Token counts summed over every model; input_tokens includes cache reads and writes. */
 interface TokenTotals {
   input_tokens: number;
   cached_input_tokens: number;
@@ -1043,24 +970,16 @@ const isTokenTotals = (value: unknown): value is TokenTotals =>
 interface ClaudeQuery {
   abort: AbortController;
   stream: ReturnType<typeof query>;
-  /** Queues a user message on the native input that lives as long as the query; returns its client uuid. */
   push: (content: UserContent) => string;
-  /** Client uuids submitted to this query, so late results can be identified across turns. */
   sent: Set<string>;
-  /** Drops the queued messages the SDK has not read yet; returns their client uuids. */
   discard: () => string[];
   end: () => void;
-  /** A resumed query's first result carries the cost of the earlier queries. */
   resumed: boolean;
-  /** total_cost_usd of the latest result; the SDK reports it cumulatively per query. */
   cost?: number;
-  /** modelUsage totals of the latest result, cumulative per query like cost. */
   tokens?: TokenTotals;
   reading: boolean;
   historyMessage?: { uuid: string; before?: string };
-  /** Live background tasks of this CLI process that are activity, by task id; their end starts a native turn. */
   background: Map<string, BackgroundTask>;
-  /** The inherited overrides with the user-level items the project has not opened disabled. */
   overrides?: ExtensionOverrides;
   configuredSkills?: {
     allowlist: string[];
@@ -1074,22 +993,14 @@ interface ClaudeProcess {
   identity?: ProcessIdentity;
   exited: Promise<void>;
   exit?: NonNullable<CancelReceipt['evidence']['exits']>[number];
-  /** The group was seen empty; its id may now belong to another process, so it is never signalled. */
   groupEmpty?: boolean;
-  /** Set when the CLI runs on another device; stopped as groupEmpty is. */
   device?: DeviceProcess;
-  /** Its descendants a stop saw while it ran and has not yet seen gone; some may have left its group. */
   descendants?: LeftoverProcess[];
-  /**
-   * The members of the group a stop left running: once the CLI exits, the group may empty and its
-   * number pass to another group, so a later stop signals it only while one of them is still in it.
-   */
   members?: ProcessIdentity[];
 }
 
 const groupsObserved = process.platform !== 'win32';
 
-/** Whether the process group the CLI leads still has members. */
 function groupAlive(owned: ClaudeProcess): boolean {
   if (!groupsObserved || !owned.identity || owned.groupEmpty) return false;
   try {
@@ -1108,7 +1019,6 @@ async function stoppedProcesses(
 ): Promise<CancelReceipt> {
   let timer: NodeJS.Timeout | undefined;
   const pending = processes.filter((owned) => owned.identity && !owned.exit);
-  // Read before any wait: once the CLI exits, a tool that left its group has no parent chain to it.
   if (groupsObserved)
     for (const owned of pending)
       if (!owned.device)
@@ -1137,7 +1047,6 @@ async function stoppedProcesses(
         !groupHolds(owned.identity!.pid, owned.members),
     ),
   );
-  // Tools the CLI started can outlive it in its group.
   const left = () =>
     processes.filter((owned) => owned.exit && !foreign.has(owned) && groupAlive(owned));
   const signals: NonNullable<CancelReceipt['evidence']['signals']> = [];
@@ -1146,9 +1055,7 @@ async function stoppedProcesses(
       try {
         process.kill(-identity!.pid, name);
         signals.push({ pid: identity!.pid, signal: name, at: new Date().toISOString() });
-      } catch {
-        // The group emptied in the meantime.
-      }
+      } catch {}
   };
   if (left().length) {
     signal('SIGTERM');
@@ -1179,7 +1086,6 @@ async function stoppedProcesses(
       device.stopped = reason === undefined;
       unconfirmed ??= reason;
     }
-  // Once its group is empty, a descendant still running left the group; it is reported, never signalled.
   for (const owned of processes) owned.descendants = owned.descendants?.filter(descendantRuns);
   const escaped = processes.some((owned) => owned.descendants?.length);
   const stopped =
@@ -1219,17 +1125,11 @@ interface ClaudeSession {
   authChecked: boolean;
   processes: ClaudeProcess[];
   prepared?: ClaudeQuery;
-  /** The fast mode state and reason of the last event; status and result messages repeat them. */
   fastModeSeen?: string;
-  /** Totals of the native session's latest result; a resumed query starts from them. */
   costBaseline?: { native_session_id: string; total_cost_usd: number; tokens?: TokenTotals };
-  /** Claude Code names this new session itself; input is its first message until the title is read. */
   autoTitle?: { input?: string };
-  /** The window and auto-compact threshold the last turn reported for the current model. */
   contextLimits?: { window?: number; autoCompactAtTokens?: number };
-  /** MCP tools with a ui:// interface, by their mcp__server__tool name, as of the latest init. */
   appTools: Map<string, { server: string; resource_uri: string; visibility?: string[] }>;
-  /** The MCP servers the CLI last reported for this session. */
   mcpServers?: McpServerStatus[];
   state: NativeStatus['state'];
   turn?: {
@@ -1237,7 +1137,6 @@ interface ClaudeSession {
     compact?: true;
     historyEnd?: string;
     autoCompactAtTokens?: number;
-    /** The user turn allows only reads, read-only commands and Pantheon tools. */
     readOnly: boolean;
     permissions: Map<
       string,
@@ -1248,23 +1147,15 @@ interface ClaudeSession {
         cancelled?: boolean,
       ) => void
     >;
-    /** Stops the wall clock while a permission request waits; restarting it keeps the time left. */
     pauseClock: (paused: boolean) => void;
     abort: AbortController;
-    /** Every client uuid sent for this turn, including sends earlier results already answered. */
     sent: Set<string>;
-    /** Client uuids of this turn's sends that no result has echoed yet. */
     unanswered: Set<string>;
-    /** The user interrupted this turn; its next result ends it. */
     interrupted?: boolean;
-    /** Ends a turn whose last result came while only background tasks kept it open. */
     release?: () => void;
-    /** What fills the context window, read when the turn's last result arrived. */
     context?: ContextBreakdown;
-    /** Usage of this turn's results so far; finish reports it whichever way the turn ends. */
     usage?: {
       tokens: TokenTotals;
-      /** A resumed query's first result carried tokens of earlier queries. */
       tokensCarried: boolean;
       cost_usd: number;
       carried: boolean;
@@ -1281,7 +1172,6 @@ interface ClaudeSession {
   };
 }
 
-/** Where a native session's last query total is kept; the folder is shared by a project's sessions. */
 const costFile = (dir: string, native_session_id: string): string | undefined =>
   /^[A-Za-z0-9_-]+$/.test(native_session_id)
     ? path.join(dir, `.pantheon-claude-cost-${native_session_id}.json`)
@@ -1290,7 +1180,6 @@ const costFile = (dir: string, native_session_id: string): string | undefined =>
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** The MCP tools whose _meta declares a ui:// interface; the object key wins over the flat one. */
 function appTools(
   servers: Awaited<ReturnType<ClaudeQuery['stream']['mcpServerStatus']>>,
 ): ClaudeSession['appTools'] {
@@ -1314,7 +1203,6 @@ function appTools(
 
 const APP_RESULT_LIMIT = 1_048_576;
 
-/** The MCP CallToolResult an interface receives; absent when even its content is too long. */
 function appResult(
   block: { content?: unknown; is_error?: boolean },
   toolUseResult: unknown,
@@ -1340,7 +1228,6 @@ function appResult(
   return JSON.stringify(base).length <= APP_RESULT_LIMIT ? base : undefined;
 }
 
-/** The page an Artifact call published; its other actions (list, read, assets) return no page. */
 function publishedArtifact(
   toolUseResult: unknown,
 ): Extract<AgentEvent, { kind: 'tool.completed' }>['artifact'] {
@@ -1359,21 +1246,14 @@ function publishedArtifact(
   };
 }
 
-/** The session's next send resumes the native session in a new query. */
 function closeQuery(session: ClaudeSession, prepared: ClaudeQuery): void {
   if (session.prepared === prepared) session.prepared = undefined;
   prepared.end();
   try {
     prepared.stream.close();
-  } catch {
-    // SDK errors can contain private account/configuration data.
-  }
+  } catch {}
 }
 
-/**
- * Reads the title Claude Code generated for the session, or generates and saves one; it never
- * replaces a title the user gave. The SDK runtime has this method but does not declare it.
- */
 async function readTitle(
   session: ClaudeSession,
   stream: ReturnType<typeof query>,
@@ -1401,12 +1281,9 @@ async function readTitle(
   }
 }
 
-/** A session's turn does not wait longer than this for the CLI to report its account. */
 const ACCOUNT_CHECK_MS = 30_000;
 const DEVICE_PATH_MS = 10_000;
 
-// Each of these replaces the permissions, settings, tools, MCP servers, folders, session, model,
-// turn limit or stream format Pantheon gives the CLI.
 const REFUSED_ARGS = new Set([
   'dangerously-skip-permissions',
   'allow-dangerously-skip-permissions',
@@ -1439,10 +1316,6 @@ const REFUSED_ARGS = new Set([
   'output-format',
 ]);
 
-/**
- * The transport command that runs the SDK's Claude on the device, without the local allowlisted
- * variables; a variable the session's own `env` names stays.
- */
 function deviceLaunch(
   remote: RemoteLaunch,
   options: SpawnOptions,
@@ -1464,11 +1337,6 @@ function deviceLaunch(
   );
 }
 
-/**
- * `--flag value` becomes { flag: value } and a bare `--flag` becomes { flag: null }. The SDK takes
- * one value per key, so a repeated flag's later values become `--flag=value` keys; a value given
- * again moves its key last, since the CLI keeps a single-value flag's last value.
- */
 function extraArgs(args: readonly string[]): Record<string, string | null> {
   const result: Record<string, string | null> = {};
   const set = (flag: string, value: string | null) => {
@@ -1498,20 +1366,16 @@ function extraArgs(args: readonly string[]): Record<string, string | null> {
 type AccountCheck =
   { state: 'ok'; plan?: string } | { state: 'logged_out' | 'unsupported_channel'; reason: string };
 
-/** Whether the account the CLI reports runs on a claude.ai subscription, or on the backend key. */
 function checkAccount(account: AccountInfo | undefined, backend: boolean): AccountCheck {
   if (!account) return { state: 'logged_out', reason: 'Unverified account channel' };
   if (account.apiKeySource) return { state: 'unsupported_channel', reason: 'API key channel' };
   if (account.apiProvider !== 'firstParty')
     return { state: 'unsupported_channel', reason: 'Non-first-party provider' };
   if (backend) {
-    // The backend key reaches the CLI as ANTHROPIC_AUTH_TOKEN, which it reports as the token source.
     if (account.tokenSource !== 'ANTHROPIC_AUTH_TOKEN')
       return { state: 'unsupported_channel', reason: 'Account does not use the backend key' };
     return { state: 'ok' };
   }
-  // The CLI sets tokenSource only for non-claude.ai sources (environment OAuth tokens and
-  // similar); a claude.ai subscription login reports subscriptionType instead.
   if (account.tokenSource !== undefined)
     return {
       state: account.tokenSource === 'none' ? 'logged_out' : 'unsupported_channel',
@@ -1560,7 +1424,6 @@ export class ClaudeAdapter implements HarnessAdapter {
   generatesTitles = true;
   report: CapabilityReport;
   private sessions = new WeakMap<SessionHandle, ClaudeSession>();
-  /** Query totals of user sessions, which have no native folder to save them in, by native session. */
   private readonly userCostBaselines = new Map<
     string,
     NonNullable<ClaudeSession['costBaseline']>
@@ -1588,7 +1451,6 @@ export class ClaudeAdapter implements HarnessAdapter {
   async mcpStatus(cwd: string, handle?: SessionHandle): Promise<McpServerStatus[]> {
     const session = handle ? this.sessions.get(handle) : undefined;
     const live = session?.prepared?.stream;
-    // A local probe would start servers the session does not have, outside its sandbox and device.
     if (handle && !live) return session?.mcpServers ?? [];
     let closeInput!: () => void;
     const closed = new Promise<void>((resolve) => {
@@ -1732,7 +1594,6 @@ export class ClaudeAdapter implements HarnessAdapter {
       stream?.close();
     }
   }
-  /** A session's overrides keep the servers, plugins and apps it disables from starting for discovery. */
   async inventory(
     cwd: string,
     session?: ExtensionOverrides,
@@ -1791,7 +1652,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                 : {}),
             },
           ),
-          // Without the Skill tool the CLI leaves skills out of the context breakdown read below.
           tools: ['Skill'],
         },
       });
@@ -1801,11 +1661,9 @@ export class ClaudeAdapter implements HarnessAdapter {
         const [servers, skills, settings, usage] = await Promise.all([
           stream!.mcpServerStatus(),
           stream!.supportedCommands(),
-          // The settings files of a device session are on the device.
           remote
             ? undefined
             : resolveSettings({ cwd, settingSources: ['user', 'project', 'local'] }),
-          // Only the context breakdown says which skills come from the user's own settings.
           stream!.getContextUsage({ detail: 'summary' }),
         ]);
         const connector = (server: (typeof servers)[number]) =>
@@ -1815,7 +1673,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             .filter((skill) => skill.source === 'userSettings')
             .map((skill) => skill.name),
         );
-        // Project only identifiers; never return config, descriptions, paths or errors from the SDK.
         return {
           runtime: this.name,
           mcp_servers: servers
@@ -1823,7 +1680,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             .map((server) => ({
               name: server.name,
               enabled: server.status !== 'disabled',
-              // Local scope is the user's own entry for this folder in ~/.claude.json.
               ...(server.scope === 'user' || server.scope === 'local' ? { user: true } : {}),
             })),
           plugins: plugins.plugins.flatMap((plugin) =>
@@ -1841,7 +1697,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           connectors: servers
             .filter(connector)
             .map((server) => ({ name: server.name, enabled: server.status !== 'disabled' })),
-          // Query has no public hook-list API. The discovery session disables user hooks.
           hooks: [],
           ...(typeof settings?.effective.disableAllHooks === 'boolean'
             ? { hooks_enabled: !settings.effective.disableAllHooks }
@@ -1897,7 +1752,6 @@ export class ClaudeAdapter implements HarnessAdapter {
       });
       const result = (async () => {
         await stream!.initializationResult();
-        // Query's types leave out getSettings, which the SDK has; applied is what the next request sends.
         const [listed, settings] = await Promise.all([
           stream!.supportedModels(),
           (
@@ -1909,7 +1763,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           ).getSettings(),
         ]);
         const { applied } = settings;
-        // ModelInfo names neither a default model nor a default effort; the SDK's default row is 'default'.
         return listed.map<RuntimeModel>((model) => ({
           id: model.value,
           label: model.displayName,
@@ -1923,7 +1776,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           ],
           ...(model.supportsFastMode ? { fast: true as const } : {}),
           efforts: model.supportedEffortLevels ?? [],
-          // A session that names no effort runs with the user's settings effort for its model.
           default_effort:
             model.resolvedModel !== undefined && model.resolvedModel === applied.model
               ? applied.effort
@@ -1959,7 +1811,6 @@ export class ClaudeAdapter implements HarnessAdapter {
       (spec.sandbox.protected_entries.length || spec.extensions?.mode === 'inherit')
         ? await deviceSandbox(spec, spec.remote, spec.sandbox)
         : undefined;
-    // A user session has no Pantheon sandbox for its settings to widen.
     if (!spec.remote && spec.sandbox && spec.extensions?.mode === 'inherit' && !spec.user_session) {
       await refuseInheritedReadAllows(spec.cwd, spec.sandbox);
       await refuseInheritedWriteAllows(spec.cwd, spec.sandbox);
@@ -1967,8 +1818,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     const inherited = spec.extensions?.mode === 'inherit' ? spec.extensions.overrides : undefined;
     const connectorsOpened =
       !!inherited && !inherited.disable_apps && !!inherited.enabled_user_connectors?.length;
-    // A managed configuration folder holds only the user-level MCP servers and skills the project
-    // opened; a device session runs on the device's own configuration.
     const projected = !!spec.native_state_dir && !spec.remote;
     const listing =
       inherited &&
@@ -1977,7 +1826,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           (inherited.disabled_skills.length ||
             inherited.enabled_user_mcp_servers ||
             inherited.enabled_user_skills)));
-    // The listing starts every server it does not deny, and the user's own ones run unsandboxed.
     const probed =
       inherited && !projected && !spec.remote
         ? closeUserExtensions(inherited, {
@@ -1985,11 +1833,8 @@ export class ClaudeAdapter implements HarnessAdapter {
             skills: [],
           })
         : inherited;
-    // Every query lists again: the user may have added a server since the last one.
     const listed = listing
       ? await this.inventory(spec.cwd, probed, spec.remote).catch((error) => {
-          // Without a listing the user-level items of a session with no managed folder would
-          // stay open, so it does not start.
           if (!projected) throw error;
           console.warn(
             'Claude extensions were not listed:',
@@ -1998,7 +1843,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           return undefined;
         })
       : undefined;
-    // Sessions of the project share the managed folder and rewrite it, so it is not the only filter.
     const closed =
       inherited &&
       (projected
@@ -2048,8 +1892,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     let stream: ReturnType<typeof query> | undefined;
     let timer: NodeJS.Timeout | undefined;
     let onAbort: () => void = () => {};
-    // The SDK leaves the Artifact tool off; a session without a backend runs on a claude.ai
-    // subscription, the only account that can publish, or fails its account check.
     const artifactEnv: Record<string, string> =
       this.artifacts && !spec.backend ? { CLAUDE_CODE_ARTIFACT: '1' } : {};
     try {
@@ -2099,7 +1941,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                   cwd: launch ? undefined : options.cwd,
                   env: launch ? transportEnvironment(spec.env_allowlist) : options.env,
                   signal: options.signal,
-                  // Its own process group holds the tools it starts, so a stop can find them.
                   detached: groupsObserved,
                   windowsHide: true,
                   stdio: ['pipe', 'pipe', 'pipe'],
@@ -2111,7 +1952,6 @@ export class ClaudeAdapter implements HarnessAdapter {
               owned.exited = new Promise<void>((resolve) => {
                 child.once('exit', (code, signal) => {
                   if (child.pid) owned.exit = { pid: child.pid, code, signal };
-                  // Looked at now, before an empty group's id can pass to another process.
                   groupAlive(owned);
                   if (!ended && !abort.signal.aborted && session.prepared?.abort === abort) {
                     const reason = `Claude runtime connection lost: process exited (${signal ?? code})`;
@@ -2184,8 +2024,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                         },
                   );
                 };
-                // The turn may have become read-only while approval was pending. Pantheon's own
-                // ask tools are asked in read-only turns too, so they stay answerable.
                 const pantheonTool =
                   options.mcpServer?.source === 'dynamic' &&
                   options.mcpServer.name === 'pantheon' &&
@@ -2198,7 +2036,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                     ? typeof input.command === 'string' && readOnlyBash(input.command, spec)
                     : READ_ONLY_TOOLS.has(tool));
                 if (decision !== 'deny' && readOnlyDenied()) settle(READ_ONLY_DENIAL);
-                // A symlink may have changed while approval was pending.
                 else if (decision !== 'deny' && spec.remote)
                   void deviceToolDenial(spec, spec.remote, tool, input, spec.env_allowlist).then(
                     (denial) =>
@@ -2302,9 +2139,7 @@ export class ClaudeAdapter implements HarnessAdapter {
       abort.abort();
       try {
         stream?.close();
-      } catch {
-        // The owned child exit remains the stop evidence if SDK cleanup fails.
-      }
+      } catch {}
       if (!stream && !session.processes.length) throw error;
       for (const process of session.processes) if (!process.exit) process.child.stdin.end();
       const stop = await stoppedProcesses(session.processes, Date.now() + 10000);
@@ -2336,7 +2171,6 @@ export class ClaudeAdapter implements HarnessAdapter {
       requested_model: spec.model,
       requested_effort: spec.effort,
       native_state_dir: spec.native_state_dir,
-      // A title option turns off the title Claude Code generates for a new session.
       native_title:
         spec.native_title || (!native_session_id && !spec.auto_title)
           ? nativeSessionTitle(spec)
@@ -2368,9 +2202,7 @@ export class ClaudeAdapter implements HarnessAdapter {
             total_cost_usd,
             ...(isTokenTotals(tokens) ? { tokens } : {}),
           };
-      } catch {
-        // Without a readable baseline the first resumed result reports an unknown cost.
-      }
+      } catch {}
     else if (!spec.native_fork && spec.user_session)
       session.costBaseline = this.userCostBaselines.get(native_session_id);
     session.prepared = await this.prepareQuery(session, handle);
@@ -2422,7 +2254,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             window: usage.context_window,
             autoCompactAtTokens: current.autoCompactAtTokens,
           };
-        // The control layer keeps one usage record per user turn, so native turns are summed.
         if (usage)
           session.emit({
             turn_id: turn.turn_id,
@@ -2512,7 +2343,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     prepared.sent.add(uuid);
     session.turn.sent.add(uuid);
     session.turn.unanswered.add(uuid);
-    // Only a result answering the steer can end the turn now.
     session.turn.release = undefined;
     return { turn_id: turn.turn_id, status: 'delivered' };
   }
@@ -2525,7 +2355,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     current.interrupted = true;
     let receipt: { cancelled?: string[] } | undefined;
     try {
-      // The SDK runtime takes cancelQueued; its declared signature has no parameter.
       receipt = await (
         prepared.stream as unknown as {
           interrupt(request: {
@@ -2539,7 +2368,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     }
     for (const uuid of [...prepared.discard(), ...(receipt?.cancelled ?? [])])
       current.unanswered.delete(uuid);
-    // Every send of the turn was dropped before it ran, so no result will end the turn.
     if (!current.unanswered.size) current.finish('interrupted');
     return { ok: true };
   }
@@ -2554,7 +2382,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     } catch (error) {
       return { ok: false, reason: error instanceof Error ? error.message : String(error) };
     }
-    // A later query is built from the spec; the live query's canUseTool reads it on each call.
     session.spec = { ...session.spec, permission_mode: mode };
     return { ok: true };
   }
@@ -2599,7 +2426,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     try {
       await prepared?.stream.setModel(model);
       modelApplied = !!prepared;
-      // An effort change sent alone turns ultracode off.
       await prepared?.stream.applyFlagSettings({
         effortLevel: effort ?? null,
         ...(fast !== undefined ? { fastMode: fast } : {}),
@@ -2608,7 +2434,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     } catch (error) {
       if (modelApplied && prepared)
         try {
-          // Both settings must agree with the saved spec when the command is refused.
           await prepared.stream.setModel(session.spec.model);
           const previousEffort = session.spec.effort;
           await prepared.stream.applyFlagSettings({
@@ -2617,8 +2442,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             ...(session.spec.ultracode ? { ultracode: true } : {}),
           });
         } catch {
-          // The live configuration is now uncertain. Resume from the last saved spec rather
-          // than allowing another turn to run on a model the UI says was not selected.
           const current = session.turn;
           prepared.abort.abort();
           closeQuery(session, prepared);
@@ -2633,14 +2456,12 @@ export class ClaudeAdapter implements HarnessAdapter {
       effort,
       ...(fast !== undefined ? { fast: fast ? (true as const) : undefined } : {}),
     };
-    // Control stores the handle's models back into the session on every event.
     handle.requested_model = model;
     handle.requested_effort = effort;
     delete handle.reported_model;
     session.contextLimits = undefined;
     return { ok: true };
   }
-  /** Hands the messages of a long-lived query to whichever turn runs on it. */
   private async read(
     session: ClaudeSession,
     handle: SessionHandle,
@@ -2652,22 +2473,18 @@ export class ClaudeAdapter implements HarnessAdapter {
       session.prepared === prepared && session.turn?.abort === prepared.abort
         ? session.turn
         : undefined;
-    // Main-agent messages whose text already arrived as stream deltas.
     const streamed = new Set<string>();
-    // The sends the running native turn answers; the CLI names them only on some of its frames.
     let answering: string[] | undefined;
     const drawings = new Map<
       number,
       { tool_call_id: string; received_bytes: number; emitted_at: number }
     >();
-    // Calls of tools with an interface whose result has not arrived.
     const appCalls = new Set<string>();
     const artifactCalls = new Set<string>();
     const needsYouCalls = new Set<string>();
     let contextTokens: number | undefined;
     let contextReportedFor: string | undefined;
     let readingLimits = false;
-    // Usage-limit signals of the user turn in progress.
     let rateLimit: SDKRateLimitInfo | undefined;
     let rateLimitError = false;
     const emitBackground = () =>
@@ -2676,17 +2493,13 @@ export class ClaudeAdapter implements HarnessAdapter {
         kind: 'background.changed',
         tasks: [...prepared.background.values()],
       });
-    /** Moves the query totals to a result's and returns what it adds to them. */
     const advanceTotals = (message: SDKResultMessage) => {
-      // With several models in play the window of the one holding the context is unknown.
       const models = Object.values(message.modelUsage ?? {});
       const carried = prepared.resumed && prepared.cost === undefined;
       const before = prepared.cost ?? 0;
-      // A mid-session /clear restarts the query total from zero.
       const cost =
         message.total_cost_usd >= before ? message.total_cost_usd - before : message.total_cost_usd;
       prepared.cost = message.total_cost_usd;
-      // result.usage covers only the main loop; modelUsage adds subagents and compaction.
       const totals = models.reduce<TokenTotals>(
         (sum, model) => ({
           input_tokens:
@@ -2702,7 +2515,6 @@ export class ClaudeAdapter implements HarnessAdapter {
       );
       const tokensCarried = prepared.resumed && prepared.tokens === undefined;
       const keys = Object.keys(totals) as (keyof TokenTotals)[];
-      // Like the cost, a mid-session /clear restarts the query totals from zero.
       const since = keys.some((key) => totals[key] < (prepared.tokens?.[key] ?? 0))
         ? undefined
         : prepared.tokens;
@@ -2750,8 +2562,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             });
           }
         }
-        // A result after the interrupt ended its turn still moves the query totals, so the
-        // next turn counts only what it used.
         const used = message.type === 'result' ? advanceTotals(message) : undefined;
         if (message.type === 'system' && message.subtype === 'background_tasks_changed') {
           const live = message.tasks.filter((task) => !task.ambient);
@@ -2894,8 +2704,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             trigger: current.compact ? 'manual' : 'auto',
             native_type: message.subtype,
           });
-        // Interrupt can finish a turn before its native turn ends. Its query totals still advance
-        // above, but what that native turn still sends, its result included, is not the next turn's.
         if (
           ['assistant', 'stream_event', 'user', 'result'].includes(message.type) &&
           answered?.some((uuid) => prepared.sent.has(uuid)) &&
@@ -2915,14 +2723,11 @@ export class ClaudeAdapter implements HarnessAdapter {
           prepared.historyMessage = { uuid: message.uuid, before: historyBefore };
           current.historyEnd = message.uuid;
         }
-        // A native turn is running, so a result will end the user turn.
         if (message.type === 'assistant' || message.type === 'stream_event')
           current.release = undefined;
         if (message.type === 'system' && message.subtype === 'init') {
           handle.native_session_id = message.session_id;
           session.spec.native_fork = undefined;
-          // The init belongs to this native query, including resumed turns. A requested
-          // alias is not evidence of the model the runtime actually selected.
           const reportedModel =
             typeof message.model === 'string' && message.model.trim() ? message.model : undefined;
           const modelChanged = handle.reported_model !== reportedModel;
@@ -2931,7 +2736,6 @@ export class ClaudeAdapter implements HarnessAdapter {
             name,
             state: (status === 'needs-auth' ? 'needs_sign_in' : status) as McpServerStatus['state'],
           }));
-          // A failed status read only loses the interfaces; the turn itself goes on.
           session.appTools = message.capabilities?.includes('mcp_tool_ui_meta_v1')
             ? await stream.mcpServerStatus().then(appTools, () => new Map())
             : new Map();
@@ -2954,14 +2758,9 @@ export class ClaudeAdapter implements HarnessAdapter {
           }
           if (!session.extensionsApplied) {
             const overrides = prepared.overrides;
-            // A failed read leaves the receipt to the next init; the turn itself goes on.
             const read = await (async () => {
-              // Isolated sessions have no inherited plugins to resolve. In inherit mode,
-              // reload returns the canonical name@marketplace IDs missing from system/init.
               const plugins = overrides ? await stream.reloadPlugins() : undefined;
               const servers = overrides ? await stream.mcpServerStatus() : message.mcp_servers;
-              // system/init lists every discovered skill; the context breakdown lists the callable
-              // ones and leaves the field out when there are none.
               const callable = overrides
                 ? ((
                     await stream.getContextUsage({ detail: 'summary' })
@@ -3006,7 +2805,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                     (server.source === 'claudeai' ||
                       ('scope' in server && server.scope === 'claudeai')),
                 ),
-                // This is the hook enablement state; the SDK cannot enumerate inherited hooks.
                 hooks: !!overrides && !overrides.disable_hooks,
               },
               ...(overrides && !overrides.disable_hooks
@@ -3044,13 +2842,11 @@ export class ClaudeAdapter implements HarnessAdapter {
             native: tracePayload(message),
           });
         if (message.type === 'assistant' && message.error === 'rate_limit') rateLimitError = true;
-        // Subagent messages carry their own context, not the session's.
         if (message.type === 'assistant' && !message.parent_tool_use_id && message.message.usage) {
           contextTokens =
             message.message.usage.input_tokens +
             (message.message.usage.cache_read_input_tokens ?? 0) +
             (message.message.usage.cache_creation_input_tokens ?? 0);
-          // Context fields alone: control keeps the turn's other usage fields until the turn ends.
           if (message.message.id !== contextReportedFor) {
             contextReportedFor = message.message.id;
             const turn = current;
@@ -3064,14 +2860,12 @@ export class ClaudeAdapter implements HarnessAdapter {
                   : {}),
                 context_tokens: contextTokens!,
                 ...(limits?.window !== undefined ? { context_window: limits.window } : {}),
-                // The cost is known only once a result arrives.
                 cost_source: 'unknown',
                 native_type: 'assistant',
               });
             };
             if (session.contextLimits) report();
             else if (!readingLimits) {
-              // A session's first turn knows no window yet; the report waits for one read of it.
               readingLimits = true;
               void stream
                 .getContextUsage({ detail: 'summary' })
@@ -3082,7 +2876,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                       ? context.autoCompactThreshold
                       : undefined,
                   }),
-                  // A failed read still reports the tokens, without a window.
                   () => ({}),
                 )
                 .then((limits) => {
@@ -3140,7 +2933,6 @@ export class ClaudeAdapter implements HarnessAdapter {
         if (message.type === 'assistant')
           for (const content of message.message.content)
             if (content.type === 'text') {
-              // Subagent text is the subagent's own working, not the main conversation.
               if (!message.parent_tool_use_id && !streamed.has(message.message.id))
                 session.emit({
                   turn_id: current.id,
@@ -3149,7 +2941,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                   native_type: message.type,
                 });
             } else if (content.type === 'thinking') {
-              // The signature only lets the API verify the block; it is not shown.
               if (!message.parent_tool_use_id && content.thinking.trim())
                 session.emit({
                   turn_id: current.id,
@@ -3236,13 +3027,9 @@ export class ClaudeAdapter implements HarnessAdapter {
           const echoed =
             message.user_message_uuids ??
             (message.user_message_uuid ? [message.user_message_uuid] : []);
-          // A result that echoes none of this turn's sends leaves queued_turn_count as the only signal.
           if (echoed.some((uuid) => current.unanswered.has(uuid)))
             for (const uuid of echoed) current.unanswered.delete(uuid);
           else current.unanswered.clear();
-          // A steer the CLI could not fold into the running turn runs as its own native turn;
-          // its result follows, so this user turn ends only when every send of it is answered.
-          // A background task's end likewise starts a native turn that belongs to this user turn.
           const end = () => {
             const failed = message.subtype !== 'success' || message.is_error;
             const usageLimit =
@@ -3256,7 +3043,6 @@ export class ClaudeAdapter implements HarnessAdapter {
               failed && !current.interrupted ? `Claude result: ${message.subtype}` : undefined,
               message.type,
               usageLimit ? 'usage_limit' : undefined,
-              // The CLI reports resetsAt in Unix epoch seconds.
               usageLimit && rateLimit?.resetsAt !== undefined
                 ? rateLimit.resetsAt * 1000
                 : undefined,
@@ -3276,7 +3062,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           }
           try {
             const context = await prepared.stream.getContextUsage({ detail: 'summary' });
-            // The window Claude Code applies, the user's autoCompactWindow included.
             usage.context_window = context.rawMaxTokens;
             current.autoCompactAtTokens = context.isAutoCompactEnabled
               ? context.autoCompactThreshold
@@ -3298,10 +3083,7 @@ export class ClaudeAdapter implements HarnessAdapter {
                 tokens,
               })),
             };
-          } catch {
-            // A failed read, or an answer without these lists, reports usage without a breakdown.
-          }
-          // A steer delivered during the read belongs to this turn, so its result ends it.
+          } catch {}
           if (!current.interrupted && current.unanswered.size > 0) {
             current.release = undefined;
             continue;
@@ -3330,7 +3112,6 @@ export class ClaudeAdapter implements HarnessAdapter {
           : undefined,
       );
     } finally {
-      // The CLI's background tasks end with its process.
       if (prepared.background.size) {
         prepared.background.clear();
         emitBackground();
@@ -3344,7 +3125,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     if (!session || !prepared?.background.has(taskId))
       throw new Error('No Claude background task with this id is running');
     await prepared.stream.stopTask(taskId);
-    // The CLI starts no native turn after a stop, so no result ends a turn kept open by it.
     const current = session.turn;
     if (
       current?.abort === prepared.abort &&
@@ -3387,7 +3167,6 @@ export class ClaudeAdapter implements HarnessAdapter {
     if (session) {
       session.state = 'unknown';
       const prepared = session.prepared;
-      // Started before the abort, so it reads the CLI's process tree while the CLI still runs.
       const stopping = stoppedProcesses(session.processes, deadline);
       if (prepared) {
         prepared.abort.abort();

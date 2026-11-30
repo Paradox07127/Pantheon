@@ -1,5 +1,3 @@
-/* Where the runtime compacts the context by itself, over the context bar */
-
 .cp-cxb:has(> .cp-cxm) {
   position: relative;
 }
@@ -16,14 +14,10 @@
   color: var(--mu);
 }
 
-/* What a rollback puts back, under the dialog's words */
-
 .ss-rbs {
   width: fit-content;
   margin: 8px 20px 0;
 }
-
-/* Fork from before a tool call: over the call's duration while the row is pointed at */
 
 .ss-tool:has(> .ss-tfk) {
   position: relative;

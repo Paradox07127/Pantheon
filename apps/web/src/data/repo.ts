@@ -23,7 +23,6 @@ export type {
 
 const isObject = (value: unknown) => typeof value === 'object' && value !== null;
 
-/** GET /v1/repo.log; newest first, `limit` commits after skipping `skip`. */
 export const useRepoLog = (projectId: string | null, limit: number, skip = 0, ref?: string) =>
   useProjectQuery<RepoLog>(
     'repo.log',
@@ -33,7 +32,6 @@ export const useRepoLog = (projectId: string | null, limit: number, skip = 0, re
     { kinds: REPOSITORY_KINDS },
   );
 
-/** GET /v1/repo.commit_diff; one commit against its first parent. */
 export const useRepoCommitDiff = (projectId: string | null, sha: string) =>
   useProjectQuery<LandingDiff>(
     'repo.commit_diff',
@@ -43,7 +41,6 @@ export const useRepoCommitDiff = (projectId: string | null, sha: string) =>
     { kinds: REPOSITORY_KINDS },
   );
 
-/** GET /v1/repo.commit_after; the next commit on HEAD's first-parent line. */
 export const useRepoCommitAfter = (projectId: string | null, sha: string) =>
   useProjectQuery<RepoCommitAfter>(
     'repo.commit_after',
@@ -53,7 +50,6 @@ export const useRepoCommitAfter = (projectId: string | null, sha: string) =>
     { kinds: REPOSITORY_KINDS },
   );
 
-/** GET /v1/repo.blame; the file as `ref` has it, the first folder's HEAD without one. */
 export const useRepoBlame = (projectId: string | null, path: string, ref?: string) =>
   useProjectQuery<RepoBlame>(
     'repo.blame',
@@ -66,7 +62,6 @@ export const useRepoBlame = (projectId: string | null, path: string, ref?: strin
     { kinds: REPOSITORY_KINDS },
   );
 
-/** GET /v1/repo.file_history; the file's latest commits, weekly counts and the files changed with it. */
 export const useRepoFileHistory = (projectId: string | null, path: string) =>
   useProjectQuery<RepoFileHistory>(
     'repo.file_history',
@@ -80,7 +75,6 @@ export const useRepoFileHistory = (projectId: string | null, path: string) =>
     { kinds: REPOSITORY_KINDS },
   );
 
-/** GET /v1/repo.compare; head against base from their merge base. */
 export const useRepoCompare = (projectId: string | null, base: string, head: string) =>
   useProjectQuery<RepoCompare>(
     'repo.compare',
@@ -93,7 +87,6 @@ export const useRepoCompare = (projectId: string | null, base: string, head: str
     { kinds: REPOSITORY_KINDS },
   );
 
-/** GET /v1/project.branches of the first folder; newest commit first. */
 export const useRepoBranches = (projectId: string | null) =>
   useProjectQuery<ProjectBranch[]>('project.branches', projectId, Array.isArray, undefined, {
     kinds: REPOSITORY_KINDS,

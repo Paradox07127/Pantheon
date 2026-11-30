@@ -20,9 +20,7 @@ export type HeatCommit = ProjectHeatmap['commits'][number];
 
 interface HeatCell {
   day: string;
-  /** Model plus tool calls. */
   calls: number;
-  /** 0 without calls, else the quartile of calls among all non-zero cells, 1 to 4. */
   level: 0 | 1 | 2 | 3 | 4;
   error: boolean;
   errors: number;
@@ -30,7 +28,6 @@ interface HeatCell {
 }
 
 interface HourCell {
-  /** Local hour, 0 to 23. */
   hour: number;
   calls: number;
   errors: number;
@@ -40,7 +37,6 @@ interface HourCell {
 interface LaneAnalysis {
   tools: { name: string; count: number }[];
   files: { path: string; count: number }[];
-  /** Newest first. */
   commits: HeatCommit[];
 }
 
@@ -60,19 +56,15 @@ export type TraceRow =
       span: TraceSpan;
       depth: number;
     }
-  /** A subagent of the session row `below` rows up. */
   | { kind: 'subagent'; key: string; lane: TraceLaneView; agent: TraceSubagent; below: number }
-  /** The subagents a closed lane leaves out. */
   | { kind: 'more'; key: string; lane: TraceLaneView; agents: TraceSubagent[] };
 
-/** The steps of the one turn whose rows are open, by the key of that turn's row. */
 export interface TraceSteps {
   turnKey: string;
   spans: TraceSpan[];
 }
 
 export type TraceEventKind = 'approval' | 'gate' | 'merge' | 'plan' | 'model' | 'session';
-/** Filter order. */
 export const TRACE_EVENT_KINDS: readonly TraceEventKind[] = [
   'approval',
   'gate',
@@ -99,62 +91,37 @@ export type TraceEventWhat =
   | 'opened'
   | 'closed';
 
-/** One row of the event table and the activity list. */
 export interface TraceEvent {
   id: string;
   at: number;
   sessionId: string;
   kind: TraceEventKind;
   what: TraceEventWhat;
-  /**
-   * The tool asked for, the failed check, the merged commit, why a merge stopped, the plan's
-   * headline, the lead's question or the model chosen.
-   */
   detail: string | null;
-  /** The key argument of the tool an approval asked for, such as its command. */
   input?: string | null;
-  /** How long an approval or a lead's question waited for its answer; null while it waits. */
   waitedMs?: number | null;
-  /** How the checks of a gate run went. */
   checks?: { passed: number; failed: number; skipped: number };
-  /** How many tasks a plan holds. */
   tasks?: number;
-  /** Lines a merge added and removed. */
   added?: number;
   removed?: number;
-  /** Which of its session's gate runs this was, from 1. */
   run?: number;
 }
 
 export type TracePreset = '1h' | '24h' | '7d' | '30d';
 
 export type ReplaySpeed = 1 | 4 | 16;
-/** How the timeline's replay moves: an even pace from step to step, or across the axis at one speed. */
 export type ReplayMode = 'event' | 'time';
 
-/** Height of one lane row, px. */
 export const ROW_HEIGHT = 30;
-/** Rows mounted beyond each edge of the viewport. */
 const OVERSCAN = 8;
-/** Idle stretches longer than this are cut from the trace axis. */
 const IDLE_MS = 60_000;
-/** Share of the window an idle stretch must pass to be cut. */
 const GAP_SHARE = 0.05;
-/** Shortest window zooming reaches. */
 export const MIN_VIEW_MS = 60_000;
-/** Deepest indent of a step row. */
 const MAX_DEPTH = 2;
-/** Subagent rows under a closed lane, a row for the rest among them. */
 const MAX_SUBAGENTS = 6;
-/** How long a replay at 1x takes to cross the whole view. */
 export const REPLAY_MS = 60_000;
-/** How long a replay by event at 1x takes from one step to the next. */
 export const EVENT_MS = 880;
 
-/**
- * A turn's interval clipped to the window; null when it has no start or lies outside. Without an
- * end, a running turn runs to the window's end and any other ends with its last segment.
- */
 export function turnSpan(turn: TraceTurn, window: TraceWindow): [number, number] | null {
   if (turn.start === null) return null;
   const end =
@@ -166,14 +133,9 @@ export function turnSpan(turn: TraceTurn, window: TraceWindow): [number, number]
   return [Math.max(turn.start, window.from), Math.min(end, window.to)];
 }
 
-/** A turn that failed or holds a failed step. */
 const failed = (turn: TraceTurn) =>
   turn.status === 'error' || turn.segments.some((seg) => seg.kind === 'error');
 
-/**
- * The lanes with only their turns in the window, emptied lanes dropped; a turn without a start
- * goes by its end, kept when that is unknown too. A cut lane recounts its turns and errors.
- */
 export function windowLanes(trace: ProjectTrace, window: TraceWindow): ProjectTrace {
   const lanes = trace.lanes.flatMap((lane) => {
     const turns = lane.turns.filter((turn) =>
@@ -188,10 +150,6 @@ export function windowLanes(trace: ProjectTrace, window: TraceWindow): ProjectTr
   return { ...trace, lanes };
 }
 
-/**
- * The window's axis with idle stretches between the turns longer than a minute and than a
- * twentieth of the window cut to break marks, each carrying the length it cuts.
- */
 export function traceAxis(trace: ProjectTrace, window: TraceWindow) {
   const busy = trace.lanes.flatMap((lane) =>
     lane.turns.flatMap((turn) => {
@@ -207,10 +165,6 @@ export function traceAxis(trace: ProjectTrace, window: TraceWindow) {
   );
 }
 
-/**
- * A view as long as the current one, else a tenth of full and at least a minute, centred on at
- * and kept inside full; null at full.
- */
 export function eventWindow(
   at: number,
   view: TraceWindow | null,
@@ -222,7 +176,6 @@ export function eventWindow(
   return { from, to: from + length };
 }
 
-/** The event kinds the event table and the activity list show, by their filter. */
 const EVENT_KIND: Record<string, TraceEventKind> = {
   'agent.permission.requested': 'approval',
   'agent.permission.resolved': 'approval',
@@ -241,13 +194,11 @@ const EVENT_KIND: Record<string, TraceEventKind> = {
 const isTraceEvent = (event: Pick<DaemonEvent, 'kind'>): boolean =>
   Object.hasOwn(EVENT_KIND, event.kind);
 
-/** The events the trace keeps: those it lists, and the reviews that name untitled sessions. */
 export const keepTraceEvent = (event: Pick<DaemonEvent, 'kind'>): boolean =>
   isTraceEvent(event) || event.kind === 'review.requested';
 
 export type SessionPurpose = 'plan_review' | 'code_review' | 'change_story' | 'intro';
 
-/** What each session was opened for, by session id, from its session.opened and review.requested events. */
 export function sessionPurposes(events: readonly DaemonEvent[]): Map<string, SessionPurpose> {
   const planReviews = new Set<string>();
   for (const event of events)
@@ -266,7 +217,6 @@ export function sessionPurposes(events: readonly DaemonEvent[]): Map<string, Ses
   return purposes;
 }
 
-/** The name of a session without a title, from what it was opened for and its runtime. */
 function purposeTitle(purpose: SessionPurpose, runtime: string): string {
   switch (purpose) {
     case 'plan_review':
@@ -286,7 +236,6 @@ function purposeTitle(purpose: SessionPurpose, runtime: string): string {
   }
 }
 
-/** The trace with each untitled lane named by its purpose; the same trace when none is. */
 export function namedLanes(
   trace: ProjectTrace,
   purposes: ReadonlyMap<string, SessionPurpose>,
@@ -306,10 +255,8 @@ export function namedLanes(
   };
 }
 
-/** Spawn calls that leave a subagent without a task name of its own. */
 const SPAWN_CALLS = new Set(['collaboration.spawn_agent', 'spawn_agent', 'Task', 'Agent']);
 
-/** A subagent's name, or Subagent when only its spawn call names it. */
 export const subagentName = (name: string): string =>
   SPAWN_CALLS.has(name) || !name
     ? t({ id: 'trace.now.subagent', defaultMessage: 'Subagent' })
@@ -323,10 +270,6 @@ const count = (value: unknown): number | null => (typeof value === 'number' ? va
 
 type GateResult = { name?: unknown; exit_code?: unknown; timed_out?: unknown; skipped?: unknown };
 
-/**
- * The events the trace lists, newest first; a plan only when its task count changed. An asked
- * approval or question carries how long it waited, and an approval's answer the tool and input.
- */
 export function traceEvents(events: readonly DaemonEvent[]): TraceEvent[] {
   const rows: TraceEvent[] = [];
   const asked = new Map<string, TraceEvent>();
@@ -435,14 +378,12 @@ export function traceEvents(events: readonly DaemonEvent[]): TraceEvent[] {
   return rows.reverse();
 }
 
-/** A local YYYY-MM-DD day of an epoch-ms time. */
 export function dayOf(at: number): string {
   const date = new Date(at);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** Newest-first rows by local day, the newest day first. */
 export function eventDays(rows: readonly TraceEvent[]): { day: string; rows: TraceEvent[] }[] {
   const days: { day: string; rows: TraceEvent[] }[] = [];
   for (const row of rows) {
@@ -454,7 +395,6 @@ export function eventDays(rows: readonly TraceEvent[]): { day: string; rows: Tra
   return days;
 }
 
-/** A turn's steps without the turn span, by start with unstarted ones last, ties by id. */
 export function stepRows(
   spans: readonly TraceSpan[],
   turnId: string,
@@ -478,11 +418,6 @@ export function stepRows(
     .map((span) => ({ span, depth: depthOf(span) }));
 }
 
-/**
- * One row per lane in lane order, each Pantheon lane followed by its subagents by start, each open
- * lane then by one row per turn, and the turn whose steps are given followed by one row per step.
- * A closed lane lists at most MAX_SUBAGENTS rows, the last one standing for the rest.
- */
 export function traceRows(
   trace: ProjectTrace,
   open: ReadonlySet<string>,
@@ -541,10 +476,6 @@ export function traceRows(
   });
 }
 
-/**
- * The view scaled by factor, kept between a minute and full, with the time at where it was on
- * the trace's axis; null at full.
- */
 export function zoomWindow(
   view: TraceWindow,
   full: TraceWindow,
@@ -556,7 +487,6 @@ export function zoomWindow(
   const next = Math.min(fullLength, Math.max(MIN_VIEW_MS, (view.to - view.from) * factor));
   if (next >= fullLength) return null;
   const share = traceAxis(trace, view).position(at);
-  // Each window cuts its own idle stretches; at moves left on the axis as the window moves right.
   const placed = (from: number) => traceAxis(trace, { from, to: from + next }).position(at);
   let lo = full.from;
   let hi = full.to - next;
@@ -570,7 +500,6 @@ export function zoomWindow(
   return { from: lo, to: lo + next };
 }
 
-/** A view framing [start, end] with a twentieth of its length each side, at least a minute, inside full; null at full. */
 export function turnWindow(start: number, end: number, full: TraceWindow): TraceWindow | null {
   const length = Math.max(MIN_VIEW_MS, (end - start) * 1.1);
   if (length >= full.to - full.from) return null;
@@ -578,23 +507,17 @@ export function turnWindow(start: number, end: number, full: TraceWindow): Trace
   return { from, to: from + length };
 }
 
-/** The view moved by deltaMs, stopped at the edges of full. */
 export function panWindow(view: TraceWindow, full: TraceWindow, deltaMs: number): TraceWindow {
   const length = view.to - view.from;
   const from = Math.min(full.to - length, Math.max(full.from, view.from + deltaMs));
   return { from, to: from + length };
 }
 
-/** The playhead's share of the axis dtMs later; null once it reaches the end. */
 export function replayStep(share: number, dtMs: number, speed: ReplaySpeed): number | null {
   const next = share + dtMs / (REPLAY_MS / speed);
   return next >= 1 ? null : next;
 }
 
-/**
- * The playhead's share dtMs later when it takes as long from each step to the next, over ascending
- * step shares; it stops on the last step and is null once there.
- */
 export function eventReplayStep(
   share: number,
   dtMs: number,
@@ -604,7 +527,6 @@ export function eventReplayStep(
   let i = steps.findIndex((at) => at > share);
   if (i < 0) return null;
   let at = share;
-  // Legs left to travel; a leg runs from one step to the next.
   let left = dtMs / (EVENT_MS / speed);
   for (;;) {
     const from = i === 0 ? 0 : steps[i - 1]!;
@@ -617,21 +539,15 @@ export function eventReplayStep(
   }
 }
 
-/** The playhead's view of the trace's numbers. */
 interface ReplayTotals {
-  /** Length of the union of the turns up to the time, ms. */
   activeMs: number;
-  /** Lanes with a turn running at the time. */
   running: number;
   calls: number;
   errors: number;
-  /** Each turn's tokens by the share of the turn passed. */
   tokens: number;
-  /** Turns started by the time without reported usage. */
   unreported: number;
 }
 
-/** How many of the ascending values are at or below value. */
 function countUpTo(sorted: readonly number[], value: number): number {
   let lo = 0;
   let hi = sorted.length;
@@ -643,14 +559,12 @@ function countUpTo(sorted: readonly number[], value: number): number {
   return lo;
 }
 
-/** Running sums from 0, one longer than values. */
 function prefix(values: readonly number[]): number[] {
   const sums = [0];
   for (const value of values) sums.push(sums.at(-1)! + value);
   return sums;
 }
 
-/** Overlapping or touching intervals joined, by start. */
 function union(spans: readonly (readonly [number, number])[]): [number, number][] {
   const joined: [number, number][] = [];
   for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
@@ -661,10 +575,6 @@ function union(spans: readonly (readonly [number, number])[]): [number, number][
   return joined;
 }
 
-/**
- * The trace's totals as of a time in the window: calls and errors from the buckets started by
- * then, turns clipped at it. A turn without a start counts at its end, else at the window's start.
- */
 export function replayTotals(
   trace: ProjectTrace,
   window: TraceWindow,
@@ -674,7 +584,6 @@ export function replayTotals(
   const calls = prefix(buckets.map((b) => b.llm + b.tool));
   const errors = prefix(buckets.map((b) => b.error));
 
-  // Times are taken from the window's start, so a rate times a time keeps its precision.
   const origin = window.from;
   const parts: { start: number; end: number; tokens: number; rate: number }[] = [];
   const unreported: number[] = [];
@@ -699,7 +608,6 @@ export function replayTotals(
   const busy = union(laneSpans);
   const busyStarts = busy.map(([start]) => start);
   const busyMs = prefix(busy.map(([start, end]) => end - start));
-  // A turn under way at t holds rate * (t - start) of its tokens: started minus ended sums.
   const byStart = [...parts].sort((a, b) => a.start - b.start);
   const starts = byStart.map((p) => p.start);
   const startRate = prefix(byStart.map((p) => p.rate));
@@ -730,7 +638,6 @@ export function replayTotals(
   };
 }
 
-/** Start and bucket of a preset window up to now; the start holds still within a bucket. */
 export function presetWindow(preset: TracePreset, now: number): { from: number; bucketMs: number } {
   const floor = (ms: number, step: number) => Math.floor(ms / step) * step;
   const daysBack = (days: number) => {
@@ -751,7 +658,6 @@ export function presetWindow(preset: TracePreset, now: number): { from: number; 
   }
 }
 
-/** The first and last row index to mount, both inclusive; last is below first when there are no rows. */
 export function visibleWindow(
   count: number,
   scrollTop: number,
@@ -765,10 +671,6 @@ export function visibleWindow(
   };
 }
 
-/**
- * The turn that failed or holds a failed step and starts first across all lanes, else the first
- * lane that counts an error no turn shows (turnId null); null when none.
- */
 export function firstError(trace: ProjectTrace): { laneKey: string; turnId: string | null } | null {
   let found: { laneKey: string; turnId: string; start: number } | null = null;
   for (const lane of trace.lanes)
@@ -782,7 +684,6 @@ export function firstError(trace: ProjectTrace): { laneKey: string; turnId: stri
   return lane ? { laneKey: lane.lane.key, turnId: null } : null;
 }
 
-/** Stacked llm and tool heights per bucket against the busiest bucket, and whether it has an error. */
 export function stripBars(
   buckets: readonly TraceBucket[],
   maxHeight: number,
@@ -797,21 +698,18 @@ export function stripBars(
   }));
 }
 
-/** The q-quantile of sorted values, interpolated between neighbours. */
 const quantile = (sorted: readonly number[], q: number) => {
   const at = (sorted.length - 1) * q;
   const low = Math.floor(at);
   return sorted[low]! + (sorted[Math.min(low + 1, sorted.length - 1)]! - sorted[low]!) * (at - low);
 };
 
-/** A count's level: 0 for zero, else its quartile among the non-zero values, 1 to 4. */
 export function levels(values: readonly number[]): (n: number) => HeatCell['level'] {
   const sorted = values.filter((n) => n > 0).sort((a, b) => a - b);
   const cuts = sorted.length ? [0.25, 0.5, 0.75].map((q) => quantile(sorted, q)) : [];
   return (n) => (n === 0 ? 0 : ((cuts.filter((cut) => n > cut).length + 1) as HeatCell['level']));
 }
 
-/** One row of day cells per lane with its call level, and the project's commits per day. */
 export function heatCells(heatmap: ProjectHeatmap): {
   days: string[];
   lanes: { key: string; title: string; cells: HeatCell[] }[];
@@ -848,7 +746,6 @@ export function heatCells(heatmap: ProjectHeatmap): {
   };
 }
 
-/** The project's 24 local hours per day with their call level across all days. */
 export function hourCells(heatmap: ProjectHeatmap): {
   days: string[];
   hours: { day: string; cells: HourCell[] }[];
@@ -866,14 +763,12 @@ export function hourCells(heatmap: ProjectHeatmap): {
   };
 }
 
-/** The keys counted most often, ties by key ascending. */
 const top = (counts: Map<string, number>, n: number) =>
   [...counts].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : a > b ? 1 : 0)).slice(0, n);
 
 const bump = (counts: Map<string, number>, key: string) =>
   counts.set(key, (counts.get(key) ?? 0) + 1);
 
-/** A lane's busiest tools and files and its commits. */
 export function laneAnalysis(
   spans: readonly TraceSpan[],
   commits: readonly HeatCommit[],
@@ -883,7 +778,6 @@ export function laneAnalysis(
   const tools = new Map<string, number>();
   const files = new Map<string, number>();
   for (const span of spans) {
-    // Steps a Codex call runs hang under that call, not under the turn.
     if (
       (span.kind === 'tool' || span.kind === 'subagent') &&
       (span.parent === null || turns.has(span.parent))
@@ -900,7 +794,6 @@ export function laneAnalysis(
   };
 }
 
-/** Totals over one lane's spans like the project trace's, a running turn ending at now. */
 export function laneStats(spans: readonly TraceSpan[], now: number): TraceStats {
   const turns = spans.filter((span) => span.kind === 'turn');
   const steps = spans.filter((span) => span.kind !== 'turn');
@@ -941,13 +834,11 @@ export function laneStats(spans: readonly TraceSpan[], now: number): TraceStats 
   return stats;
 }
 
-/** Local midnight of a YYYY-MM-DD day to the next midnight, epoch ms. */
 export function dayWindow(day: string): TraceWindow {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return { from: new Date(y, m - 1, d).getTime(), to: new Date(y, m - 1, d + 1).getTime() };
 }
 
-/** A local hour of a YYYY-MM-DD day to the next hour, epoch ms. */
 export function hourWindow(day: string, hour: number): TraceWindow {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return {
@@ -956,19 +847,16 @@ export function hourWindow(day: string, hour: number): TraceWindow {
   };
 }
 
-/** A heatmap column head: the day of the month, with the month on the first. */
 export function dayLabel(day: string): string {
   const [, , d] = day.split('-').map(Number) as [number, number, number];
   return d === 1 ? dayName(day) : String(d);
 }
 
-/** A local day for screen readers, such as 11月11日 or Nov 11. */
 export function dayName(day: string): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return shortDateText(new Date(y, m - 1, d));
 }
 
-/** A lane picked for the analysis. */
 export interface Picked {
   key: string;
   title: string;

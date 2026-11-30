@@ -2,11 +2,9 @@ import type { MemoryGraph } from '@pantheon/domain';
 
 export type GraphNode = MemoryGraph['nodes'][number];
 export type GraphEdge = MemoryGraph['edges'][number];
-/** What the kind filter can hide: the three memory kinds and the three source kinds. */
 export type GraphKind = 'decision' | 'report' | 'note' | 'file' | 'url' | 'session';
 
 interface GraphLayoutOptions {
-  /** The kinds to draw; null draws every kind. */
   kinds: ReadonlySet<GraphKind> | null;
   tags: boolean;
 }
@@ -32,13 +30,9 @@ const COL = 200;
 const ROW = 48;
 const PILL_H = 24;
 const PILL_GAP = 8;
-// From the bottom of a column to the first source or tag below it.
 const BELOW = 32;
-// Leaves room around the nodes for the arcs and curves that bulge past them.
 const MARGIN = 32;
-// Between one cluster's bottom and the next cluster's top row.
 const GAP = 48;
-// How far a restored-from arc rises above the higher of its two ends.
 const ARC = 30;
 
 const MEMORY = new Set<GraphNode['kind']>(['decision', 'report', 'note']);
@@ -48,9 +42,7 @@ const kindOf = (n: GraphNode): GraphKind | 'tag' =>
   n.kind === 'source' ? (n.source_kind ?? 'file') : n.kind;
 const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 
-/** The tops nearest to `want` that keep the order and leave a row between neighbours. */
 function spread(want: number[]): number[] {
-  // With z = y - i * ROW the rows only need z to not decrease: pool adjacent violators.
   const blocks: { sum: number; n: number }[] = [];
   want.forEach((w, i) => {
     blocks.push({ sum: w - i * ROW, n: 1 });
@@ -68,14 +60,12 @@ function spread(want: number[]): number[] {
     .map((z, i) => z + i * ROW);
 }
 
-// Wide characters take a full em at the 12px label size; the rest about 7px.
 const labelWidth = (label: string) =>
   [...label].reduce((w, c) => {
     const code = c.codePointAt(0)!;
     return w + (code >= 0x2e80 && code <= 0xffef ? 12 : 7);
   }, 0);
 
-// Even, so a pill centres on its column without a half pixel.
 const pillWidth = (n: GraphNode) =>
   2 *
   Math.round(
@@ -85,14 +75,12 @@ const pillWidth = (n: GraphNode) =>
 const cx = (b: Box) => b.x + b.w / 2;
 const cy = (b: Box) => b.y + b.h / 2;
 
-/** A curve leaving and arriving horizontally; a straight line on one row. */
 function across(x1: number, y1: number, x2: number, y2: number): string {
   if (y1 === y2) return `M${x1} ${y1} H${x2}`;
   const mx = (x1 + x2) / 2;
   return `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`;
 }
 
-/** A curve leaving and arriving vertically; a straight line in one column. */
 function down(x1: number, y1: number, x2: number, y2: number): string {
   if (x1 === x2) return `M${x1} ${y1} V${y2}`;
   const my = (y1 + y2) / 2;
@@ -118,7 +106,6 @@ function edgePath(kind: GraphEdge['kind'], a: Box, b: Box): string {
   return link(a, b);
 }
 
-/** Sources and tags with no memory drawn, as pills in rows of up to as many columns as rows. */
 function loose(nodes: GraphNode[]): GraphLayout {
   if (!nodes.length) return { width: 0, height: 0, nodes: [], edges: [] };
   const cols = Math.ceil(Math.sqrt(nodes.length));
@@ -135,10 +122,6 @@ function loose(nodes: GraphNode[]): GraphLayout {
   };
 }
 
-/**
- * Places a project's memory graph: each cluster of linked memories in columns with what is relied
- * on to the left, sources and tags under the memories that cite them.
- */
 export function layoutGraph(
   graph: Pick<MemoryGraph, 'nodes' | 'edges'>,
   options: GraphLayoutOptions,
@@ -147,7 +130,6 @@ export function layoutGraph(
     const kind = kindOf(n);
     return kind === 'tag' ? options.tags : !options.kinds || options.kinds.has(kind);
   };
-  // By id: memory.graph puts the kept memory first, and the drawing must not move with it.
   const byId = (a: GraphNode, b: GraphNode) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const memories = graph.nodes.filter((n) => MEMORY.has(n.kind) && shown(n)).sort(byId);
   if (!memories.length) return loose(graph.nodes.filter(shown).sort(byId));
@@ -160,7 +142,6 @@ export function layoutGraph(
     out.set(e.from, [...(out.get(e.from) ?? []), e.to]);
     into.set(e.to, [...(into.get(e.to) ?? []), e.from]);
   }
-  // Column = the longest chain of links leading left; a link closing a cycle is not followed.
   const rank = new Map<string, number>();
   const visiting = new Set<string>();
   const visit = (id: string): number => {
@@ -187,7 +168,6 @@ export function layoutGraph(
     if (drawn.has(memory)) citers.set(other, [...(citers.get(other) ?? []), memory]);
   }
 
-  // Memories joined by links form a cluster; clusters stack top to bottom by their first id.
   const cluster = new Map<string, string>();
   const root = (id: string): string => {
     const up = cluster.get(id) ?? id;
@@ -220,7 +200,6 @@ export function layoutGraph(
         const ys = (out.get(id) ?? []).filter((to) => top.has(to)).map((to) => top.get(to)!);
         return ys.length ? mean(ys) : i * ROW;
       });
-    // Then each memory moves to the middle of the memories that rely on it.
     for (let c = cols.length - 2; c >= 0; c--)
       arrange(c, (id) => {
         const ys = (into.get(id) ?? [])
@@ -241,10 +220,8 @@ export function layoutGraph(
     );
     const stacked = cols.map(() => 0);
     for (const n of attachments) {
-      // A source or tag cited from several clusters sits in the cluster of its first citing memory.
       const cited = [...(citers.get(n.id) ?? [])].sort();
       if (placed.has(n.id) || !cited.length || clusterOf.get(cited[0]!) !== key) continue;
-      // Under the leftmost memory citing it, below everything else in that column.
       const anchor = cited
         .filter((id) => clusterOf.get(id) === key)
         .reduce((a, b) => (rank.get(b)! < rank.get(a)! ? b : a));

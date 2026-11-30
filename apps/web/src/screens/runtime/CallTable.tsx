@@ -47,7 +47,6 @@ import './call-table.css';
 
 type TraceSpan = SessionTrace['spans'][number];
 
-// Labels are getters, so each is read in the language loaded by then.
 const STATE_LABEL: Record<CallState, string> = {
   get run() {
     return t({ id: 'runs.table.state.run', defaultMessage: 'Running' });
@@ -120,7 +119,6 @@ const VERB: Record<CallVerb, { icon: LucideIcon; label: string }> = {
   },
 };
 
-/** Left padding of a row's first cell: sessions flush, their calls 24px in, each subagent level 40px more. */
 const indent = (depth: number) => (depth === 0 ? 0 : 24 + (depth - 1) * 40);
 
 const Status = ({ state }: { state: CallState }) => (
@@ -129,7 +127,6 @@ const Status = ({ state }: { state: CallState }) => (
   </span>
 );
 
-/** The runs table; the highlighted row moves with the list keys, or with `keys` anywhere in the window. */
 export function CallTable({
   forest,
   facts,
@@ -146,29 +143,20 @@ export function CallTable({
   keys,
 }: {
   forest: RunForest;
-  /** By session id; see sessionFacts. */
   facts: ReadonlyMap<string, SessionFacts>;
-  /** By session id, the spans forest was built from. */
   spans: ReadonlyMap<string, readonly TraceSpan[]>;
   view: CallView;
   now: number;
-  /** The highlighted row's key. */
   selected: string | null;
   onSelect: (row: CallRow | null) => void;
   filter?: CallFilter;
-  /** Answers an approval; the now view shows its buttons only with this. */
   onRespond?: (approvalId: string, decision: 'approve' | 'reject') => void;
-  /** Answers a question request; the now view shows its answer card only with this. */
   onAnswer?: (approvalId: string, answers: Record<string, string>) => void;
-  /** By approval id, the questions of a question request and why it takes no answer now. */
   asked?: ReadonlyMap<string, { questions: readonly ApprovalQuestion[]; reason: string | null }>;
-  /** The approvals whose answer is out; their buttons are disabled. */
   responding?: ReadonlySet<string>;
-  /** Window-wide keys that move the highlight down and up. */
   keys?: { next: ShortcutId; previous: ShortcutId };
 }) {
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
-  // The question rows whose answer card is open.
   const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
   const { rows, scale } = useMemo(
     () => callRows({ forest, facts, spans, view, now, toggled, filter }),
@@ -481,7 +469,6 @@ export function CallTable({
               <span role="gridcell">{lastCell(row)}</span>
             </div>
             {ask && row.type === 'approval' && (
-              // Keys typed into the card stay out of the table's list keys.
               <div className="ct-ask" role="row" onKeyDown={(e) => e.stopPropagation()}>
                 <div role="gridcell">
                   <QuestionCard

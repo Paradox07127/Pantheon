@@ -17,7 +17,6 @@ import {
 } from './baseline';
 import './baseline-interview.css';
 
-/** Opens the project's baseline session that is finding gate commands, else starts one and opens it. */
 export function FindGate({ project_id }: { project_id: string }) {
   const { read: baseline } = useBaselineRead(project_id);
   const send = useSend();
@@ -49,7 +48,6 @@ export function FindGate({ project_id }: { project_id: string }) {
   );
 }
 
-/** What the daemon checks of a folder: its gate without the commands turned off. */
 const baselinePlanned = (baseline: ProjectBaseline): PlannedCommands =>
   (baseline.result?.folders ?? []).map((folder) => ({
     root: folder.root,
@@ -63,7 +61,6 @@ export function ReviewBaseline({
   onOpenSession,
 }: {
   baseline: ProjectBaseline;
-  /** Opens the baseline's conversation; unset where the card already sits in it. */
   onOpenSession?: (sessionId: string) => void;
 }) {
   const [draft, setDraft] = useState(() => baselineDraft(baseline));

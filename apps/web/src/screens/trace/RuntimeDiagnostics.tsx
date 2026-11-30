@@ -30,7 +30,6 @@ export function RuntimePanel({
   stale: boolean;
   titleOf: (lane: string) => string;
   onEvidence: (finding: RuntimeFinding) => void;
-  /** Widens the window to all time; absent once it is all time. */
   onAllTime?: () => void;
 }) {
   const [view, setView] = useState<View>('findings');

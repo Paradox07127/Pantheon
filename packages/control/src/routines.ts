@@ -31,7 +31,6 @@ type RunResult = Omit<RoutineRun, 'at'> & { turn_id?: string };
 
 function nextClock(time: string, after: number): number {
   const from = new Date(after);
-  // Built per day, so a time skipped by a clock change on one day is not carried into the next.
   const on = (days: number) =>
     new Date(
       from.getFullYear(),
@@ -132,7 +131,6 @@ function runRoutine(ctx: ControlContext, project: Project, routine: Routine, sch
   const work = Promise.resolve()
     .then(async () => {
       if (!committed()) return;
-      // The event history may be pruned; the routine keeps its own times.
       const since = new Date(routine.woken_at ?? routine.saved_at)
         .toISOString()
         .replace(/\.\d{3}Z$/, 'Z');
@@ -142,12 +140,10 @@ function runRoutine(ctx: ControlContext, project: Project, routine: Routine, sch
         key: `check-process:routine:${key}`,
         argv,
         cwd: project.roots[0]!,
-        // The environment a session the user opened gets, as gate commands have it.
         env: { ...project.env, ...nativeEnvironment(inheritedEnvAllowlist(project)) },
         timeoutMs: precheck.timeout_ms ?? MINUTE,
         cancelled: () => ctx.closing,
       }).catch((error: unknown) => {
-        // spawn can reject an unusable argv before there is a child to report an exit.
         ctx.diagnostic(error);
         return { exit_code: null, timedOut: false, stdout: Buffer.alloc(0) };
       });
@@ -156,7 +152,6 @@ function runRoutine(ctx: ControlContext, project: Project, routine: Routine, sch
         if (current.removed_at !== undefined) return;
         const saved = current.routines?.find((r) => r.id === routine.id);
         const exit_code = result.exit_code;
-        // A wake by another run moves woken_at only; that is no change of the routine.
         const plain = (r: Routine | undefined) => r && { ...r, woken_at: undefined };
         if (!isDeepStrictEqual(plain(saved), plain(routine)))
           record(current, { outcome: 'skipped', reason: 'changed', exit_code });
@@ -186,7 +181,6 @@ timerHandlers.set(ROUTINE, (ctx, timer) => {
   const routine = project.routines?.find((r) => r.id === timer.subject_id);
   if (!routine?.enabled) return;
   const now = ctx.store.now();
-  // A removed project keeps its routines for a reopening, but runs none of them.
   if (project.removed_at !== undefined) return nextRun(routine, now);
   if (routine.active_hours && !withinHours(routine.active_hours, now))
     return nextClock(routine.active_hours.from, now);
@@ -286,7 +280,6 @@ export function projectRoutines(
       ? 'active'
       : 'no_resident';
   const pending = new Map(pendingTimers(ctx, projectId).map((t) => [t.subject_id, t.due_at]));
-  // SQLite takes the bare columns from the row with max(sequence) in each group.
   const rows = ctx.store
     .statement(
       `SELECT created_at, payload, max(sequence) FROM events WHERE project_id=? AND kind='routine.ran'

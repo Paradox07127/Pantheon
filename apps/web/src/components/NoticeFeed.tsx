@@ -25,10 +25,8 @@ import { shownSessionId } from '../screens/sessions/SessionsScreen';
 import { useShell } from '../store';
 import { closeNotice, noticeNeeds, noticeResult } from './Toast';
 
-// How long a result card stays on screen.
 const RESULT_MS = 5000;
 
-/** The result cards of one kind on screen: single ones, or the one they were folded into. */
 interface Pile {
   singles: { id: string; at: number; passed: boolean }[];
   folded: { count: number; at: number; passed: boolean } | null;
@@ -43,7 +41,6 @@ async function answer(item: NeedsYouItem, decision: Decision, heading: string) {
   if (!result.ok) noticeResult(answerFailed(heading, result.error));
 }
 
-/** Shows a result, folding a third of its kind and project on screen into one card. */
 function showResult(piles: Map<string, Pile>, card: ResultCard) {
   if (!card.group) {
     noticeResult(card.options);
@@ -68,10 +65,6 @@ function showResult(piles: Map<string, Pile>, card: ResultCard) {
   piles.set(key, pile);
 }
 
-/**
- * Shows the in-app cards of every project: approvals and questions until they are answered,
- * and the results and failures that arrive while the app is in front.
- */
 export function NoticeFeed({
   projectId,
   sessions,
@@ -86,15 +79,12 @@ export function NoticeFeed({
   const resync = useBoard((s) => s.resync);
   const cursor = useRef<NoticeCursor | null>(null);
   const seenNeeds = useRef(new Set<string>());
-  // The cards that need the user on screen, by id, with what waitInView asks of them.
   const openNeeds = useRef(
     new Map<string, { project: string; session: string | null; approval: boolean }>(),
   );
   const before = useRef<{ projectId: string; sessions: readonly WorkbenchSession[] } | null>(null);
-  // By project and kind.
   const piles = useRef(new Map<string, Pile>());
   const hold = useRef(turnEndHold());
-  // The session each session window shows while it has focus, by window.
   const elsewhere = useRef(new Map<string, string>());
   useEffect(() => () => hold.current.stop(), []);
   useEffect(() => {
@@ -123,7 +113,6 @@ export function NoticeFeed({
     closeNotice(id);
     openNeeds.current.delete(id);
   };
-  // In the background the system notification tells a result or a failure instead.
   const result = (card: ResultCard) =>
     withFocus((front) => {
       if (front) showResult(piles.current, card);
@@ -131,7 +120,6 @@ export function NoticeFeed({
 
   useEffect(() => {
     if (!allNeeds || !board) return;
-    // Which session the Sessions screen shows can depend on its list.
     if (useShell.getState().screen === 'sessions' && !sessions) return;
     const view = watch();
     const quiet = inQuietHours();
@@ -156,7 +144,6 @@ export function NoticeFeed({
     for (const key of [...openNeeds.current.keys()]) if (!present.has(key)) close(key);
   }, [allNeeds, board, sessions]);
 
-  // Arriving where a wait can be answered takes its card away; a session window coming to the front leaves it.
   useEffect(() => {
     const { elsewhere: _, ...view } = watch(shell);
     for (const [key, wait] of [...openNeeds.current])

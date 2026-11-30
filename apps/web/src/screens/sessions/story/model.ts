@@ -1,7 +1,6 @@
 import type { ChangeStory, ReviewFinding, StoryCard } from '@pantheon/domain';
 import type { DiffHunk, LandingDiff } from '@pantheon/protocol';
 
-/** A commit range merged into its source. */
 export interface LandedPoint {
   kind: 'landed';
   workspace_id: string;
@@ -14,7 +13,6 @@ export interface LandedPoint {
 }
 
 interface PointFacts {
-  /** Counts from a ready interpretation; null until one is ready. */
   story: {
     cards: number;
     out_of_scope: number;
@@ -25,7 +23,6 @@ interface PointFacts {
   } | null;
 }
 
-/** The mechanical facts a timeline row shows; acceptance is the goal's acceptance list. */
 export function pointFacts(story: ChangeStory | null, acceptance: readonly string[]): PointFacts {
   const result = story?.state === 'ready' ? story.result : undefined;
   if (!result) return { story: null };
@@ -42,7 +39,6 @@ export function pointFacts(story: ChangeStory | null, acceptance: readonly strin
   };
 }
 
-/** Added and removed lines in the card's hunks. */
 export function cardLines(
   card: StoryCard,
   diff: LandingDiff,
@@ -59,7 +55,6 @@ export function cardLines(
   return { additions, deletions };
 }
 
-/** Whether the hunk removes old line `line` and that line holds the quote's first line. */
 function removes(hunk: DiffHunk, line: number, quote: string): boolean {
   const first = quote.split('\n')[0]!.trim();
   let old = hunk.old_start;
@@ -72,10 +67,6 @@ function removes(hunk: DiffHunk, line: number, quote: string): boolean {
   return false;
 }
 
-/**
- * Findings whose location names a file one of the card's hunks changes, and when it gives a line,
- * a new line inside that hunk or a removed line that holds the finding's quote.
- */
 export function cardFindings(
   card: StoryCard,
   diff: LandingDiff,

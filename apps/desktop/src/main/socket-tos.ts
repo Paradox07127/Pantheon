@@ -20,5 +20,4 @@ export function ignoreTypeOfServiceEinval(proto: {
   proto.setTypeOfService = guarded;
 }
 
-// undici 7 in Node 24 throws this uncaught on macOS when the peer has reset the socket; upstream fix nodejs/undici#5547.
 if (process.platform === 'darwin') ignoreTypeOfServiceEinval(net.Socket.prototype);

@@ -25,21 +25,16 @@ const REVIEW = 'review';
 const LAND = 'land';
 const GATES = 'gates';
 const NO_RUNS: readonly ProjectGateRun[] = [];
-// The daemon reads more than 100 runs only from a start time; 0 is from the first.
 const ALL_RUNS = { since: '0', limit: '500' };
-// Review may be skipped; its way is dashed.
 const OPTIONAL_EDGE = 'async' as const;
 const DIRECT_EDGE = 'main' as const;
 export const gateNode = (root: string) => `gate:${root}`;
 export const approveNode = (root: string) => `approve:${root}`;
 
-/** The newest run of exactly the root's enabled commands, in order; a run names no root itself. */
 function lastRun(
   commands: NonNullable<Project['gates']>[string],
   runs: readonly ProjectGateRun[],
 ): ProjectGateRun | null {
-  // A run is the folder's when its results are exactly its commands in order; the daemon lists
-  // the commands after a failure as skipped, so a failed run covers them all too.
   const ours = runs.filter(
     ({ results }) =>
       results.length === commands.length &&
@@ -57,10 +52,6 @@ function lastRun(
   );
 }
 
-/**
- * The way a change takes in the project, left to right: starting sessions, review when it is asked
- * for, the user's release of a folder with protected paths, that folder's gate, and landing.
- */
 export function workflowPath(
   project: Project,
   policy: WorkflowPolicyView,
@@ -182,7 +173,6 @@ export function workflowPath(
     edges: [
       { from: START, to: REVIEW, style: OPTIONAL_EDGE },
       ...project.roots.flatMap((root) => {
-        // The daemon holds a change to protected paths for the user before it runs the gate.
         const held = protectedRoots.includes(root)
           ? [
               { from: START, to: approveNode(root), style: OPTIONAL_EDGE },
@@ -201,14 +191,11 @@ export function workflowPath(
   };
 }
 
-/** The project's way from a started session to landing, and a run of its gates that lands nothing. */
 export function WorkflowPath({ projectId }: { projectId: string }) {
   const project = useBoard((s) => s.board?.projects.find((p) => p.id === projectId));
   const policy = useWorkflowPolicy(projectId);
   const history = useGateHistory(projectId, ALL_RUNS);
-  // Without the history the gates are drawn with no last result.
   const runs = history.read?.runs ?? (history.error ? NO_RUNS : null);
-  // The graph lays out again for a new spec, so it changes only with what it draws.
   const spec = useMemo(
     () => project && policy.read && runs && workflowPath(project, policy.read, runs, Date.now()),
     [project, policy.read, runs],

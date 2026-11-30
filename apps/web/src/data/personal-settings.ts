@@ -42,7 +42,6 @@ import {
 } from './session-display';
 import { storedValue } from './stored-value';
 
-/** The settings that belong to the user rather than a project, as one export file holds them. */
 export interface PersonalSettings {
   version: 1;
   appearance: Appearance;
@@ -51,7 +50,6 @@ export interface PersonalSettings {
   shortcuts: ShortcutOverrides;
   diff: DiffPrefs;
   session_display: SessionDisplay;
-  // Files exported before these fields leave them out; importing one keeps their current values.
   accent?: Accent;
   theme?: Theme;
   layout?: Layout;
@@ -82,7 +80,6 @@ export const exportPersonalSettings = (): string => JSON.stringify(personalSetti
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// Every field the file gives must survive the store's reader; fields the reader does not know are dropped.
 function kept(given: unknown, read: unknown): boolean {
   if (!isRecord(read)) return Object.is(given, read);
   if (!isRecord(given)) return false;
@@ -95,7 +92,6 @@ function section<T>(given: unknown, reader: (raw: string) => T): T | null {
   return kept(given, read) ? read : null;
 }
 
-/** A field of one of the given values: absent is undefined, any other value null. */
 function oneOf<T>(
   file: Record<string, unknown>,
   key: string,
@@ -112,7 +108,6 @@ function shortcutsSection(given: unknown): ShortcutOverrides | null {
   return SHORTCUTS.every(({ id }) => !(id in given) || all[id] === given[id]) ? read : null;
 }
 
-/** The settings an export file holds; null when it is unreadable or any store in it is invalid. */
 function readPersonalSettings(text: string): PersonalSettings | null {
   let file: unknown;
   try {
@@ -148,7 +143,6 @@ function readPersonalSettings(text: string): PersonalSettings | null {
   };
 }
 
-/** Writes every store of the file and applies it at once; writes none when any is invalid. */
 export function importPersonalSettings(text: string): boolean {
   const settings = readPersonalSettings(text);
   if (!settings) return false;
@@ -179,7 +173,6 @@ const setupDone = storedValue({
 });
 export const getSetupDone = setupDone.get;
 
-/** Records that first-time setup is over; it does not show again. */
 export function finishSetup() {
   if (setupDone.get()) return;
   setupDone.set(true);

@@ -33,7 +33,6 @@ import { laneFigures, liveFigures, rangeFigures, type RunFigures } from './run-s
 import { onlySession, runtimeSessions, sessionFacts, splitEnded } from './runtime-model';
 import './runs-page.css';
 
-/** From this long on a call counts as slow, ms, while the diagnostics are unread; the daemon's slow-tool finding starts there too. */
 export const SLOW_MS = 5_000;
 
 type Only = CallFilter['only'];
@@ -56,7 +55,6 @@ const ENDED_GLYPH: Record<RunStatus, GlyphName> = {
   idle: 'idle',
 };
 
-// Labels are getters, so each is read in the language loaded by then.
 const ONLY: { only: Only; label: string }[] = [
   {
     only: 'all',
@@ -78,7 +76,6 @@ const ONLY: { only: Only; label: string }[] = [
   },
 ];
 
-/** The read failure with the errors behind it, when there are any. */
 const traceFailure = (summary: string, errors: string[]): string =>
   errors.length
     ? t(
@@ -97,7 +94,6 @@ const clock = (at: number) =>
     hourCycle: 'h23',
   }).format(at);
 
-/** The call row started last; null without a started call. */
 function newestCall(rows: readonly CallRow[]): CallLine | null {
   let newest: CallLine | null = null;
   for (const row of rows)
@@ -134,11 +130,6 @@ function Spark({ values, label }: { values: readonly number[]; label: string }) 
   );
 }
 
-/**
- * The runs tab. Now shows the sessions running and just ended; history the range's sessions,
- * each session's calls read once its row is picked or unfolded.
- */
-// A session with no lane in the trace ran nothing in the range.
 const NO_RUNS: RunFigures = {
   calls: 0,
   failed: 0,
@@ -162,11 +153,8 @@ export function RunsView({
   projectId: string | null;
   sessions: readonly WorkbenchSession[] | null;
   view?: 'now' | 'history';
-  /** The history view's window; a null end runs up to now. */
   range?: { from: number; to: number | null };
-  /** The one session shown; null shows every session. */
   sessionId?: string | null;
-  /** From this long on a call counts as slow, ms; the diagnostics' threshold. */
   slowMs?: number;
   onShowInTimeline?: (at: {
     lane_key: string;
@@ -176,7 +164,6 @@ export function RunsView({
   }) => void;
 }) {
   const history = view === 'history';
-  // Completed work ages out even when the daemon has no new events to publish.
   const windowNow = useNow(15_000);
   const snapshot = useBoard((s) => s.board?.sessions);
   const parents = useMemo(
@@ -200,7 +187,6 @@ export function RunsView({
     return sessionId === null ? all : all.filter((id) => id === sessionId);
   }, [shown, sessionId]);
   const liveSpans = useRunSpans(projectId, ids);
-  // The history lanes whose spans are read, kept per project.
   const [opened, setOpened] = useState<{ projectId: string | null; ids: readonly string[] }>({
     projectId,
     ids: NO_IDS,
@@ -209,7 +195,6 @@ export function RunsView({
   const past = useRunHistory(projectId, history ? (range ?? ALL_TIME) : null, openIds, sessionId);
   const spans = history ? past.spans : liveSpans;
   const readIds = history ? openIds : ids;
-  // Until every trace is read, its calls would count as zero.
   const traced = readIds.every((id) => spans.has(id));
   const traceFailed = readIds.filter((id) => spans.failed?.has(id));
   const traceErrors = [...new Set(traceFailed.flatMap((id) => spans.errors?.get(id) ?? []))];
@@ -229,7 +214,6 @@ export function RunsView({
   const [only, setOnly] = useState<Only>('all');
   const [query, setQuery] = useState('');
   const filter = useMemo(() => ({ only, text: query, slowMs }), [only, query, slowMs]);
-  // Every row the table can show, sessions unfolded, so a pick or the followed call resolves.
   const rows = useMemo(() => {
     const base = { forest, facts, spans, view, now, filter };
     const folded = callRows({ ...base, toggled: NO_KEYS }).rows;
@@ -273,7 +257,6 @@ export function RunsView({
   const showHistory = () => useShell.setState({ runsView: 'history' });
 
   const [respondFailure, setRespondFailure] = useState<string | null>(null);
-  // The requests whose answer is out or was accepted, with the revision answered.
   const [answered, setAnswered] = useState<ReadonlyMap<string, number | null>>(() => new Map());
   const answering = useRef(new Map<string, number | null>());
   const requested = useMemo(
@@ -301,8 +284,6 @@ export function RunsView({
       { approval_id: approvalId, decision, ...(answers && { answers }) },
       revision,
     );
-    // An accepted answer keeps the row's buttons off until the request reopens at a new revision.
-    // A late failure for an older revision leaves the newer answer's hold and says nothing.
     if (result.ok || answering.current.get(approvalId) !== revision) return;
     answering.current.delete(approvalId);
     setAnswered(new Map(answering.current));
@@ -319,7 +300,6 @@ export function RunsView({
   );
 
   const needs = useNeedsYou(projectId);
-  // Items kept after a failed read are no authority for an answer.
   const questions = useMemo(
     () =>
       new Map(
@@ -618,7 +598,6 @@ export function RunsView({
               />
             ) : (
               forest.trees.length + forest.adhoc.length > 0 && (
-                // The table folds its rows itself; a session unfolded by its arrow has its calls read.
                 <div
                   onClickCapture={
                     history

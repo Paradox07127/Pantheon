@@ -19,7 +19,6 @@ import { Row, Section } from './parts';
 import { AutoGitInitRow } from './ProjectsPage';
 import './general-page.css';
 
-/** The language of the interface, whether a running session keeps the computer awake, and the desktop app's own settings. */
 export function GeneralPage() {
   const prefs = useNotificationPrefs();
   const language = t({ id: 'settings.appearance.language', defaultMessage: 'Language' });
@@ -67,7 +66,6 @@ export function GeneralPage() {
   );
 }
 
-/** Whether the system opens the app at login; only macOS and Windows keep login items for it. */
 function OpenAtLoginRow() {
   const [on, setOn] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -131,7 +129,6 @@ function OpenAtLoginRow() {
   );
 }
 
-/** Whether the daemon archives a session once it is merged. */
 function AutoArchiveRow() {
   const { settings, error, saving, save } = useAppSettings();
   const label = t({
@@ -161,7 +158,6 @@ function AutoArchiveRow() {
   );
 }
 
-/** Whether sessions keep a recap of where they stand, written by a model after each turn. */
 function SessionRecapRow() {
   const { settings, error, saving, save } = useAppSettings();
   const label = t({
@@ -210,7 +206,6 @@ const ALL_COLOURS: readonly IconColour[] = [
   'terracotta',
   'lapis',
 ];
-/** The colours each shape comes in; the desktop shell's APP_ICONS holds the same pairs. */
 const SHAPE_COLOURS: Record<IconShape, readonly IconColour[]> = {
   pantheon: ['travertine', 'black', 'white'],
   monad: ALL_COLOURS,
@@ -230,7 +225,6 @@ const colourNames = (): Record<IconColour, string> => ({
   lapis: t({ id: 'settings.general.iconColourLapis', defaultMessage: 'Lapis' }),
 });
 
-/** A menu bar icon as the menu bar draws it, in the text colour. */
 function TrayGlyph({ shape }: { shape: IconShape }) {
   return (
     <svg width={18} height={18} viewBox="0 0 36 36" aria-hidden="true">
@@ -264,13 +258,10 @@ function TrayGlyph({ shape }: { shape: IconShape }) {
   );
 }
 
-/** The last path segment, on macOS, Linux or Windows. */
 const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
 
-/** The settings the desktop shell keeps for this machine; only the desktop app has them. */
 function ShellRows() {
   const [prefs, setPrefs] = useState<ShellPrefs | null>(null);
-  // key is the setting whose row the failure shows under; null before any row is there.
   const [error, setError] = useState<{ key: keyof ShellPrefs | null; message: string } | null>(
     null,
   );
@@ -304,7 +295,6 @@ function ShellRows() {
         { message },
       ),
     });
-  // Only the latest save or choice sets the prefs; an earlier one answering late holds older values.
   const latest = useRef(0);
   const save = (key: keyof ShellPrefs, patch: Partial<ShellPrefs>) => {
     setError(null);
@@ -318,7 +308,6 @@ function ShellRows() {
         if (key === 'voice_input' || key === 'voice_engine') voiceSettingsChanged();
       });
   };
-  // The shell saves the path the user picks; the page never sends one.
   const choose = () => {
     setError(null);
     const at = ++latest.current;
@@ -371,7 +360,6 @@ function ShellRows() {
   const shapes = shapeNames();
   const colours = colourNames();
   const [shape, colour] = prefs.app_icon.split('-') as [IconShape, IconColour];
-  // A shape that does not come in the chosen colour shows, and is saved, in travertine.
   const iconOf = (pick: IconShape): ShellPrefs['app_icon'] =>
     `${pick}-${SHAPE_COLOURS[pick].includes(colour) ? colour : 'travertine'}`;
   return (

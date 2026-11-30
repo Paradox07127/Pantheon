@@ -3,7 +3,6 @@ import type { ControlContext } from './context.js';
 import { latestEvent } from './needs-you-item.js';
 import { HUNG_CALL_MS, STALL_MS, stalled, turnActivity } from './progress.js';
 
-/** When the running turn of a session began to stall; undefined while it does not stall. */
 export function sessionStall(
   ctx: ControlContext,
   session: Session,
@@ -21,13 +20,11 @@ export function sessionStall(
 }
 
 export function tickSessionStalls(ctx: ControlContext): void {
-  // Every tick runs this; the predicate is the one of the session_turns_active index.
   const active = ctx.store
     .statement(
       "SELECT id FROM session_turns WHERE json_extract(data,'$.state') IN ('queued','running')",
     )
     .all() as { id: string }[];
-  // A stall records nothing itself, so open views hear of it from this event, once per stall.
   for (const { id } of active) {
     const turn = ctx.store.must<SessionTurn>('session_turns', id);
     if (turn.state !== 'running') continue;

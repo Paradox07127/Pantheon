@@ -4,7 +4,6 @@ import { LOCALE_NAMES, t, type Message } from '../../i18n';
 import { revealText } from '../../lib/platform-text';
 import type { SettingsPage } from './view';
 
-/** One setting the search can land on; the texts match in the loaded language and in English. */
 export interface SettingRecord {
   id: string;
   page: SettingsPage;
@@ -14,10 +13,8 @@ export interface SettingRecord {
   options?: () => string[];
 }
 
-// Named so the message extractor reads these descriptors as messages.
 const defineMessage = (message: Message): Message => message;
 
-/** Each page's name, as the navigation shows it. */
 export const PAGE_NAME: Record<SettingsPage, Message> = {
   general: defineMessage({ id: 'settings.pages.general', defaultMessage: 'General' }),
   appearance: defineMessage({ id: 'settings.pages.appearance', defaultMessage: 'Appearance' }),
@@ -116,7 +113,6 @@ const personal = defineMessage({
 });
 const budget = defineMessage({ id: 'settings.usage.budget', defaultMessage: 'Budget' });
 
-/** Every setting, in navigation order and in each page's order. */
 export const SETTINGS_INDEX: SettingRecord[] = [
   page('general'),
   {
@@ -1340,7 +1336,6 @@ export const SETTINGS_INDEX: SettingRecord[] = [
   {
     id: 'extensions.refresh',
     page: 'extensions',
-    // The page header holds the refresh, so it joins the first group.
     section: defineMessage({ id: 'settings.extensions.mcp', defaultMessage: 'MCP servers' }),
     label: defineMessage({
       id: 'settings.extensions.refresh',

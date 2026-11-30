@@ -19,12 +19,14 @@ pnpm test
 pnpm format:check
 node scripts/api-doc.mjs --check
 node scripts/check-design.mjs
+node scripts/check-comments.mjs
 ```
 
 - 新测试放进被测代码对应的 `tests/<区域>/` 目录。
 - 测试只用 fixture 适配器，不能调用真实模型，也不能依赖账号。
 - 改了 `packages/protocol`,运行 `pnpm build && node scripts/api-doc.mjs`,并提交更新后的 `docs/api.md`。
 - 改了文档描述的行为，在同一个 pull request 里改文档。
+- `apps/` 和 `packages/` 下的代码不写注释。文件的注释数超过 `scripts/comment-baseline.json` 时,`node scripts/check-comments.mjs` 报错；删了注释后用 `--update` 运行它并提交基线。决策写进 `docs/adr/`。
 
 ## 约定
 

@@ -1,4 +1,3 @@
-/* The budget setting: name, control with its unit; an error spans the row. */
 .ps-rows > .ps-row.us-pr {
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 16px;
@@ -19,7 +18,6 @@
 .us-tok {
   width: 120px;
 }
-/* Every unit takes one width, so the inputs above it end on one edge. */
 .us-unit {
   flex: none;
   width: 48px;

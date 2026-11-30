@@ -1,4 +1,3 @@
-/* Memory graph tab: the drawing fills the page, the details column sits beside it while a memory is selected */
 .mgv {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -20,7 +19,6 @@
   overflow: hidden;
 }
 
-/* Top bar */
 .mgv-find {
   width: 200px;
   box-sizing: border-box;
@@ -68,7 +66,6 @@
   color: var(--mu);
 }
 
-/* Empty, reading and failed states, in the middle of the drawing's place */
 .mgv-load {
   position: absolute;
   inset: 0;

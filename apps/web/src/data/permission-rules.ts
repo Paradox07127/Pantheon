@@ -7,7 +7,6 @@ type Project = BoardSnapshot['projects'][number];
 const acceptRules = (value: unknown): ProjectPermissionRule[] | null =>
   Array.isArray(value) ? (value as ProjectPermissionRule[]) : null;
 
-/** The project's always-allowed rules, newest first; read again when the project changes. */
 export function usePermissionRules(project: Project): QueryState<ProjectPermissionRule[]> {
   return useQuery(
     'permission.rules',

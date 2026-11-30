@@ -46,7 +46,6 @@ type Project = BoardSnapshot['projects'][number];
 
 type GateSave = { revision: number; rows: GateRow[] };
 
-/** Each folder gate's last save until the board catches up, by project and folder. */
 const useGateSaves = create<Record<string, GateSave>>(() => ({}));
 const saveKey = (project_id: string, root: string) => `${project_id}\n${root}`;
 const putSave = (key: string, save: GateSave | null) =>
@@ -61,7 +60,6 @@ const acceptRuns = (value: unknown): GateRun[] | null => {
   return Array.isArray(runs) ? (runs as GateRun[]) : null;
 };
 
-/** One gate per folder, in the project's folder order, then what follows a failed gate. */
 export function ProjectGate({ project }: { project: Project }) {
   const baseline = useBaselineRead(project.id).read;
   const runs = useQuery('project.gates.history', project.id, runParams, acceptRuns, 0).data ?? [];
@@ -91,10 +89,6 @@ export function ProjectGate({ project }: { project: Project }) {
   );
 }
 
-/**
- * The commands every merge into this folder must pass first, in order; the same for every runtime.
- * A change saves when it is made: a field when it is left, a move or a removal at once.
- */
 export function FolderGate({
   project,
   root,
@@ -104,22 +98,17 @@ export function FolderGate({
 }: {
   project: Project;
   root: string;
-  /** Show the folder's path, for a project with more than one folder. */
   named: boolean;
   git: boolean;
   runs: readonly GateRun[];
 }) {
   const saved = savedGate(project, root);
   const [rows, setRows] = useState<GateRow[] | null>(null);
-  // Keys of the rows last saved, so the saved gate read back keeps their elements and focus.
   const [ids, setIds] = useState<readonly number[]>([]);
-  // The row the change that failed came from; null for the whole gate.
   const [failure, setFailure] = useState<{ row: number | null; failure: Failure } | null>(null);
-  // Rows whose problems show: those a save was held back for.
   const [shown, setShown] = useState<readonly number[]>([]);
   const [saving, setSaving] = useState(false);
   const sending = useRef(false);
-  // Keep the submitted rows until the board catches up; a change made meanwhile waits in queued.
   const key = saveKey(project.id, root);
   const savedAt = useGateSaves((saves) => saves[key] ?? null);
   const setSavedAt = (save: GateSave | null) => putSave(key, save);
@@ -168,7 +157,6 @@ export function FolderGate({
     setSavedAt(null);
   }, [project.revision, savedAt]);
 
-  // A change made while the last save waited goes out once the board has caught up.
   useEffect(() => {
     if (busy || !queued.current) return;
     const { row } = queued.current;
@@ -176,7 +164,6 @@ export function FolderGate({
     void commit(draft, row);
   }, [busy]);
 
-  // A row moved by keyboard is put back in the list, so its handle takes the focus again.
   useEffect(() => {
     if (grip === null) return;
     list.current?.querySelector<HTMLElement>(`[data-grip="${grip}"]`)?.focus();
@@ -427,10 +414,6 @@ const PROTECT_PROBLEM: Record<Exclude<CopyPathProblem, 'empty'>, () => string> =
     }),
 };
 
-/**
- * The paths or globs, besides the files the gate names, that a merge into this folder changes only
- * with the user's leave; a change saves at once.
- */
 export function ProtectedPaths({
   project,
   root,
@@ -438,10 +421,8 @@ export function ProtectedPaths({
 }: {
   project: Project;
   root: string;
-  /** The folder's steps are being saved. */
   busy: boolean;
 }) {
-  // The list sent, until the board reaches the revision its save returned; null while it is out.
   const [sent, setSent] = useState<{ paths: string[]; revision: number | null } | null>(null);
   const [adding, setAdding] = useState('');
   const [problem, setProblem] = useState<Exclude<CopyPathProblem, 'empty'> | null>(null);
@@ -452,7 +433,6 @@ export function ProtectedPaths({
 
   const paths = sent?.paths ?? project.protected_paths?.[root] ?? [];
   const off = busy || sent !== null;
-  /** True once the board took the list. */
   const save = async (next: string[]) => {
     if (off) return false;
     setSent({ paths: next, revision: null });
@@ -479,7 +459,6 @@ export function ProtectedPaths({
       setProblem(found);
       return;
     }
-    // The text stays in the box until the list with it is saved.
     if (await save([...paths, entry])) setAdding('');
   };
   const pathLabel = t({
@@ -555,22 +534,18 @@ export function ProtectedPaths({
 
 type GatePolicyPatch = Pick<PolicyPatch, 'gate_on_fail' | 'gate_runner'>;
 
-/** The gate fields of a policy; those it stores none of read as the daemon's defaults. */
 const gatePolicyOf = (policy: WorkflowPolicy): Required<GatePolicyPatch> => ({
   gate_on_fail: policy.gate_on_fail ?? 'stop',
   gate_runner: policy.gate_runner ?? 'daemon',
 });
 
 const useGatePolicySave = create<{
-  /** The policy a command returned, shown until a read reaches its version. */
   saved: WorkflowPolicy | null;
   pending: boolean;
   failure: { project_id: string; text: string } | null;
-  /** Counts the saves that went through, so the page reads the policy again after each. */
   saves: number;
 }>(() => ({ saved: null, pending: false, failure: null, saves: 0 }));
 
-/** Sends the fields of wanted that differ from the policy; nothing when none do. */
 async function saveGatePolicy(policy: WorkflowPolicy, wanted: GatePolicyPatch) {
   const current: Record<string, unknown> = gatePolicyOf(policy);
   const patch = Object.fromEntries(
@@ -617,10 +592,6 @@ function policySegments<T extends string>(props: PolicyChoice<T>) {
   );
 }
 
-/**
- * What follows a failed gate: the agent is sent back to fix it, the failed step reruns once first,
- * or the work stops at once; then where the gates run.
- */
 export function GatePolicy({ project }: { project: Project }) {
   const read = useWorkflowPolicy(project.id);
   const savedPolicy = useGatePolicySave((s) => s.saved);

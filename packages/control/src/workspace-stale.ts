@@ -13,10 +13,8 @@ import { projectAccess, type ControlContext, type Handler } from './context.js';
 import { runGit } from './git.js';
 import { removeWorkspace } from './workspace-removal.js';
 
-/** A worktree is measured again at most this often, in milliseconds. */
 export const DISK_REFRESH_MS = 300_000;
 
-/** By workspace id. `at`: when the last measurement started; `size_bytes` stays during the next one. */
 const sizes = new WeakMap<
   ControlContext,
   Map<string, { size_bytes?: number; at: number; pending: boolean }>
@@ -39,7 +37,6 @@ function staleWorkspaces(ctx: ControlContext, projectId: string): Workspace[] {
   });
 }
 
-/** Logical file bytes, including symlinks themselves without following their targets. */
 async function directoryBytes(target: string): Promise<number> {
   try {
     const stat = await lstat(target);
@@ -49,7 +46,6 @@ async function directoryBytes(target: string): Promise<number> {
       bytes += await directoryBytes(path.join(target, entry));
     return bytes;
   } catch (error) {
-    // A prune or manual deletion can race an off-request measurement.
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0;
     throw error;
   }
@@ -126,7 +122,6 @@ export function workspaceStale(
   };
 }
 
-/** workspace.prune_stale; git runs outside the store's transactions, and the handler returns the count. */
 export function prepareStalePrune(ctx: ControlContext, p: Principal, c: Command): Promise<Handler> {
   requireThat(p.role === 'user', 'permission_denied', 'Only the user can prune worktrees');
   const { project_id } = c.input as ReturnType<
@@ -138,12 +133,9 @@ export function prepareStalePrune(ctx: ControlContext, p: Principal, c: Command)
   return (async () => {
     let removed = 0;
     for (const workspace of staleWorkspaces(ctx, project_id)) {
-      // Worktrees are detached: commits no branch or tag holds would become unreachable,
-      // so a worktree whose HEAD is not shown held or archived is kept.
       const head = await git(workspace.path, ['rev-parse', '--verify', 'HEAD^{commit}']);
       const sha = head.stdout.toString().trim();
       if (head.exit_code !== 0) continue;
-      // Prints nothing when a branch or tag contains the commit.
       const unheld = await git(workspace.path, [
         'rev-list',
         '-n1',

@@ -9,13 +9,10 @@ export function Failure({ error, onRetry }: { error: string; onRetry: () => void
 }
 
 interface PanelBoundaryProps {
-  /** Absent where the place keeps its own heading: the failure line then stands alone. */
   title?: string;
   className?: string;
-  /** A new value clears the failure. */
   model?: unknown;
   onRetry?: () => void;
-  /** Shown after the failure line, for what other panels still need from the failed one. */
   withFailure?: ReactNode;
   children: ReactNode;
 }
@@ -25,7 +22,6 @@ interface PanelBoundaryState {
   model: unknown;
 }
 
-/** Puts one failure line in place of a panel that throws while rendering. */
 export class PanelBoundary extends Component<PanelBoundaryProps, PanelBoundaryState> {
   state: PanelBoundaryState = { error: null, model: this.props.model };
 

@@ -6,12 +6,10 @@ import { useProjectSignals, type SignalIssue } from '../../data/signals';
 import { t } from '../../i18n';
 import { orderSignals, signalCountText, signalSourceText, signalStateText } from './signals-model';
 
-/** The project's repeated and flaky gate failures; absent while there are none. */
 export function SignalsCard({ projectId }: { projectId: string }) {
   const signals = useProjectSignals(projectId);
   const now = useNow(60_000);
   const [expanded, setExpanded] = useState<string | null>(null);
-  // The issue a resolve is out for.
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<{ id: string; error: string } | null>(null);
   const shown = orderSignals(signals.read?.issues ?? []);

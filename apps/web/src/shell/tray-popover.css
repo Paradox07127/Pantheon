@@ -1,4 +1,3 @@
-/* The popover window is as tall as .tp, up to the most the desktop app allows; past that it scrolls. */
 .tp-win {
   height: 100vh;
   overflow-y: auto;

@@ -1,4 +1,3 @@
-/* Opened like the command palette, so it and its scrim appear and go without motion. */
 .ap-scrim {
   position: fixed;
   inset: 0;
@@ -25,7 +24,6 @@
   color: var(--tx);
   outline: none;
 }
-/* Focus falls back to the dialog when its field goes; the dialog draws no ring. */
 .pt .ap:focus-visible {
   outline: none;
 }

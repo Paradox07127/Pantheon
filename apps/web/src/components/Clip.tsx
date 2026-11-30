@@ -3,21 +3,17 @@ import { t } from '../i18n';
 import { Tip } from './Tip';
 import './clip.css';
 
-// A control the clipped text sits in; it takes the focus, so the text itself is not a tab stop.
 const CONTROL =
   'button, a[href], summary, [role=button], [role=link], [role=option], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=tab], [tabindex]:not([tabindex="-1"])';
 
 interface ClipProps {
   text: string;
-  /** How many lines show before the text is cut. */
   lines?: number;
   className?: string;
   as?: 'span' | 'div';
-  /** The text's own id, for a control it describes. */
   id?: string;
 }
 
-/** Text cut to its lines, with the rest in a tooltip (one line) or behind a show-more button. */
 export function Clip({ text, lines = 1, className, as: Tag = 'span', id }: ClipProps) {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [cut, setCut] = useState(false);
@@ -27,9 +23,7 @@ export function Clip({ text, lines = 1, className, as: Tag = 'span', id }: ClipP
   const control = (el?.parentElement?.closest(CONTROL) as HTMLElement | null | undefined) ?? null;
 
   useLayoutEffect(() => {
-    // Unfolded text is not cut; the button stays so the user can fold it again.
     if (!el || open) return;
-    // The observer's first report comes after layout, so mounting forces no layout of its own.
     const observer = new ResizeObserver(() =>
       setCut(one ? el.scrollWidth > el.clientWidth : el.scrollHeight > el.clientHeight),
     );
@@ -37,7 +31,6 @@ export function Clip({ text, lines = 1, className, as: Tag = 'span', id }: ClipP
     return () => observer.disconnect();
   }, [el, open, one, text, lines]);
 
-  // Inside a control, the control's keyboard focus shows the tooltip.
   useEffect(() => {
     if (!control || !one || !cut) return;
     const show = () => setTip(control.matches(':focus-visible'));

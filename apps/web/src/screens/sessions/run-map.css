@@ -1,4 +1,3 @@
-/* The main agent's run map, a column of the panel dock. */
 .rmap {
   display: flex;
   flex-direction: column;

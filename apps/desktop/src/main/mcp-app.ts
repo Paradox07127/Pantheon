@@ -8,7 +8,6 @@ interface AppCspInput {
   baseUriDomains?: string[];
 }
 
-// An https or wss source of printable ASCII, which a header can carry, with nothing that could end the directive or add another source.
 const APP_SOURCE = /^(https|wss):\/\/(?:(?![;,'"`])[!-~])+$/;
 
 const sources = (domains: string[] = []): string =>
@@ -17,7 +16,6 @@ const sources = (domains: string[] = []): string =>
     .map((domain) => ` ${domain}`)
     .join('');
 
-/** The Content-Security-Policy of an MCP App page; without csp it is the spec default. */
 export const appCsp = (csp?: AppCspInput): string => {
   if (!csp)
     return "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'; object-src 'none'";
@@ -53,7 +51,6 @@ export class AppPages {
         this.windows.delete(owner);
       });
     }
-    // Each window retains at most 200 pages, in creation order.
     if (own.size === 200) {
       const oldest = own.values().next().value!;
       own.delete(oldest);
@@ -77,7 +74,6 @@ export class AppPages {
     return parsed.protocol === 'pantheon-app:' && this.pages.get(parsed.host)?.owner === owner;
   }
 
-  /** Whether the app page at page may frame url: an https URL whose origin its frameDomains name. */
   frames(page: string, url: string): boolean {
     const target = new URL(url);
     const domains = this.pages.get(new URL(page).host)?.csp?.frameDomains ?? [];

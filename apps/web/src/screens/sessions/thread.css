@@ -1,4 +1,3 @@
-/* The timeline column beside the thread; it keeps its room before its first mark arrives. */
 .ss-flow {
   flex: 1;
   min-height: 0;
@@ -6,7 +5,6 @@
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
-/* Placed by column, so without the timeline its track is empty and the thread keeps the width. */
 .ss-flow > .ss-scroll {
   grid-column: 2;
 }
@@ -20,7 +18,6 @@
   overflow-y: auto;
   scrollbar-width: none;
 }
-/* The part of the thread on screen. */
 .ss-tlv {
   position: absolute;
   top: 0;
@@ -80,13 +77,11 @@
   border-radius: 50%;
   background: currentColor;
 }
-/* A turn's key point: lighter than the goal mark. */
 .ss-tlg > svg.ss-gturn {
   width: 10px;
   stroke-width: 1.5;
   color: var(--mu);
 }
-/* Waiting for you: a dot in a breathing ring. */
 .ss-gwait {
   position: relative;
   display: grid;
@@ -124,7 +119,6 @@
   margin-left: 7.5px;
   background: var(--bd3);
 }
-/* Narrow, the timeline keeps only its marks; the tooltips name them. */
 .ss-tl[data-slim] {
   width: 40px;
 }
@@ -139,7 +133,6 @@
     display: none;
   }
 }
-/* The thread and the composer leave the timeline's width on both sides, so they centre in the conversation; beside the dock only on the left. */
 .ss-flow:has(> .ss-tl) + .cp-dock {
   padding-left: 148px;
 }
@@ -185,7 +178,6 @@
   border-radius: 4px;
   background: var(--sf2);
 }
-/* An event of the thread on a ruled line. */
 .ss-mark {
   display: flex;
   align-items: center;
@@ -219,7 +211,6 @@
 .tip.ss-rip {
   max-width: 320px;
 }
-/* Clamped inside the padding, which would otherwise show part of the sixth line. */
 .ss-rip > span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -282,7 +273,6 @@
 .ss-trow[data-panel-open] .ss-tchev {
   transform: rotate(90deg);
 }
-/* Base UI sets the panel height while it opens or folds; margins, not padding, let it fold to 0. */
 .ss-tio {
   display: flex;
   flex-direction: column;
@@ -331,7 +321,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A call's state, 14px: bars while it runs, a check, a cross or a dash. */
 .ss-tok {
   position: relative;
   display: inline-grid;
@@ -504,7 +493,6 @@
 .ss-otg .ss-tchev {
   width: 16px;
 }
-/* A row with nothing to fold out keeps the chevron's width and gap before its title. */
 .ss-otb {
   display: flex;
   align-items: center;
@@ -539,7 +527,6 @@
   min-width: 0;
   min-height: 22px;
 }
-/* The name sits on the baseline of the text's first line. */
 .ss-olist > li[data-prose] {
   align-items: baseline;
 }
@@ -559,7 +546,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A turn Pantheon or the lead wrote spans the thread instead of sitting at the right like the user's. */
 .ss-uh[data-from] {
   align-self: stretch;
   max-width: none;
@@ -605,7 +591,6 @@
   color: var(--tx2);
   font-weight: 600;
 }
-/* A run of calls in one box, a row each. */
 .ss-tgroup {
   min-width: 0;
   border: var(--hair) solid var(--bd);
@@ -777,7 +762,6 @@
   font-weight: 600;
   color: var(--tx);
 }
-/* Shown while the pointer is over the message or focus is inside the row. */
 .ss-macts {
   display: flex;
   align-items: center;
@@ -917,7 +901,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* What passed between the agents; margins, not padding, let the panel fold to 0. */
 .ss-fanp {
   display: flex;
   flex-direction: column;
@@ -951,7 +934,6 @@
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
 }
-/* The tree line from the agent's row to each message under it. */
 .ss-a2l {
   position: relative;
   flex: none;
@@ -1067,7 +1049,6 @@
 .ss-nbd[data-tone='bad'] {
   background: var(--bad);
 }
-/* Stopped by the user: a hollow ring in the box of a state glyph. */
 .ss-nbd[data-tone='idle'] {
   box-sizing: border-box;
   width: 8px;

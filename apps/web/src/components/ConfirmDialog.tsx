@@ -3,20 +3,15 @@ import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog } from '@base-ui/react/dialog';
 import { scrimFlag } from '../lib/root-flag';
 
-/** A modal that asks before an action: title, optional body and error, then cancel and confirm. */
 export function ConfirmDialog(props: {
-  /** An alert dialog instead of a plain dialog. */
   alert?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** A button that opens the dialog, for a dialog that keeps its own open state. */
   trigger?: { className: string; disabled?: boolean; label: ReactNode };
   title: ReactNode;
   description?: ReactNode;
-  /** Shown between the description and the error. */
   children?: ReactNode;
   error?: ReactNode;
-  /** Pushes the buttons to the end of the footer. */
   spacer?: boolean;
   cancelClassName: 'btn' | 'btn ghost';
   cancelLabel: ReactNode;
@@ -24,10 +19,8 @@ export function ConfirmDialog(props: {
   confirmClassName: 'btn dng' | 'btn pri';
   confirmLabel: ReactNode;
   onConfirm: () => void;
-  /** The confirm button closes the dialog itself. */
   closeOnConfirm?: boolean;
   disabled?: boolean;
-  /** Also marks the disabled confirm button with `aria-disabled`. */
   ariaDisabled?: boolean;
 }) {
   const D = props.alert ? AlertDialog : Dialog;

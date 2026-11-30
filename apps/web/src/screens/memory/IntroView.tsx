@@ -26,12 +26,9 @@ import {
 } from './intro-model';
 import './intro.css';
 
-/** The architecture's height in px before a taller graph grows it. */
 const ARCH_HEIGHT = 320;
-/** Treemap height in px, and the width it is laid out in before its box is measured. */
 const TREEMAP_HEIGHT = 192;
 const TREEMAP_WIDTH = 480;
-/** A treemap cell lower than this shows no text. */
 const LABEL_MIN = 40;
 
 const linesText = (n: number) =>
@@ -43,7 +40,6 @@ const linesText = (n: number) =>
   );
 const total = (rows: readonly { lines: number }[]) => rows.reduce((all, row) => all + row.lines, 0);
 
-/** The clock time, with the day unless it is today. */
 function writtenText(at: number, now: number): string {
   const today = new Date(at).toDateString() === new Date(now).toDateString();
   const time = new Intl.DateTimeFormat(currentLocale(), {
@@ -55,7 +51,6 @@ function writtenText(at: number, now: number): string {
   return today ? t({ id: 'memory.intro.today', defaultMessage: 'Today {time}' }, { time }) : time;
 }
 
-/** The file a `file:<path>` or `file:<path>:<line>` source names; null for a commit. */
 function sourceFile(source: string): FileRef | null {
   if (!source.startsWith('file:')) return null;
   const path = source.slice('file:'.length);
@@ -63,7 +58,6 @@ function sourceFile(source: string): FileRef | null {
   return at ? { path: at[1]!, line: Number(at[2]) } : { path };
 }
 
-/** A source chip; a file opens in the editor at its line, relative to the project folder `base`. */
 export function SourceRef({
   source,
   base,
@@ -133,7 +127,6 @@ export function CommandRow({
   );
 }
 
-/** The architecture, drawn by the graph visual's renderer. */
 export function ArchDiagram({ spec }: { spec: NonNullable<ProjectIntro['architecture']> }) {
   return (
     <div
@@ -154,7 +147,6 @@ export function ArchDiagram({ spec }: { spec: NonNullable<ProjectIntro['architec
 
 const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
 
-/** Module area by lines, grey by commits in the last 30 days; a cell picks its module. */
 export function Treemap({
   modules,
   onPick,
@@ -225,7 +217,6 @@ export function Treemap({
   );
 }
 
-/** The project introduction: what the project does and aims at, how to run it and how it is built. */
 export function IntroView({ projectId }: { projectId: string }) {
   const { read, error } = useIntroRead(projectId);
   const { read: baseline } = useBaselineRead(projectId);
@@ -246,7 +237,6 @@ export function IntroView({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (picked === null) return;
     const onKey = (e: KeyboardEvent) => {
-      // A dialog over the page closes on this Esc; the next one drops the module.
       if (
         e.key !== 'Escape' ||
         e.defaultPrevented ||
@@ -490,7 +480,6 @@ export function IntroView({ projectId }: { projectId: string }) {
                     type="button"
                     className="ib"
                     aria-label={t({ id: 'memory.intro.module.unpick', defaultMessage: 'Deselect' })}
-                    // The picked cell is gone; its replacement takes the focus.
                     autoFocus
                     onClick={() => setPicked(null)}
                   >

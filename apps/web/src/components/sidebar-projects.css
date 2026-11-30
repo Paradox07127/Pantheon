@@ -49,7 +49,6 @@
   font-weight: 600;
 }
 
-/* The title of the session list, with the new session button and the view menu at its end. */
 .ss-zh {
   display: flex;
   align-items: center;

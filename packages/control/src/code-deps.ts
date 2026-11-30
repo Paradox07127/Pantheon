@@ -3,7 +3,6 @@ import path from 'node:path';
 import type { CodeDependencies } from '@pantheon/domain';
 
 export type { CodeDependencies };
-/** One resolved import: a source file to a file or package directory, both relative to the root. */
 interface FileEdge {
   from: string;
   to: string;
@@ -82,7 +81,6 @@ const isTest = (relative: string) => {
   );
 };
 
-/** A posix path relative to the root, "" for the root and undefined outside it. */
 function join(...parts: string[]): string | undefined {
   const joined = path.posix.join(...parts).replace(/\/$/, '');
   if (joined === '..' || joined.startsWith('../') || path.posix.isAbsolute(joined))
@@ -107,7 +105,6 @@ function readHead(file: string, limit: number): string {
   }
 }
 
-/** Comments become spaces; with blankStrings, so do string bodies. Offsets and line numbers stay. */
 function blank(text: string, syntax: Syntax, blankStrings = true): string {
   const parts: string[] = [];
   const spaces = (from: number, to: number) => text.slice(from, to).replace(/[^\n]/g, ' ');
@@ -150,7 +147,6 @@ function jsonc(text: string): Record<string, unknown> {
   }
 }
 
-/** Line, key and value of each assignment in a TOML file, with the table it sits in. */
 function* toml(text: string) {
   let table = '';
   const lines = text.split(/\r?\n/);
@@ -163,7 +159,6 @@ function* toml(text: string) {
     const pair = /^\s*["']?([\w.-]+?)["']?\s*=\s*(.*)$/.exec(lines[i]!);
     if (!pair) continue;
     let value = pair[2]!;
-    // Arrays and inline tables may span lines.
     while (
       (value.split('[').length > value.split(']').length ||
         value.split('{').length > value.split('}').length) &&
@@ -194,7 +189,6 @@ function lineAt(starts: number[], offset: number): number {
   return low + 1;
 }
 
-/** Paths of a Rust use tree, with groups expanded and aliases, globs and inner self dropped. */
 function useTree(tree: string): string[][] {
   const flat = tree.replace(/\s+as\s+\w+/g, '').replace(/\s+/g, '');
   const brace = flat.indexOf('{');
@@ -227,7 +221,6 @@ interface Package {
   depends: Set<string>;
 }
 
-/** Package graph, file import edges and their module edges, measured from manifests and source text. */
 export function measureCodeDeps(
   root: string,
   files: string[],
@@ -260,7 +253,6 @@ export function measureCodeDeps(
   };
   const pending: { dir: string; to: () => string | undefined }[] = [];
 
-  // npm, pnpm and yarn: a dependency that names another package of the repository.
   const npmNames = new Map<string, string>();
   for (const file of manifests('package.json')) {
     const json = jsonc(text(file));
@@ -273,7 +265,6 @@ export function measureCodeDeps(
         pending.push({ dir, to: () => npmNames.get(name) });
   }
 
-  // Cargo: path dependencies, also through workspace dependencies; a rename keeps the real crate under another name.
   const crates = new Map<string, string>();
   const crateAliases = new Map<string, Map<string, string>>();
   const workspaceCrates = new Map<string, string>();
@@ -326,7 +317,6 @@ export function measureCodeDeps(
     crateAliases.set(dependency.dir, aliases);
   }
 
-  // Go: each go.mod is a module; a require of another repository module or a replace to a local path.
   const goModules: { path: string; dir: string }[] = [];
   const goReplaces = new Map<string, Map<string, string>>();
   const goRequires: { dir: string; module: string }[] = [];
@@ -367,7 +357,6 @@ export function measureCodeDeps(
         goReplaces.get(dir)?.get(module) ?? goModules.find((entry) => entry.path === module)?.dir,
     });
 
-  // Python: [project] or Poetry names, matched by normalized name or a path source.
   const pythonNames = new Map<string, string>();
   const pythonRoots = ['', 'src'];
   for (const file of manifests('pyproject.toml')) {
@@ -407,7 +396,6 @@ export function measureCodeDeps(
       packages.get(dir)!.depends.add(target);
   }
 
-  // TypeScript configuration: the nearest tsconfig.json, its relative extends chain, paths and baseUrl.
   type Aliases = { baseUrl?: string; paths?: { map: Record<string, string[]>; dir: string } };
   const configs = new Map<string, Aliases>();
   const tsconfig = (file: string, seen: Set<string>): Aliases => {
@@ -486,7 +474,6 @@ export function measureCodeDeps(
     return baseUrl === undefined ? undefined : scriptFile(join(baseUrl, specifier));
   };
 
-  // Python: absolute imports against the top-level roots, relative imports against the package of the file.
   const pythonModule = (base: string, segments: string[], minimum: number) => {
     for (let count = segments.length; count >= minimum; count--) {
       const module = join(base, ...segments.slice(0, count));
@@ -513,7 +500,6 @@ export function measureCodeDeps(
     return undefined;
   };
 
-  // Go: the longest module path or local replace that prefixes the import path.
   const nearestGoModule = (file: string) => {
     for (let dir = dirOf(file); ; dir = dirOf(dir)) {
       if (goReplaces.has(dir)) return dir;
@@ -535,7 +521,6 @@ export function measureCodeDeps(
     return target !== undefined && goDirectories.has(target) ? target : undefined;
   };
 
-  // Rust: a module is a file; walk the segments of a path while a file matches.
   const crateDirs = [...packages.keys()].filter((dir) => known.has(join(dir, 'Cargo.toml')!));
   const ownerCrate = (file: string) =>
     crateDirs
@@ -698,7 +683,6 @@ export function measureCodeDeps(
     a.from < b.from ? -1 : a.from > b.from ? 1 : a.line - b.line || (a.to < b.to ? -1 : 1),
   );
 
-  // Modules: a package, split below its source root when it has many source files; elsewhere two directory levels.
   const packageDirs = [...packages.keys()].sort((a, b) => b.length - a.length);
   const owner = (target: string) =>
     packageDirs.find((dir) => dir === '' || target === dir || target.startsWith(`${dir}/`));
@@ -774,10 +758,8 @@ export interface Foundation {
   module: string;
   importers: number;
 }
-/** The measured dependencies a brief shows: package-level edges, foundations and the inner edges of each split package. */
 interface ReducedCodeDeps {
   modules: ModuleEdge[];
-  /** Main-list edges left out by the cap. */
   omitted: number;
   foundations: Foundation[];
   parts: { package: string; foundations: Foundation[]; modules: ModuleEdge[] }[];
@@ -786,7 +768,6 @@ interface ReducedCodeDeps {
 const byImports = (a: ModuleEdge, b: ModuleEdge) =>
   b.imports - a.imports || a.from.localeCompare(b.from) || a.to.localeCompare(b.to);
 
-// A foundation is imported by at least half of the modules with an outgoing edge, and by at least 3.
 function withoutFoundations(edges: ModuleEdge[]): {
   foundations: Foundation[];
   edges: ModuleEdge[];
@@ -801,7 +782,6 @@ function withoutFoundations(edges: ModuleEdge[]): {
   const candidates = [...importers]
     .filter(([, from]) => from.size >= 3 && from.size * 2 >= sources)
     .map(([module]) => module);
-  // Bottom up: a candidate is a foundation once everything it imports is one, so modules importing each other never are.
   const named = new Set<string>();
   for (let added = true; added;) {
     added = false;
@@ -821,7 +801,6 @@ function withoutFoundations(edges: ModuleEdge[]): {
 }
 
 export function reduceCodeDeps(deps: CodeDependencies): ReducedCodeDeps {
-  // The root package holds everything, so folding into it would leave a single-package repository with no main list.
   const dirs = deps.packages
     .map((entry) => entry.dir)
     .filter((dir) => dir !== '.')
@@ -865,7 +844,6 @@ const edgeLine = (edge: ModuleEdge) =>
 const foundationList = (foundations: Foundation[], noun: string) =>
   foundations.map((entry) => `${entry.module} (${entry.importers} ${noun})`).join(', ');
 
-/** The lines a brief shows for one root's measured code dependencies; none when nothing was measured. */
 export function renderCodeDeps(deps: CodeDependencies | undefined): string[] {
   if (!deps || (!deps.packages.length && !deps.modules.length && !deps.not_measured.length))
     return [];

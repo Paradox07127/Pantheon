@@ -1,4 +1,3 @@
-/* The new sessions' section and the review's. */
 .dp {
   display: flex;
   flex-direction: column;
@@ -14,7 +13,6 @@
   min-width: 0;
 }
 
-/* The model choices take the chip shape, 24px high. */
 .dp .dp-lead > button,
 .dp .dp-chip {
   max-width: 100%;

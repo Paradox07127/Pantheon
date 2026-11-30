@@ -22,7 +22,6 @@ import { SettingsNav } from './SettingsNav';
 import { navPage, SETTINGS_PAGES, useSettingsView, type SettingsPage } from './view';
 import './settings-frame.css';
 
-/** The settings: this computer's pages, the pages every project follows, and the projects page; the same whichever project is current. */
 export function ProjectSettingsScreen() {
   const chosen = useSettingsView((s) => s.page);
   const query = useSettingsView((s) => s.query);
@@ -42,10 +41,8 @@ export function ProjectSettingsScreen() {
         />
         <div className="ps-cg">
           <SearchResults />
-          {/* Hidden, not unmounted, while searching, so unsaved drafts survive. */}
           <div className="ps-pane" hidden={query !== ''}>
             {group === 'app' ? <AppPage page={page} /> : <GlobalPage page={page} />}
-            {/* The projects page stays mounted while hidden so a page switch keeps a project's unsaved drafts. */}
             <div hidden={page !== 'projects'}>
               <ProjectListPage />
             </div>
@@ -56,16 +53,13 @@ export function ProjectSettingsScreen() {
   );
 }
 
-/** The pages of the settings every project follows unless it sets its own. */
 function GlobalPage({ page }: { page: SettingsPage }) {
   if (page === 'defaults') return <SessionDefaults project={null} />;
   if (page === 'permissions') return <GlobalPermissions />;
   return null;
 }
 
-/** The pages of this computer; any other page shows the theme. */
 function AppPage({ page }: { page: SettingsPage }) {
-  // Runtime models are listed in a project's folder, and every project lists the same ones.
   const listedIn = useBoard((s) => visibleProjects(s.board?.projects ?? [])[0]?.id ?? null);
   if (page === 'general') return <GeneralPage />;
   if (page === 'sessionDisplay') return <SessionDisplayPage />;

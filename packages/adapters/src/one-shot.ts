@@ -7,17 +7,12 @@ import { nativeEnvironment } from './process.js';
 
 const subscriptions = new Map<string, Promise<boolean>>();
 
-/**
- * Whether the local Claude is logged in with a claude.ai subscription. A yes is kept per binary;
- * a no or a failed probe is asked again next time, since the user can log in while Pantheon runs.
- */
 export function claudeSubscription(binary = 'claude'): Promise<boolean> {
   const known = subscriptions.get(binary);
   if (known) return known;
   const subscription = new Promise<boolean>((resolve) => {
     const probe = spawn(binary, ['auth', 'status', '--json'], {
       env: nativeEnvironment(),
-      // Its own process group holds what it starts, so a hung probe is stopped whole.
       detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'ignore'],
     });
@@ -28,7 +23,6 @@ export function claudeSubscription(binary = 'claude'): Promise<boolean> {
       clearTimeout(deadline);
       resolve(false);
     });
-    // Close waits for the pipe, which a descendant of the probe can hold open.
     probe.once('close', (code) => {
       clearTimeout(deadline);
       try {
@@ -46,9 +40,7 @@ export function claudeSubscription(binary = 'claude'): Promise<boolean> {
       try {
         if (process.platform === 'win32') probe.kill('SIGKILL');
         else if (probe.pid !== undefined) process.kill(-probe.pid, 'SIGKILL');
-      } catch {
-        // The group is already empty.
-      }
+      } catch {}
       probe.stdout.destroy();
       resolve(false);
     }, 10000);
@@ -63,10 +55,6 @@ export function claudeSubscription(binary = 'claude'): Promise<boolean> {
   return subscription;
 }
 
-/**
- * One prompt to a Claude model through the subscription login, with no tools, settings or saved
- * history, so no session list or trace sees it; resolves to the reply text and its tokens.
- */
 export async function claudeOneShot(
   prompt: string,
   model: string,
@@ -88,7 +76,6 @@ export async function claudeOneShot(
   const abort = () => abortController.abort();
   signal.addEventListener('abort', abort, { once: true });
   try {
-    // An abort while the folder was made fired before the listener was added.
     signal.throwIfAborted();
     let reply: { text: string; usage?: { input_tokens: number; output_tokens: number } } = {
       text: '',
@@ -115,7 +102,6 @@ export async function claudeOneShot(
       reply = {
         text: message.result,
         usage: {
-          // Cache reads and writes count as input, as in session turns.
           input_tokens:
             message.usage.input_tokens +
             message.usage.cache_read_input_tokens +

@@ -41,10 +41,8 @@ import { sessionList } from './workbench-session.js';
 
 const TABLE = 'project_plans';
 
-/** The first id that appears twice. */
 const duplicate = (ids: string[]) => ids.find((each, index) => ids.indexOf(each) !== index);
 
-/** An item on a dependency cycle, if any. */
 function onCycle(items: { id: string; depends_on?: string[] }[]): string | undefined {
   const dependsOn = new Map(items.map((item) => [item.id, item.depends_on ?? []]));
   const state = new Map<string, 'visiting' | 'done'>();
@@ -64,7 +62,6 @@ function onCycle(items: { id: string; depends_on?: string[] }[]): string | undef
   }
 }
 
-/** Whether a plan item may name the session: the caller, a main agent, or a session a main agent spawned. */
 function nameable(ctx: ControlContext, callerId: string, projectId: string, sessionId: string) {
   if (sessionId === callerId) return true;
   const session = ctx.store.get<Session>('sessions', sessionId);
@@ -136,7 +133,6 @@ export function projectPlanHistory(
   return { revisions: rows.map((row) => JSON.parse(row.data as string) as PlanRevision) };
 }
 
-/** conductor.plan_set; the last write wins. */
 const setPlan: Handler = (ctx, p, command): ProjectPlanResult => {
   requireThat(p.role === 'conductor', 'permission_denied', 'A conductor session only');
   const projectId = p.project_id ?? '';
@@ -220,7 +216,6 @@ const setPlan: Handler = (ctx, p, command): ProjectPlanResult => {
   return { revision: plan.revision, plan };
 };
 
-/** project.plan.accept */
 const acceptItem: Handler = (ctx, p, command): ProjectPlanResult => {
   userOnly(p);
   const input = inputSchemas['project.plan.accept'].parse(command.input);
@@ -258,7 +253,6 @@ export const projectPlanPreparers: Preparers = {
 type GateResults = NonNullable<LandingItem['gate_results']>;
 type Diff = NonNullable<PlanItemView['diff']>;
 
-/** Where one session of an item stands; rank orders the sessions of an item, lowest first. */
 interface SessionPlace {
   session_id: string;
   stage: PlanItemView['stage'];
@@ -311,7 +305,6 @@ function sessionPlace(
   if (!session || session.state === 'closed' || session.outcome === 'discarded')
     return { ...known, stage: 'abandoned', status: 'abandoned', rank: ABANDONED_RANK };
   const status = change?.status ?? (session.state === 'running' ? 'running' : 'not_started');
-  // A committed session reads ready before its review or gate passes, so those come first.
   const stage: PlanItemView['stage'] = change?.landing
     ? 'merge'
     : change?.review && (change.review.state === 'running' || change.review.blocking_open > 0)
@@ -334,14 +327,12 @@ const runVerdict = (checked: Event): PlanItemView['gate_runs'][number] => {
       : 'passed';
 };
 
-/** The first failure that applies, in the order the plan view names them. */
 function placeFailure(
   ctx: ControlContext,
   place: SessionPlace,
   facts: PlanFacts,
 ): PlanItemView['failure'] {
   const { change, listed } = place;
-  // A stale gate reads as not run, as in gate_runs.
   const lastCheck =
     listed?.gate?.state === 'stale'
       ? undefined
@@ -351,7 +342,6 @@ function placeFailure(
   )?.name;
   const blocked =
     listed && blockedWait(ctx, place.session_id, listed, Date.parse(listed.last_activity_at));
-  // A gate run that failed after the check, as a runner error does, is the newer failure.
   const runFailedLater =
     listed?.gate?.state === 'failed' &&
     listed.gate.finished_at !== undefined &&
@@ -414,7 +404,6 @@ function itemView(ctx: ControlContext, item: PlanItem, facts: PlanFacts): PlanIt
       )
     : change?.changes;
   const checks = facts.checked.filter((event) => event.aggregate_id === place.session_id);
-  // A stale gate reads as not run.
   if (listed?.gate?.state === 'stale') checks.pop();
   const open = place.stage !== 'landed' && place.stage !== 'abandoned';
   const failure = open ? placeFailure(ctx, place, facts) : undefined;
@@ -467,7 +456,6 @@ function itemView(ctx: ControlContext, item: PlanItem, facts: PlanFacts): PlanIt
   };
 }
 
-/** The newer of the newest branch landing and the newest session merge. */
 function latestLanding(
   ctx: ControlContext,
   projectId: string,
@@ -494,7 +482,6 @@ function latestLanding(
     };
 }
 
-/** project.plan: the stored plan, each item's stage and status read from its sessions now. */
 export function projectPlanView(
   ctx: ControlContext,
   principal: Principal,
@@ -502,7 +489,6 @@ export function projectPlanView(
 ): ProjectPlanView {
   projectAccess(ctx, principal, projectId, 'project.read');
   ctx.store.must('projects', projectId);
-  // As read_state, the shared reads run as for the user once access is checked.
   const reader: Principal = { id: principal.id, role: 'user' };
   const changes = projectChanges(ctx, reader, projectId, needsYou(ctx, reader, projectId).items);
   const merges = ctx.store.kindEvents(projectId, ['session.merged']);

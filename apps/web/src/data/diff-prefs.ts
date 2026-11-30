@@ -2,20 +2,15 @@ import { storedValue } from './stored-value';
 
 export const DIFF_PREFS_KEY = 'pantheon.diff.v1';
 
-/** How a diff shows its lines and files. */
 export interface DiffPrefs {
   wrap: boolean;
   ignore_whitespace: boolean;
-  /** Every file opens folded to its header. */
   collapse: boolean;
   view: DiffView;
-  /** The width of a tab character, in spaces. */
   tab_size: TabSize;
-  /** Where a changed file opens: the app's own diff or the chosen editor. */
   changes_viewer: ChangesViewer;
 }
 
-/** The on-off choices, which the diff toolbar changes too. */
 export type DiffSwitch = 'wrap' | 'ignore_whitespace' | 'collapse';
 export type DiffView = 'unified' | 'split';
 export type TabSize = 2 | 4 | 8;

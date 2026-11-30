@@ -4,7 +4,6 @@ import type { VisualizationSpec } from 'vega-embed';
 import { t } from '../../i18n';
 import { Drawing, token, useDraw, useThemeTick } from './shared';
 
-// Specs carry their data inline; any fetch, including a URL in a spec drawn earlier, is refused.
 const refuse = (): Promise<never> =>
   Promise.reject(
     new Error(
@@ -27,7 +26,6 @@ export function VegaChart({ spec, height }: { spec: Record<string, unknown>; hei
       const color = (name: string) => token(at, name);
       const size = Number.parseFloat(token(at, '--fs-xs'));
       const title = Number.parseFloat(token(at, '--fs-sm'));
-      // vega-embed lets a spec's usermeta.embedOptions override the options below.
       const { usermeta: _, ...drawn } = spec;
       const result = await embed(
         at,
@@ -47,7 +45,6 @@ export function VegaChart({ spec, height }: { spec: Record<string, unknown>; hei
             background: 'transparent',
             font: color('font-family'),
             view: { stroke: 'transparent' },
-            // No axis lines or ticks; a hairline grid on value axes only.
             axis: {
               domain: false,
               ticks: false,
@@ -62,12 +59,10 @@ export function VegaChart({ spec, height }: { spec: Record<string, unknown>; hei
               titleFontWeight: 600,
             },
             axisDiscrete: { grid: false },
-            // Vega-Lite already hides labels that overlap; this hides those that would touch.
             axisXQuantitative: { labelSeparation: 8 },
             legend: {
               orient: 'top',
               symbolType: 'circle',
-              // A symbol's size is its area: an 8px circle.
               symbolSize: 64,
               labelColor: color('--mu'),
               titleColor: color('--tx2'),
@@ -84,7 +79,6 @@ export function VegaChart({ spec, height }: { spec: Record<string, unknown>; hei
               labelFontSize: size,
               titleFontSize: size,
             },
-            // Vega-Lite draws text and rule marks black unless told otherwise.
             text: { color: color('--tx2'), fontSize: size },
             rule: { color: color('--tx2') },
             title: {

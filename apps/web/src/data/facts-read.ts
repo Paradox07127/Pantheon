@@ -11,10 +11,8 @@ const isFactsRead = (value: unknown): boolean => {
   return !!read && (read.facts === null || Array.isArray(read.facts?.folders));
 };
 
-/** Events that change the snapshot, or whether a root has commits. */
 const FACTS_KINDS: ReadonlySet<string> = new Set(['project.facts_collected', ...REPOSITORY_KINDS]);
 
-/** GET /v1/project.facts.read: the newest measured snapshot, read again after the events that change it. */
 export function useFactsRead(project_id: string | null) {
   return useProjectQuery<ProjectFactsRead>(
     'project.facts.read',
@@ -25,10 +23,6 @@ export function useFactsRead(project_id: string | null) {
   );
 }
 
-/**
- * Sends one refresh each time the project differs from the one it was last called with; after a
- * failed refresh the next call for that project sends it again.
- */
 export function factsRefresher(send: (project_id: string) => Promise<BridgeResult<unknown>>) {
   let last: string | null = null;
   return (project_id: string | null) => {
@@ -43,16 +37,11 @@ export function factsRefresher(send: (project_id: string) => Promise<BridgeResul
   };
 }
 
-/** Measures the project now; the result comes back once the new snapshot is stored. */
 const measureFacts = (project_id: string) =>
   runCommand('project.facts.refresh', { project_id }, null);
 
 const refreshOnOpen = factsRefresher(measureFacts);
 
-/**
- * Measures the project when it becomes the current one, and again on reconnecting if that failed;
- * the command's event moves the board, so reads follow.
- */
 export function useFactsRefreshOnOpen(project_id: string | null) {
   const live = useBoard((s) => s.status.state === 'live');
   useEffect(() => {

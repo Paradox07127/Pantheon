@@ -12,7 +12,6 @@ import {
 import { askSummarizer } from './summarizer.js';
 import { projectOverBudget } from './workflow-policy.js';
 
-/** One brief item as the side model reads it, under the key its sentences cite it by. */
 interface BriefFact {
   key: string;
   ref: ProjectBriefRef;
@@ -25,10 +24,8 @@ const MAX_SENTENCE_CHARS = 240;
 
 const refKey = (ref: ProjectBriefRef) => `${ref.kind}:${ref.id}`;
 
-/** The briefs a side call was started for, per control, so each is asked for once. */
 const asked = new WeakMap<ControlContext, Set<string>>();
 
-/** The name the board shows for what the ref links to; undefined when it has none. */
 function refTitle(ctx: ControlContext, ref: ProjectBriefRef): string | undefined {
   const session =
     ref.kind === 'merge'
@@ -42,7 +39,6 @@ function refTitle(ctx: ControlContext, ref: ProjectBriefRef): string | undefined
   return session ? ctx.store.get<Session>('sessions', session)?.title : undefined;
 }
 
-/** Each item of the brief in one line with the names the board shows. */
 export function briefFacts(
   ctx: ControlContext,
   projectId: string,
@@ -79,10 +75,6 @@ function briefProsePrompt(facts: BriefFact[]): string {
   ].join('\n');
 }
 
-/**
- * The cited sentences of the reply: a sentence with no ref, an unknown ref, or a number its cited
- * items do not give is dropped, and so is one past the length; undefined when the reply is no such JSON.
- */
 function checkBriefProse(
   value: unknown,
   facts: BriefFact[],
@@ -105,11 +97,6 @@ function checkBriefProse(
   return kept;
 }
 
-/**
- * Asks the summarizer for the paragraph of the caller's brief and keeps it on the caller's seen
- * cursor; false when no call starts: an empty brief, the setting off, the project over budget,
- * no summarizer, or a brief that already has one or was asked for.
- */
 export function writeBriefProse(
   ctx: ControlContext,
   principal: Principal,
@@ -141,7 +128,6 @@ export function writeBriefProse(
       ctx.store.transaction(() => {
         const id = cursorId(principal, projectId),
           cursor = ctx.store.get<SeenCursor>('seen_cursors', id);
-        // The user marked the brief read while the model wrote.
         if ((cursor?.at ?? 0) !== brief.since) return;
         const prose = {
           since: brief.since,

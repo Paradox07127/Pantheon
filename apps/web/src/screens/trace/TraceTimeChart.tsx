@@ -55,7 +55,6 @@ const sourceName: Record<TraceTimeEvidence['source'], () => string> = {
 };
 type Mode = 'wall' | 'work';
 
-/** With onEvidence each kind opens its overlaps and evidence, and coverage gaps are listed. */
 export function TraceTimeChart({
   query,
   titleOf,

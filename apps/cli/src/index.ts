@@ -64,10 +64,6 @@ const connect = () => {
   return { url: manifest.url, token: readFileSync(manifest.token_file, 'utf8').trim() };
 };
 let warnedAboutBuild = false;
-/**
- * The daemon for review and land; exits 2 when it is not running or, unless the command only
- * stops work, has to restart first.
- */
 const running = async (stopsOnly = false) => {
   const stopped = () => notRunning(directory);
   const manifest = readDaemonManifest(directory);
@@ -75,7 +71,6 @@ const running = async (stopsOnly = false) => {
   try {
     if (manifest.pid !== undefined) process.kill(manifest.pid, 0);
   } catch (error) {
-    // EPERM: the process lives under another user.
     if ((error as { code?: string }).code !== 'EPERM') return stopped();
   }
   const health = await readHealth(manifest.url);
@@ -114,7 +109,6 @@ try {
     const url =
       process.env.PANTHEON_DAEMON_URL ??
       (readDaemonManifest(directory) ?? notRunning(directory)).url;
-    // The daemon names each personal key's token file by the key id.
     const server = values.personal
       ? await createPersonalMcpServer(url, token)
       : await createMcpServer(url, token);
@@ -146,7 +140,6 @@ try {
     if (method === 'command') {
       body = values.json ?? readFileSync(values.file!, 'utf8');
       const from_session_id = process.env.PANTHEON_SESSION_ID;
-      // Without a session the bytes go unchanged, so the daemon reports invalid JSON itself.
       if (from_session_id !== undefined)
         body = { ...(JSON.parse(body) as Record<string, unknown>), from_session_id };
     }

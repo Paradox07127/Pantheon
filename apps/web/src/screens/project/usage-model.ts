@@ -2,7 +2,6 @@ import type { RoleUsage, SessionRole } from '@pantheon/domain';
 import type { ProjectUsageDaily } from '@pantheon/protocol';
 import { t } from '../../i18n';
 
-/** The roles in stack order, bottom first; each keeps its series colour by this place. */
 export const ROLES: readonly SessionRole[] = [
   'user',
   'conductor',
@@ -12,7 +11,6 @@ export const ROLES: readonly SessionRole[] = [
   'story',
 ];
 
-// Getters, so each label is read in the language loaded by then.
 export const ROLE_LABEL: Record<SessionRole, string> = {
   get user() {
     return t({ id: 'project.usage.role.user', defaultMessage: 'Your sessions' });
@@ -42,17 +40,14 @@ export const roleColor = (role: SessionRole): string => `var(--series-${ROLES.in
 interface RoleBar {
   role: SessionRole;
   label: string;
-  /** Shares of the longest bar. */
   input: number;
   output: number;
-  /** Share of the input segment served from cache. */
   cached: number;
   row: RoleUsage;
 }
 
 const tokens = (row: RoleUsage) => row.input_tokens + row.output_tokens;
 
-/** One bar per role, longest first; cached input is part of input, not extra length. */
 export function roleBars(rows: readonly RoleUsage[]): RoleBar[] {
   const max = Math.max(0, ...rows.map(tokens));
   return rows
@@ -68,7 +63,6 @@ export function roleBars(rows: readonly RoleUsage[]): RoleBar[] {
     }));
 }
 
-/** Input plus output tokens, or turns. */
 export type UsageMetric = 'tokens' | 'turns';
 
 export const metricValue = (row: RoleUsage, metric: UsageMetric): number =>
@@ -81,12 +75,10 @@ interface StackPart {
 
 export interface StackDay {
   day: string;
-  /** Bottom first; roles without a value that day are left out. */
   parts: StackPart[];
   total: number;
 }
 
-/** Each day's use stacked by role, in the order the daemon gives the days. */
 export function dailyStack(daily: ProjectUsageDaily, metric: UsageMetric): StackDay[] {
   return daily.days.map(({ date, roles }) => {
     const parts = ROLES.flatMap((role): StackPart[] => {
@@ -98,14 +90,12 @@ export function dailyStack(daily: ProjectUsageDaily, metric: UsageMetric): Stack
   });
 }
 
-/** Turns over all the days whose runtime reported no tokens. */
 export const unreportedTurns = (daily: ProjectUsageDaily): number =>
   daily.days.reduce(
     (sum, day) => sum + day.roles.reduce((n, row) => n + row.turns_without_usage, 0),
     0,
   );
 
-/** A y axis from 0 with about four whole-number steps that covers `max`. */
 export function niceScale(max: number): { max: number; step: number } {
   if (max <= 0) return { max: 4, step: 1 };
   const raw = max / 4;

@@ -7,7 +7,6 @@ const patterns = [
   { line: /^\s*--- (PASS|FAIL|SKIP): / },
 ];
 
-/** Consumes complete output lines while retaining only an unfinished line per stream. */
 export class GateTestCounts {
   private pending = { stdout: '', stderr: '' };
   private counts: TestCounts | undefined;

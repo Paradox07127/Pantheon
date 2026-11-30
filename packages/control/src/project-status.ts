@@ -67,8 +67,6 @@ function userWaits(ctx: ControlContext, window: StatusWindow): ProjectStatusRead
 function gateTime(ctx: ControlContext, window: StatusWindow): number {
   const boundaries = `'session.gate_started','session.gate_checked','session.gate_run_cancelled',
     'session.gate_run_failed','session.merge_cancelled','session.merge_blocked'`;
-  // Only the last boundary before the window can carry a session gate into it.
-  // Older gate verdicts have only step durations. Anchor those durations to the verdict.
   const row = ctx.store
     .statement(
       `

@@ -24,11 +24,9 @@ import { VisualFrame } from './visual/VisualCard';
 
 const rehypePlugins: Options['rehypePlugins'] = [...textRehypePlugins, rehypeHighlight];
 
-/** The directory relative file paths in model output are looked up from first. */
 const MarkdownBase = createContext<string | undefined>(undefined);
 export const MarkdownBaseProvider = MarkdownBase.Provider;
 
-// Getters, so each text is read in the language loaded by then.
 const OPEN_ERRORS: Record<string, string> = {
   get file_not_found() {
     return t({ id: 'components.markdown.fileNotFound', defaultMessage: "Can't find this file" });
@@ -47,7 +45,6 @@ const OPEN_ERRORS: Record<string, string> = {
   },
 };
 
-/** Why the desktop bridge could not open a link or a file. */
 export const openFailureText = (error: { code: string; message: string }) =>
   OPEN_ERRORS[error.code] ??
   t(
@@ -55,7 +52,6 @@ export const openFailureText = (error: { code: string; message: string }) =>
     { message: error.message },
   );
 
-/** A link or path that opens through the desktop bridge and shows why it could not. */
 function Opener({
   target,
   as,
@@ -128,7 +124,6 @@ function Opener({
   );
 }
 
-/** Inside a link's label, which leaves opening to the link. */
 const InLink = createContext(false);
 
 const FENCED = ['mermaid', 'vega-lite', 'kline'] as const;
@@ -143,8 +138,6 @@ type Hast = { type: string; value?: string; children?: Hast[] };
 const textOf = (node: Hast): string =>
   node.type === 'text' ? (node.value ?? '') : (node.children ?? []).map(textOf).join('');
 
-// A `url` on a data object at any depth, which the daemon also refuses in a drawn chart; the
-// inline rows in its `values` are plain fields.
 const fetchesData = (value: unknown, inData = false): boolean =>
   Array.isArray(value)
     ? value.some((child) => fetchesData(child, inData))
@@ -202,7 +195,6 @@ function klineReason(spec: unknown): string | null {
   return null;
 }
 
-/** What a fenced block draws, or why it cannot; null while its JSON is still incomplete. */
 function fencedContent(kind: Fenced, source: string): VisualContent | { reason: string } | null {
   if (kind === 'mermaid') return source.trim() ? { kind, spec: { source } } : null;
   let spec: unknown;
@@ -234,7 +226,6 @@ function fencedContent(kind: Fenced, source: string): VisualContent | { reason: 
     : { kind, spec };
 }
 
-/** A fenced visual can show its source in place. */
 function FencedVisual({ kind, source, plain }: { kind: Fenced; source: string; plain: ReactNode }) {
   const content = useMemo(() => fencedContent(kind, source), [kind, source]);
   const [showSource, setShowSource] = useState(false);
@@ -290,7 +281,6 @@ const components: Components = {
       </Tip>
     );
   },
-  // Fenced code always spans several source lines; only single-line inline code may be a path.
   code: ({ node, children, ...props }) => {
     const inLink = useContext(InLink);
     const at = node?.position;
@@ -317,12 +307,10 @@ const components: Components = {
   },
 };
 
-// The default drops every scheme it does not know, which includes `file:` and `name.ext:12`.
 const urlTransform = (url: string): string =>
   /^file:/i.test(url) || /^[^:/?#]+\.\w+:\d/.test(url) ? url : defaultUrlTransform(url);
 
 const blockDisallowed = ['img'];
-// Filtering runs after rehype, so block tags are removed here instead of allowlisting inline tags (which would drop KaTeX MathML).
 const inlineDisallowed = [
   'img',
   'p',
@@ -346,7 +334,6 @@ const inlineDisallowed = [
   'hr',
 ];
 
-/** Rendered trees by input, least recently shown first, so a message mounted again is not parsed and highlighted again. */
 const rendered = new Map<string, ReactElement>();
 const RENDERED_MAX = 300;
 
@@ -357,11 +344,8 @@ export const Markdown = memo(function Markdown({
   text: string;
   inline?: boolean;
 }) {
-  // Footnote ids are per message, so several messages on one page do not share them.
   const id = useId().replace(/[^\w-]/g, '');
-  // The base path is read by `Opener` when clicked, so it is not part of the tree.
   const key = JSON.stringify([text, !!inline, text.includes('[^') ? id : null]);
-  // The entry this message added; a streaming message drops it once its text grows.
   const added = useRef<string | null>(null);
   let body = rendered.get(key);
   if (body) {

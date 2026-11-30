@@ -7,12 +7,10 @@ import { useProjectQuery } from './project-read';
 import type { DaemonEvent } from './sync';
 import { readQuery } from './workbench-sessions';
 
-/** The days the list covers, up to now; today starts at local midnight. */
 export type DecisionRange = 'today' | 'week' | 'month';
 
 const RANGE_DAYS: Record<DecisionRange, number> = { today: 1, week: 7, month: 30 };
 
-/** The events that add or remove a row. */
 const DECISION_KINDS: ReadonlySet<string> = new Set([
   'approval.approved',
   'approval.rejected',
@@ -23,7 +21,6 @@ const DECISION_KINDS: ReadonlySet<string> = new Set([
   'session.deleted',
 ]);
 
-/** Local midnight of the range's first day, in Unix milliseconds. */
 function rangeSince(range: DecisionRange, now: number): number {
   const day = new Date(now);
   return new Date(
@@ -36,9 +33,7 @@ function rangeSince(range: DecisionRange, now: number): number {
 const isDecisions = (value: unknown): boolean =>
   Array.isArray((value as Partial<DecisionsForUser> | null)?.items);
 
-/** What a stored rule decided without the user in the project over the range, newest first. */
 export function useDecisionsForUser(projectId: string | null, range: DecisionRange) {
-  // A new day moves the range's start.
   useMidnights();
   return useProjectQuery<DecisionsForUser>(
     'project.decisions',
@@ -49,14 +44,12 @@ export function useDecisionsForUser(projectId: string | null, range: DecisionRan
   );
 }
 
-/** The sequence of the newest event that can change the decisions, 0 without one. */
 export function newestDecision(events: readonly DaemonEvent[]): number {
   for (let i = events.length - 1; i >= 0; i--)
     if (DECISION_KINDS.has(events[i]!.kind)) return events[i]!.sequence;
   return 0;
 }
 
-/** How many decisions each of the projects had today, read again after each new one and at midnight. */
 export function useDecisionsToday(projectIds: readonly string[]): Readonly<Record<string, number>> {
   const changed = useBoard((s) => newestDecision(s.events));
   const resync = useBoard((s) => s.resync);
@@ -79,28 +72,18 @@ export function useDecisionsToday(projectIds: readonly string[]): Readonly<Recor
   return counts;
 }
 
-/** One row of the list, as text. */
 interface DecisionRow {
   key: string;
   kind: DecisionForUser['kind'];
   at: number;
-  /** What was decided: a prompt's input or tool. */
   action: string;
-  /** The action is tool input or a tool name. */
   code: boolean;
   by: string;
-  /** The stored rule. */
   rule: string | null;
-  /** The session to open; null once it was deleted. */
   sessionId: string | null;
-  /**
-   * The main agent that decided, each question with its answer, and what it decided with its
-   * reason; null for a stored rule.
-   */
   mainAgent: { sessionId: string; answers: string[]; decided: string | null } | null;
 }
 
-/** What the main agent decided, with its reason; null without one. */
 function decidedText(item: Extract<DecisionForUser, { kind: 'answered_by_main_agent' }>) {
   const reason = item.reason;
   if (reason === undefined) return null;
@@ -113,7 +96,6 @@ function decidedText(item: Extract<DecisionForUser, { kind: 'answered_by_main_ag
 
 type MainAgentAction = Extract<DecisionForUser, { kind: 'main_agent_action' }>;
 
-/** What the main agent decided to do to a session; the event is written before the action ends. */
 function actionText(action: MainAgentAction['action']) {
   switch (action) {
     case 'spawn':
@@ -190,10 +172,6 @@ export function decisionRow(item: DecisionForUser): DecisionRow {
   };
 }
 
-/**
- * The first line of a message to the main agent about its answer, or about what it did to the
- * session titled task; task is null once that session was deleted.
- */
 export function tellDecisionDraft(row: DecisionRow, task: string | null) {
   if (row.kind === 'prompt_by_rule' || row.kind === 'answered_by_main_agent')
     return t(

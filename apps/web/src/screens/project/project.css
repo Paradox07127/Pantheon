@@ -1,4 +1,3 @@
-/* The project page: status head, then the main column beside the agents and the introduction. */
 .pj {
   position: absolute;
   inset: 0;
@@ -7,7 +6,6 @@
   gap: var(--sp-4);
   padding: var(--sp-3) var(--sp-4) var(--sp-4);
   overflow-y: auto;
-  /* Lets the item details below take the visible height of the page. */
   container-type: size;
   color: var(--tx);
   font-size: var(--fs-sm);
@@ -81,7 +79,6 @@
 .pj-grid[data-inspector] {
   grid-template-columns: minmax(0, 1fr) clamp(280px, 34%, 400px);
 }
-/* The details' column runs the plan's height, so the details can stick in it. */
 .pj-grid[data-inspector] > .pj-pane:last-child {
   align-self: stretch;
 }
@@ -239,7 +236,6 @@
 .pj-it[aria-current='true'] {
   background: var(--sel);
 }
-/* A row that edits or edits sent name: a dot in the row's left padding. */
 .pj-mk {
   position: absolute;
   top: 50%;
@@ -527,7 +523,6 @@
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
-/* The resident main agent's card, under the agents. */
 .pj-rnone {
   display: flex;
   flex-direction: column;
@@ -587,7 +582,6 @@
 .pj-rmore {
   align-self: flex-start;
 }
-/* The timed routines, under the resident. */
 .pj-ros {
   display: flex;
   flex-direction: column;
@@ -619,7 +613,6 @@
   gap: var(--sp-1);
   margin-left: calc(-1 * var(--sp-2));
 }
-/* The signal issues, under the routines; a row opens on its latest sample. */
 .pj-sg-h {
   display: flex;
   flex-direction: column;
@@ -711,9 +704,7 @@
 .pj-rf [aria-invalid='true'] {
   border-color: var(--bad);
 }
-/* One plan item's details, in place of the agents and the introduction. */
 .pj-ins {
-  /* Stays in view while a long plan scrolls beside it. */
   position: sticky;
   top: 0;
   display: flex;
@@ -824,7 +815,6 @@
 .pj-dg-n[data-landed] {
   border-color: var(--ok);
 }
-/* Sessions that changed the same files, in the inspector */
 .pj-ov {
   display: flex;
   flex-direction: column;
@@ -843,7 +833,6 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
-/* What happened to the item's session, oldest first: glyph on a rail, time, then the entry. */
 .pj-th {
   display: flex;
   flex-direction: column;
@@ -893,7 +882,6 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* lucide draws on a 24 grid: 2.5 there is the 1.5px of the 14-grid glyphs at 14px. */
 .pj-th-g svg.lucide {
   stroke-width: 2.5;
 }
@@ -1001,7 +989,6 @@ button.pj-th-n:focus-visible {
   flex-direction: column;
   gap: var(--sp-2);
 }
-/* Usage: the fold, bars by role and the daily stack */
 .pj-utg {
   display: inline-flex;
   align-items: center;
@@ -1133,7 +1120,6 @@ button.pj-th-n:focus-visible {
   min-width: 2px;
   border-radius: 0 3px 3px 0;
 }
-/* Cached input is part of input: stripes inside the input segment. */
 .pj-ucache {
   display: block;
   height: 100%;
@@ -1186,7 +1172,6 @@ button.pj-th-n:focus-visible {
 .pj-unr {
   margin: 0;
 }
-/* Too narrow for one line: the title and reason take the first line, the measures the second. */
 @container pj-list (width < 640px) {
   .pj-it {
     grid-template-columns: 16px 112px 16px 72px 48px minmax(0, 1fr);
@@ -1210,7 +1195,6 @@ button.pj-th-n:focus-visible {
     grid-area: 2 / 6;
   }
 }
-/* The plan over time: label column, then the time track; bands above and below the rows. */
 .pj-hs {
   --lbl: clamp(112px, 30%, 240px);
   position: relative;
@@ -1324,7 +1308,6 @@ button.pj-th-n:focus-visible {
 .pj-hs-dot[data-state='no_changes'] {
   background: var(--idle);
 }
-/* Lines through the bands and rows, over the track; the tick band stays clear. */
 .pj-hs-over {
   position: absolute;
   top: var(--sp-2);

@@ -1,4 +1,3 @@
-/* Over the top of the main area, so a banner covers content instead of moving it */
 .rb {
   position: absolute;
   top: var(--sp-2);
@@ -67,7 +66,6 @@
   flex: none;
 }
 
-/* The banner shows at once with a fade; its height does not grow. */
 .pt[data-motion='reduced'] .rb-in {
   transition: opacity var(--dur-2) var(--ease-in);
 }

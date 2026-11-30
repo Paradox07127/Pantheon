@@ -59,13 +59,10 @@ const hooksTitle = () => t({ id: 'settings.extensions.hooks', defaultMessage: 'H
 const impactTitle = () =>
   t({ id: 'settings.extensions.impact', defaultMessage: 'Effect of saving' });
 
-/** How many times the header asked to read the inventory again. */
 const refreshes = createStore(() => ({ asked: 0 }));
 const askedCount = () => refreshes.getState().asked;
 
-/** The projects page header's refresh, while a project's page with its extensions is open. */
 function RefreshInventory() {
-  // The settings screen renders again when the open project changes.
   if (!useSettingsView.getState().detail) return null;
   return (
     <button
@@ -85,7 +82,6 @@ registerPageHeader('projects', { tools: RefreshInventory });
 export function ExtensionsPage({ project }: { project: Project }) {
   const asked = useSyncExternalStore(refreshes.subscribe, askedCount, askedCount);
   const { states: inventories, reload } = useInventories(project.id, asked);
-  // The inventory reads every project folder, so saved folders it has not read make it stale.
   const roots = project.roots.join('\0');
   const readRoots = useRef(roots);
   useEffect(() => {
@@ -99,7 +95,6 @@ export function ExtensionsPage({ project }: { project: Project }) {
   const [failures, setFailures] = useState<Partial<Record<Runtime, Failure>>>({});
   const [saving, setSaving] = useState<Runtime | null>(null);
   const sending = useRef(false);
-  // Keep the submitted version until the board catches up; edits made meanwhile stay drafts.
   const [savedAt, setSavedAt] = useState<{
     runtime: Runtime;
     revision: number;
@@ -150,7 +145,6 @@ export function ExtensionsPage({ project }: { project: Project }) {
         <LoadError message={failureText(state)} onRetry={reload} />
       </Section>
     );
-  // While loading the panel stays empty: the read decides between the five groups and one section.
   else if (state.state !== 'loading') {
     const changes = selectionChanges(initial, draft);
     const busy = saving === runtime || savedAt?.runtime === runtime;
@@ -172,7 +166,6 @@ export function ExtensionsPage({ project }: { project: Project }) {
         />
       </>
     );
-    // Stays at the bottom of the scrolling page while the list scrolls under it.
     footer = (
       <div className="ex-ft" role="group" aria-label={impactTitle()}>
         <span className="ex-ft-main">
@@ -253,7 +246,6 @@ export function ExtensionsPage({ project }: { project: Project }) {
   );
 }
 
-/** A runtime's mark and name; why a tab is off shows in its panel, or on hover once disabled. */
 function RuntimeTab(props: { runtime: Runtime; state: InventoryState }) {
   const unsupported = props.state.state === 'unsupported';
   return (
@@ -272,7 +264,6 @@ function RuntimeTab(props: { runtime: Runtime; state: InventoryState }) {
 function lockText(lock: Lock): ReactNode {
   if (lock.reason === 'machine_off')
     return t({ id: 'settings.extensions.machineOff', defaultMessage: 'Off on this machine' });
-  // The plugin name is set in monospace where the placeholder stood.
   const [before, after] = t(
     { id: 'settings.extensions.withPlugin', defaultMessage: 'With plugin {plugin}' },
     { plugin: '\u0000' },
@@ -286,19 +277,15 @@ function lockText(lock: Lock): ReactNode {
   );
 }
 
-/** A switch for whether the project's sessions load an item; a locked item cannot be switched. */
 function Entry(props: {
   loaded: boolean;
   lock: Lock | null;
   onChange: (loaded: boolean) => void;
   name: string;
-  /** Ids are set in monospace. */
   mono?: boolean;
   children?: ReactNode;
   onRemove?: () => void;
-  /** The MCP server's connection state, when the runtime reports one. */
   status?: McpServerState;
-  /** The live session a reconnect of the MCP server goes through. */
   reconnectVia?: string;
 }) {
   const status = props.status && mcpState(props.status.state);
@@ -349,7 +336,6 @@ function Entry(props: {
   );
 }
 
-/** Reconnects an MCP server that is not connected; a refusal shows beside the button. */
 export function McpReconnect({ sessionId, server }: { sessionId: string; server: string }) {
   const [running, setRunning] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -444,7 +430,6 @@ function Groups(props: {
 }) {
   const { project, inventory, runtime, draft, onEdit } = props;
   const state = loadState(inventory, draft);
-  // Mounted with each inventory read, so a refreshed inventory reads the states again.
   const mcp = useMcpStatus(project.id, runtime);
   const via = useBoard((s) => reconnectSession(s.board?.sessions ?? [], project.id, runtime));
   const reconnectVia = useMcpReconnectable(via) ? via : undefined;
@@ -635,7 +620,6 @@ function Groups(props: {
   );
 }
 
-/** Saved closing-list entries the machine no longer lists; each can leave the list. */
 function Missing(props: {
   missing: Record<ListField, string[]>;
   draft: ExtensionOverrides;

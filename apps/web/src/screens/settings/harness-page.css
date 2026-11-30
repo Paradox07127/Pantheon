@@ -1,4 +1,3 @@
-/* A runtime's head row: its mark, then its name over the version and the check time. */
 .hp-hd {
   display: flex;
   align-items: center;
@@ -44,7 +43,6 @@
   background: none;
   border: 1.5px solid var(--idle);
 }
-/* An account email, blurred until the user shows it. */
 .hp-mail {
   padding: 0;
   border: 0;
@@ -80,7 +78,6 @@
   border-top: var(--hair) solid var(--bd2);
 }
 
-/* A backend row: its id and address on the left, the runtimes and the key on the right. */
 .hp-be {
   display: flex;
   flex-direction: column;
@@ -109,7 +106,6 @@
   font-size: var(--fs-xs);
 }
 
-/* The runtimes that are not installed, folded under one header after the others. */
 .hp-other {
   display: flex;
   flex-direction: column;

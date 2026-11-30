@@ -9,7 +9,6 @@ export function Empty({ text }: { text: string }) {
   return <EmptyState inline title={text} />;
 }
 
-/** Tracks an element's content box; pass the setter as the element's ref. */
 export function useSize() {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -74,9 +73,7 @@ function FloatTip({
 
 let tipSeq = 0;
 
-/** Pass `owner` to `show` so the trigger can point `aria-describedby` at the tip via `describedBy`. */
 export function useFloatTip() {
-  // Not useId: chart tests drive this hook without a React renderer.
   const [id] = useState(() => `bp-tip-${++tipSeq}`);
   const [tip, setTip] = useState<{
     x: number;

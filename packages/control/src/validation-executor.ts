@@ -38,7 +38,6 @@ export interface ValidationResult {
   };
 }
 
-/** Returns false when shutdown stopped the copy before it finished. */
 export async function copyCandidateDependencies(
   ctx: ControlContext,
   key: string,
@@ -103,8 +102,6 @@ export async function runValidationCommand(input: ValidationInput): Promise<Vali
       error = String(failure);
     });
     let drain: NodeJS.Timeout | undefined;
-    // A descendant in its own session can keep the output pipes open after the group is
-    // stopped, and the run settles only once they close.
     const halt = () => {
       stop();
       drain ??= setTimeout(() => {
@@ -144,8 +141,6 @@ export async function runValidationCommand(input: ValidationInput): Promise<Vali
       clearTimeout(timer);
       clearTimeout(drain);
       clearInterval(cancellation);
-      // Reap ordinary background children even when they closed their stdio and
-      // the leader exited successfully. Deliberately detached groups remain unconfirmed.
       stop();
       const counts = tests.finish();
       resolve({

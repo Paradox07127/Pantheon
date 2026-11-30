@@ -6,7 +6,6 @@ import { hitId } from './SettingsNav';
 import { SETTINGS_PAGES, useSettingsView } from './view';
 import { EmptyState } from '../../components/EmptyState';
 
-/** The text with each [start, end) range set in a <mark>. */
 function HighlightText({ text, ranges }: { text: string; ranges: [number, number][] }) {
   const parts: ReactNode[] = [];
   let at = 0;
@@ -23,7 +22,6 @@ function HighlightText({ text, ranges }: { text: string; ranges: [number, number
   return <>{parts}</>;
 }
 
-/** The settings that match the navigation's query, the page of the best hit first; a click opens one. */
 export function SearchResults() {
   const query = useSettingsView((s) => s.query);
   const active = useSearchCursor((s) => s.active);
@@ -49,7 +47,6 @@ export function SearchResults() {
           />
         ) : (
           <div className="ps-res">
-            {/* The status above announces the count. */}
             <span className="ps-res-n" aria-hidden="true">
               {count}
             </span>

@@ -38,13 +38,11 @@ type LoginRuntime = Parameters<DesktopBridge['runtimeLogin']>[0];
 const loginRuntime = (runtime: string): runtime is LoginRuntime =>
   runtime === 'claude' || runtime === 'codex';
 
-/** Runs the runtime's own login through the desktop app. */
 export const logIn = async (runtime: LoginRuntime): Promise<BridgeResult<void>> =>
   window.pantheon
     ? await window.pantheon.runtimeLogin(runtime).catch(ipcFailure)
     : { ok: false, error: NO_BRIDGE };
 
-/** The mounted page's check, and whether one it ran has not answered yet. */
 const useRecheck = create<{ run: (() => void) | null; busy: boolean }>(() => ({
   run: null,
   busy: false,
@@ -102,10 +100,6 @@ const KIND_LABEL: Record<SessionKind, string> = {
   },
 };
 
-/**
- * Whether sessions reach the runtime: no answer to the ACP handshake, else not connected after a
- * failed check, with its reason when it has one, else the sign-in when it stops them, else connected.
- */
 export function connectionState(s: RuntimeStatus): { s: string; text: string } {
   if (s.handshake === false)
     return {
@@ -133,7 +127,6 @@ export function connectionState(s: RuntimeStatus): { s: string; text: string } {
   );
 }
 
-/** The sign-in state that stops a session, with the status its dot takes; nothing otherwise. */
 function signIn(auth: RuntimeStatus['auth']): { s: string; text: string } | null {
   if (auth.state === 'logged_out')
     return {
@@ -151,16 +144,12 @@ function signIn(auth: RuntimeStatus['auth']): { s: string; text: string } | null
   return null;
 }
 
-/** The agent harnesses the daemon checked on this machine; models need a project to list them in. */
 export function HarnessPage({ projectId }: { projectId: string | null }) {
   const { read, refresh } = useRuntimeStatus();
-  /** Why the last change or login of a runtime failed, by runtime. */
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
-  /** Binary paths as typed, and as last saved, by runtime. */
   const [paths, setPaths] = useState<Record<string, string>>({});
   const [savedPaths, setSavedPaths] = useState<Record<string, string>>({});
-  /** Launch arguments as typed, and as last saved, by runtime, space-separated. */
   const [args, setArgs] = useState<Record<string, string>>({});
   const [savedArgs, setSavedArgs] = useState<Record<string, string>>({});
   const now = useNow(30_000);
@@ -170,11 +159,9 @@ export function HarnessPage({ projectId }: { projectId: string | null }) {
     .map((s) => s.runtime);
   const listed = useRuntimeModels(projectId, installed);
   const backends = useBackends();
-  /** The runtimes whose account email the user chose to show. */
   const [shownEmails, setShownEmails] = useState<Record<string, boolean>>({});
   const recheck = useRef(refresh);
   recheck.current = refresh;
-  /** Whether the header check's read has not landed yet. */
   const waiting = useRef(false);
   useEffect(() => {
     useRecheck.setState({
@@ -186,7 +173,6 @@ export function HarnessPage({ projectId }: { projectId: string | null }) {
     });
     return () => useRecheck.setState({ run: null, busy: false });
   }, []);
-  // Every read that lands is a new object.
   useEffect(() => {
     if (!waiting.current) return;
     waiting.current = false;
@@ -247,7 +233,6 @@ export function HarnessPage({ projectId }: { projectId: string | null }) {
 
   const head = (s: RuntimeStatus) => {
     const { runtime, enabled } = s;
-    // The account row names a sign-in problem.
     const why = s.installed
       ? unavailableReason({ ...s, auth: { state: 'ok' } })
       : t({ id: 'settings.runtimes.noBinary', defaultMessage: 'No executable found' });

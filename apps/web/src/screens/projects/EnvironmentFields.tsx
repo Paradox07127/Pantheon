@@ -7,7 +7,6 @@ import { t } from '../../i18n';
 import { addEnvRow, addRoots, checkEnvironment, rootErrors, type EnvRow } from './environment';
 import './project-setup.css';
 
-/** The project's folders as one list of equals; empty, it offers one large button to pick some. */
 export function FolderFields({
   value,
   onChange,
@@ -25,7 +24,6 @@ export function FolderFields({
       alive.current = false;
     };
   }, []);
-  // The picker resolves after the props may have changed; merge into the newest ones.
   const latest = useRef({ value, onChange });
   useEffect(() => {
     latest.current = { value, onChange };
@@ -118,7 +116,6 @@ export function FolderFields({
   );
 }
 
-/** Environment variable rows; each value stays hidden until shown. */
 export function VariableFields({
   value,
   onChange,
@@ -141,7 +138,6 @@ export function VariableFields({
       return next;
     });
 
-  // Row ids are reused once their row is gone, so a removed or new row must not stay shown.
   const hide = (id: number) =>
     setShown((s) => {
       const next = new Set(s);

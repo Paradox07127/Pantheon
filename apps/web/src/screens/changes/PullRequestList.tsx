@@ -15,10 +15,6 @@ import { GateSeg } from '../sessions/SessionHeader';
 import { PullRequestDetail, reviewChip } from './PullRequestDetail';
 import './pull-requests.css';
 
-/**
- * The state every check not passed is in, when the summary allows only one: all skipped when
- * passing, and a lone one is what the summary names; otherwise the split is only in the detail.
- */
 function restState(pull: GithubItem, rest: number) {
   if (pull.checks === 'passing') return 'skipped';
   if (rest !== 1) return 'unknown';
@@ -26,7 +22,6 @@ function restState(pull: GithubItem, rest: number) {
   return pull.checks === 'pending' ? 'running' : 'unknown';
 }
 
-/** The checks of a listed pull request: passed, and the rest in one state when it is known. */
 function pullChecks(pull: GithubItem) {
   const total = pull.checks_total ?? 0;
   const passed = pull.checks_passed ?? 0;
@@ -60,7 +55,6 @@ function pullChecks(pull: GithubItem) {
   );
 }
 
-/** The project's open pull requests; the opened one shows beside the list. */
 export function PullRequestList({
   projectId,
   sessions,

@@ -7,7 +7,6 @@ import { planBucket, planStage, type PlanBucket, type ShownPlanItem } from './pr
 
 type Plan = NonNullable<ProjectPlanView['plan']>;
 
-// The colours of a milestone bar's parts; an item not started or abandoned stays neutral.
 const BUCKET_STATUS: Partial<Record<PlanBucket, GraphStatus>> = {
   landed: 'done',
   active: 'running',
@@ -15,25 +14,20 @@ const BUCKET_STATUS: Partial<Record<PlanBucket, GraphStatus>> = {
   failed: 'failed',
 };
 
-/** An edge from a landed item is solid, one from an item still to land dashed. */
 const LANDED_EDGE = 'main';
 const PENDING_EDGE = 'async';
 
-/** The legend's names of the two edge styles. */
 export const flowEdgeNames = () => ({
   [LANDED_EDGE]: t({ id: 'project.flow.edge.landed', defaultMessage: 'Dependency landed' }),
   [PENDING_EDGE]: t({ id: 'project.flow.edge.pending', defaultMessage: 'Dependency not landed' }),
 });
 
 const milestoneGroup = (id: string) => `milestone:${id}`;
-// Item ids are any string, so an item's node takes a prefix no milestone group has.
 const ITEM = 'item:';
 export const itemNode = (id: string) => ITEM + id;
-/** The plan item a node of the graph stands for. */
 export const nodeItem = (nodeId: string) =>
   nodeId.startsWith(ITEM) ? nodeId.slice(ITEM.length) : null;
 
-/** Whether an item not dropped waits for another such item, the one case the graph is offered in. */
 export function hasDependencies(plan: Plan | null | undefined): boolean {
   const shown = new Set(plan?.items.filter((item) => !item.dropped).map((item) => item.id));
   return !!plan?.items.some(
@@ -41,10 +35,6 @@ export function hasDependencies(plan: Plan | null | undefined): boolean {
   );
 }
 
-/**
- * The plan as a graph: a node per item not dropped, in its milestone's group, and an edge from each
- * item to the items that wait for it; a dependency on a dropped or unknown item is left out.
- */
 export function planFlow(plan: Plan): GraphSpec {
   const shown = plan.items.filter((item): item is ShownPlanItem => !item.dropped);
   const byId = new Map(shown.map((item) => [item.id, item]));

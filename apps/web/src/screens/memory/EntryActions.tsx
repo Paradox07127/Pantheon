@@ -8,7 +8,6 @@ import './entry-actions.css';
 
 export interface EntryActionsProps {
   item: MemoryRecord;
-  /** Every record with the item's key, so an archived one can name the version that replaced it. */
   versions: MemoryRecord[];
   busy?: boolean;
   onCommit: () => void;
@@ -19,7 +18,6 @@ export interface EntryActionsProps {
   onOpen: (memoryId: string) => void;
 }
 
-/** Committed versions of one key numbered from 1 by commit time. */
 export function versionNumbers(versions: MemoryRecord[]): Map<string, number> {
   return new Map(
     versions
@@ -29,7 +27,6 @@ export function versionNumbers(versions: MemoryRecord[]): Map<string, number> {
   );
 }
 
-/** The notice after the current version is retracted; `dependents` counts the entries archived with it. */
 export function retractedToast(title: string, dependents: number, undo: () => void) {
   toast({
     title: dependents

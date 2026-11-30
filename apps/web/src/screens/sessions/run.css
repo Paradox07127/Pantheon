@@ -1,5 +1,3 @@
-/* Run tab: context ring, activity sparkline, trace waterfall */
-
 .rn-unk {
   background-color: color-mix(in srgb, var(--mu) 30%, transparent);
   background-image: repeating-linear-gradient(
@@ -8,8 +6,6 @@
     transparent 2px 4.2px
   );
 }
-
-/* Context ring */
 
 .rn-ctx {
   display: inline-flex;
@@ -50,8 +46,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Activity sparkline */
-
 .rn-spk {
   display: flex;
   align-items: flex-start;
@@ -79,8 +73,6 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-
-/* Trace waterfall */
 
 .rn-hd {
   display: flex;
@@ -149,7 +141,6 @@
 .rn-turn.rn-k-run {
   overflow: hidden;
 }
-/* One stripe period wider on the left, so moving it one period keeps the bar covered. */
 .rn-turn.rn-k-run::before {
   content: '';
   position: absolute;
@@ -186,7 +177,6 @@
 .rn-span.rn-fail.rn-unk {
   background-color: color-mix(in srgb, var(--bad) 60%, transparent);
 }
-/* An idle stretch cut from the axis. */
 .rn-brk {
   position: absolute;
   top: 0;
@@ -210,7 +200,6 @@
 .rn-k-wait {
   --rn-c: var(--wait);
 }
-/* A tool call row of the trace table, under its turn. */
 .rn-call td {
   height: 22px;
   color: var(--mu);

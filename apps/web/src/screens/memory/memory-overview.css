@@ -1,4 +1,3 @@
-/* Memory overview: the project profile, the memory panel and the introduction, one under another */
 .mo-pg {
   display: flex;
   flex-direction: column;
@@ -9,12 +8,10 @@
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
 }
-/* Its own display would otherwise beat [hidden]. */
 .mo-pg[hidden] {
   display: none;
 }
 
-/* Profile: the project cell and the language cell on one row of twelve columns */
 .mo-pf {
   grid-template-columns: repeat(12, minmax(0, 1fr));
 }
@@ -60,7 +57,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-/* The summary gives way first, so its source chip stays whole. */
 .mo-pf-sum > :not(p) {
   flex: none;
 }
@@ -73,7 +69,6 @@
 .mo-pf-ref:hover {
   background: var(--st-hov);
 }
-/* `button.chip` resets the font, which drops `.mono`. */
 .chip.mo-pf-ref {
   font-family: var(--font-mono);
 }
@@ -89,7 +84,6 @@
   height: 12px;
 }
 
-/* Languages: a heading with the line count, one bar of parts and a two-column legend of shares */
 .mo-pf-ch {
   display: flex;
   align-items: center;
@@ -171,14 +165,12 @@
   background: var(--mu);
 }
 
-/* The memory drafts waiting, one card each, under the waiting counts */
 .mo-pend {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
 }
 
-/* A draft refused for space: the bytes against the budget and the largest decisions grow into the card */
 .mo-over-grow {
   display: grid;
   grid-template-rows: 1fr;

@@ -7,7 +7,6 @@ import type { Theme } from '../store';
 interface ThemeSwitchProps {
   value: Theme;
   onValueChange: (theme: Theme) => void;
-  /** Names each choice in text instead of an icon. */
   withText?: boolean;
 }
 

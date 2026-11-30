@@ -3,31 +3,22 @@ import { runStats, type RunForest, type RunNode } from './run-tree';
 
 type TraceSpan = SessionTrace['spans'][number];
 
-/** The figures strip above the runs table. */
 export interface RunFigures {
-  /** Model calls, tool calls and subagents. */
   calls: number;
-  /** null when the source does not report them. */
   failed: number | null;
-  /** Of the finished calls, ms; null without any, or when the source does not report them. */
   median: number | null;
   p95: number | null;
   tokens: number;
-  /** Ended turns that reported no tokens; tokens leaves them out. */
   unreported: number;
-  /** Cache reads over input plus cache reads; null when none were reported or nothing was read. */
   cacheHit: number | null;
-  /** Calls started in each bucket, oldest first. */
   spark: number[];
 }
 
-/** The now view's spark: calls per minute over the last ten minutes. */
 const SPARK_BUCKETS = 10;
 const SPARK_BUCKET_MS = 60_000;
 
 const CALL_KINDS = new Set<TraceSpan['kind']>(['llm', 'tool', 'subagent']);
 
-/** The value at or below which a share q of the sorted values falls. */
 const rank = (sorted: readonly number[], q: number) =>
   sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)]!;
 
@@ -42,7 +33,6 @@ function* sessionsOf(nodes: readonly RunNode[]): Generator<RunNode> {
   }
 }
 
-/** The figures of the forest's sessions from their spans. */
 export function liveFigures(
   forest: RunForest,
   spans: ReadonlyMap<string, readonly TraceSpan[]>,
@@ -57,7 +47,6 @@ export function liveFigures(
   let cacheRead: number | undefined;
   for (const node of sessionsOf(roots)) {
     const own = spans.get(node.id) ?? [];
-    // A turn's own usage, else its model calls', as the project trace totals count it.
     const reported = new Set(
       own.flatMap((span) => (span.kind === 'turn' && span.tokens ? [span.id] : [])),
     );
@@ -94,10 +83,6 @@ export function liveFigures(
   };
 }
 
-/**
- * The figures of a project trace; its durations are of tool calls only, and its failures the failed
- * tool calls of the trace stats over the same range, unknown without them.
- */
 export function rangeFigures(
   trace: Pick<ProjectTrace, 'stats' | 'buckets'>,
   counted?: Pick<ProjectTraceStats, 'failed_tool_calls'> | null,
@@ -115,10 +100,6 @@ export function rangeFigures(
   };
 }
 
-/**
- * The range figures of one session's lane: its failures are its failed spans less its failed turns,
- * and it has no spark, as the trace buckets only the whole project.
- */
 export function laneFigures(lane: ProjectTrace['lanes'][number]): RunFigures {
   const failedTurns = lane.turns.filter((turn) => turn.status === 'error').length;
   return rangeFigures(

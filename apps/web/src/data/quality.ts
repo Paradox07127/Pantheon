@@ -7,7 +7,6 @@ const isHistory = (value: unknown): boolean =>
 
 const historyParams = { limit: '100' };
 
-/** The project's newest gate runs, of its sessions and its branch landings. */
 export function useGateHistory(
   projectId: string | null,
   params: Record<string, string> = historyParams,
@@ -20,7 +19,6 @@ export function useGateHistory(
   );
 }
 
-/** One row per reviewer runtime of the project's reviews. */
 export function useReviewMetrics(projectId: string | null) {
   return useProjectQuery<ReviewMetrics[]>('project.review.metrics', projectId, Array.isArray);
 }

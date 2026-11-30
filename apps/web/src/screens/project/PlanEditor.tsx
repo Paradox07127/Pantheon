@@ -21,7 +21,6 @@ import {
   type PlanDraft,
 } from './plan-edit';
 
-/** Puts the project's plan list in edit with the draft, or back to reading for null. */
 export function setPlanDraft(projectId: string, draft: PlanDraft | null) {
   const { [projectId]: _before, ...rest } = useShell.getState().planDrafts;
   useShell.setState({ planDrafts: draft ? { ...rest, [projectId]: draft } : rest });
@@ -47,10 +46,6 @@ const editedMark = () => (
   />
 );
 
-/**
- * The plan list in edit: titles, drops, order within a milestone and new items; the edits go to
- * the main agent as one message, sent while it is idle and steered into its running turn.
- */
 export function PlanEditor({
   plan,
   projectId,
@@ -65,7 +60,6 @@ export function PlanEditor({
   const target = useBoard((s) => s.board?.sessions.find((x) => x.id === main.id));
   const busy = useShell((s) => !!s.planSending[projectId]);
   const error = useShell((s) => s.planErrors[projectId]);
-  // Additions sent to any main agent count against the cap until they are written or their turn ends.
   const sentTo = useShell((s) => s.planPending[projectId]?.sessionId);
   const recipient = useBoard((s) => s.board?.sessions.find((x) => x.id === sentTo));
   const sentAdds = useShell(
@@ -104,7 +98,6 @@ export function PlanEditor({
       setPlanError(projectId, failureText(result.error));
       return;
     }
-    // The daemon adds one to turn_count for a send and for a steer alike.
     const turn = target.turn_count + 1;
     useShell.setState((s) => {
       const before = livePending(s.planPending[projectId], plan, target);

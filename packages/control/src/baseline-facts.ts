@@ -42,7 +42,6 @@ const top = <T>(counts: Map<string, number>, limit: number, shape: (key: string,
 const increment = (counts: Map<string, number>, key: string) =>
   counts.set(key, (counts.get(key) ?? 0) + 1);
 
-// Git C-quotes paths with unusual bytes; the quoted form holds octal escapes of UTF-8 bytes.
 function unquote(value: string): string {
   if (!value.startsWith('"')) return value;
   const body = value.slice(1, -1),
@@ -73,9 +72,7 @@ function manifest(name: string, text: string) {
         'optionalDependencies',
       ])
         dependencies.push(...Object.keys((json[field] ?? {}) as object));
-    } catch {
-      /* A malformed manifest contributes nothing. */
-    }
+    } catch {}
   } else if (name === 'go.mod') {
     let block = false;
     for (const line of lines) {
@@ -93,7 +90,6 @@ function manifest(name: string, text: string) {
         scripts[target[1]!] = /^\t/.test(lines[index + 1] ?? '') ? lines[index + 1]!.trim() : '';
     });
   } else {
-    // pyproject.toml and Cargo.toml: tables ending in "scripts" or "dependencies", plus PEP 621 arrays.
     let table = '',
       array = false;
     const requirements = (value: string) => {
@@ -188,7 +184,6 @@ function textLines(text: string): number {
   return text.split('\n').length - (text === '' || text.endsWith('\n') ? 1 : 0);
 }
 
-/** The same file scan as baseline facts outside Git; Git roots count all tracked regular text files. */
 export function collectTextCounts(roots: { path: string; git: boolean }[]) {
   const languages: Record<string, string> = {
     '.ts': 'TypeScript',
@@ -268,7 +263,6 @@ function outline(text: string) {
     const item = /^\s*[-*] \[( |x|X)\] (.*)$/.exec(line);
     if (!item) return;
     const itemText = item[2]!.trim();
-    // A repeated text adds its occurrence in the file; the first keeps the hash of the text alone.
     const occurrence = increment(repeats, itemText).get(itemText)!;
     items.push({
       line: index + 1,
@@ -319,7 +313,6 @@ async function collectFolder(root: string, git: boolean, now: number): Promise<F
           output(['diff', 'HEAD', '--name-only', '-z', '--relative', '--', '.']),
         ])
       : [];
-  // Git folders list tracked and unignored files, tagged "? " when untracked; nested repositories end in a slash.
   const listed = git
     ? listing
         .split('\0')
@@ -376,7 +369,6 @@ async function collectFolder(root: string, git: boolean, now: number): Promise<F
   };
 
   const committed = new Map<string, number>();
-  // In a git folder, code composition counts tracked files only; ignored evidence and build output would swamp it.
   let tracked: Set<string> | undefined;
   if (git) {
     tracked = new Set(listed.filter((entry) => entry.tracked).map((entry) => entry.path));
@@ -429,7 +421,6 @@ async function collectFolder(root: string, git: boolean, now: number): Promise<F
       if (line.startsWith('\x1e')) time = Number(line.slice(1)) * 1000;
       else if (line && !committed.has(unquote(line))) committed.set(unquote(line), time);
     }
-    // A tracked file with uncommitted changes is as new as the file itself.
     for (const file of changed.split('\0')) committed.delete(file);
   }
 

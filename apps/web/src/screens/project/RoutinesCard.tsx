@@ -29,7 +29,6 @@ import {
 const saveRoutine = (projectId: string, routine: RoutineInput) =>
   sendProjectCommand('project.routine.save', { project_id: projectId, routine }, null);
 
-/** The form that writes a new routine or changes one. */
 export function RoutineEditor({
   routine,
   removed,
@@ -38,11 +37,8 @@ export function RoutineEditor({
   onSaved,
   onCancel,
 }: {
-  /** The routine as listed now; the draft starts from the one the form opened on. */
   routine: RoutineInput | null;
-  /** The routine being edited is no longer listed. */
   removed: boolean;
-  /** Keeps the valid routine; a failure stays in the form. */
   save: (routine: RoutineInput) => Promise<{ ok: true } | { ok: false; error: string }>;
   onBusy: (busy: boolean) => void;
   onSaved: () => void;
@@ -284,15 +280,12 @@ export function RoutineEditor({
   );
 }
 
-/** The project's timed routines: when each wakes the resident main agent and how its last run went. */
 export function RoutinesCard({ projectId }: { projectId: string }) {
   const routines = useProjectRoutines(projectId);
   const now = useNow(60_000);
-  // The routine a command is out for.
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ routine: Routine | null } | null>(null);
-  // The open form whose save is out; it cannot be closed until the save returns.
   const [saving, setSaving] = useState<{ routine: Routine | null } | null>(null);
   const [removing, setRemoving] = useState<Routine | null>(null);
   const send = async (routine: Routine, run: () => ReturnType<typeof sendProjectCommand>) => {

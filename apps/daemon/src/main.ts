@@ -2,7 +2,6 @@ import path from 'node:path';
 import os from 'node:os';
 import { parseArgs } from 'node:util';
 
-// Stack frames name the TypeScript sources; only modules loaded after this get mapped, so the rest load dynamically.
 process.setSourceMapsEnabled(true);
 const { startDaemon } = await import('./index.js');
 const { acpProfiles, claudeOneShot, FixtureAdapter, nativeRuntimes, withInstallFolders } =
@@ -50,18 +49,15 @@ const adapters = (
 if (values['allow-fixture']) adapters.push(new FixtureAdapter());
 const daemon = await startDaemon({
   directory,
-  // A data directory from the environment (tests, acceptance runs) keeps worktrees out of the real home.
   workspaceRoot: process.env.PANTHEON_DATA_DIR
     ? formerWorkspaceRoot
     : path.join(userConfigDir, 'worktrees'),
   formerWorkspaceRoots: [formerWorkspaceRoot],
   protectionPaths: {
     dataDir: directory,
-    // The desktop app's userData, whatever --data-dir says.
     desktopUserDataDir: resolveDesktopUserDataDirectory(),
     backupDir: path.join(path.dirname(directory), 'Pantheon Backups'),
     home: os.homedir(),
-    // The native environment allowlist drops CODEX_HOME, so Codex always uses this one.
     codexHome: path.join(os.homedir(), '.codex'),
   },
   adapters,
@@ -69,7 +65,6 @@ const daemon = await startDaemon({
   ...(values['allow-fixture']
     ? {}
     : {
-        // Read per summary: runtime.config.set can change the binary while the daemon runs.
         turnSummarizer: async (prompt: string, signal: AbortSignal) => ({
           ...(await claudeOneShot(
             prompt,

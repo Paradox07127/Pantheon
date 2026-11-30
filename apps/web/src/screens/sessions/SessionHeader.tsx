@@ -92,23 +92,19 @@ import { useThreadTurns } from './trace';
 import { ForkDialog, RollbackDialog } from './TurnMenu';
 import './header.css';
 
-/** Where one step of the session's plan stands. */
 export type PlanStep = 'completed' | 'in_progress' | 'pending';
 
-/** The menu entry that picks a session to show beside this one, and why it is off now. */
 export interface SplitEntry {
   open: () => void;
   reason?: string;
 }
 
-/** Whether the terminal shows, whether a command in it runs, and the switch. */
 export interface TerminalToggle {
   open: boolean;
   busy: boolean;
   onToggle: () => void;
 }
 
-// Labels are getters, so each is read in the language loaded by then.
 export const PANELS: Record<Panel, { icon: LucideIcon; label: string }> = {
   changes: {
     icon: FileDiff,
@@ -172,23 +168,15 @@ export function SessionHeader({
   session: Session | null;
   listed: WorkbenchSession | null;
   title: string;
-  /** The listed session this one was opened or forked from. */
   parent?: WorkbenchSession | null;
-  /** The steps of the session's plan; null without a plan. */
   plan?: readonly PlanStep[] | null;
-  /** The open panels. */
   panels: readonly Panel[];
-  /** The panel last opened or closed; the details shortcut toggles it. */
   recent?: Panel;
-  /** Opens or closes a panel. */
   onPanel: (tab: Panel) => void;
   overview: boolean;
-  /** Shows or hides the overview panel; absent for a session without one. */
   onOverview?: () => void;
   onDiscarded?: () => void;
-  /** Opens the picker of a session to show beside this one; absent where none can. */
   split?: SplitEntry;
-  /** The terminal under the thread and panels; absent where none can run. */
   terminal?: TerminalToggle;
 }) {
   const [editing, setEditing] = useState(false);
@@ -199,15 +187,12 @@ export function SessionHeader({
   const titleInput = useRef<HTMLInputElement>(null);
   const [discarding, setDiscarding] = useState(false);
   const discard = discardKind(session, listed);
-  // The daemon renames every session but a baseline one.
   const renamable = !!session && !session.baseline;
   const changes = listed?.changes ?? null;
-  // A session on this machine has no device mark.
   const device = listed?.device_id && listed.device_id !== 'local' ? listed.device_id : null;
   const pull = listed?.remote_pull;
   const login = listed ? turnLogin(listed) : null;
   const tabs = inspectorTabs(listed);
-  // A session in its own folder is never gated.
   const gates = useSessionGates(listed && tabs.includes('checks') ? listed.id : null).data;
   const results = gates?.last?.results ?? [];
   const passed = results.filter((result) => gateOutcome(result) === 'passed').length;
@@ -228,7 +213,6 @@ export function SessionHeader({
     (s) => s.board?.workspaces.find((w) => w.id === listed?.workspace_id) ?? null,
   );
   const facts = useFactsRead(session?.project_id ?? null).read?.facts ?? null;
-  // A session without a worktree runs in the project's first folder.
   const branch = sessionBranch(
     listed,
     listed?.workspace_id === null
@@ -239,7 +223,6 @@ export function SessionHeader({
   const current = (plan?.indexOf('in_progress') ?? -1) + 1;
   const display = useSessionDisplay();
   const sessionId = session?.id ?? listed?.id ?? null;
-  // Whether a docked interface shows; null without one.
   const docked = useAppDisplay((s) => {
     const place = sessionId && s.hosted === sessionId ? s.places[sessionId] : undefined;
     return place?.mode === 'pip' ? !place.hidden : null;
@@ -564,7 +547,6 @@ const TOGGLED: readonly Panel[] = [
   'monitor',
 ];
 
-/** Why the session lacks a panel; only changes and checks can be missing. */
 const offReason = (panel: Panel): string =>
   panel === 'changes'
     ? t({
@@ -573,7 +555,6 @@ const offReason = (panel: Panel): string =>
       })
     : t({ id: 'sessions.header.ungated', defaultMessage: 'Only a worktree session runs gates' });
 
-/** Each gate state's name. */
 export const GATE_NAME = {
   get running() {
     return t({ id: 'sessions.screen.gateRunning', defaultMessage: 'Gates running' });
@@ -595,17 +576,14 @@ export const GATE_NAME = {
   },
 };
 
-/** Gate states the counts do not tell: a run that no longer holds for the code, or one being stopped. */
 export const UNCOUNTED_GATE: ReadonlySet<string> = new Set(['stale', 'cancelled', 'cancelling']);
 
-/** The checks as a bar of passed, skipped, failed, running and not run parts, each as wide as its count. */
 export function GateSeg(props: {
   passed: number;
   failed: number;
   skipped: number;
   running: number;
   notRun?: number;
-  /** Fills the width it is given instead of 40px. */
   grow?: boolean;
 }) {
   return (
@@ -621,20 +599,16 @@ export function GateSeg(props: {
   );
 }
 
-/** Whether the session is at work or waiting on the user, as the list preview counts its time. */
 const working = (s: WorkbenchSession): boolean => s.stopping || LIVE_STATES.has(s.state);
 
-/** When the running turn started, or when the session opened if no running turn says. */
 export const runSince = (s: WorkbenchSession): number =>
   Date.parse(s.turn_started_at ?? s.created_at);
 
-/** The session's time so far; only it re-renders as the seconds pass. */
 function RunClock({ since }: { since: number }) {
   useNow(1000);
   return <span className="sh-clock">{durationText(Date.now() - since)}</span>;
 }
 
-/** The session this one was forked from or spawned by, before the title; it opens that session. */
 export function parentLink(parent: WorkbenchSession, spawned = false) {
   const title = sessionRow(parent).title;
   return (
@@ -667,7 +641,6 @@ export function parentLink(parent: WorkbenchSession, spawned = false) {
 
 type Pull = NonNullable<WorkbenchSession['remote_pull']>;
 
-/** Whether the last turn's changes are back from the device; a failed pull can be retried. */
 function RemotePull({
   sessionId,
   device,
@@ -736,7 +709,6 @@ function RemotePull({
   );
 }
 
-/** The failed or interrupted last turn beside the state glyph, its error in the tip. */
 function LastTurn({ session }: { session: WorkbenchSession }) {
   const label = lastTurnLabel(session);
   if (!label) return null;
@@ -749,7 +721,6 @@ function LastTurn({ session }: { session: WorkbenchSession }) {
   );
 }
 
-/** The session's tokens so far, running turns included, as a read-only row of the more menu. */
 function LiveTokens({ projectId, sessionId }: { projectId: string; sessionId: string }) {
   const trace = useSessionTrace(projectId, sessionId);
   if (!trace.data && trace.error)
@@ -842,7 +813,6 @@ const OPEN_ACTIONS: readonly {
   },
 ];
 
-/** The menu items that open the session's worktree while it exists, whether or not the session ended. */
 function OpenItems({
   listed,
   onError,
@@ -870,7 +840,6 @@ function OpenItems({
   );
 }
 
-/** Opens the session's worktree. */
 export function OpenMenu(props: {
   listed: WorkbenchSession | null;
   onError: (error: string | null) => void;
@@ -892,10 +861,6 @@ export function OpenMenu(props: {
   );
 }
 
-/**
- * Whether the daemon took a checkpoint before the turn: compaction and reflection turns have none,
- * nor a steer injected into a running turn, which never starts running itself.
- */
 export const checkpointed = (view: {
   turn: Pick<SessionTurn, 'kind' | 'origin'>;
   started_at: number | null;
@@ -904,20 +869,13 @@ export const checkpointed = (view: {
   view.turn.origin !== 'reflection' &&
   (view.turn.kind !== 'steer' || view.started_at !== null);
 
-/**
- * The row menu of the session, renaming in the title and discarding with the header's dialogs;
- * without them it uses its own dialogs.
- */
 export function MoreMenu(props: {
   session: WorkbenchSession;
   discardable: boolean;
-  /** Where the focus goes once the menu closes; rename moves it to the title input. */
   finalFocus?: () => HTMLElement | boolean;
   onRename?: () => void;
   onDiscard?: () => void;
-  /** The panel sheet leaves opening the worktree to the Open menu beside it. */
   place?: 'header' | 'sheet';
-  /** Read-only rows above the session's items. */
   children?: ReactNode;
   split?: SplitEntry;
 }) {
@@ -933,7 +891,6 @@ export function MoreMenu(props: {
   const sent = turns.filter(checkpointed);
   const checkpoint = sent.find((view) => view.turn.id === s.checkpoint_turn_id);
   const busy = s.stopping || ['running', 'merging', 'waiting'].includes(s.state);
-  // A running session forks from the end of its last completed turn.
   const forkBusy =
     s.stopping ||
     s.state === 'merging' ||
@@ -974,7 +931,6 @@ export function MoreMenu(props: {
   const workspace = useBoard(
     (b) => b.board?.workspaces.find((w) => w.id === s.workspace_id) ?? null,
   );
-  // The daemon pushes a pull request only from a worktree on a source branch.
   const createReason =
     (s.workspace_id === null
       ? t({ id: 'sessions.model.worktree.none', defaultMessage: 'This session has no worktree' })
@@ -1097,7 +1053,6 @@ export function MoreMenu(props: {
                         id: 'sessions.header.createPull',
                         defaultMessage: 'Create pull request',
                       }),
-                      // An empty reason turns the entry off without a note.
                       ...(createReason ? { reason: createReason } : creating ? { reason: '' } : {}),
                     },
                     () => void createPull(),

@@ -8,7 +8,6 @@ interface ShellOptions {
   timeout?: number;
 }
 
-/** The PATH printed between two markers; rc files may print before and after it. */
 export const parseShellPath = (stdout: string, marker: string): string | undefined => {
   const start = stdout.indexOf(marker);
   if (start === -1) return undefined;
@@ -18,16 +17,13 @@ export const parseShellPath = (stdout: string, marker: string): string | undefin
   return value && !value.includes('\n') ? value : undefined;
 };
 
-/** The PATH of the user's login shell, or undefined when the shell fails or does not answer in time. */
 export const captureShellPath = ({
   shell = process.env.SHELL || '/bin/zsh',
   timeout = 5000,
 }: ShellOptions = {}): Promise<string | undefined> => {
   const marker = `__PANTHEON_PATH_${randomUUID()}__`;
   const command = `printf '%s%s%s' '${marker}' "$PATH" '${marker}'`;
-  // csh and tcsh take -l only as their sole flag.
   const csh = ['csh', 'tcsh'].includes(path.basename(shell));
-  // What the rc files start shares the shell's process group.
   const group = process.platform !== 'win32';
   return new Promise((resolve) => {
     const child = spawn(shell, csh ? ['-l'] : ['-ilc', command], {
@@ -37,7 +33,6 @@ export const captureShellPath = ({
     });
     let stdout = '';
     child.stdout!.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
-    // An rc file that exits non-zero after printing still leaves a usable PATH.
     const done = () => {
       clearTimeout(timer);
       resolve(parseShellPath(stdout, marker));
@@ -55,11 +50,6 @@ export const captureShellPath = ({
   });
 };
 
-/**
- * The login shell PATH for the daemon. A cached value answers at once while a fresh capture
- * replaces it for the next start; without a cache the capture is awaited, falling back to
- * this process's PATH.
- */
 export async function shellPath(
   cacheFile: string,
   options: ShellOptions = {},

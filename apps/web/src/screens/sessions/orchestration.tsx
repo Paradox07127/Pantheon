@@ -12,7 +12,6 @@ import { elapsedText, toolDuration, type ToolItem, type ToolState } from '../../
 import { t } from '../../i18n';
 import { CALL_STATE, StateMark } from './parts';
 
-/** A Pantheon call with its own row: the action and its detail; folds out like a tool call. */
 export function OrchestrationRow(props: {
   item: ToolItem;
   state: ToolState;

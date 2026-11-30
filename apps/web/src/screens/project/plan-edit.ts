@@ -7,48 +7,34 @@ import { useShell } from '../../store';
 type Plan = NonNullable<ProjectPlanView['plan']>;
 type Item = Plan['items'][number];
 
-/** A milestone id, or '' for the items outside every milestone. */
 type GroupKey = string;
 
-/** The plan list's edits of one project, laid over the plan as it is now. */
 export interface PlanDraft {
-  /** Item id to the title typed for it. */
   titles: Record<string, string>;
-  /** Item id to whether it is to be dropped. */
   dropped: Record<string, boolean>;
-  /** The item ids of a group in the order wanted. */
   order: Record<GroupKey, string[]>;
-  /** The items to add at the end of a group. */
   added: Record<GroupKey, { key: string; title: string }[]>;
 }
 
 export const EMPTY_DRAFT: PlanDraft = { titles: {}, dropped: {}, order: {}, added: {} };
 
-/** write_plan's limits: characters in a title, items in a plan with the dropped ones. */
 export const PLAN_TITLE_MAX = 120;
 export const PLAN_ITEMS_MAX = 40;
 
-/** The items the sent edits named, for the plan as it was and the main agent's turn they went to. */
 export interface PlanPending {
-  /** planContent of the plan the edits were made on. */
   content: string;
   sessionId: string;
-  /** The turn_count the main agent has while the turn carrying the edits runs. */
   turn: number;
   items: string[];
-  /** The titles sent as new items, by the group they go to the end of. */
   added: { group: GroupKey; title: string }[];
 }
 
 interface EditRow {
   id: string;
-  /** The title in the plan now. */
   was: string;
   title: string;
   dropped: boolean;
-  /** The user accepted it and the plan keeps it, so it cannot be dropped. */
   kept: boolean;
-  /** Renamed, dropped, restored or in another place. */
   changed: boolean;
 }
 
@@ -70,20 +56,14 @@ const own = <T>(record: Record<string, T>, key: string): T | undefined =>
 
 const typedTitle = (draft: PlanDraft, item: Item) => own(draft.titles, item.id) ?? item.title;
 
-/** Whether the title typed differs from the plan's; an empty one leaves the title as it is. */
 const renamed = (draft: PlanDraft, item: Item) => {
   const title = typedTitle(draft, item).trim();
   return !!title && title !== item.title.trim();
 };
 
-/** An item the user accepted stays in the plan whatever the draft says. */
 const isDropped = (draft: PlanDraft, item: Item) =>
   item.accepted && !item.dropped ? false : (own(draft.dropped, item.id) ?? !!item.dropped);
 
-/**
- * Every milestone, then the items outside every milestone when there are any, new ones among them,
- * or no milestone; dropped items included.
- */
 export function editGroups(plan: Plan, draft: PlanDraft): EditGroup[] {
   const groups = [
     ...plan.milestones.map((m) => ({ key: m.id, title: m.title })),
@@ -123,7 +103,6 @@ export function editGroups(plan: Plan, draft: PlanDraft): EditGroup[] {
     );
 }
 
-/** The draft with the row at `from` of a group moved to `to`. */
 export function moveRow(group: EditGroup, draft: PlanDraft, from: number, to: number): PlanDraft {
   const ids = group.rows.map((row) => row.id);
   const [id] = ids.splice(from, 1);
@@ -133,7 +112,6 @@ export function moveRow(group: EditGroup, draft: PlanDraft, from: number, to: nu
 
 const quoted = (text: string) => JSON.stringify(text);
 
-/** The edits as lines of a message to the main agent, the items they change and the titles they add. */
 export function planEditLines(
   plan: Plan,
   draft: PlanDraft,
@@ -180,13 +158,11 @@ export function planEditLines(
   return { lines, items: [...items], added };
 }
 
-// Prompts to models stay in English whatever the interface language is.
 const MESSAGE_HEAD =
   "I edited your plan in the plan list. Apply these changes with write_plan, keeping every item's id and every item I accepted:";
 
 export const planEditMessage = (lines: readonly string[]) => [MESSAGE_HEAD, ...lines].join('\n');
 
-/** The plan as the main agent writes it, without the user's acceptances. */
 export const planContent = (plan: Plan): string =>
   JSON.stringify({
     milestones: plan.milestones,
@@ -204,17 +180,13 @@ export const planContent = (plan: Plan): string =>
     ),
   });
 
-/** Whether the main agent's turn carrying the edits ended. */
 export const turnEnded = (pending: PlanPending, session: Session): boolean =>
-  // A steer into the same turn adds to turn_count too, so the turn ends only once the session stops running.
   session.state !== 'running' && session.turn_count >= pending.turn;
 
-/** Whether the main agent wrote the plan since the edits went to it, or the turn carrying them ended. */
 function pendingOver(pending: PlanPending, plan: Plan, session: Session): boolean {
   return turnEnded(pending, session) || planContent(plan) !== pending.content;
 }
 
-/** The edits sent to `session`, until the main agent writes the plan or the turn carrying them ends. */
 export function livePending(
   pending: PlanPending | undefined,
   plan: Plan | null | undefined,
@@ -224,7 +196,6 @@ export function livePending(
   return pendingOver(pending, plan, session) ? undefined : pending;
 }
 
-/** Forgets each project's sent edits once their turn ended, whatever is shown; returns the stop. */
 export function watchPlanTurns(): () => void {
   return useBoard.subscribe((state) => {
     const sessions = state.board?.sessions ?? [];

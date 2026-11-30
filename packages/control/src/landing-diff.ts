@@ -17,9 +17,7 @@ import type { ControlContext } from './context.js';
 import { PATCH_BOUND, checkedSource, numstatFiles } from './source-git.js';
 import { runGit, type GitResult } from './git.js';
 
-// Lockfiles are not here: a lockfile change can change what gets installed.
 const GENERATED = [/(^|\/)dist\//, /\.min\.(js|css)$/];
-// Files where indentation or tabs carry meaning.
 const WHITESPACE_SENSITIVE = /(^|\/)((GNU)?[Mm]akefile|[^/]*\.(py|ya?ml|mk|sh|bash|zsh))$/;
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
@@ -32,7 +30,6 @@ function changed(hunk: DiffHunk, sign: '+' | '-'): string[] {
 
 function markNoise(files: LandingDiffFile[], hunks: DiffHunk[]) {
   const built = files.filter((file) => GENERATED.some((rule) => rule.test(file.path)));
-  // Committed build output that changes alone is the change itself.
   const generated = new Set(built.length < files.length ? built.map((f) => f.path) : []);
   const sides = hunks.map((hunk) => {
     const strict = WHITESPACE_SENSITIVE.test(hunk.file);
@@ -40,9 +37,7 @@ function markNoise(files: LandingDiffFile[], hunks: DiffHunk[]) {
       changed(hunk, sign).map((line) => (strict ? line : line.trim()));
     return { strict, added: lines('+'), removed: lines('-') };
   });
-  // Only indentation and blank lines: a split or joined line, or space inside one, can change what runs.
   const words = (lines: string[]) => lines.filter((line) => line !== '').join('\n');
-  // Blocks that only depart, outside generated files, by their joined lines in hunk order.
   const departing = new Map<string, number[]>();
   sides.forEach((side, index) => {
     if (side.added.length > 0 || generated.has(hunks[index]!.file)) return;
@@ -58,7 +53,6 @@ function markNoise(files: LandingDiffFile[], hunks: DiffHunk[]) {
     else if (!strict && added.length + removed.length > 0 && words(added) === words(removed))
       hunk.noise = 'whitespace';
     else if (added.length > 0 && removed.length === 0) {
-      // Pairs each arriving block with one unpaired departing block of the same lines in order.
       const from = departing.get(added.join('\n'))?.find((other) => !moving.has(other));
       if (from !== undefined && added.filter((line) => line.trim() !== '').length >= 3) {
         moving.add(from).add(index);
@@ -84,9 +78,6 @@ function diffRange(range: DiffRange): string[] {
   return ['--find-renames', range.from_sha, range.to_sha, '--'];
 }
 
-// --raw gives each file's status; -z keeps paths unquoted. Both lists come in patch order, then a
-// NUL and the patch, with no color and fixed prefixes whatever color.ui, diff.noprefix or
-// diff.mnemonicPrefix the project sets.
 const LISTING = [
   'diff',
   '--raw',
@@ -98,16 +89,12 @@ const LISTING = [
   '--dst-prefix=b/',
 ];
 
-/** The listing and the patch of a LISTING run; no patch when the output ends inside the listing. */
 function splitListing(output: Buffer): [Buffer, Buffer | undefined] {
-  // Neither list has an empty field, so their first empty one is the NUL before the patch.
   const end = output.indexOf('\0\0');
   return end === -1 ? [output, undefined] : [output.subarray(0, end + 1), output.subarray(end + 2)];
 }
 
-/** The files of a `diff --raw --numstat -z` output and the text after its listing. */
 export function listedFiles(output: string): { files: LandingDiffFile[]; patch: string } {
-  // Raw entries, then numstat entries, then a NUL and the patch.
   const tokens = output.split('\0');
   let index = 0;
   const raw: { letter: string; old_path: string | undefined; file: string }[] = [];
@@ -118,7 +105,6 @@ export function listedFiles(output: string): { files: LandingDiffFile[]; patch: 
   }
   const numstatStart = index;
   for (; /^(\d+|-)\t(\d+|-)\t/.test(tokens[index] ?? ''); index++)
-    // A rename leaves the path empty and is followed by the old and the new path.
     if (/^(\d+|-)\t(\d+|-)\t$/.test(tokens[index]!)) index += 2;
   const numstat = tokens.slice(numstatStart, index).join('\0');
   const counts = new Map(
@@ -146,10 +132,8 @@ export function listedFiles(output: string): { files: LandingDiffFile[]; patch: 
 
 const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
 
-/** A name as a patch prints it, without the C-style quoting git gives unusual paths. */
 function unquoted(name: string): string {
   if (!name.startsWith('"')) return name;
-  // Byte by byte: with core.quotePath=false the quoted name keeps raw UTF-8 beside its escapes.
   const quoted = Buffer.from(name.slice(1, -1));
   const bytes: number[] = [];
   for (let i = 0; i < quoted.length; i++) {
@@ -162,14 +146,11 @@ function unquoted(name: string): string {
   return Buffer.from(bytes).toString();
 }
 
-/** The path of a `--- a/…` or `+++ b/…` patch line, undefined for /dev/null. */
 function patchPath(line: string): string | undefined {
-  // Git ends a path containing a space with a tab.
   const name = unquoted(line.slice(4).replace(/\t$/, ''));
   return name === '/dev/null' ? undefined : name.slice(2);
 }
 
-/** A null patch is a truncated one. */
 function landingResult(range: DiffRange, listing: string, patch: string | null): LandingDiff {
   const { files } = listedFiles(listing);
   const paths = new Set(files.map((file) => file.path));
@@ -219,13 +200,8 @@ function landingResult(range: DiffRange, listing: string, patch: string | null):
   };
 }
 
-// runGit's synchronous bounds: spawnSync's output buffer and its default time limit.
 const SYNC_BOUND = { max_buffer: 64 * 1024 * 1024, timeout_ms: 120000 };
 
-/**
- * The committed change from_sha..to_sha in a project source, split into numbered hunks, read within
- * the bounds of a synchronous runGit: output past them fails the read.
- */
 export async function rangeDiffWithSyncBounds(
   ctx: ControlContext,
   principal: Principal,
@@ -277,7 +253,6 @@ export async function rangeDiffWithSyncBounds(
     };
   }
   const source = checkedSource(ctx, principal, projectId, range.source);
-  // Each part keeps the bound it had as a run of its own.
   const diff = await runGit(source, [...LISTING, ...diffRange(range)], undefined, true, {
     max_buffer: 2 * SYNC_BOUND.max_buffer + 1,
     timeout_ms: SYNC_BOUND.timeout_ms,
@@ -294,7 +269,6 @@ export async function rangeDiffWithSyncBounds(
 
 const HEAD_COMMIT = ['rev-parse', '--verify', 'HEAD^{commit}'];
 
-/** A merged session's recorded range, else the worktree whose HEAD ends the range. */
 function rangeStart(ctx: ControlContext, session: Session): DiffRange | Workspace {
   requireThat(session.workspace_id, 'invalid_state', 'Session has no worktree');
   const workspace = ctx.store.must<Workspace>('workspaces', session.workspace_id);
@@ -322,10 +296,6 @@ function rangeStart(ctx: ControlContext, session: Session): DiffRange | Workspac
   return workspace;
 }
 
-/**
- * A workbench session's committed range: its recorded merge once merged, else its base commit to
- * its worktree HEAD; heads keeps each worktree's HEAD read for one request.
- */
 export async function sessionRangeAsync(
   ctx: ControlContext,
   session: Session,
@@ -355,10 +325,6 @@ export async function sessionRangeAsync(
   return { source: start.source!, from_sha: start.base_sha!, to_sha: tip };
 }
 
-/**
- * A workbench session's goal: its title and the start of each user turn since its last landing,
- * the first and the latest four; its first turn when none is left.
- */
 export function sessionGoal(ctx: ControlContext, session: Session): string {
   const turns = ctx.store
     .list<SessionTurn>('session_turns')

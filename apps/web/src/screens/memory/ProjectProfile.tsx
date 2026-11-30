@@ -10,7 +10,6 @@ import { SourceRef } from './IntroView';
 import { languageParts } from './intro-model';
 import './memory-overview.css';
 
-/** Who the project is: its name, what it does, where it stands and what it is written in. */
 export function ProjectProfile({
   id,
   name,
@@ -24,14 +23,10 @@ export function ProjectProfile({
 }: {
   id: string;
   name: string;
-  /** null until the project has an introduction. */
   summary: string | null;
   sources: readonly string[];
-  /** The project folder the sources are relative to. */
   base?: string;
-  /** null on a detached head or before the head is read. */
   branch: string | null;
-  /** When the head was committed; null before the head is read. */
   committedAt: number | null;
   now: number;
   languages: ProjectIntro['languages'];

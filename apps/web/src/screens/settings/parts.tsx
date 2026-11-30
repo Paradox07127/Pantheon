@@ -13,15 +13,12 @@ export const saveLabel = (busy: boolean) =>
 export const noChanges = () => t({ id: 'settings.common.noChanges', defaultMessage: 'No changes' });
 export const runtimeLabel = () => t({ id: 'settings.common.runtime', defaultMessage: 'Runtime' });
 
-/** One section of the settings column: a caption, unless untitled, over a frame with an optional footer. */
 export function Section(props: {
   title?: string;
   meta?: string;
-  /** A control at the end of the header. */
   action?: ReactNode;
   footer?: ReactNode;
   children?: ReactNode;
-  /** The search index's id for the setting this section holds. */
   settingId?: string;
 }) {
   return (
@@ -53,7 +50,6 @@ export const Loading = () => (
   </div>
 );
 
-/** One setting of a group: its name and hint, then its control at the end of the row. */
 export function Row({
   label,
   hint,
@@ -61,10 +57,8 @@ export function Row({
   settingId,
 }: {
   label: string;
-  /** One sentence under the name. */
   hint?: string;
   children: ReactNode;
-  /** The search index's id for this setting. */
   settingId?: string;
 }) {
   return (

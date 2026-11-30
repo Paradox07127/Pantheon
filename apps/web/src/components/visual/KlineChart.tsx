@@ -13,7 +13,6 @@ type KlineRange = '1m' | '3m' | '1y';
 const MONTHS: Record<KlineRange, number> = { '1m': 1, '3m': 3, '1y': 12 };
 const DAY = 86_400_000;
 
-// Numbers are seconds; a date stays a business day; a date-time becomes seconds.
 const chartTime = (time: SpecTime): Time =>
   (typeof time === 'number'
     ? time
@@ -30,10 +29,8 @@ const monthsBefore = (at: number, months: number): number => {
   return date.getTime();
 };
 
-// Weeks start on Monday; day 0 of the epoch was a Thursday.
 const weekOf = (at: number): number => Math.floor((Math.floor(at / DAY) + 3) / 7);
 
-/** One entry per week, timed at its first item; `merge` folds a later item of the week into it. */
 function byWeek<T extends { time: SpecTime }>(items: T[], merge: (week: T, item: T) => void): T[] {
   const weeks: T[] = [];
   let current: number | undefined;
@@ -46,7 +43,6 @@ function byWeek<T extends { time: SpecTime }>(items: T[], merge: (week: T, item:
   return weeks;
 }
 
-/** The last one or three months as drawn, or the last year as weekly candles. */
 function inRange(spec: KlineSpec, range: KlineRange): KlineSpec {
   const last = Math.max(...spec.candles.map((candle) => timeMs(candle.time)));
   const from = monthsBefore(last, MONTHS[range]);
@@ -97,10 +93,8 @@ export function KlineChart({ spec, height }: { spec: KlineSpec; height: number }
   const box = useRef<HTMLDivElement>(null);
   const theme = useThemeTick();
   const [range, setRange] = useState<KlineRange>('3m');
-  // The candle under the crosshair, as an index into the shown candles; else the last one reads.
   const [hovered, setHovered] = useState<number | null>(null);
   const shown = useMemo(() => inRange(spec, range), [spec, range]);
-  // A range only changes what shows once the candles span more than a month.
   const ranged = useMemo(() => {
     const times = spec.candles.map((candle) => timeMs(candle.time));
     return Math.min(...times) < monthsBefore(Math.max(...times), 1);

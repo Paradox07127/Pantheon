@@ -65,7 +65,6 @@ const DISABLED = {
   skill: 'disabled_skills',
 } as const;
 
-/** Reads a `.pantheon/` file when present; unreadable JSON or a schema mismatch rejects the project. */
 export function readPantheonFile<T>(
   file: string,
   schema: { parse(value: unknown): T },
@@ -89,7 +88,6 @@ function projectDirectory(ctx: ControlContext, target: string): string {
   return resolved;
 }
 
-/** Real project roots, each listed once and disjoint from each other. */
 function projectRoots(ctx: ControlContext, targets: string[]): string[] {
   const roots: string[] = [];
   for (const target of targets) {
@@ -108,11 +106,9 @@ function projectRoots(ctx: ControlContext, targets: string[]): string[] {
 
 const execFileAsync = promisify(execFile);
 
-/** Writers work in linked worktrees, so each root becomes a git repository with a first commit made as the user. */
 async function requireGitRoots(ctx: ControlContext, roots: string[]): Promise<void> {
   const autoInit = autoGitInit(ctx.userConfigDir);
   for (const root of roots) {
-    // Two opens of one empty folder would each run init and make a first commit.
     let pending = gitRootChecks.get(root);
     if (!pending) {
       pending = requireGitRoot(root, autoInit).finally(() => gitRootChecks.delete(root));
@@ -122,12 +118,9 @@ async function requireGitRoots(ctx: ControlContext, roots: string[]): Promise<vo
   }
 }
 
-/** The root checks and first commits running now, by root. */
 const gitRootChecks = new Map<string, Promise<void>>();
 
 async function requireGitRoot(root: string, autoInit: boolean): Promise<void> {
-  // As the user from their shell: their environment (identity, global ignores) and hooks as they
-  // run them, so not userGit, whose allowlist and --literal-pathspecs change both.
   const git = (args: string[]) =>
     execFileAsync('git', args, { cwd: root, encoding: 'utf8', timeout: 120000 });
   const read = (args: string[]) => runGit(root, args, undefined, true);
@@ -136,7 +129,6 @@ async function requireGitRoot(root: string, autoInit: boolean): Promise<void> {
   if (!autoInit && (!(await gitFolderAsync(root)) || !(await hasHead())))
     throw new DomainError('git_required', `${root} is not a git repository`);
   if (!(await gitFolderAsync(root))) {
-    // A repository of its own would hide files the outer repository already tracks.
     const tracked = await read(['ls-files', '-z', '--', '.']);
     if (tracked.exit_code === 0 && tracked.stdout.length > 0)
       throw new DomainError(
@@ -161,7 +153,6 @@ async function requireGitRoot(root: string, autoInit: boolean): Promise<void> {
 const overlaps = (a: string[], b: string[]): boolean =>
   a.some((x) => b.some((y) => inside(x, y) || inside(y, x)));
 
-/** Rejects roots that equal, contain or lie inside a root of another project, removed or not. */
 function disjointFromOthers(ctx: ControlContext, roots: string[], self?: string): void {
   const other = ctx.store
     .list<Project>('projects')
@@ -173,7 +164,6 @@ function disjointFromOthers(ctx: ControlContext, roots: string[], self?: string)
   );
 }
 
-/** Project-level settings from every root's `.pantheon/` files, in root order. */
 async function rootConfig(roots: string[]) {
   const gates: NonNullable<Project['gates']> = {};
   let extensions: Project['extension_overrides'];
@@ -225,7 +215,6 @@ async function rootConfig(roots: string[]) {
 
 const union = (a: string[], b: string[]): string[] => [...new Set([...a, ...b])];
 
-/** Session defaults on available runtimes with models of their own, single_model kept only when on. */
 function checkedSessionDefaults(
   ctx: ControlContext,
   input: ProjectSettingValues['session_defaults'],
@@ -263,7 +252,6 @@ const BUILT_IN_SETTINGS: Partial<ProjectSettingValues> = {
   workflow_policy: DEFAULT_WORKFLOW_POLICY,
 };
 
-/** The project's own value of the setting; undefined when it follows the global one. */
 function ownSetting(
   ctx: ControlContext,
   project: Project,
@@ -274,7 +262,6 @@ function ownSetting(
   return Object.keys(own).length ? (own as ProjectSettingValues['workflow_policy']) : undefined;
 }
 
-/** Each setting's global value and built-in default, and the projects that set their own. */
 export function projectDefaultsRead(ctx: ControlContext): ProjectDefaultsRead {
   const defaults = projectDefaults(ctx.userConfigDir),
     projects = ctx.store
@@ -303,7 +290,6 @@ export function projectDefaultsRead(ctx: ControlContext): ProjectDefaultsRead {
   };
 }
 
-/** An idle conversation's process is not active work; it closes on demand. */
 function liveSession(ctx: ControlContext, session: Session): boolean {
   if (ctx.idleConversations.has(session.id)) return false;
   return (
@@ -363,7 +349,6 @@ const sameRoots = (ctx: ControlContext, roots: string[]): Project | undefined =>
     .list<Project>('projects')
     .find((x) => x.roots.length === roots.length && x.roots.every((r) => roots.includes(r)));
 
-/** Restores or returns the project on these roots, or records a new one with the roots' config. */
 function openProject(
   ctx: ControlContext,
   p: Principal,
@@ -381,7 +366,6 @@ function openProject(
   }
   if (existing) return existing;
   disjointFromOthers(ctx, roots);
-  // The project seen before git ran no longer has these roots.
   requireThat(config, 'conflict', 'Projects changed while this one opened; open it again');
   const project: Project = {
     id: id(),
@@ -394,7 +378,6 @@ function openProject(
   };
   ctx.store.insert('projects', project);
   const { env, ...payload } = project;
-  // Environment values stay out of the event log.
   ctx.store.event(
     'project.opened',
     project,
@@ -424,7 +407,6 @@ function gateTarget(ctx: ControlContext, p: Principal, c: Command) {
   return { project, root, commands, protected_paths };
 }
 
-/** Sets one root's gate; gitRoots holds the project roots read as git folders before the transaction. */
 export function setProjectGate(
   ctx: ControlContext,
   p: Principal,
@@ -435,7 +417,6 @@ export function setProjectGate(
   return writeProjectGate(ctx, project, root, commands, gitRoots, c.command_id, protected_paths);
 }
 
-/** Writes one root's gate, and its protected paths when given; gitRoots as for setProjectGate. */
 function writeProjectGate(
   ctx: ControlContext,
   project: Project,
@@ -476,7 +457,6 @@ function writeProjectGate(
   return next;
 }
 
-/** Sets the project's worktree preparation, refusing a copy path outside a root. */
 export function setProjectWorktree(
   ctx: ControlContext,
   project: Project,
@@ -503,9 +483,7 @@ function environmentTarget(ctx: ControlContext, p: Principal, c: Command) {
   return { input, project };
 }
 
-/** Refuses folder changes that would strand a session's work or overlap another project. */
 function checkEnvironmentRoots(ctx: ControlContext, project: Project, roots: string[]): void {
-  // A session's work lands in the folder its worktree came from, with that folder's gate.
   const held = ctx.store.list<Session>('sessions').flatMap((session) => {
     if (session.project_id !== project.id || !session.workspace_id || session.outcome) return [];
     const source = ctx.store.get<Workspace>('workspaces', session.workspace_id)?.source;
@@ -560,12 +538,10 @@ function setEnvironment(ctx: ControlContext, p: Principal, c: Command, roots: st
     { name: input.name, roots, env_keys: Object.keys(input.env) },
     c.command_id,
   );
-  // An idle process keeps the environment and folders it started with.
   releaseIdleConversations(ctx, project.id);
   return next;
 }
 
-/** Their git runs before the transaction; the checks ahead of it still throw synchronously. */
 export const projectPreparers: Preparers = {
   'project.open': (ctx, p, c) => {
     requireThat(p.role === 'user', 'permission_denied', 'Only user can authorize a project');

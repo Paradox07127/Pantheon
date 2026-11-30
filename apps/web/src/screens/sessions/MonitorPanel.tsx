@@ -22,7 +22,6 @@ const STATE: Record<SessionTask['state'], ToolState> = {
   stopped: 'none',
 };
 
-// Names are getters, so each is read in the language loaded by then.
 const KIND: Record<SessionTask['kind'], { icon?: LucideIcon; name: string }> = {
   agent: {
     icon: Bot,
@@ -49,12 +48,10 @@ const KIND: Record<SessionTask['kind'], { icon?: LucideIcon; name: string }> = {
   },
 };
 
-/** The session's agent and background tasks, the running ones first. */
 export function MonitorPanel({ sessionId }: { sessionId: string }) {
   const read = useSessionTasks(sessionId);
   const runtime = useBoard((s) => s.board?.sessions.find((k) => k.id === sessionId)?.runtime ?? '');
   const now = useNow();
-  // Finished tasks the user cleared from view; tasks that finish later still show.
   const [cleared, setCleared] = useState<ReadonlySet<string>>(new Set());
   const tasks = read.data?.tasks ?? NO_TASKS;
   const running = tasks.filter((task) => task.state === 'running');

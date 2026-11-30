@@ -35,13 +35,10 @@ const INSTALL_GUIDES: Readonly<Record<string, string>> = {
 
 interface WelcomeProps {
   onOpenFolder: () => void;
-  /** The first project the import opened, once every checked folder opened. */
   onOpened: (projectId: string) => void;
-  /** True while an import runs or its failures are shown. */
   onHold: (held: boolean) => void;
 }
 
-/** What the projects screen shows with no project: the runtimes and the folders found in their history. */
 export function Welcome({ onOpenFolder, onOpened, onHold }: WelcomeProps) {
   const candidates = useImportCandidates();
   const now = useNow(30_000);
@@ -218,7 +215,6 @@ function RuntimeRows() {
         <Skeleton className="wel-sk" />
       </div>
     );
-  // A runtime with an install guide shows while it is missing, so the guide can be reached.
   const shown = offeredRuntimes(read, Object.keys(INSTALL_GUIDES));
   const statuses = read.statuses
     .filter((s) => shown.includes(s.runtime))
@@ -253,7 +249,6 @@ function RuntimeRows() {
   );
 }
 
-/** Its version, then its account when usable, else why not; a logged-out runtime gets its login, a missing one its install guide. */
 function runtimeState(
   status: RuntimeStatus,
   onLogin: (runtime: (typeof LOGINS)[number]) => void,

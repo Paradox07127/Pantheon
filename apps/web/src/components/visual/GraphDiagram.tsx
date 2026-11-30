@@ -76,11 +76,8 @@ import './graph-diagram.css';
 
 export type { GraphSpec } from './graph-layout';
 
-// A tall graph grows its card to this, then pans.
 const MAX_HEIGHT = 1200;
-// A growing card picks the graph's direction for a box this high.
 const CHOICE_HEIGHT = 640;
-/** The legend row's height under the plot. */
 const LEGEND = 28;
 const CORNER = 6;
 const HEAD = 6;
@@ -88,7 +85,6 @@ const HEAD = 6;
 const KINDS: readonly NodeKind[] = ['client', 'service', 'store', 'queue', 'external', 'policy'];
 const STYLES: readonly EdgeStyle[] = ['main', 'async', 'data', 'return'];
 
-// The kind colours of graph-diagram.css, for the map's node shapes.
 const KIND_TONE: Record<NodeKind, string> = {
   client: 'var(--series-1)',
   service: 'var(--series-2)',
@@ -153,7 +149,6 @@ const ICON: Record<GraphIcon, ComponentType<LucideProps>> = {
 const COLORS: readonly GraphColor[] = ['blue', 'teal', 'orange', 'violet', 'gray', 'green'];
 const STATUSES: readonly GraphStatus[] = ['waiting', 'running', 'done', 'failed', 'blocked'];
 
-// The colour and status tones of graph-diagram.css, for the map's node shapes.
 const COLOR_TONE = Object.fromEntries(
   COLORS.map((color, i) => [color, `var(--series-${i + 1})`]),
 ) as Record<GraphColor, string>;
@@ -165,7 +160,6 @@ const STATUS_TONE: Record<GraphStatus, string> = {
   blocked: 'var(--bad)',
 };
 
-/** A node's tone: its status's, else its colour's, else its kind's. */
 const toneOf = (node: LaidNode): string | undefined =>
   node.status
     ? STATUS_TONE[node.status]
@@ -173,11 +167,9 @@ const toneOf = (node: LaidNode): string | undefined =>
       ? COLOR_TONE[node.color]
       : node.kind && KIND_TONE[node.kind];
 
-/** The icon drawn for a node: the one it names, else its kind's. */
 const iconOf = (node: { icon?: GraphIcon; kind?: NodeKind }) =>
   node.icon ? ICON[node.icon] : node.kind && KIND_ICON[node.kind];
 
-// Getters, so each name is read in the language loaded by then.
 const KIND_NAME: Record<NodeKind, string> = {
   get client() {
     return t({ id: 'visual.graph.kind.client', defaultMessage: 'Client' });
@@ -232,7 +224,6 @@ const STATUS_NAME: Record<GraphStatus, string> = {
   },
 };
 
-/** A status's dot; each status has a shape of its own besides its colour. */
 function StatusDot({ status, className }: { status: GraphStatus; className: string }) {
   return (
     <svg className={className} data-status={status} viewBox="0 0 8 8" aria-hidden="true">
@@ -245,10 +236,6 @@ function StatusDot({ status, className }: { status: GraphStatus; className: stri
   );
 }
 
-/**
- * Counts of the node kinds, the colours given a meaning, the statuses and the edge styles the spec
- * uses, in legend order.
- */
 function legendItems(spec: GraphSpec) {
   const count = <T,>(
     values: readonly T[],
@@ -270,7 +257,6 @@ function legendItems(spec: GraphSpec) {
   return { kinds, colors, statuses, styles, shown };
 }
 
-/** A node's accessible name: its label, then its kind and its status in words. */
 function nodeName(node: LaidNode): string {
   const named = node.kind
     ? t(
@@ -286,7 +272,6 @@ function nodeName(node: LaidNode): string {
     : named;
 }
 
-/** Hover focus: the hovered node's edges stand out, nodes off them dim. */
 type Focus = 'on' | 'dim' | undefined;
 
 type CardData = { node: LaidNode; focus: Focus };
@@ -295,11 +280,9 @@ type RouteData = {
   edge: GraphLayout['edges'][number];
   focus: Focus;
   tone?: NodeKind;
-  /** Draws the head at its end, which the edges joined in a trunk share. */
   head: boolean;
 };
 
-/** An orthogonal route with each bend rounded; the ends move back by `cut` for their heads. */
 function routePath(points: Point[], cut: { start: number; end: number }): string {
   if (points.length < 2) return '';
   const at = points.map((p) => ({ ...p }));
@@ -336,7 +319,6 @@ function routePath(points: Point[], cut: { start: number; end: number }): string
   return `${d}L${last.x} ${last.y}`;
 }
 
-/** A head with its tip on `tip`, pointing away from `from`. */
 function headPath(tip: Point, from: Point): string {
   const length = Math.hypot(tip.x - from.x, tip.y - from.y) || 1;
   const [ux, uy] = [(tip.x - from.x) / length, (tip.y - from.y) / length];
@@ -384,9 +366,7 @@ function Route({ data }: EdgeProps<Edge<RouteData>>) {
   );
 }
 
-/** Node and edge components, made once the flow library has loaded. */
 function flowTypes(flow: typeof import('@xyflow/react')) {
-  // The flow attaches an edge only to a node with handles; edges are drawn along their routes.
   const ends = (
     <>
       <flow.Handle type="target" position={flow.Position.Left} isConnectable={false} />
@@ -395,7 +375,6 @@ function flowTypes(flow: typeof import('@xyflow/react')) {
   );
   function Card({ data: { node, focus }, selected }: NodeProps<Node<CardData>>) {
     const Icon = !node.shape && iconOf(node);
-    // A start or end dot has no text; its label names it.
     const dot = node.shape === 'start' || node.shape === 'end';
     const { width: w, height: h } = node;
     return (
@@ -442,7 +421,6 @@ function flowTypes(flow: typeof import('@xyflow/react')) {
   return { nodeTypes: { card: Card, group: GroupBox }, edgeTypes: { route: Route } };
 }
 
-/** The node's kind, sublabel, group, edges in and out and sources, for the inspector. */
 export function GraphNodeInfo({ spec, id }: { spec: GraphSpec; id: string }) {
   const node = spec.nodes.find((n) => n.id === id);
   if (!node) return null;
@@ -536,7 +514,6 @@ interface Laid {
   dots: import('@xyflow/react').BackgroundVariant;
   types: ReturnType<typeof flowTypes>;
   layout: GraphLayout;
-  /** The plot's width in px when the graph was laid out. */
   room: number;
 }
 
@@ -551,15 +528,10 @@ export function GraphDiagram({
 }: {
   spec: GraphSpec;
   height: number;
-  /** The picked node; null when the caller holds the choice and none is picked. */
   selected?: string | null;
-  /** Grows past the height to the graph at the zoom that fits its width, up to `MAX_HEIGHT`. */
   grows?: boolean;
-  /** Draws at full size and pans, as the Enlarge dialog does. */
   full?: boolean;
-  /** A node was picked, or `undefined` once it is let go. */
   onSelect?: (id: string | undefined) => void;
-  /** The legend's names of edge styles that mean something else here. */
   styleNames?: Partial<Record<EdgeStyle, string>>;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -608,14 +580,11 @@ export function GraphDiagram({
           Math.max(height, MAX_HEIGHT),
         )
       : height;
-  // A pixel of slack, so a card grown to the drawing does not count as cutting it.
   const over = (size: number, room: number) => size > room - PAD * 2 + 1;
-  // Centred where it fits; where it does not, the view opens at its start and the graph pans.
   const start = (size: number, room: number) => (over(size, room) ? PAD : (room - size) / 2);
   const drawing = { x: (laid?.layout.width ?? 0) * zoom, y: (laid?.layout.height ?? 0) * zoom };
   const plot = { x: laid?.room ?? 0, y: shown - below };
   const viewport = { x: start(drawing.x, plot.x), y: start(drawing.y, plot.y), zoom };
-  // A map shows the whole and the view while the graph pans.
   const overflows = !!laid && (over(drawing.x, plot.x) || over(drawing.y, plot.y));
   const chosen = selected === null ? undefined : (selected ?? picked);
   const pick = (id: string | undefined) => {
@@ -645,7 +614,6 @@ export function GraphDiagram({
           ? 'on'
           : 'dim'
         : undefined;
-  // Edges joined in a trunk end on one point from one side; one of them, a lit one first, draws it.
   const tip = (edge: GraphLayout['edges'][number]) => {
     const [p, q] = edge.points.slice(-2) as [Point, Point];
     const way = `${Math.sign(Math.round(q.x - p.x))},${Math.sign(Math.round(q.y - p.y))}`;
@@ -665,7 +633,6 @@ export function GraphDiagram({
           position: { x: group.x, y: group.y },
           width: group.width,
           height: group.height,
-          // Behind the edges, an inner group over its outer one.
           zIndex: group.depth - 100,
           selectable: false,
           focusable: false,
@@ -685,7 +652,6 @@ export function GraphDiagram({
       ]
     : [];
   const groupNames = new Map(laid?.layout.groups.map((group) => [group.id, group.label]));
-  // An end that is no node is a group.
   const end = (id: string) => (names.has(id) ? id : `group:${id}`);
   const edges: Edge[] = laid
     ? laid.layout.edges.map((edge): Edge<RouteData> => {
@@ -698,7 +664,6 @@ export function GraphDiagram({
           source: end(edge.from),
           target: end(edge.to),
           type: 'route',
-          // A lit route draws over the others, its part in a trunk too.
           ...(focus === 'on' && { zIndex: 1 }),
           data: {
             edge,
@@ -761,7 +726,6 @@ export function GraphDiagram({
             onEdgeMouseLeave={() => setLit(null)}
             edgesFocusable={false}
             deleteKeyCode={null}
-            // A plain wheel keeps scrolling the page; pinch or the modifier key with the wheel zooms.
             zoomOnScroll={false}
             preventScrolling={false}
             proOptions={{ hideAttribution: true }}

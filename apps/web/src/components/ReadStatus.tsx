@@ -5,7 +5,6 @@ import { t } from '../i18n';
 import { dayText } from '../lib/time-text';
 import './read-status.css';
 
-/** Freshness of an observation kept visible while its source is unavailable. */
 export function ReadStatus({
   label,
   stale,
@@ -23,7 +22,6 @@ export function ReadStatus({
   error?: string | null;
   readAt?: number | null;
   reload: () => void;
-  /** Another status on the page says the connection is down; this one then names only failures. */
   inner?: boolean;
 }) {
   if (!stale && !error) return null;
@@ -52,7 +50,6 @@ export function ReadStatus({
   );
 }
 
-/** Data kept on screen; while disconnected, when it was read and a way to connect again. */
 function KeptStatus({
   label,
   loading,
@@ -115,7 +112,6 @@ function KeptStatus({
   );
 }
 
-/** A page's status from the project's head read, for pages with no read of their own above all. */
 export function ProjectReadStatus({ label, projectId }: { label: string; projectId: string }) {
   const head = useProjectHead(projectId);
   const live = useBoard((s) => s.status.state === 'live');

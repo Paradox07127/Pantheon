@@ -10,10 +10,8 @@ import { CALL_STATE, StateMark } from './items';
 import './thread.css';
 import './task-row.css';
 
-/** One task an agent runs: runtime, type, name, title, state and time; it folds out what the task did. */
 export function TaskRow(props: {
   runtime: string;
-  /** The agent type the runtime reported; without one the row draws `icon`. */
   type: string | null;
   icon?: LucideIcon;
   name: string;
@@ -21,7 +19,6 @@ export function TaskRow(props: {
   state: ToolState;
   elapsed: string;
   usage?: { tokens: number; tool_uses: number };
-  /** The task's last tool or its summary. */
   detail?: string;
   open: boolean;
   children?: ReactNode;

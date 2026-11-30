@@ -35,7 +35,6 @@ export type LandingProgress = NonNullable<NonNullable<Session['merge']>['landing
 
 export const segments = (target: string) =>
   target.split('/').filter((segment) => segment && segment !== '.');
-/** True when one path equals the other or contains it, compared by path segment. */
 export function overlaps(a: string, b: string): boolean {
   const left = segments(a),
     right = segments(b);
@@ -44,7 +43,6 @@ export function overlaps(a: string, b: string): boolean {
     .every((segment, index) => segment === right[index]);
 }
 
-/** What a landing belongs to; its key names the landing lease, refs and gate processes. */
 export interface LandingOwner {
   key: string;
   projectId: string;
@@ -54,19 +52,13 @@ export interface LandingOwner {
     payload: Record<string, unknown>,
   ): void;
   session_id?: string;
-  /** The progress an earlier run of this landing saved, and where this run saves its own. */
   progress?: { saved?: LandingProgress; save(progress: LandingProgress): void };
-  /** A workflow approval may hold a gated candidate before the source moves. */
   beforeLand?(): boolean;
-  /** The user let this landing change the paths that protect the gate. */
   allowGateChange?: boolean;
-  /** Protected files the user let an earlier landing change, by path to blob id; changing exactly these needs no new leave. */
   allowedGateFiles?: Record<string, string>;
-  /** A commit of the candidate that already landed squashed; a rebase replays only the commits after it. */
   squashedTip?: string;
 }
 
-/** The argv of the gate commands, as a landing saves and compares them. */
 export const gateArgv = (commands: GateCommands | undefined) =>
   JSON.stringify(
     commands?.map((command) =>
@@ -74,7 +66,6 @@ export const gateArgv = (commands: GateCommands | undefined) =>
     ) ?? [],
   );
 
-/** What a saved gate result holds for: the argv and time limits, and a digest of the env and runner. */
 const gateKey = (ctx: ControlContext, projectId: string, commands: GateCommands | undefined) =>
   JSON.stringify({
     argv: gateArgv(commands),
@@ -85,12 +76,10 @@ const gateKey = (ctx: ControlContext, projectId: string, commands: GateCommands 
     }),
   });
 
-/** The enabled gate commands of one project root. */
 export function projectGateCommands(project: Project, root: string): GateCommands | undefined {
   return project.gates?.[root]?.filter((command) => command.enabled !== false);
 }
 
-/** The gate of the project folder a clone delivers into. */
 export function gateCommands(
   ctx: ControlContext,
   project: Project,
@@ -101,22 +90,17 @@ export function gateCommands(
   return folder ? projectGateCommands(project, folder) : undefined;
 }
 
-/** A run that timed out, could not start or was killed by a signal failed because of the machine. */
 function failureClass(result: ValidationResult): GateFailureClass | undefined {
   if (result.timedOut || (result.exit_code === null && result.error) || result.signal)
     return 'environment';
   return result.exit_code === 0 ? undefined : 'code';
 }
 
-/** Who runs a gate command. */
 type GateRunner = Pick<LandingOwner, 'projectId' | 'cancelled'>;
 
-// The most gate commands one daemon runs at once, across all sources and kinds of check.
 const GATE_SLOTS = 2;
-/** Each daemon's gate commands in a slot, and the waiters a freed slot passes to in arrival order. */
 const gateSlots = new WeakMap<ControlContext, { running: number; waiting: (() => void)[] }>();
 
-/** Runs `run` in a gate slot; undefined when the daemon closed or the run was cancelled first. */
 async function inGateSlot<T>(
   ctx: ControlContext,
   cancelled: () => boolean,
@@ -125,7 +109,6 @@ async function inGateSlot<T>(
   let slots = gateSlots.get(ctx);
   if (!slots) gateSlots.set(ctx, (slots = { running: 0, waiting: [] }));
   const held = slots;
-  // A freed slot passes straight to the first waiter, so a free slot means nobody waits.
   if (held.running < GATE_SLOTS) held.running++;
   else {
     const granted = await new Promise<boolean>((resolve) => {
@@ -152,7 +135,6 @@ async function inGateSlot<T>(
   }
 }
 
-/** The command's result; undefined when it was stopped while it waited for a gate slot. */
 async function runGateCommand(
   ctx: ControlContext,
   owner: GateRunner,
@@ -161,18 +143,15 @@ async function runGateCommand(
   candidate: string,
 ): Promise<NonNullable<LandingItem['gate_results']>[number] | undefined> {
   const result = await inGateSlot(ctx, owner.cancelled, () => {
-    // Read once the slot is held: the user can change the project while the command waits.
     const project = ctx.store.must<Project>('projects', owner.projectId);
     return runValidationCommand({
       ctx,
       key,
       argv: command.argv,
       cwd: candidate,
-      // The environment a session the user opened gets, outside any Pantheon sandbox.
       env: {
         ...project.env,
         ...nativeEnvironment(inheritedEnvAllowlist(project)),
-        // Gates verify a candidate without installing.
         pnpm_config_verify_deps_before_run: 'false',
       },
       timeoutMs: command.timeout_ms ?? 1200000,
@@ -209,10 +188,8 @@ async function runGateCommand(
 export const gateFailed = (result: NonNullable<LandingItem['gate_results']>[number]): boolean =>
   result.state !== 'skipped' && (result.exit_code !== 0 || result.timed_out);
 
-/** The newest merge of each source repository; the next one starts after it. */
 const sourceMerges = new WeakMap<ControlContext, Map<string, Promise<void>>>();
 
-/** Runs `run` after the newest landing of the same source repository ends. */
 export function afterSourceLandings(
   ctx: ControlContext,
   source: string,
@@ -220,7 +197,6 @@ export function afterSourceLandings(
 ): Promise<void> {
   let queue = sourceMerges.get(ctx);
   if (!queue) sourceMerges.set(ctx, (queue = new Map()));
-  // Two landings that read the same source HEAD would race its ref update.
   const completion: Promise<void> = (queue.get(source) ?? Promise.resolve())
     .catch(() => {})
     .then(() => run())
@@ -235,7 +211,6 @@ export function afterSourceLandings(
   return completion;
 }
 
-/** A landing step throws git's first error line and reads its trimmed output. */
 const STEP: GitCall = { failure: (result) => new Error(gitFailure(result)), trim: true };
 
 export function gitOperationInProgress(gitDir: string) {
@@ -247,7 +222,6 @@ export function gitOperationInProgress(gitDir: string) {
     ['REVERT_HEAD', 'revert'],
   ] as const)
     if (existsSync(path.join(gitDir, marker))) return operation;
-  // Committing a resolved step removes its HEAD marker before the sequencer continues.
   const todo = path.join(gitDir, 'sequencer', 'todo');
   if (existsSync(todo)) {
     const [command] = readFileSync(todo, 'utf8').split(' ', 1);
@@ -256,10 +230,8 @@ export function gitOperationInProgress(gitDir: string) {
   }
 }
 
-/** Agent configuration a session cannot write in its worktree, as protection.ts lists it. */
 export const AGENT_CONFIGURATION = ['.claude', '.codex', '.mcp.json'];
 
-/** Paths the candidate adds, changes, deletes or renames since it forked from parent. */
 async function changedPaths(cwd: string, parent: string, candidate: string): Promise<string[]> {
   const fields = (
     await git(
@@ -273,7 +245,6 @@ async function changedPaths(cwd: string, parent: string, candidate: string): Pro
   for (let index = 0; index < fields.length;) {
     const status = fields[index++];
     if (!status) continue;
-    // A rename or copy names its old path, then its new one.
     const count = /^[RC]/.test(status) ? 2 : 1;
     paths.push(...fields.slice(index, index + count));
     index += count;
@@ -281,10 +252,6 @@ async function changedPaths(cwd: string, parent: string, candidate: string): Pro
   return [...new Set(paths)];
 }
 
-/**
- * Tracked paths of the candidate that differ from commit. A fresh index from the commit keeps
- * index flags such as skip-worktree that a command set from hiding them.
- */
 async function changedTracked(candidate: string, commit: string, index: string): Promise<string> {
   const run = async (args: string[]) => {
     const result = await runGit(candidate, args, undefined, true, {
@@ -297,7 +264,6 @@ async function changedTracked(candidate: string, commit: string, index: string):
   return run(['status', '--porcelain=v1', '--untracked-files=no']);
 }
 
-/** The repository files the gate argv names, reading each argument's words as a script's, that one of commits holds. */
 export async function gateFiles(
   cwd: string,
   commits: string[],
@@ -307,7 +273,6 @@ export async function gateFiles(
     (commands ?? [])
       .flatMap((command) => command.argv)
       .flatMap((argument) => [
-        // Unstripped, as the gate passes it without a shell: a file name may hold spaces or quotes.
         argument,
         ...argument
           .split(/\s+/)
@@ -338,7 +303,6 @@ export async function gateFiles(
   ];
 }
 
-/** Of changed, the files a landing takes only with the user's leave: those the gate names and the root's protected paths. */
 export async function changedGateFiles(
   project: Project,
   source: string,
@@ -354,11 +318,9 @@ export async function changedGateFiles(
   );
 }
 
-/** True when the path is the entry, lies below it, or matches it as a glob. */
 export const inScope = (file: string, entry: string): boolean =>
   within(file, entry) || path.posix.matchesGlob(file, entry);
 
-/** The mode and blob id of each file at commit; '' for a file the commit does not hold. */
 async function blobIds(
   cwd: string,
   commit: string,
@@ -374,29 +336,22 @@ async function blobIds(
   for (const entry of listed.split('\0').filter(Boolean)) {
     const tab = entry.indexOf('\t');
     const [mode, , id] = entry.slice(0, tab).split(' ');
-    // The mode counts: a script made executable runs differently with the same contents.
     ids[entry.slice(tab + 1)] = `${mode} ${id}`;
   }
   return ids;
 }
 
-/** True when allowed holds exactly the files of blobs, each at the same blob id. */
 const sameBlobs = (blobs: Record<string, string>, allowed: Record<string, string> | undefined) =>
   !!allowed &&
   Object.keys(allowed).length === Object.keys(blobs).length &&
   Object.entries(blobs).every(([file, id]) => allowed[file] === id);
 
-/** True when the path equals the scope entry or lies below it, compared by path segment. */
 function within(file: string, entry: string): boolean {
   const inner = segments(file),
     outer = segments(entry);
   return outer.length <= inner.length && outer.every((segment, index) => segment === inner[index]);
 }
 
-/**
- * The source's git directories, pinned so a commondir written there later cannot point landing's
- * git at configuration a session wrote; undefined when the source already has one git never makes.
- */
 async function sourceGitEnv(source: string): Promise<NodeJS.ProcessEnv | undefined> {
   const located = await runGit(
     source,
@@ -413,18 +368,14 @@ async function sourceGitEnv(source: string): Promise<NodeJS.ProcessEnv | undefin
     GIT_DIR: gitDir,
     GIT_COMMON_DIR: commonDir,
     GIT_WORK_TREE: workTree,
-    // Only local transport, so no rewritten URL reaches ssh or a helper command.
     GIT_ALLOW_PROTOCOL: 'file',
   };
 }
 
-/** The user's own identity for the source, read with their normal git configuration. */
 export async function sourceCommitter(
   source: string,
 ): Promise<{ name: string; email: string } | undefined> {
   const read = (key: string) =>
-    // The user's whole environment: identity can come from GIT_CONFIG_GLOBAL or XDG_CONFIG_HOME,
-    // which userGit's allowlist drops.
     promisify(execFile)('git', ['config', '--get', key], { cwd: source, timeout: 120000 }).then(
       ({ stdout }) => stdout.trim(),
       () => '',
@@ -433,15 +384,12 @@ export async function sourceCommitter(
   return name && email ? { name, email } : undefined;
 }
 
-/** A new directory for one gate run's clone and index. */
 export async function gateTemporary(ctx: ControlContext): Promise<string> {
-  // Candidate tests may create managed workspaces, which refuse temporary directories.
   const gates = ctx.workspaceRoot ? path.join(ctx.workspaceRoot, '.gates') : os.tmpdir();
   await mkdir(gates, { recursive: true, mode: 0o700 });
   return mkdtemp(path.join(gates, 'pantheon-gate-'));
 }
 
-/** A clone of repository at commit with the dependency folders of source; undefined when stopped. */
 async function cloneCandidate(
   ctx: ControlContext,
   key: string,
@@ -454,7 +402,6 @@ async function cloneCandidate(
   const candidate = path.join(temporary, 'repository');
   const clone = () =>
     git(temporary, ['clone', '--no-hardlinks', '--quiet', '--', repository, candidate], {}, STEP);
-  // A local clone copies object files one by one; a temporary one another git writes meanwhile can vanish first.
   await clone().catch(async (error: Error) => {
     if (!error.message.includes('failed to copy file')) throw error;
     await rm(candidate, { recursive: true, force: true });
@@ -466,7 +413,6 @@ async function cloneCandidate(
     : undefined;
 }
 
-/** Runs one command on the candidate, failed when it changed tracked files; undefined when stopped. */
 async function runChecked(
   ctx: ControlContext,
   owner: GateRunner,
@@ -478,7 +424,6 @@ async function runChecked(
 ) {
   const result = await runGateCommand(ctx, owner, key, command, candidate);
   if (!result || ctx.closing || owner.cancelled()) return;
-  // Later commands would check another tree than the commit that lands.
   const changed = await changedTracked(candidate, commit, path.join(temporary, 'index'));
   if (changed)
     Object.assign(result, {
@@ -495,7 +440,6 @@ async function runChecked(
 }
 export { runChecked as runCandidateCommand };
 
-/** Runs the gate on commit in a fresh clone of the workspace; undefined when it stopped early. */
 export async function checkGates(
   ctx: ControlContext,
   owner: LandingOwner,
@@ -536,7 +480,6 @@ export async function checkGates(
       runChecked(ctx, owner, key, command, candidate, commit, temporary);
     for (const [index, command] of commands.entries()) {
       if (ctx.closing || owner.cancelled()) return;
-      // A fresh clone lacks the ignored outputs of earlier steps, so only the worktree carries them.
       const kept = inSession ? previous[index] : undefined;
       if (kept && (kept.state === 'skipped' || (kept.exit_code === 0 && !kept.timed_out))) {
         results.push({ ...kept, carried: true });
@@ -548,7 +491,6 @@ export async function checkGates(
         continue;
       }
       let result = await run(command);
-      // A failure of the machine may not repeat, so the same candidate runs the command once more.
       if (
         result?.failure_class === 'environment' ||
         (result?.state === 'failed' && policy.gate_on_fail === 'retry')
@@ -582,14 +524,12 @@ export async function checkGates(
       recordGateSignals(ctx, owner.projectId, `session:${session.id}`, commit, results);
     });
   else owner.event('gate_checked', checked);
-  // A status read from before the session's last commit would show this result as stale.
   forgetWorktreeReads(workspace.id);
   return results;
 }
 
 type GateResults = NonNullable<LandingItem['gate_results']>;
 
-/** The results of the session's newest gate check on the commit. */
 export function sessionGateResults(
   ctx: ControlContext,
   projectId: string,
@@ -604,7 +544,6 @@ export function sessionGateResults(
   return row?.results ? (JSON.parse(row.results) as GateResults) : undefined;
 }
 
-/** The results the run of this landing before a restart saved for the candidate it gated. */
 function savedGateResults(
   ctx: ControlContext,
   owner: LandingOwner,
@@ -621,7 +560,6 @@ function savedGateResults(
   return row?.results ? (JSON.parse(row.results) as GateResults) : undefined;
 }
 
-/** The path with its links resolved; as given once it is gone. */
 function realRoot(root: string): string {
   try {
     return realpathSync(root);
@@ -630,16 +568,10 @@ function realRoot(root: string): string {
   }
 }
 
-/** A gate's result as a landing records it for the landings after it. */
 type BaselineResult = Pick<GateResults[number], 'name' | 'tests'>;
 
-// The newest baseline records a landing reads; a gate no landing among them ran has no baseline.
 const BASELINE_RECORDS = 50;
 
-/**
- * Records, in the transaction that records a landing onto the branch of the repository at root,
- * the results of the gates enabled then; the landings after it compare with them.
- */
 export function recordGateBaseline(
   ctx: ControlContext,
   entity: { id: string; revision: number },
@@ -660,11 +592,6 @@ export function recordGateBaseline(
     });
 }
 
-/**
- * The blocking reason, with both counts, when a gate passed fewer tests or skipped more than the
- * same gate did at the newest landing onto the branch that ran it; undefined when either side has
- * no counts. Gates of one name pair by their order among that name.
- */
 export function droppedTests(
   ctx: ControlContext,
   projectId: string,
@@ -726,7 +653,6 @@ export async function landWorkspace(
   let sourceEnv: NodeJS.ProcessEnv | undefined;
   try {
     try {
-      // A rebase stopped partway leaves HEAD on a partial commit, and status does not report it.
       const gitDir = await git(workspace.path, ['rev-parse', '--absolute-git-dir'], {}, STEP);
       if (gitOperationInProgress(gitDir) === 'rebase')
         return { ...item, reason: 'rebase_interrupted' };
@@ -735,7 +661,6 @@ export async function landWorkspace(
       if (target === workspace.base_sha) return { ...item, state: 'no_changes' };
       sourceEnv = await sourceGitEnv(item.source);
       if (!sourceEnv) return { ...item, reason: 'sandbox_path_replaced' };
-      // Checked before a rebase onto another branch's commits rewrites the worktree.
       if (workspace.source_branch !== undefined) {
         const checkedOut = await runGit(
           item.source,
@@ -747,7 +672,6 @@ export async function landWorkspace(
         if (checkedOut.stdout.toString().trim() !== workspace.source_branch)
           return { ...item, reason: 'target_branch_changed' };
       }
-      // Without a destination the fetch brings the commit's objects and writes no ref.
       const fetchBase = (commit: string, ref?: string) =>
         git(
           workspace.path,
@@ -767,7 +691,6 @@ export async function landWorkspace(
         );
       let sourceHead: string | undefined;
       if (!onto && commands?.length) {
-        // Gates check what will land, so a session behind a moved source is rebased first.
         sourceHead = await git(
           item.source,
           ['rev-parse', '--verify', 'HEAD^{commit}'],
@@ -777,7 +700,6 @@ export async function landWorkspace(
         await fetchBase(sourceHead);
         if (!(await isAncestor(workspace.path, sourceHead, target))) onto = sourceHead;
       }
-      // Checked before a rebase, which would write the files into the worktree.
       const landsOn =
         onto ??
         sourceHead ??
@@ -788,7 +710,6 @@ export async function landWorkspace(
           STEP,
         ));
       if (landsOn !== sourceHead) await fetchBase(landsOn);
-      // A rebase from the squashed commit's cut lands only the changes after it.
       const landsFrom = onto && owner.squashedTip ? owner.squashedTip : landsOn;
       const changed = await changedPaths(workspace.path, landsFrom, target);
       const agentConfiguration = changed.filter((file) =>
@@ -799,7 +720,6 @@ export async function landWorkspace(
           { ...item, reason: 'protected_paths' },
           { conflicts: agentConfiguration },
         );
-      // The gate runs the candidate's own files, so a change to them waits for the user.
       const guarded = await changedGateFiles(
         ctx.store.must<Project>('projects', owner.projectId),
         item.source,
@@ -817,7 +737,6 @@ export async function landWorkspace(
         !sameBlobs(guardedBlobs, owner.allowedGateFiles)
       )
         return Object.assign({ ...item, reason: 'gate_files_changed' }, { conflicts: guarded });
-      // A rebase replays a merge's parents and drops the changes made in the merge itself.
       if (
         onto &&
         (await git(
@@ -833,7 +752,6 @@ export async function landWorkspace(
         if (!committer) return { ...item, reason: 'committer_unknown' };
         await git(workspace.path, ['checkout', '--quiet', '--detach', target], {}, STEP);
         await fetchBase(onto, `refs/pantheon/landing-base/${owner.key}/${workspace.id}`);
-        // Repository configuration may turn on rebase.updateRefs, which moves other branches.
         const rebase = await runGit(
           workspace.path,
           [
@@ -860,14 +778,11 @@ export async function landWorkspace(
             STEP,
           );
           if (!conflicts) {
-            // A rebase can stop partway without conflicts, as on an untracked file a commit adds;
-            // one that refused to start has nothing to abort.
             await runGit(workspace.path, ['rebase', '--abort'], undefined, true);
             throw new Error(gitFailure(rebase));
           }
           await git(workspace.path, ['rebase', '--abort'], {}, STEP);
           const files = conflicts.split('\n');
-          // The commits of the target the session's commits did not start from.
           const commits = await git(
             workspace.path,
             [
@@ -896,14 +811,12 @@ export async function landWorkspace(
         }
         item.rebased_from = target;
         target = await git(workspace.path, ['rev-parse', 'HEAD'], {}, STEP);
-        // The worktree now forks from onto, so the session's own change starts there.
         ctx.store.transaction(() => {
           const current = ctx.store.must<Workspace>('workspaces', workspace.id);
           ctx.store.update('workspaces', { ...current, base_sha: onto }, current.revision);
         });
         forgetWorktreeReads(workspace.id);
       }
-      // An earlier run already gated this candidate with the same commands and settings.
       const saved = owner.progress?.saved;
       resumed =
         saved?.candidate === target && saved.gate_argv === gateKey(ctx, owner.projectId, commands)
@@ -916,11 +829,9 @@ export async function landWorkspace(
         const results = await checkGates(ctx, owner, workspace, item.source, commands, target);
         if (!results) return ctx.closing ? undefined : { ...item, reason: 'cancelled' };
         item.gate_results = results;
-        // The leave to change the protected files outlasts a failed gate, for these files as they are.
         if (results.some(gateFailed))
           return Object.assign(
             { ...item, reason: 'gate_failed' },
-            // Read at the gated candidate, which a rebase above may have rewritten.
             guardedBlobs
               ? {
                   allowed_gate_files: await blobIds(
@@ -957,7 +868,6 @@ export async function landWorkspace(
     if (workspace.source_branch !== undefined && item.branch !== workspace.source_branch)
       return { ...item, reason: 'target_branch_changed' };
     if (!owner.allowGateChange) {
-      // A run resumed after a restart compares the results its earlier run saved.
       const dropped = droppedTests(
         ctx,
         owner.projectId,
@@ -974,7 +884,6 @@ export async function landWorkspace(
       { env: sourceEnv },
       STEP,
     );
-    // After a fast-forward the source HEAD is the candidate itself, so a rerun keeps the saved parent.
     item.from_sha = resumed?.branch === item.branch ? resumed.from_sha : head;
     item.to_sha = target;
     await git(
@@ -994,7 +903,6 @@ export async function landWorkspace(
       STEP,
     );
     if (!(await isAncestor(item.source, head, target, sourceEnv))) {
-      // A crash can leave git ahead of the saved landing receipt.
       if (await isAncestor(item.source, target, head, sourceEnv))
         return { ...item, state: 'landed' };
       return landWorkspace(ctx, owner, workspace, item.rebased_from ?? target, commands, head);

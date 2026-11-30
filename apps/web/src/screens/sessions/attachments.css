@@ -1,5 +1,3 @@
-/* References the next message carries, as chips above the composer's text */
-
 .cp-refs {
   display: flex;
   flex-wrap: wrap;
@@ -40,13 +38,9 @@
   height: 12px;
 }
 
-/* The line count on a tile of pasted text */
-
 .cp-fln {
   font-variant-numeric: tabular-nums;
 }
-
-/* The pull request and issue submenus: loading, none open, and why they could not be read */
 
 .cp-ghs {
   flex: 1;
@@ -64,8 +58,6 @@
   line-height: var(--lh-xs);
   overflow-wrap: anywhere;
 }
-
-/* The windows of other apps a snapshot can capture */
 
 .cp-wsp {
   width: 456px;

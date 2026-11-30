@@ -85,10 +85,6 @@ export { NewSession } from './NewSession';
 export { SessionCard } from './SessionCard';
 export { SessionInspector } from './SessionInspector';
 
-/**
- * The session the sessions screen shows: the chosen one, else the followed one until it is
- * archived, else the first one of an unfolded group; NEW is the composer, null while the list loads.
- */
 export function shownSessionId(
   sessionId: string | null,
   followed: string | null,
@@ -108,7 +104,6 @@ interface SessionsScreenProps {
 export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) {
   const board = useBoard((s) => s.board);
   const globalDefaults = useLastProjectDefaults();
-  // null follows the first open session; NEW is the new-session composer.
   const sessionId = useShell((s) => s.sessionId);
   const restored = useShell((s) => s.sessionRestored);
   const openTab = useShell((s) => s.sessionTab);
@@ -120,7 +115,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   const [terminalHeight, setTerminalHeight] = useState(storedTerminalHeight);
   const { inspector: opening } = useAppearance();
   const folds = useFolds();
-  // The main area is never wider or taller than the window; measured once mounted.
   const [main, setMain] = useState(() => window.innerWidth);
   const [tall, setTall] = useState(() => window.innerHeight);
   const measure = useCallback((el: HTMLDivElement | null) => {
@@ -148,7 +142,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   useEffect(() => {
     const target = openTab && panelOf(openTab);
     if (!sessionId || !target) return;
-    // Panels show beside one session only.
     if (useShell.getState().splitId) useShell.getState().closeSplit('right');
     setPlaces((now) => {
       const place = now[sessionId] ?? storedInspector(sessionId);
@@ -157,7 +150,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
         ...now,
         [sessionId]: {
           ...place,
-          // Last, so the dock and the sheet keep it shown.
           panels: [...panels.filter((each) => each !== target.panel), target.panel],
           recent: target.panel,
           ...(target.panel === 'changes' ? { view: target.view ?? 'diff' } : {}),
@@ -196,12 +188,10 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   const second = splitId
     ? (list.data?.find((s) => s.id === splitId && !s.archived_at) ?? null)
     : null;
-  // The second session was deleted or archived, or became the shown one.
   const splitGone = !!splitId && !!list.data && (!second || splitId === currentId);
   useEffect(() => {
     if (splitGone) useShell.getState().closeSplit('right');
   }, [splitGone]);
-  // The dock and full screen show the interfaces of the one session shown alone.
   const appHost =
     currentId !== null &&
     currentId !== NEW &&
@@ -215,7 +205,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   const appCall = appPlace && appCalls?.find((c) => c.item.id === appPlace.call);
   const appDocked = appPlace?.mode === 'pip' && !appPlace.hidden ? appCall : undefined;
   const appFull = appPlace?.mode === 'fullscreen' ? appCall : undefined;
-  // The palette's app entries act on the session's newest call with an interface.
   const latestApp = appCalls?.at(-1);
   const placeLatest = (mode: 'pip' | 'fullscreen') =>
     appHost && latestApp && appDisplay.getState().place(appHost, latestApp.item.id, mode);
@@ -228,7 +217,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   );
   const twoFit = splitFits(main);
   useEffect(() => setSplitRoom(twoFit), [twoFit]);
-  // Each session that shows stays read; without room for two only the current pane shows.
   const split = !!projectId && !!board && !!current && !!second && !splitGone;
   const leftUnread = useUnread(
     projectId,
@@ -245,7 +233,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   const referable = referableSessions(groups);
   const [picking, setPicking] = useState(false);
   const pickAt = useRef<HTMLSpanElement>(null);
-  // The project's other open sessions, any of which can show beside the current one.
   const besides = (list.data ?? []).filter((s) => !s.archived_at && s.id !== currentId);
   const splittable = !!current && besides.length > 0;
   const pick = () => twoFit && setPicking(true);
@@ -265,7 +252,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
       ? [tabs[0]!]
       : [])
   ).filter((tab) => tabs.includes(tab));
-  // The thread keeps THREAD_MIN; a sheet shows the newest panel only.
   const room = main - THREAD_MIN - (appDocked ? APP_DOCK_WIDTH : 0);
   const fit = !showPanel
     ? { panels: [], widths }
@@ -275,16 +261,13 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   const { panels, widths: shown } = fit;
   const docked = panels.reduce((sum, tab) => sum + shown[tab], 0);
   const overviewStart = useSessionDisplay().overview;
-  // The session's own choice, else the one chosen in Session display; as a sheet, like the panels, only once asked.
   const overview = place.overview ?? (overviewStart !== 'off' && !narrow);
   const remember = (next: InspectorPlace) => {
     if (!showPanel) return;
     setPlaces((now) => ({ ...now, [currentId]: next }));
     try {
       localStorage.setItem(inspectorKey(currentId), JSON.stringify(next));
-    } catch {
-      // The choice still holds until the app closes.
-    }
+    } catch {}
   };
   const openPanel = (tab: PanelTab) => {
     const target = panelOf(tab);
@@ -305,9 +288,7 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
     setWidths((now) => {
       try {
         localStorage.setItem(PANEL_WIDTHS_KEY, JSON.stringify(now));
-      } catch {
-        // The widths still hold until the app closes.
-      }
+      } catch {}
       return now;
     });
   const seenFolds = useRef(folds);
@@ -316,7 +297,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
     seenFolds.current = folds;
     if (panels.length) remember({ ...place, panels: [] });
   }, [folds]);
-  // The terminal needs the desktop app, which runs it through the daemon.
   const terminable = !!window.pantheon && !!projectId && showPanel && !!current;
   const terminalShown = terminable && terminalOpen;
   const terminalMax = Math.max(TERMINAL_HEIGHT.min, tall - TERMINAL_HEIGHT.room);
@@ -325,9 +305,7 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
     setTerminalHeight((now) => {
       try {
         localStorage.setItem(TERMINAL_HEIGHT_KEY, String(now));
-      } catch {
-        // The height still holds until the app closes.
-      }
+      } catch {}
       return now;
     });
   const terminalToggle: TerminalToggle = {
@@ -410,7 +388,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
     />
   );
   const overviewable = showPanel;
-  // The overview takes the panels' place at the right; showing it closes the panels.
   const overviewShown =
     overviewable && overview && panels.length === 0 && (narrow || room >= OVERVIEW_WIDTH);
   const parentIn = (s: WorkbenchSession) =>
@@ -425,7 +402,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
     />
   );
   const cardDocked = !!card && !narrow;
-  // The run map takes the room the panels, the overview and the app leave, and gives way first.
   const runMapRoom = room - docked - (cardDocked ? OVERVIEW_WIDTH : 0);
   const runMapShown = showPanel && !narrow && spawned.length > 0 && runMapRoom >= PANEL_WIDTH.min;
   const runMapWidth = Math.min(RUN_MAP_WIDTH, runMapRoom);
@@ -492,7 +468,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
         />
       </section>
     );
-    // Without room for two panes only the current one shows, until the window widens again.
     const both = twoFit;
     return (
       <div
@@ -519,7 +494,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
       className={`${dockShown ? 'ss' : 'ss ss-np'}${terminalShown ? ' ss-tm' : ''}`}
       style={
         {
-          // The overview's column takes its own width, none while it has nothing to show.
           '--ss-pw': cardDocked
             ? 'auto'
             : `${(narrow ? 0 : docked) + (appDocked ? APP_DOCK_WIDTH : 0) + (runMapShown ? runMapWidth : 0)}px`,
@@ -555,7 +529,6 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
         ) : currentId === null || !board ? (
           <div className="ss-fill" aria-busy="true" />
         ) : (
-          // The same section, key and slot as the first split pane, so opening one beside keeps this thread.
           <section
             key={currentId}
             ref={(el) => {
@@ -657,9 +630,7 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
           }
         >
           <Dialog.Portal>
-            {/* Under the sheet; dialogs opened from the sheet put their scrim over it. */}
             <Dialog.Backdrop className="pj-scrim" ref={scrimFlag} style={{ zIndex: 35 }} />
-            {/* Focusing the close button would ring it even when a pointer opened the sheet. */}
             <Dialog.Popup
               ref={sheet}
               className="ss-panel ss-sheet"
@@ -681,13 +652,10 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   );
 }
 
-/** The overview card's width in the panel dock, in px (`.ov-card`). */
 const OVERVIEW_WIDTH = 280;
 
-/** The terminal's height in px; the thread above keeps room. */
 const TERMINAL_HEIGHT = { initial: 240, min: 120, room: 200 } as const;
 
-/** The listed states of a session that closed, merged or was discarded; its terminal starts in the project. */
 const ENDED: ReadonlySet<WorkbenchSession['state']> = new Set(['merged', 'discarded', 'failed']);
 
 function storedTerminalHeight(): number {
@@ -701,22 +669,17 @@ function storedTerminalHeight(): number {
 
 const NO_PANELS: readonly Panel[] = [];
 
-/** The narrowest pane of two sessions side by side, in px. */
 const SPLIT_PANE_MIN = 480;
 
-/** Whether the main area has room for two sessions side by side. */
 const splitFits = (main: number): boolean => main >= 2 * SPLIT_PANE_MIN;
 
-/** The head of a pane of two sessions side by side: its state, source, title, actions and close. */
 function SplitHead(props: {
   listed: WorkbenchSession;
   parent: WorkbenchSession | null;
   current: boolean;
-  /** Takes rename requests, as the session bar does for the shown session. */
   renames: boolean;
   onClose: () => void;
   onDiscarded: () => void;
-  /** The terminal under both panes, on the current pane's head only. */
   terminal?: TerminalToggle;
 }) {
   const { listed, parent, terminal } = props;
@@ -803,7 +766,6 @@ function storedInspector(sessionId: string): InspectorPlace {
   }
 }
 
-/** One key for every session: each panel kind keeps its width. */
 function storedWidths(): Record<Panel, number> {
   try {
     return readPanelWidths(localStorage.getItem(PANEL_WIDTHS_KEY));

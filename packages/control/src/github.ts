@@ -51,7 +51,6 @@ const detailSchema = z.object({
   statusCheckRollup: z
     .array(
       checkSchema.extend({
-        // A check run has a name; a commit status has a context.
         name: z.string().nullish(),
         context: z.string().nullish(),
         startedAt: z.string().nullish(),
@@ -125,17 +124,12 @@ function reviewDecision(decision: string | null | undefined): GithubReviewDecisi
     : null;
 }
 
-/**
- * Finds the session that opened a pull request of the repository at host/repo, or else the one
- * whose worktree of root is on its head branch.
- */
 async function pullSessions(
   ctx: ControlContext,
   projectId: string,
   root: string,
   repository: { host: string; repo: string },
 ) {
-  // A number names a pull request only within its repository, which the opened one's url gives.
   const prefix = `https://${repository.host}/${repository.repo}/pull/`.toLowerCase();
   const opened = new Map<number, string>();
   for (const event of ctx.store.kindEvents(projectId, ['session.pr_created'])) {
@@ -155,7 +149,6 @@ async function pullSessions(
 }
 
 async function githubRun(ctx: ControlContext, args: string[], cwd: string): Promise<string> {
-  // Listing and creating go over the network; 3 s is only enough for the local auth check.
   const result = await ctx.localCommand('gh', args, cwd, 60_000);
   requireThat(
     !result.missing && !result.timed_out && result.exit_code === 0,
@@ -189,12 +182,10 @@ const referenceSchema = z.object({
   url: z.string(),
   body: z.string(),
 });
-// The text of each referenced item, read before the command applies; null text = not found.
 const references = new WeakMap<ControlContext, Map<string, { at: number; text: string | null }>>();
 const referenceKey = (projectId: string, ref: { kind: 'pr' | 'issue'; number: number }) =>
   `${projectId}:${ref.kind}:${ref.number}`;
 
-/** Reads the pull requests and issues a message references, once each. */
 export async function prepareGithubReferences(
   ctx: ControlContext,
   projectId: string,
@@ -239,7 +230,6 @@ export async function prepareGithubReferences(
   }
 }
 
-/** The text read by prepareGithubReferences; a reference it did not find is invalid input. */
 export function githubReference(
   ctx: ControlContext,
   projectId: string,
@@ -381,7 +371,6 @@ export async function githubPullDetail(
       root,
     ).then((output) => githubJson(output, threadsSchema)),
   ]);
-  // GitHub gives an unfinished check the zero time as its completion.
   const time = (value: string | null | undefined) => {
     const at = value ? Date.parse(value) : NaN;
     return at > 0 ? at : null;
@@ -445,7 +434,6 @@ export async function preparePullRequest(
     'Worktree has uncommitted changes or cannot be read',
   );
   const head = await runGit(workspace.path, ['symbolic-ref', '--short', 'HEAD'], undefined, true);
-  // Session worktrees are detached; their commits go up under a branch named after the session.
   const branch =
     head.exit_code === 0 ? head.stdout.toString().trim() : `pantheon/${session.id.slice(0, 8)}`;
   const existing = githubJson(
@@ -458,7 +446,6 @@ export async function preparePullRequest(
   );
   let pull = existing[0];
   if (!pull) {
-    // Signs in with the gh login or the ssh agent, never with what the repository config names.
     const pushed = await runGit(
       workspace.path,
       [

@@ -1,6 +1,4 @@
-/* The commits tab of the changes screen: the commit graph, and the opened commit beside it. */
 .chc-rows {
-  /* Width of the graph column; the list sets it inline from the lanes in use. */
   --chc-gw: 0px;
   position: relative;
 }

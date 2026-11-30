@@ -8,7 +8,6 @@ import {
   type NeedsYouScope,
 } from './needs-you-item.js';
 
-/** Pending permission requests and questions. */
 export function pendingApprovalItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouDraft[] {
   const { principal, listedProject } = scope;
   const items: NeedsYouDraft[] = [];
@@ -58,7 +57,6 @@ export function pendingApprovalItems(ctx: ControlContext, scope: NeedsYouScope):
   return items;
 }
 
-/** Answers that were not delivered, and requests voided by a lost session. */
 export function settledApprovalItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouDraft[] {
   const { principal, listedProject } = scope;
   const items: NeedsYouDraft[] = [];

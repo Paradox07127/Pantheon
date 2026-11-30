@@ -4,7 +4,6 @@ import { type Command } from '@pantheon/protocol';
 import { userOnly, type ControlContext, type Handler } from './context.js';
 import { readUserConfig, writeUserConfig } from './user-config.js';
 
-/** Prepare before entering the command transaction: version probing performs asynchronous I/O. */
 export async function prepareRuntimeConfig(
   ctx: ControlContext,
   principal: Principal,

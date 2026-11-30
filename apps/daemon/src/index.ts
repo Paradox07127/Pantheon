@@ -53,11 +53,9 @@ import {
 import { startRuntimeOtel } from './runtime-otel.js';
 import { createRuntimeAdapter } from './runtime-registry.js';
 
-// Snapshot at module load so a rebuild on disk cannot change the running daemon's answer.
 const buildTime = daemonBuildTime(new URL('../', import.meta.url));
 const digest = (value: string): string => createHash('sha256').update(value).digest('hex');
 
-/** A schema error as one `path: message` line per issue; the daemon does not depend on zod itself. */
 const issueLines = (error: Error): string =>
   (error as Error & { issues: { path: PropertyKey[]; message: string }[] }).issues
     .map((issue) =>
@@ -66,21 +64,13 @@ const issueLines = (error: Error): string =>
     .join('\n');
 const TRACE_SCAN_MS = 2000,
   TRACE_SCAN_BUDGET_MS = 150,
-  // File events closer together than this start one scan.
   TRACE_HINT_MS = 300,
-  // Leave time between background batches for command delivery and the event stream.
   TRACE_CATCHUP_MS = 250;
-// Closing the session revokes its credential sooner.
 const SESSION_CREDENTIAL_MS = 24 * 60 * 60 * 1000;
-// Milliseconds between heartbeat frames to a subscribed event socket.
 const HEARTBEAT_MS = 15_000;
-// Milliseconds between checks of whether each runtime is installed and logged in.
 const RUNTIME_STATUS_MS = 5 * 60_000;
-// The longest the tick waits while the store is unwritten since the last tick began.
 const QUIET_TICK_MS = 1000;
-// A query holding the event loop longer than this is reported as a diagnostic.
 const QUERY_HOLD_MS = 500;
-// The longest a session list waits for its worktrees' Git reads, well under the app's 5 s query timeout.
 const LIST_READ_WAIT_MS = 1500;
 export class AuthRegistry {
   private tokens = new Map<string, Principal>();
@@ -124,7 +114,6 @@ export class AuthRegistry {
   clear(): void {
     this.tokens.clear();
   }
-  // Unlike authenticate, does not extend a session credential.
   current(token: string): Principal | undefined {
     const principal = this.tokens.get(digest(token));
     return principal && !(principal.expires_at && principal.expires_at <= this.now())
@@ -138,7 +127,6 @@ export class AuthRegistry {
     if (!principal)
       throw new DomainError('permission_denied', 'Valid connection credentials required');
     if (!principal.session_id) return principal;
-    // A session that keeps calling keeps its credential.
     const extended = { ...principal, expires_at: this.now() + SESSION_CREDENTIAL_MS };
     this.tokens.set(key, extended);
     return extended;
@@ -172,7 +160,6 @@ function processAlive(pid: number): boolean {
     return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
 }
-/** The starter a reclaim file names still runs: its pid is alive and started when recorded. */
 function reclaimHolderAlive(text: string): boolean {
   let holder: Partial<ProcessIdentity> | null;
   try {
@@ -218,9 +205,7 @@ async function acquireLock(socket: string): Promise<net.Server> {
       'This data directory already has an active daemon',
     );
     if (await live()) throw running;
-    // Only one starter replaces a stale socket; the file names its pid and start time, so a crashed one's is cleared.
     const reclaim = `${socket}.reclaim`;
-    // Linked into place whole, so another starter never reads it without its pid.
     const take = (): void => {
       const staged = `${reclaim}.${process.pid}`;
       writeFileSync(
@@ -315,7 +300,6 @@ export async function startDaemon(options: DaemonOptions) {
   }
   try {
     chmodSync(socket, 0o600);
-    // A session gets its token as a file path: other same-user processes can read argv and env.
     const sessionTokens = path.join(directory, 'session-tokens');
     rmSync(sessionTokens, { recursive: true, force: true });
     mkdirSync(sessionTokens, { mode: 0o700 });
@@ -323,7 +307,6 @@ export async function startDaemon(options: DaemonOptions) {
     const openedStore = (store = new Store(file, options.now, options.storeOptions));
     const token = randomBytes(32).toString('base64url');
     const registry = (auth = new AuthRegistry(token, openedStore.now));
-    // Personal keys outlive the daemon, so their folder is kept.
     const personalKeys = path.join(directory, 'personal-keys');
     const keysEntry = lstatSync(personalKeys, { throwIfNoEntry: false });
     requireThat(
@@ -337,7 +320,6 @@ export async function startDaemon(options: DaemonOptions) {
       id: `personal:${keyId}`,
       role: 'personal',
     });
-    // A file set aside by a revoke whose commit never happened still names a live row.
     for (const name of readdirSync(personalKeys)) {
       const key =
         name.endsWith('.revoked') &&
@@ -401,11 +383,9 @@ export async function startDaemon(options: DaemonOptions) {
           registry.addDigest(tokenDigest, personalPrincipal(keyId));
           return { token_file: tokenFile, digest: tokenDigest };
         },
-        // Set aside, not deleted, so a revoke that rolls back can put the file back.
         revokePersonalKey: (keyId) => {
           registry.revokePrincipal(personalPrincipal(keyId).id);
           const tokenFile = path.join(personalKeys, keyId);
-          // An empty marker stands in for a token file the user already deleted.
           if (existsSync(tokenFile)) renameSync(tokenFile, `${tokenFile}.revoked`);
           else writeFileSync(`${tokenFile}.revoked`, '', { mode: 0o600, flag: 'wx' });
         },
@@ -435,14 +415,12 @@ export async function startDaemon(options: DaemonOptions) {
       onError: (c) =>
         c.json({ error: 'payload_too_large', message: 'Request body is larger than 1 MiB' }, 413),
     });
-    // Uploads carry their own, larger limit on their route.
     app.use('*', (c, next) => (c.req.path === '/v1/attachments' ? next() : requestLimit(c, next)));
     app.use('*', async (c, next) => {
       if (!originAllowed(c.req.header('origin'))) return c.json({ error: 'origin_denied' }, 403);
       if (c.req.path === '/health') return next();
       const principal = registry.authenticate(c.req.header('authorization'));
       if (principal.session_id) control.sessionPrincipal(principal);
-      // A personal principal reaches the command route and its listed queries, no other route.
       if (principal.role === 'personal')
         requireThat(
           (c.req.method === 'POST' && c.req.path === '/v1/commands') ||
@@ -463,7 +441,6 @@ export async function startDaemon(options: DaemonOptions) {
             ? { error: 'invalid_input', message: issueLines(error) }
             : { error: 'invalid_request', message: error.message, stack };
       const unexpected = !(error instanceof DomainError) && error.name !== 'ZodError';
-      // The desktop app writes the daemon's stderr to daemon.log.
       console.error(
         `${c.req.method} ${c.req.path} failed: ${body.error}: ${JSON.stringify(body.message)}` +
           (unexpected ? `\n${error.stack}` : ''),
@@ -486,7 +463,6 @@ export async function startDaemon(options: DaemonOptions) {
         protocol_version: PROTOCOL_VERSION,
         version: PANTHEON_VERSION,
         build_time_ms: buildTime,
-        // An upgrade can delete the node this daemon runs, and every child it starts with it.
         ...(existsSync(process.execPath)
           ? {}
           : { restart_required: `The node this daemon runs, ${process.execPath}, is gone.` }),
@@ -555,9 +531,7 @@ export async function startDaemon(options: DaemonOptions) {
           );
       }
     };
-    // The answer waits for the reads at most LIST_READ_WAIT_MS; reads that land later emit an event.
     const prefetch = async (p: Principal, projectId?: string): Promise<void> => {
-      // A personal principal starts no worktree prefetch.
       if (p.role === 'personal') return;
       let deadline: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([
@@ -574,7 +548,6 @@ export async function startDaemon(options: DaemonOptions) {
         return await Promise.race([
           read,
           new Promise<never>((_resolve, reject) => {
-            // Claude discovery may take ten seconds; leave it time to finish.
             deadline = setTimeout(() => reject(error), 12_000);
           }),
         ]);
@@ -709,7 +682,6 @@ export async function startDaemon(options: DaemonOptions) {
       'import.candidates': (p) => control.importCandidates(p),
       'session.importable': (p, i) => control.importableSessions(p, i.project_id),
     };
-    // Must stay after the explicit GET /v1/* routes; registered first, it would answer them with 404.
     app.get('/v1/:method', async (c) => {
       const method = c.req.param('method');
       if (!Object.hasOwn(querySchemas, method)) return c.notFound();
@@ -899,12 +871,9 @@ export async function startDaemon(options: DaemonOptions) {
         control.emit('diagnostic', new Error('Invalid PANTHEON_OTLP_HTTP_ENDPOINT'));
       }
     }
-    // total_changes counts this connection's writes, which are all of the store's writes.
     const totalChanges = openedStore.db.prepare('SELECT total_changes() AS n');
     let ticked: { changes: number; at: number } | undefined;
-    // A beat during a tick would only find it busy, so it leaves the start mark alone.
     let ticking = false;
-    // The control announced a change that may be in memory alone; a tick announces at its own end.
     let announced = false;
     control.on('events', () => {
       if (!ticking) announced = true;
@@ -953,7 +922,6 @@ export async function startDaemon(options: DaemonOptions) {
           });
       };
       traceInterval = setInterval(traceScan, TRACE_SCAN_MS);
-      // File events are only hints; the interval still finds what a watcher misses.
       for (const dir of [
         path.join(protectionPaths.home, '.claude', 'projects'),
         path.join(protectionPaths.codexHome, 'sessions'),

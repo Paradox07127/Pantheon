@@ -32,7 +32,6 @@ export function evidenceText({ level, reviewer }: Evidence): string {
   return t({ id: 'project.evidence.reviewed', defaultMessage: 'Reviewed' });
 }
 
-/** What backs a plan item, report only being the weakest; a dash while nothing does. */
 export function EvidenceMark({ evidence }: { evidence: PlanItemView['evidence'] }) {
   if (!evidence) return <span className="pj-dash">—</span>;
   const Icon = ICON[evidence.level];

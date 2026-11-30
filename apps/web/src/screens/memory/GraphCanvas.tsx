@@ -9,24 +9,17 @@ import './memory-graph-interact.css';
 export interface GraphCanvasProps {
   layout: GraphLayout;
   selected: string | null;
-  /** The nodes in the focused neighbourhood; null when nothing is focused. */
   near: ReadonlySet<string> | null;
-  /** Search words; the matching parts of titles are marked. */
   query: string;
   zoom: number;
   onSelect: (id: string) => void;
-  /** What the drawing shows, read out in place of it. */
   summary?: string;
-  /** An arrow key reached this node; the focus moves there too. */
   onMove?: (id: string) => void;
-  /** The card shown beside the hovered or keyboard-focused node; `id` names it for aria-describedby. */
   card?: (node: LaidNode, id: string) => ReactNode;
-  /** Escape, or a click on the canvas outside the nodes, lets the selection go. */
   onClear?: () => void;
 }
 
 const KEYS = new Set<string>(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
-// The card's place from the node's top right corner.
 const CARD_GAP = 8;
 const CARD_RISE = 16;
 let cardSeq = 0;
@@ -102,7 +95,6 @@ const ARROWS = [
   ['mg-arrow-out', 'mg-ah mg-out'],
 ] as const;
 
-/** The label with every match of the query wrapped in mark. */
 function marked(label: string, query: string): ReactNode {
   const q = query.trim().toLowerCase();
   if (!q) return label;
@@ -121,14 +113,11 @@ function marked(label: string, query: string): ReactNode {
 
 const kindOf = (n: LaidNode) => (n.kind === 'source' ? (n.source_kind ?? 'file') : n.kind);
 
-/** The memory graph as laid out: links underneath and one button per node. */
 export function GraphCanvas(p: GraphCanvasProps) {
   const { layout, near } = p;
   const [hover, setHover] = useState<string | null>(null);
-  // The node the keyboard last reached, and the one showing a focus ring now.
   const [reached, setReached] = useState<string | null>(null);
   const [ringed, setRinged] = useState<string | null>(null);
-  // Not useId: the canvas tests drive it without a React renderer.
   const [cardId] = useState(() => `mg-card-${++cardSeq}`);
   const buttons = useRef(new Map<string, HTMLButtonElement | null>());
   const has = (id: string | null) => layout.nodes.some((n) => n.id === id);

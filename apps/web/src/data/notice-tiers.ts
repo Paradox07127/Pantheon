@@ -10,21 +10,15 @@ import type { NoticeCursor, NoticeEvent } from './notifications';
 import type { DaemonEvent, SyncView } from './sync';
 import { sessionTitle } from './transcript';
 
-/** The session in front of the user: the shown one, while the window has focus. */
 export interface NoticeWatch {
-  /** The session the sessions screen shows; null on other screens. */
   sessionId: string | null;
-  /** The project whose runs going now the screen shows: their rows answer its approvals, its needs-you strip the rest. */
   queue: string | null;
   focused: boolean;
-  /** The sessions the session windows show while one of them has focus. */
   elsewhere?: ReadonlySet<string>;
 }
 
-/** The channel on which a session window tells the other windows what it shows while it has focus. */
 export const WATCH_CHANNEL = 'pantheon.watching';
 
-/** A session window's word on the watch channel: its own id, and its session while it has focus, else null. */
 export interface WatchWord {
   window: string;
   session_id: string | null;
@@ -32,26 +26,20 @@ export interface WatchWord {
 
 export type Decision = 'approve' | 'reject';
 
-/** A card that needs the user, named by what it waits on. */
 interface NeedsCard {
-  /** The event whose in-app choice the card follows. */
   event: NoticeEvent;
   session_id: string | null;
   options: NeedsNoticeOptions & { id: string };
 }
 
-/** The results that fold into one card when they pile up. */
 type ResultGroup = 'done' | 'review' | 'merged';
 
 export interface ResultCard {
-  /** null for a failure, which never folds. */
   group: ResultGroup | null;
-  /** The event whose in-app choice the card follows. */
   event: NoticeEvent;
   project_id: string;
   session_id: string;
   options: ResultNoticeOptions;
-  /** On a session ready for review: whether its checks passed. */
   passed?: boolean;
 }
 
@@ -60,7 +48,6 @@ const watching = (view: NoticeWatch, sessionId: string | null | undefined) =>
   sessionId !== undefined &&
   ((view.focused && view.sessionId === sessionId) || !!view.elsewhere?.has(sessionId));
 
-/** Whether a wait can be answered on the screen in front of the user, so it needs no card. */
 export const waitInView = (
   view: NoticeWatch,
   wait: {
@@ -74,7 +61,6 @@ export const waitInView = (
 const opener = (projectId: string, sessionId: string) => () =>
   useShell.getState().openProjectSession(projectId, sessionId);
 
-/** The session's name on the board, or its project's when the board does not have it. */
 function heading(board: BoardSnapshot, projectId: string, sessionId: string | undefined): string {
   const session = board.sessions.find((s) => s.id === sessionId);
   return session
@@ -82,17 +68,14 @@ function heading(board: BoardSnapshot, projectId: string, sessionId: string | un
     : (board.projects.find((p) => p.id === projectId)?.name ?? '');
 }
 
-/** The card id of a pending approval; null for any other item. */
 export function needsKey(item: NeedsYouItem): string | null {
   if (item.kind === 'permission' && item.reason === 'permission_requested') return item.source.id;
   return null;
 }
 
-/** The session the item waits in; a session item's source is the session itself. */
 export const needsSession = (item: NeedsYouItem): string | undefined =>
   item.session_id ?? (item.source.table === 'sessions' ? item.source.id : undefined);
 
-/** The card of an approval or a question; none for a wait on the screen in front of the user. */
 export function needsCard(
   item: NeedsYouItem,
   board: BoardSnapshot,
@@ -101,7 +84,6 @@ export function needsCard(
 ): NeedsCard | null {
   const id = needsKey(item);
   if (!id) return null;
-  // The session whose thread answers the wait.
   const session_id = item.session_id ?? null;
   const wait = {
     id,
@@ -140,8 +122,6 @@ export function needsCard(
       ...(allowed
         ? {
             actions: [
-              // A question request reaches here only when its questions could not be read, and the
-              // daemon approves one only with answers.
               ...(item.binding?.action === 'AskUserQuestion'
                 ? []
                 : [
@@ -178,10 +158,6 @@ function failure(projectId: string, sessionId: string, name: string, event: stri
   };
 }
 
-/**
- * The card of a turn end, a check run, a merge or a blocked merge; none for the session in front
- * of the user or a change story, and undefined for a turn whose session the board does not name yet.
- */
 export function eventCard(
   event: DaemonEvent,
   board: BoardSnapshot,
@@ -197,7 +173,6 @@ export function eventCard(
     session?.change_story ||
     watching(view, sessionId) ||
     !board.projects.some((p) => p.id === event.project_id) ||
-    // The main agent that spawned the session hears of these.
     (session?.spawned_by &&
       (event.kind === 'turn.completed' || event.kind === 'session.gate_checked'))
   )
@@ -298,11 +273,6 @@ export function eventCard(
   }
 }
 
-/**
- * The cards of the events not seen before; the events present at the first look or after a
- * resync give none. Every event while there is no board, and a turn end whose session the board
- * does not name yet, stay unseen.
- */
 export function liveCards(
   cursor: NoticeCursor | null,
   sync: Pick<SyncView, 'board' | 'events' | 'resync'>,
@@ -322,7 +292,6 @@ export function liveCards(
   return { cursor: { resync: sync.resync, seen }, cards };
 }
 
-/** The sessions that became ready for review since the previous list; none from the first list. */
 export function becameReady(
   before: readonly WorkbenchSession[] | null,
   after: readonly WorkbenchSession[],
@@ -333,7 +302,6 @@ export function becameReady(
   );
 }
 
-/** The cards of the project's sessions that became ready for review since the previous list. */
 export function reviewCards(
   before: readonly WorkbenchSession[] | null,
   after: readonly WorkbenchSession[],
@@ -360,15 +328,12 @@ export function reviewCards(
     }));
 }
 
-/** How long a turn's end waits for its session to become ready for review, which then tells it alone. */
 export const TURN_END_HOLD_MS = 1500;
 
-/** Holds each turn end, so a session ready for review right after its turn gives only the review. */
 export function turnEndHold() {
   const held = new Map<string, ReturnType<typeof setTimeout>>();
   const ready = new Map<string, number>();
   return {
-    /** Shows the turn end after the hold, unless its session becomes ready for review around it. */
     ended(sessionId: string, show: () => void) {
       if (Date.now() - (ready.get(sessionId) ?? -Infinity) < TURN_END_HOLD_MS) return;
       clearTimeout(held.get(sessionId));
@@ -394,7 +359,6 @@ export function turnEndHold() {
   };
 }
 
-/** The sessions that waited for the user in the previous list and no longer do. */
 export function stoppedWaiting(
   before: readonly WorkbenchSession[] | null,
   after: readonly WorkbenchSession[],
@@ -404,14 +368,12 @@ export function stoppedWaiting(
   return after.filter((s) => waited.has(s.id) && s.state !== 'waiting').map((s) => s.id);
 }
 
-// A session that finished a turn is unread, so the list puts it under review.
 const LIST_GROUP: Record<ResultGroup, SessionGroupKey> = {
   done: 'review',
   review: 'review',
   merged: 'merged',
 };
 
-/** One card for several results of a kind in one project; it opens that project's group of them. */
 export function groupCard(
   group: ResultGroup,
   projectId: string,
@@ -457,7 +419,6 @@ export function groupCard(
   };
 }
 
-/** The failure card of an answer the daemon did not take. */
 export function answerFailed(
   name: string,
   error: { code: string; message: string },

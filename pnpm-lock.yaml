@@ -166,6 +166,9 @@ importers:
 
   .:
     devDependencies:
+      '@babel/parser':
+        specifier: 7.29.11
+        version: 7.29.11
       '@formatjs/cli-lib':
         specifier: 10.2.2
         version: 10.2.2

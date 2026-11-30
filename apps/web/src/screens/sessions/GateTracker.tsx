@@ -29,7 +29,6 @@ const cellResult = (cell: TrackCell) =>
 
 const rateText = (rate: number | null) => (rate === null ? '—' : `${Math.round(rate * 100)}%`);
 
-/** Gate runs as a tracker: a row per command, a cell per run, and each command's pass rate. */
 export function GateTracker({
   runs,
   selected,
@@ -37,17 +36,13 @@ export function GateTracker({
   openable,
 }: {
   runs: Parameters<typeof gateTracker>[0];
-  /** run_id of the column drawn with a border. */
   selected?: string;
-  /** Without it a click opens the run's session on its checks tab. */
   onRun?: (run: TrackRun) => void;
-  /** False for a run nothing can open; its cells are drawn without a button. */
   openable?: (run: TrackRun) => boolean;
 }) {
   const openSession = useShell((s) => s.openSession);
   const { columns, rows } = gateTracker(runs);
   const now = Date.now();
-  // Runs that overflow the tracker scroll; it opens on the newest, at the right end.
   const toNewest = useCallback(
     (el: HTMLDivElement | null) => {
       if (el) el.scrollLeft = el.scrollWidth;
@@ -99,7 +94,6 @@ export function GateTracker({
                       className={fill}
                       aria-label={label}
                       aria-current={column.run_id === selected || undefined}
-                      // One tab stop per run: every cell of a column opens the same run.
                       tabIndex={r === 0 ? 0 : -1}
                       onClick={() =>
                         onRun

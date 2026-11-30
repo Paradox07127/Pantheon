@@ -33,7 +33,6 @@ export const closeBrowser = (window: BrowserWindow): void => {
   window.contentView.removeChildView(browser.view);
   browser.view.webContents.close();
 };
-// A screenshot shrinks until its base64 fits well inside the daemon's 1 MiB command limit.
 const CAPTURE_BASE64_MAX = 700_000;
 export const forgetBrowser = (window: BrowserWindow): void => {
   const browser = browsers.get(window);
@@ -66,7 +65,6 @@ export const handleBrowser = (
       if (action !== 'Open' && (typeof request.id !== 'string' || browser?.id !== request.id))
         return invalidBrowserInput;
       if (action === 'Open' && !browser) {
-        // Electron grants any permission a session has no handler for.
         const browserSession = session.fromPartition('persist:pantheon-browser');
         browserSession.setPermissionRequestHandler((_contents, _permission, answer) =>
           answer(false),
@@ -102,7 +100,6 @@ export const handleBrowser = (
           .on('did-navigate', sendState)
           .on('did-navigate-in-page', sendState)
           .on('page-title-updated', sendState);
-        // Navigation and redirects are separate network entry points from renderer IPC.
         const stayOnWeb = (event: { url: string; preventDefault: () => void }): void => {
           if (browserUrl(event.url) === null) event.preventDefault();
         };
@@ -119,7 +116,6 @@ export const handleBrowser = (
       const { id, view } = browser!;
       const contents = view.webContents;
       if (action === 'Open' || action === 'SetBounds') {
-        // The page measures in CSS pixels, which its zoom scales.
         const zoom = from.webContents.getZoomFactor();
         const { x, y, width, height } = request.bounds as BrowserBounds;
         view.setBounds({

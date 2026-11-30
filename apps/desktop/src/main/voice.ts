@@ -18,7 +18,6 @@ const ERROR_CODES: readonly ErrorCode[] = [
 ];
 const ENGINE_LOCALES: Record<string, string> = { en: 'en-US', 'zh-CN': 'zh-CN' };
 
-/** The engine's locale for the interface language the page sent; null for anything else. */
 export function readVoiceLocale(value: unknown): string | null {
   return typeof value === 'string' && Object.hasOwn(ENGINE_LOCALES, value)
     ? ENGINE_LOCALES[value]!
@@ -28,7 +27,6 @@ export function readVoiceLocale(value: unknown): string | null {
 const fraction = (value: unknown): value is number =>
   typeof value === 'number' && value >= 0 && value <= 1;
 
-/** One line of an engine's output as an event; null for a line the engine contract does not allow. */
 export function readVoiceLine(line: string): VoiceEvent | null {
   let value: unknown;
   try {
@@ -60,18 +58,14 @@ export function readVoiceLine(line: string): VoiceEvent | null {
 
 interface Run {
   child: ChildProcess;
-  /** The engine gave final or error. */
   ended: boolean;
 }
 
-/** Runs one voice engine at a time and hands its events to the listener of the recognition. */
 export class VoiceRecognizer {
   private run: Run | undefined;
   private last: { engine: string; locale: string; listener: VoiceListener } | undefined;
-  /** The --record file of the last start, kept for a retry until a final or a cancel. */
   private recording: string | undefined;
 
-  /** Starts engine recording to a new file in the system temp directory, cancelling the recognition before. */
   start(engine: string, locale: string, listener: VoiceListener): void {
     this.cancel();
     this.recording = path.join(os.tmpdir(), `pantheon-voice-${randomUUID()}.caf`);
@@ -79,18 +73,15 @@ export class VoiceRecognizer {
     this.launch(['--locale', locale, '--record', this.recording]);
   }
 
-  /** Asks the engine to end the recording and give its final text. */
   stop(): void {
     this.run?.child.stdin!.write('stop\n');
   }
 
-  /** Ends the engine with no result and deletes the recording. */
   cancel(): void {
     this.end();
     this.removeRecording();
   }
 
-  /** Recognizes the last recording again with --file. */
   retry(): void {
     if (!this.last || !this.recording) return;
     this.end();
@@ -104,7 +95,6 @@ export class VoiceRecognizer {
     if (process.platform === 'win32' || run.child.pid === undefined) run.child.kill();
     else
       try {
-        // A wrapper script's children share its process group.
         process.kill(-run.child.pid);
       } catch {}
   }
@@ -122,9 +112,7 @@ export class VoiceRecognizer {
     });
     const run: Run = { child, ended: false };
     this.run = run;
-    // An engine that has exited fails the write of a later stop.
     child.stdin!.on('error', () => {});
-    // A failed spawn reports itself here and then closes.
     child.on('error', () => {});
     createInterface({ input: child.stdout! }).on('line', (line) => {
       const event = readVoiceLine(line);

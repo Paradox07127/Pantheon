@@ -1,4 +1,3 @@
-/* Two classes, to override the index.css rules that load after this file. */
 .tb-pg .pj-home {
   padding: var(--sp-6);
 }
@@ -74,7 +73,6 @@
   background: var(--sf);
   overflow: hidden;
 }
-/* The height of the number it stands for. */
 .pr-sum-sk {
   width: 32px;
   height: var(--lh-xl);
@@ -95,7 +93,6 @@
 .pr-row:hover {
   background: var(--sf2);
 }
-/* The second line of the region, under every cell but the mark. */
 .pr-brief {
   grid-column: 2 / -1;
   position: relative;
@@ -176,7 +173,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Spans both lines of the goal cell. */
 .pr-goal > .pr-none {
   grid-row: 1 / 3;
   align-self: center;

@@ -38,26 +38,20 @@ import './replay.css';
 type Axis = ReturnType<typeof traceAxis>;
 
 const SPEEDS: ReplaySpeed[] = [1, 4, 16];
-/** Scrubber steps across the axis. */
 const SCRUB_MAX = 1000;
-/** Shortest wait between two times a playing replay by time tells its numbers. */
 const MOMENT_MS = 250;
-/** Tallest column of the activity track, px, under its 2px error mark. */
 const DENSITY_PX = 30;
 
 const pct = (share: number) => `${share * 100}%`;
 
-// The replay keys answer everywhere except where they type, press, select or move a control.
 const KEY_OWNERS =
   'input, textarea, select, button, [contenteditable], [role="radio"], [role="slider"], [role="listbox"]';
 
-/** A step on the scrubber: a turn's start and how the turn went. */
 export interface ReplayMark {
   at: number;
   state: TraceTurn['status'];
 }
 
-/** The turns starting in the view, of the lane when it is in the view, else of every lane; by time. */
 export function replayMarks(
   trace: ProjectTrace,
   view: TraceWindow,
@@ -75,7 +69,6 @@ export function replayMarks(
   return { marks, ofLane: !!lane };
 }
 
-/** Runs the replay keys anywhere in the window but on a field or another control. */
 export function useReplayKeys(onStep: (delta: 1 | -1) => void, onToggle: () => void) {
   const latest = useRef({ onStep, onToggle });
   latest.current = { onStep, onToggle };
@@ -108,22 +101,15 @@ const positionText = (time: number, steps: readonly number[], to: number) => {
 };
 
 interface TraceReplay {
-  /** The playhead's share of the lanes' axis; null at now. */
   share: number | null;
-  /** The playhead's time; null at now. */
   time: number | null;
   playing: boolean;
   toggle: () => void;
-  /** To a scrubber value; its end returns to now. */
   seek: (value: number) => void;
-  /** To a time, paused. */
   seekTime: (time: number) => void;
-  /** To the step before or after the playhead; past the last step returns to now. */
   step: (delta: 1 | -1) => void;
-  /** Moves the knob alone to a share, or back to the playhead's on null. */
   preview: (share: number | null) => void;
   now: () => void;
-  /** The steps' times, for the scrubber's text. */
   steps: readonly number[];
   scrub: RefObject<HTMLDivElement | null>;
   thumb: RefObject<HTMLSpanElement | null>;
@@ -131,11 +117,6 @@ interface TraceReplay {
   at: RefObject<HTMLSpanElement | null>;
 }
 
-/**
- * Plays the view from its start to its end, by time unless asked to go by event. A playing frame
- * writes the playhead to `--ph` and `--ph-strip` on the host and to the bar's scrubber and time,
- * without rendering; onMoment hears the time the page's numbers show, null at now.
- */
 export function useTraceReplay(
   axis: Axis,
   view: TraceWindow,
@@ -145,18 +126,15 @@ export function useTraceReplay(
   steps: readonly number[],
   { mode = 'time', onMoment }: { mode?: ReplayMode; onMoment?: (time: number | null) => void } = {},
 ): TraceReplay {
-  // The playhead is held as a time, so a refreshed axis moves its share and not its time.
   const [state, setState] = useState<{ time: number | null; playing: boolean }>({
     time: null,
     playing: false,
   });
-  // Where a playing frame left the playhead; equal to state.time while paused.
   const live = useRef<number | null>(null);
   const scrub = useRef<HTMLDivElement | null>(null);
   const thumb = useRef<HTMLSpanElement | null>(null);
   const fill = useRef<HTMLElement | null>(null);
   const at = useRef<HTMLSpanElement | null>(null);
-  // By event the playhead's legs end on each step and then on the view's end.
   const shares = useMemo(
     () => [
       ...[...new Set(steps.map((s) => axis.position(s)))]
@@ -238,10 +216,8 @@ export function useTraceReplay(
 
   useEffect(() => {
     if (!state.playing) return;
-    // Under reduced motion the playhead waits on each step instead of sliding between them.
     const reduced = reducedMotion();
     let last: number | null = null;
-    // The frame that last told the numbers by time; the start was told on play.
     let told: number | null = null;
     const tick = (t: number) => {
       const { axis, steps, shares } = shape.current;
@@ -292,7 +268,6 @@ export function useTraceReplay(
     paint(live.current ?? state.time, false);
   }, [state.time, axis, full, host, paint]);
 
-  // A window read up to now ends later on every refresh; only a zoomed view's end is the user's.
   const zoomedTo = view.to === full.to ? null : view.to;
   useEffect(() => {
     live.current = null;
@@ -328,7 +303,6 @@ export function useTraceReplay(
   };
 }
 
-/** The replay speed, one value for the timeline's bar and a session's step replay. */
 export function ReplaySpeedControl({
   speed,
   onSpeed,
@@ -359,7 +333,6 @@ export function ReplaySpeedControl({
   );
 }
 
-/** Whether the timeline's replay takes each step in the same time or crosses the view at one speed. */
 export function ReplayModeControl({
   mode,
   onMode,
@@ -386,7 +359,6 @@ export function ReplayModeControl({
 
 const KEY_GROUPS: ShortcutId[][] = [['replay-back', 'replay-forward'], ['replay-play']];
 
-/** The replay keys as key caps, as the user set them. */
 export function ReplayKeys() {
   useShortcutOverrides();
   return KEY_GROUPS.map((ids) => (
@@ -408,7 +380,6 @@ export function ReplayKeys() {
 const shareAt = (x: number, box: { left: number; width: number }) =>
   Math.min(1, Math.max(0, (x - box.left) / Math.max(1, box.width)));
 
-/** An event over the replay track: its time, its status tone and its name. */
 export interface ReplayTick {
   id: string;
   at: number;
@@ -416,7 +387,6 @@ export interface ReplayTick {
   label: string;
 }
 
-/** Play, scrub, the replay keys and the way back to now over the lanes' view. */
 export function ReplayBar({
   replay,
   axis,
@@ -432,20 +402,14 @@ export function ReplayBar({
   axis: Axis;
   view: TraceWindow;
   full: TraceWindow;
-  /** Drawn on the scrubber, coloured by their state; none leaves a bare track. */
   marks: readonly { at: number; state: string }[];
-  /** The activity drawn as the track, with a band over it for the ticks or else the marks. */
   density?: { buckets: readonly TraceBucket[]; bucketMs: number };
-  /** Buttons in the band that move the playhead to their time. */
   ticks?: readonly ReplayTick[];
-  /** The time text at now; the view's end without it. */
   live?: string;
-  /** Follows the time in place of the replay keys and the way back to now. */
   end?: ReactNode;
 }) {
   const time = replay.time ?? view.to;
   const share = replay.share ?? 1;
-  // Set from the pointer down to its release; only the knob moves meanwhile.
   const drag = useRef<{ box: { left: number; width: number }; share: number } | null>(null);
   const chart = useMemo(() => {
     if (!density) return null;
@@ -496,7 +460,6 @@ export function ReplayBar({
               key={tick.id}
               type="button"
               className="rpb-tk"
-              // The slider's arrows already stop on every tick.
               tabIndex={-1}
               data-tone={tick.tone}
               aria-label={tick.label}

@@ -33,10 +33,8 @@ import { projectHandlers, projectPreparers } from './project.js';
 import { sessionDefaults } from './user-config.js';
 import { workflowPolicy, workflowPolicyHandlers } from './workflow-policy.js';
 
-/** The most proposals of one project that wait for the user at a time. */
 const PENDING_LIMIT = 5;
 
-/** The schema a proposed input must fit; a budget is the one workflow setting a main agent proposes. */
 const proposedInput = (command: SettingProposal['command']) =>
   command === 'workflow.policy.set'
     ? inputSchemas[command]
@@ -44,7 +42,6 @@ const proposedInput = (command: SettingProposal['command']) =>
         .required({ project_budget: true })
     : inputSchemas[command];
 
-/** The current value of what the input changes. */
 function settingNow(ctx: ControlContext, proposed: Proposed): Record<string, unknown> {
   const { command, input } = proposed;
   const project = ctx.store.must<Project>('projects', input.project_id as string);
@@ -66,14 +63,12 @@ function settingNow(ctx: ControlContext, proposed: Proposed): Record<string, unk
   return { overrides: project.extension_overrides?.[input.runtime as string] ?? null };
 }
 
-/** A value of the input that only the user picks, named for the refusal. */
 function userOnlyValue({ command, input }: Proposed): string | undefined {
   if (
     command === 'project.sessionDefaults.set' &&
     ['auto', 'full_access'].includes(input.permission_mode as string)
   )
     return `the permission mode ${input.permission_mode as string}`;
-  // The model writes no numbers, so a gate timeout comes only from the user.
   if (
     command === 'project.gate.set' &&
     (input.commands as { timeout_ms?: number }[]).some((each) => each.timeout_ms !== undefined)
@@ -81,7 +76,6 @@ function userOnlyValue({ command, input }: Proposed): string | undefined {
     return 'the timeout_ms of a gate command';
 }
 
-/** conductor.propose_setting */
 const proposeSetting: Handler = (ctx, p, command) => {
   requireThat(p.role === 'conductor', 'permission_denied', 'A conductor session only');
   const projectId = p.project_id ?? '';
@@ -104,7 +98,6 @@ const proposeSetting: Handler = (ctx, p, command) => {
     'Gate root is not a project root',
   );
   if (root !== undefined) {
-    // A command the user gave a timeout keeps it.
     const now = project.gates?.[root] ?? [];
     const commands = (proposed.input.commands as { name: string; argv: string[] }[]).map((each) => {
       const timeout = now.find(
@@ -143,7 +136,6 @@ const proposeSetting: Handler = (ctx, p, command) => {
       state: 'pending',
       before: {
         ...settingNow(ctx, proposed),
-        // What applies while the project has no session defaults of its own; approval does not compare it.
         ...(proposed.command === 'project.sessionDefaults.set' && {
           inherited: project.session_defaults ? null : (sessionDefaults(ctx, project) ?? null),
         }),
@@ -157,7 +149,6 @@ const proposeSetting: Handler = (ctx, p, command) => {
   return { proposal_id: row.id };
 };
 
-/** The pending proposal the command answers, at the revision it names. */
 function answered(ctx: ControlContext, p: Principal, command: Command) {
   userOnly(p);
   const input = inputSchemas['setting.proposal.respond'].parse(command.input);
@@ -168,7 +159,6 @@ function answered(ctx: ControlContext, p: Principal, command: Command) {
   return { proposal, decision: input.decision };
 }
 
-/** The proposed command as the user sends it, at the current revision of what it changes. */
 function userCommand(ctx: ControlContext, proposal: SettingProposal, command: Command): Command {
   return {
     ...command,
@@ -182,7 +172,6 @@ function userCommand(ctx: ControlContext, proposal: SettingProposal, command: Co
   };
 }
 
-/** Records the answer and tells the main agent that proposed it. */
 function decide(
   ctx: ControlContext,
   proposal: SettingProposal,
@@ -206,14 +195,12 @@ function decide(
   return { proposal_id: next.id, state };
 }
 
-/** A refusal that commits the failed row; execute raises it once the transaction ends. */
 function fail(ctx: ControlContext, proposal: SettingProposal, command: Command, error: unknown) {
   if (!(error instanceof DomainError)) throw error;
   decide(ctx, proposal, 'failed', command, error.message);
   return { error: error.code, message: error.message };
 }
 
-/** setting.proposal.respond; an approved gate change reads its root's git before the transaction. */
 function prepareRespond(
   ctx: ControlContext,
   p: Principal,
@@ -257,7 +244,6 @@ function prepareRespond(
   return prepared instanceof Promise ? prepared.then(approve) : approve(prepared);
 }
 
-/** project.setting_proposals */
 export function projectSettingProposals(
   ctx: ControlContext,
   p: Principal,

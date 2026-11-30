@@ -1,4 +1,3 @@
-/* A sortable table: the body scrolls in the card under a header that stays put. */
 .vis-tb {
   height: 100%;
   overflow: auto;
@@ -14,7 +13,6 @@
   border-top: var(--hair) solid var(--bd2);
   transition: background-color var(--dur-1) var(--ease-std);
 }
-/* Rows out of view skip layout and paint, so a long table scrolls as fast as a short one. */
 .vis-tr:not(.vis-th) {
   content-visibility: auto;
   contain-intrinsic-size: auto 30px;

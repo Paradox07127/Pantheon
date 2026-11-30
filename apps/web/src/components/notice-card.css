@@ -12,7 +12,6 @@
 .nc:has(.nc-hit:hover) {
   background: var(--sf2);
 }
-/* Covers the card; the buttons sit above it. */
 .nc-hit {
   position: absolute;
   inset: 0;
@@ -21,7 +20,6 @@
   border-radius: inherit;
   background: none;
 }
-/* The card clips anything outside it. */
 .nc-hit:focus-visible {
   outline-offset: -1.5px;
 }

@@ -15,25 +15,20 @@ import {
 } from './model';
 import './timeline-overlay.css';
 
-/** Width of a gate failure mark, px. */
 const MARK_PX = 8;
-/** The window's end trails the clock by up to one read of the trace. */
 const NOW_LAG_MS = 60_000;
 
 const pct = (share: number) => `${share * 100}%`;
 
-/** To the second on the day of end; an earlier day with its date. */
 export function eventClock(at: number, end: number): string {
   return new Date(at).toDateString() === new Date(end).toDateString()
     ? clockText(at, { seconds: true })
     : dayText(at, end, { time: true });
 }
 
-/** The lane of a Pantheon session, by its session id or lane key. */
 export const laneOf = (lanes: readonly TraceLaneView[], sessionId: string) =>
   lanes.find((l) => l.lane.key === sessionId || l.lane.session_id === sessionId);
 
-/** The last of the turns started by at. */
 export function turnAt(turns: readonly TraceTurn[], at: number): TraceTurn | null {
   let found: TraceTurn | null = null;
   for (const turn of turns)
@@ -42,7 +37,6 @@ export function turnAt(turns: readonly TraceTurn[], at: number): TraceTurn | nul
   return found;
 }
 
-/** What happened, in whose session and when, with the tokens and cost of the turn it followed. */
 export function EventCard({
   event,
   title,
@@ -51,7 +45,6 @@ export function EventCard({
 }: {
   event: TraceEvent;
   title: string;
-  /** End of the window, which decides whether the moment names its day. */
   end: number;
   turn: TraceTurn | null;
 }) {
@@ -82,22 +75,15 @@ export function EventCard({
 }
 
 interface LaneOverlayProps {
-  /** The mounted rows; the first sits at index first. */
   rows: readonly TraceRow[];
   first: number;
-  /** All rows, mounted or not. */
   count: number;
   axis: { position: (at: number) => number };
   view: TraceWindow;
-  /** The window's events the table shows; null until read. */
   events: readonly TraceEvent[] | null;
   now: number;
 }
 
-/**
- * Over the lanes' track column: a mark per gate failure on its session's row, each with a hover
- * card, and the line at now while the view runs up to it. Scrolls with the rows.
- */
 export function LaneOverlay({ rows, first, count, axis, view, events, now }: LaneOverlayProps) {
   const failures = useMemo(() => {
     const bySession = new Map<string, TraceEvent[]>();
@@ -170,7 +156,6 @@ export function LaneOverlay({ rows, first, count, axis, view, events, now }: Lan
 }
 
 type Swatch = 'run' | 'wait' | 'review' | 'merge' | 'gate' | 'idle' | 'queue';
-// Labels are getters, so each is read in the language loaded by then.
 const LEGEND: { swatch: Swatch; readonly label: string }[] = [
   {
     swatch: 'run',
@@ -216,7 +201,6 @@ const LEGEND: { swatch: Swatch; readonly label: string }[] = [
   },
 ];
 
-/** What each colour on the lanes stands for, under the track column. */
 export function LaneLegend() {
   return (
     <div className="legend tlo-legend">

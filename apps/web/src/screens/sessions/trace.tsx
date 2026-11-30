@@ -13,9 +13,7 @@ import './thread.css';
 
 export interface TraceRow {
   id: string;
-  /** When the turn began running, else when it was queued. */
   started: number | null;
-  /** Null until the turn ends. */
   duration: number | null;
   tools: number;
   input: number | null;
@@ -35,7 +33,6 @@ const field = (payload: unknown, key: string): unknown =>
 const sum = (values: (number | null)[]): number | null =>
   values.some((v) => v !== null) ? values.reduce<number>((a, v) => a + (v ?? 0), 0) : null;
 
-/** One row per turn and their total; token counts come from the turn, else its newest usage event. */
 export function traceRows(turns: readonly TurnView[]): { rows: TraceRow[]; total: TraceTotal } {
   const rows = turns.map((view): TraceRow => {
     const started = view.started_at ?? view.at;
@@ -64,7 +61,6 @@ const NONE = '—';
 const tokens = (n: number | null) => (n === null ? NONE : tokenText(n));
 const elapsed = (ms: number | null) => (ms === null ? NONE : elapsedText(ms));
 
-/** The tool calls of a turn with their time and result. */
 function turnCalls(view: TurnView) {
   return view.items
     .filter((item): item is ToolItem => item.kind === 'tool')
@@ -79,7 +75,6 @@ function turnCalls(view: TurnView) {
     }));
 }
 
-/** The table view of the trace: each turn's time, tool calls and tokens, its calls below it. */
 export function TraceTable({ turns, now }: { turns: readonly TurnView[]; now: number }) {
   const { rows, total } = traceRows(turns);
   return (
@@ -130,10 +125,8 @@ export function TraceTable({ turns, now }: { turns: readonly TurnView[]; now: nu
   );
 }
 
-/** The session's turns as a waterfall, or as a table of their time, tool calls and tokens. */
 export function TraceSection({ turns, now }: { turns: readonly TurnView[]; now: number }) {
   const [table, setTable] = useState(false);
-  // The Trace panel's head already names it on screen.
   return (
     <section
       className="ss-trace"
@@ -147,7 +140,6 @@ export function TraceSection({ turns, now }: { turns: readonly TurnView[]; now: 
   );
 }
 
-// The turns of each thread on screen; the inspector shows their trace without reading the history again.
 const shown = new Map<string, readonly TurnView[]>();
 const NO_TURNS: readonly TurnView[] = [];
 const listeners = new Set<() => void>();
@@ -156,7 +148,6 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-/** Called by a thread each time it shows its turns, and with null turns as it goes; null forgets every thread. */
 export function showThreadTurns(
   next: { sessionId: string; turns: readonly TurnView[] | null } | null,
 ) {
@@ -166,11 +157,9 @@ export function showThreadTurns(
   listeners.forEach((listener) => listener());
 }
 
-/** The turns of the session's thread while it is on screen; null when it is not. */
 export const shownTurns = (sessionId: string): readonly TurnView[] | null =>
   shown.get(sessionId) ?? null;
 
-/** The turns of the session's thread while it is on screen, and its newest usage payload. */
 export function useThreadTurns(sessionId: string) {
   const read = () => shown.get(sessionId) ?? NO_TURNS;
   const turns = useSyncExternalStore(subscribe, read, read);
@@ -178,7 +167,6 @@ export function useThreadTurns(sessionId: string) {
   return { turns, usage: turns.findLast((view) => view.usage != null)?.usage ?? sessionUsage };
 }
 
-/** The session's context and activity, and the trace of its thread while it is on screen. */
 export function ThreadTrace({ sessionId }: { sessionId: string }) {
   const { turns, usage } = useThreadTurns(sessionId);
   const activity = useSessionActivity(sessionId);

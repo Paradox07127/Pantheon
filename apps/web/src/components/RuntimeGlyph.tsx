@@ -4,37 +4,24 @@ import { t } from '../i18n';
 import { BrandMark, type Brand } from './BrandMark';
 import './runtime-glyph.css';
 
-/** What the UI does differently for a runtime. */
 interface RuntimeTraits {
-  /** Permission modes a session can switch between; empty when the runtime has no switch. */
   modes: readonly WorkbenchSession['permission_mode'][];
-  /** The runtime's own names of permission modes, where they differ from the shared ones. */
   modeNames: Partial<Record<WorkbenchSession['permission_mode'], string>>;
-  /** What the composer puts before a skill name. */
   skillSigil: string;
-  /** A picked skill is kept with its file path, to be sent beside the message. */
   skillPath: boolean;
-  /** Creating a session sends the skills picked in its first message. */
   turnSkills: boolean;
-  /** Who reviews the runtime's sessions unless told otherwise. */
   reviewer: string;
-  /** What the extension settings call the runtime's apps switch. */
   appsLabel: string;
-  /** The daemon lists the runtime's extensions, so the extension settings show a tab for it. */
   extensions: boolean;
 }
 
 interface RuntimeIdentity extends RuntimeTraits {
   name: string;
-  /** CSS variable of the identity colour. */
   tone: string;
-  /** The vendor mark the runtime is drawn with; without one it gets the generic glyph. */
   mark?: Brand;
-  /** Who makes the models the runtime runs by default. */
   maker?: Brand;
 }
 
-/** The traits of a runtime the table does not list. */
 const DEFAULT_TRAITS: RuntimeTraits = {
   modes: ['ask', 'auto_edit', 'plan'],
   modeNames: {},
@@ -46,7 +33,6 @@ const DEFAULT_TRAITS: RuntimeTraits = {
   extensions: false,
 };
 
-/** Every runtime the UI knows, in display order: the only source of its name, colour, glyph and traits. */
 const IDENTITY = new Map<string, RuntimeIdentity>([
   [
     'claude',
@@ -77,9 +63,7 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-codex',
       mark: 'codex',
       maker: 'openai',
-      // Codex cannot ask before each edit.
       modes: ['auto_edit', 'plan'],
-      // Its sandbox modes: plan runs read-only, auto edit writes inside the workspace.
       modeNames: {
         get plan() {
           return t({ id: 'components.runtime.codexReadOnly', defaultMessage: 'Read only' });
@@ -106,7 +90,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-agy',
       mark: 'antigravity',
       maker: 'gemini',
-      // Its ACP modes default, accept-edits and plan.
       modes: ['ask', 'auto_edit', 'plan'],
       modeNames: {},
       skillSigil: '/',
@@ -124,7 +107,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-grok',
       mark: 'grok',
       maker: 'grok',
-      // Its ACP session has no modes.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -142,7 +124,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-dsh',
       mark: 'deepseek',
       maker: 'deepseek',
-      // Its sandbox, set at launch: plan runs read-only, auto edit writes inside the workspace.
       modes: ['auto_edit', 'plan'],
       modeNames: {},
       skillSigil: '/',
@@ -160,7 +141,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-muse',
       mark: 'meta',
       maker: 'meta',
-      // Pantheon sets no ACP mode, so Muse keeps its own approval mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -178,7 +158,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-opencode',
       mark: 'opencode',
       maker: 'opencode',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -196,7 +175,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-cursor',
       mark: 'cursor',
       maker: 'cursor',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -214,7 +192,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-copilot',
       mark: 'github-copilot',
       maker: 'github-copilot',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -232,7 +209,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-gemini',
       mark: 'gemini',
       maker: 'gemini',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -250,7 +226,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-kilo',
       mark: 'kilo-code',
       maker: 'kilo-code',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -268,7 +243,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-cline',
       mark: 'cline',
       maker: 'cline',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -286,7 +260,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-qwen',
       mark: 'qwen',
       maker: 'qwen',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -304,7 +277,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-kimi',
       mark: 'kimi',
       maker: 'kimi',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -322,7 +294,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-goose',
       mark: 'goose',
       maker: 'goose',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -340,7 +311,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-openhands',
       mark: 'openhands',
       maker: 'openhands',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -358,7 +328,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-kiro',
       mark: 'kiro',
       maker: 'kiro',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -376,7 +345,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-junie',
       mark: 'junie',
       maker: 'junie',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -394,7 +362,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-devin',
       mark: 'devin',
       maker: 'devin',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -412,7 +379,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-vibe',
       mark: 'mistral',
       maker: 'mistral',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -428,7 +394,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
     {
       name: 'Augment',
       tone: '--mu',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -446,7 +411,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-hermes',
       mark: 'hermes-agent',
       maker: 'hermes-agent',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -462,7 +426,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
     {
       name: 'omp',
       tone: '--mu',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -480,7 +443,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-codebuddy',
       mark: 'codebuddy',
       maker: 'codebuddy',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -496,7 +458,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
     {
       name: 'Factory Droid',
       tone: '--mu',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -514,7 +475,6 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
       tone: '--rt-qoder',
       mark: 'qoder',
       maker: 'qoder',
-      // Pantheon sets no ACP mode.
       modes: [],
       modeNames: {},
       skillSigil: '/',
@@ -528,13 +488,11 @@ const IDENTITY = new Map<string, RuntimeIdentity>([
 ]);
 const ORDER = [...IDENTITY.keys()];
 
-/** The runtimes the table lists, in its order. */
 export const KNOWN_RUNTIMES: readonly string[] = ORDER;
 
 export const runtimeTraits = (runtime: string): RuntimeTraits =>
   IDENTITY.get(runtime) ?? DEFAULT_TRAITS;
 
-/** Model id patterns, case aside, and who makes those models. */
 const MAKERS: [RegExp, Brand][] = [
   [/^(?:claude-|(?:opus|sonnet|haiku)\b)/i, 'claude'],
   [/^(?:gpt-|o\d|codex-)/i, 'openai'],
@@ -560,11 +518,9 @@ export const runtimeColor = (runtime: string | null): string =>
 
 const rank = (runtime: string) => (IDENTITY.has(runtime) ? ORDER.indexOf(runtime) : ORDER.length);
 
-/** Known runtimes in table order, then other runtimes by name. */
 export const compareRuntimes = (a: string, b: string): number =>
   rank(a) - rank(b) || a.localeCompare(b);
 
-/** Which runtime does the work, by its vendor's mark; a runtime without one gets the generic glyph. */
 export function RuntimeGlyph({ runtime, size = 16 }: { runtime: string; size?: number }) {
   const mono = useSessionDisplay().vendor_marks === 'mono';
   if (!runtime) return null;
@@ -596,10 +552,6 @@ export function RuntimeGlyph({ runtime, size = 16 }: { runtime: string; size?: n
   );
 }
 
-/**
- * The mark of the model's maker, put before its name; nothing for a maker the table does not
- * know, or `beside` the glyph of a runtime whose own models come from the same maker.
- */
 export function ModelMark({
   model,
   beside,

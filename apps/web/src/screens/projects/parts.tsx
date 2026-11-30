@@ -17,7 +17,6 @@ export const Chip = ({ text, tone }: { text: string; tone: string }) => (
   <span className={tone ? `tr-st ${tone}` : 'tr-st'}>{text}</span>
 );
 
-/** One command at a time, its failure kept until the next send, its receipt shown after. */
 export function useSend() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +61,6 @@ export function Button(props: {
   busy?: boolean;
   state?: Availability;
   tone?: 'pri' | 'ghost';
-  /** Id of the element that says why or what next. */
   describedBy?: string;
   onPress: () => void;
 }) {

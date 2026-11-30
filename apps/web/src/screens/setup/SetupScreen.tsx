@@ -22,38 +22,30 @@ import { GithubRow, ServiceRow } from '../settings/ConnectionsPage';
 import { EditorPicker } from '../settings/EditorPicker';
 import './setup.css';
 
-/** The command that installs a runtime, for those that have one. */
 const INSTALL: Readonly<Record<string, string>> = {
   claude: 'npm install -g @anthropic-ai/claude-code',
   codex: 'npm install -g @openai/codex',
 };
 
-/** Whether the window shows first-time setup: the board is loaded, lists no project, and setup never finished. */
 export function useShowsSetup(loaded: boolean, projectCount: number): boolean {
   const done = useSetupDone();
-  // Someone who already has a project is past setup, even after removing every project.
   useEffect(() => {
     if (loaded && projectCount > 0 && !done) finishSetup();
   }, [loaded, projectCount, done]);
   return loaded && projectCount === 0 && !done;
 }
 
-/** The first page of a new install, with no sidebar: the runtimes, then where files and terminals open. */
 export function SetupScreen() {
   const { read, refresh } = useRuntimeStatus();
   const github = useConnectionsStatus();
-  // When the check that has not answered yet started; null once its read lands.
   const [since, setSince] = useState<number | null>(() => Date.now());
-  // Every read that lands is a new object.
   useEffect(() => {
     if (read.state !== 'loading') setSince(null);
   }, [read]);
   const busy = since !== null;
   const statuses = read.state === 'ready' ? read.statuses.filter(listedRuntime) : [];
   const installed = statuses.some((s) => s.installed);
-  // As the runtimes page lists them: installed first, each part in the runtimes' order.
   const sorted = [...statuses].sort((a, b) => compareRuntimes(a.runtime, b.runtime));
-  // A runtime that is not installed shows only when setup can name its install command.
   const listed =
     statuses.length > 0
       ? [
@@ -170,7 +162,6 @@ export function SetupScreen() {
   );
 }
 
-/** One runtime: checking with its seconds, usable with its plan and version, or what is missing. */
 function RuntimeRow({
   runtime,
   command,
@@ -262,7 +253,6 @@ function RuntimeRow({
   );
 }
 
-/** Whole seconds since the check started, at least one. */
 function Elapsed({ since }: { since: number }) {
   const now = useNow(1000);
   return (

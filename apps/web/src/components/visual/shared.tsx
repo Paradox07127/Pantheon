@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { sizeText } from '../../data/worktree-setup';
 import { t } from '../../i18n';
 
-/** Counts up when the theme class on the root element changes, so colours are read again. */
 export function useThemeTick(): number {
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -13,14 +12,9 @@ export function useThemeTick(): number {
   return tick;
 }
 
-/** The current value of an app token, or of a property such as font-family, at `at`. */
 export const token = (at: Element, name: string): string =>
   getComputedStyle(at).getPropertyValue(name).trim();
 
-/**
- * Runs `draw` after mount and whenever `deps` change; true once it resolved. What `draw` resolves
- * to is called on unmount or before the next draw. A failure is thrown to the card's boundary.
- */
 export function useDraw(
   draw: (live: () => boolean) => Promise<(() => void) | undefined>,
   deps: readonly unknown[],
@@ -53,10 +47,6 @@ export function useDraw(
   return state.ready;
 }
 
-/**
- * The placeholder while a library loads or a picture draws; it names the wait after a second, or
- * says at once how much of the spec has arrived.
- */
 export function Drawing({ received }: { received?: number } = {}) {
   const [late, setLate] = useState(false);
   useEffect(() => {

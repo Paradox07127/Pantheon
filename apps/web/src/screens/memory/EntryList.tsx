@@ -11,9 +11,7 @@ import './entry-list.css';
 
 export interface EntryListProps {
   state: 'active' | 'draft' | 'archived';
-  /** Every page read so far, in directory order. */
   records: MemorySummary[];
-  /** The search words; non-empty turns the rows into search results. */
   query: string;
   total: number;
   pageSize: number;
@@ -23,19 +21,14 @@ export interface EntryListProps {
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
-  /** The directory changed under the cursor, so the next page would not follow on. */
   stale: boolean;
   onFirstPage: () => void;
   onRestore: (id: string) => void;
-  /** A command is running; restoring waits for it. */
   busy: boolean;
-  /** The title of the session that proposed a draft; undefined when it is not known. */
   authorTitle: (sessionId: string) => string | undefined;
 }
 
-// Within this many pixels of the end, scrolling reads the next page.
 const NEAR_END = 120;
-// A row shows this many tags and counts the rest.
 const ROW_TAGS = 2;
 
 const KINDS = {
@@ -92,7 +85,6 @@ const REASONS = {
   },
 };
 
-/** Where the search words were found, read from the directory's match reasons. */
 function matchedIn(r: MemorySummary, query: string): string {
   const q = query.trim().toLowerCase();
   const places = new Set<string>();
@@ -168,7 +160,6 @@ function titleCell(r: MemorySummary) {
   );
 }
 
-/** A row that becomes selected scrolls into view, and takes focus when focus was in the list. */
 function reveal(el: HTMLElement | null) {
   if (!el) return;
   el.scrollIntoView({ block: 'nearest' });
@@ -176,7 +167,6 @@ function reveal(el: HTMLElement | null) {
     el.focus({ preventScroll: true });
 }
 
-/** Up and down move focus and the selection to the row above or below the focused one. */
 function moveSelection(e: KeyboardEvent<HTMLDivElement>) {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')];
@@ -228,7 +218,6 @@ export function EntryList(p: EntryListProps) {
       );
     if (r.state === 'archived') {
       const reason = r.reason && REASONS[r.reason];
-      // An option cannot hold controls; the details column offers both actions.
       const link = (id: string, label: string) => (
         <button
           type="button"

@@ -14,15 +14,12 @@ export type LocalCommand = (
   timeoutMs?: number,
 ) => Promise<LocalCommandResult>;
 
-// After the deadline a command that traps SIGTERM gets this long before SIGKILL.
 const KILL_GRACE_MS = 1000;
-// Characters per stream, as execFile's default maxBuffer counts them.
 const MAX_OUTPUT = 1024 * 1024;
 
 export const localCommand: LocalCommand = (file, args, cwd, timeoutMs = 3000) =>
   new Promise((resolve) => {
     const failed = `Command failed: ${[file, ...args].join(' ')}\n`;
-    // Detached, the command leads its own process group, so its descendants are signalled with it.
     const child = spawn(file, args, { cwd, detached: true });
     const output = { stdout: '', stderr: '' };
     let stopped = false;
@@ -69,7 +66,6 @@ export const localCommand: LocalCommand = (file, args, cwd, timeoutMs = 3000) =>
         if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
       }
     };
-    // Settles at once and leaves the rest of the output uncollected.
     const stop = (result: LocalCommandResult) => {
       stopped = true;
       signal('SIGTERM');

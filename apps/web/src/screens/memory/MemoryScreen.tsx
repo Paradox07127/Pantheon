@@ -12,7 +12,6 @@ import { MemoryOverview } from './MemoryOverview';
 import { OverviewMemory } from './OverviewMemory';
 import './memory-frame.css';
 
-// Labels are getters, so each is read in the language loaded by then.
 const TABS: { key: MemoryTab; label: string }[] = [
   {
     key: 'overview',

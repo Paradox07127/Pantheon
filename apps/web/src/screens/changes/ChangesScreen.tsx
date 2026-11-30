@@ -64,7 +64,6 @@ export const STATUS_GLYPH: Record<ChangeRow['status'], GlyphName> = {
   failed: 'failed',
 };
 
-/** The gate of a row as words: failed names the checks that failed. */
 export function gateText(gate: ChangeRow['gate']): string {
   if (gate.state === 'failed' && gate.failed?.length)
     return t(
@@ -96,7 +95,6 @@ const blockingText = (count: number) =>
 const incompleteText = () =>
   t({ id: 'changes.review.incomplete', defaultMessage: 'Review incomplete' });
 
-/** The landing state of a row, as a chip's tone and words; null while it is not landing. */
 function landingOf(row: ChangeRow): { tone: string; text: string } | null {
   if (row.landing === 'queued')
     return {
@@ -169,10 +167,6 @@ function ReviewCell({ review }: { review: ChangeRow['review'] }) {
   );
 }
 
-/**
- * Every change of the project, newest first, filtered by status; the keys move the highlight and
- * Enter opens the highlighted row beside the list.
- */
 export function ChangesScreen({
   projectId,
   sessions,
@@ -214,7 +208,6 @@ export function ChangesScreen({
     if (!inFilter(row, filter)) setFilter('all');
     choose(row);
   };
-  /** Closes the inspector and gives the focus back to the list, on the row it showed. */
   const close = () => {
     if (open !== null) setActive(open);
     setOpen(null);
@@ -392,7 +385,6 @@ export function ChangesScreen({
   );
 }
 
-/** One change beside the list: its gate, its reviews and the guide to them, and what can be done. */
 export function ChangeInspector({
   row,
   sessions,
@@ -434,10 +426,6 @@ export function ChangeInspector({
   );
 }
 
-/**
- * A change's gate and the rerun of its failed steps, its files, its reviews, a box to its agent and
- * the cancel of its landing; children join the cancel at the foot.
- */
 export function ChangeDetails({
   row,
   sessions,
@@ -477,7 +465,6 @@ export function ChangeDetails({
     from: typeof gates.data;
     error: string | null;
   }>({ busy: false, from: null, error: null });
-  // A rerun the daemon took stays off until the gate is read again.
   const rerunTaken = rerun.from !== null && rerun.from === gates.data;
   const rerunFailed = async () => {
     if (!sessionId || rerun.busy || rerunTaken) return;
@@ -597,16 +584,11 @@ export function ChangeDetails({
   );
 }
 
-/**
- * What to read first in a review: the open blocking findings with where they are and what they
- * break, the reports as a count, then the files by risk.
- */
 export function ReviewGuide({
   review,
   sessionId,
 }: {
   review: Pick<Review, 'findings'>;
-  /** The reviewed session; a finding's location then opens its review. */
   sessionId: string | null;
 }) {
   const guide = reviewGuide(review);

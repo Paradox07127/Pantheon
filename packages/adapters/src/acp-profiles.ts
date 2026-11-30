@@ -3,15 +3,10 @@ import type { PermissionMode } from '@pantheon/domain';
 export interface AcpProfile {
   binary: string;
   args: string[];
-  /** Extra arguments for the short process that only lists models; they keep it out of the history. */
   listArgs?: string[];
-  /** The modes permissionEnv sets at launch; without them the runtime's own permission modes apply. */
   permissionModes?: PermissionMode[];
-  /** The environment that starts the agent in a permission mode. */
   permissionEnv?: (mode: PermissionMode) => Record<string, string>;
-  /** A --patch file that lets the agent's sandbox write the session's roots; undefined adds none. */
   sandboxPatch?: (mode: PermissionMode, writableRoots: string[]) => string | undefined;
-  /** Undefined leaves the request to the transport's method-not-found response. */
   handleRequest?: (request: {
     method: string;
     params?: Record<string, unknown>;
@@ -31,7 +26,6 @@ export const acpProfiles: Record<string, AcpProfile> = {
     binary: 'dsh',
     args: ['--profile', 'acp'],
     permissionModes: ['plan', 'auto_edit', 'full_access'],
-    // Its sandbox, chosen only at launch; workspace-write asks before going past the workspace.
     permissionEnv: (mode) => ({
       DSH_PERMISSION_MODE:
         mode === 'plan'
@@ -40,7 +34,6 @@ export const acpProfiles: Record<string, AcpProfile> = {
             ? 'danger-full-access'
             : 'workspace-write',
     }),
-    // A linked worktree commits into the source's objects and its own git folder, both outside it.
     sandboxPatch: (mode, roots) =>
       mode === 'plan'
         ? undefined

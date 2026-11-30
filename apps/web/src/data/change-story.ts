@@ -3,12 +3,10 @@ import type { LandingDiff } from '@pantheon/protocol';
 import { useProjectQuery, sendProjectCommand } from './project-read';
 import { useQuery } from './workbench-sessions';
 
-/** GET /v1/change_story.list: every interpretation in the project, read again whenever the board moves. */
 export function useChangeStories(project_id: string | null) {
   return useProjectQuery<ChangeStory[]>('change_story.list', project_id, Array.isArray);
 }
 
-/** The frozen committed range, never the session's later worktree patch. */
 export function useChangeStoryDiff(
   story: ChangeStory | null,
 ): ReturnType<typeof useQuery<LandingDiff>> {
@@ -34,7 +32,6 @@ export function useChangeStoryDiff(
 type RevertPatchResult =
   { ok: true; path: string; commands: string[] } | { ok: false; error: string };
 
-/** Writes the card's hunks as a patch and returns the commands that reverse it in the source. */
 export async function revertPatch(story_id: string, card: number): Promise<RevertPatchResult> {
   const result = await sendProjectCommand('change_story.revert_patch', { story_id, card }, null);
   if (!result.ok) return result;

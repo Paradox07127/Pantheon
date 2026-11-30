@@ -16,7 +16,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A rule row: pattern, source session, when it was added, delete. */
 .pm-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 200px 96px 22px;
@@ -74,7 +73,6 @@ button.pm-src:hover .pm-cut {
   height: 14px;
 }
 
-/* A rule for every project: pattern, when it was added, delete. */
 .pm-row.pm-gl {
   grid-template-columns: minmax(0, 1fr) 96px auto;
 }

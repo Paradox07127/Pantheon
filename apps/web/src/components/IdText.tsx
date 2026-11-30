@@ -3,7 +3,6 @@ import { shortId } from '../data/format';
 import { t } from '../i18n';
 import { copyText } from '../lib/clipboard';
 
-/** A small Copy button that copies `text`, and says so when the clipboard refuses. */
 export function useCopyButton(copy: {
   text: string;
   label: string;
@@ -29,7 +28,6 @@ export function useCopyButton(copy: {
   );
 }
 
-/** The start of a long id, the whole id in its title, and a button that copies the whole id. */
 export function IdText({ id }: { id: string }) {
   const copy = useCopyButton({
     text: id,

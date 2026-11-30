@@ -1,4 +1,3 @@
-/** The guide that opens a session starting a project from an empty folder. */
 export const projectSetupSkill = `[Pantheon] The user is starting this project from scratch: its folder holds no code yet.
 Guide them from the idea to a project skeleton that runs. Reply in the language the user writes in.
 

@@ -85,7 +85,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 0 var(--sp-4);
-  /* Three key rows hold every group in two columns, so the keys fill in without moving what follows. */
   min-height: calc(3 * 24px);
   align-content: start;
 }

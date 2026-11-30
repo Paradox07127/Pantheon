@@ -38,7 +38,6 @@ export function history(
     value,
   });
 }
-/** Facts only: this projection never schedules work or mutates acceptance. */
 export function projectRead(
   ctx: ControlContext,
   principal: Principal,
@@ -53,7 +52,6 @@ export function projectRead(
   const budget = principal.role === 'conductor' ? projectBudgetUse(ctx, projectId) : undefined;
   return {
     ...facts,
-    // A session sees which variables are set, not their values.
     ...(principal.role !== 'user' && env
       ? {
           project: {
@@ -78,7 +76,6 @@ export function projectRead(
       : {}),
   };
 }
-/** Internal evidence projection; no authority changes and no dispatch side effects. */
 export function projectFacts(ctx: ControlContext, projectId: string): ProjectRead {
   const project = ctx.store.must<Project>('projects', projectId);
   return {

@@ -18,10 +18,8 @@ export type { ProjectDefaultsRead, ProjectSettingKey };
 export type PolicySettings = ProjectSettingValues['workflow_policy'];
 type SettingOverview<K extends ProjectSettingKey> = Extract<ProjectSettingOverview, { key: K }>;
 
-/** Counts the writes made here, so every reader of the global values reads them again. */
 const useDefaultsWrites = create<{ count: number }>(() => ({ count: 0 }));
 
-/** Reads the global values again after a command that changed what a project sets itself. */
 export const noteSettingWrite = () => useDefaultsWrites.setState((s) => ({ count: s.count + 1 }));
 
 const acceptDefaults = (value: unknown): ProjectDefaultsRead | null => {
@@ -34,14 +32,12 @@ const acceptDefaults = (value: unknown): ProjectDefaultsRead | null => {
     : null;
 };
 
-/** GET /v1/project.defaults, again after each event that can change the board and after each write. */
 export function useProjectDefaults(): QueryState<ProjectDefaultsRead> {
   const changed = useBoard((s) => s.changed);
   const writes = useDefaultsWrites((s) => s.count);
   return useQuery('project.defaults', 'all', () => ({}), acceptDefaults, changed + writes);
 }
 
-/** The last project.defaults read that succeeded, kept through failed reads; null until one does. */
 export function useLastProjectDefaults(): ProjectDefaultsRead | null {
   const { data } = useProjectDefaults();
   const last = useRef<ProjectDefaultsRead | null>(null);
@@ -71,7 +67,6 @@ export const setGlobal = <K extends ProjectSettingKey>(key: K, value: ProjectSet
 export const clearGlobal = (key: ProjectSettingKey) =>
   send('project.defaults.clear', { key }, null);
 
-/** Removes the project's own value, or only its workflow setting `param`, so it follows the global one again. */
 export async function clearOverride(
   project: Pick<Project, 'id' | 'revision'>,
   key: ProjectSettingKey,
@@ -79,7 +74,6 @@ export async function clearOverride(
 ): Promise<BridgeResult<unknown>> {
   if (key !== 'workflow_policy')
     return send('project.override.clear', { project_id: project.id, key }, project.revision);
-  // The workflow policy has its own row and revision; a project without one stores none.
   const policy = await readQuery('workflow.policy', { project_id: project.id });
   if (!policy.ok) return policy;
   const { policy_version, revision } = policy.value as WorkflowPolicy;
@@ -94,7 +88,6 @@ export const addGlobalRule = (rule: string) => send('permission.globalRule.add',
 export const removeGlobalRule = (rule: string) =>
   send('permission.globalRule.remove', { rule }, null);
 
-/** The project's session defaults, else the global ones whole, as the daemon starts a session with. */
 export const effectiveSessionDefaults = (
   project: Pick<Project, 'session_defaults'> | undefined,
   read: ProjectDefaultsRead | null,

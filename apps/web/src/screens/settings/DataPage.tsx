@@ -94,7 +94,6 @@ export function DataPage() {
   );
 }
 
-/** Saves the desktop app's log folder as one file the user picks; the browser has no log folder. */
 function Diagnostics() {
   const [error, setError] = useState<string | null>(null);
   const exportLog = () => {
@@ -139,13 +138,11 @@ function Diagnostics() {
   );
 }
 
-/** Saves the appearance, notification, shortcut and diff settings to a JSON file and reads them back. */
 function PersonalSettings() {
   const picker = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const save = () => {
     setError(null);
-    // The bridge has no save dialog; a download link gets the browser's, or Electron's.
     const url = URL.createObjectURL(
       new Blob([exportPersonalSettings()], { type: 'application/json' }),
     );
@@ -157,7 +154,6 @@ function PersonalSettings() {
   };
   const open = async (input: HTMLInputElement) => {
     const file = input.files?.[0];
-    // Choosing the same file again fires change again.
     input.value = '';
     if (!file) return;
     const text = await file.text().catch(() => '');

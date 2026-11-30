@@ -79,14 +79,12 @@ import { statusTicks, turnStatusLabel } from './thread-model';
 import { VoiceBar } from './VoiceBar';
 import './compose.css';
 
-/** How long a turn runs before the status line shows. */
 const STATUS_DELAY_MS = 1_000;
 
 const NO_SESSIONS: readonly WorkbenchSession[] = [];
 const NO_GITHUB: readonly GithubRef[] = [];
 const NO_TURNS: readonly SessionTurn[] = [];
 
-/** The stored comments of the draft and of the attached items, each once. */
 function carriedComments(
   drafted: NonNullable<Draft['comments']>,
   carried: readonly FeedbackItem[],
@@ -95,7 +93,6 @@ function carriedComments(
   return all.filter((c, i) => all.findIndex((o) => o.id === c.id) === i);
 }
 
-/** What the waiting approval would do, with its target set apart wherever the language puts it. */
 function askText(tool: string, detail: string) {
   const at = '\u0000';
   const [before, after] = (
@@ -131,10 +128,6 @@ function askText(tool: string, detail: string) {
   );
 }
 
-/**
- * The line above the box while a turn runs or waits for you: what the turn does, or what Esc did,
- * and the keys that act on the turn now.
- */
 function ComposeStatus(props: {
   status: TurnStatus | null;
   notice: ComposeNotice;
@@ -150,7 +143,6 @@ function ComposeStatus(props: {
     status?.kind === 'approval' || status?.kind === 'question' || status?.kind === 'retrying';
   const shown = notice === null ? status : null;
   const agents = shown?.agents;
-  // What the turn has done so far: no total is known but the subagents'.
   const done = [
     retryAt !== null
       ? t(
@@ -174,7 +166,6 @@ function ComposeStatus(props: {
         )
       : null,
   ].filter((part) => part !== null);
-  // The Esc key sits inside the sentence, wherever the language puts it.
   const [beforeKey, afterKey] = t(
     { id: 'sessions.compose.escAgain', defaultMessage: 'Press {key} again to interrupt' },
     { key: '\u0000' },
@@ -251,7 +242,6 @@ function ComposeStatus(props: {
   );
 }
 
-/** A 16px ring of the context window with its share, opening what fills the window; nothing without a context window. */
 function ContextRing({
   usage,
   compacting,
@@ -320,26 +310,19 @@ export function SessionCompose({
   asks = null,
 }: {
   session: Session;
-  /** Shown on top of the composer: the way to the thread's unanswered questions. */
   asks?: ReactNode;
   listed: WorkbenchSession | null;
   title: string;
-  /** The project's open sessions, offered for the message to refer to. */
   sessions?: readonly WorkbenchSession[];
-  /** The newest agent.usage.updated payload of the session's turns. */
   usage?: unknown;
-  /** The session's running turn. */
   running?: TurnView | null;
-  /** What a request of the session waits for. */
   waiting?: 'approval' | 'question' | null;
-  /** Whether the window's keys act on this composer; false in the pane that is not current. */
   active?: boolean;
 }) {
   const key = draftKey(session.project_id, session.id);
   const attachments = useAttachments(session.project_id, key);
   const skills = usePickedSkills(key);
   const refs = useDrafts((s) => s.drafts[key]?.refs) ?? NO_SESSIONS;
-  // A referenced session as the list shows it now.
   const referred = refs.map((r) => sessions.find((s) => s.id === r.id) ?? r);
   const refer = (s: WorkbenchSession) =>
     useDrafts
@@ -367,7 +350,6 @@ export function SessionCompose({
     }));
   const attachedItems = useFeedback((s) => s.items[session.id]) ?? NO_FEEDBACK;
   const mentions = useDrafts((s) => s.drafts[key]?.mentions) ?? NO_FEEDBACK;
-  // What the next message carries besides its text: the attached items, then the referred files.
   const feedback = mentions.length ? [...attachedItems, ...mentions] : attachedItems;
   const clearFeedback = (ids: readonly string[]) => useFeedback.getState().clear(session.id, ids);
   const removeFeedback = (id: string) =>
@@ -414,7 +396,6 @@ export function SessionCompose({
   const steerFirst = display.running_send === 'steer';
   const stop = !send && empty && interruptible;
   const status = session.state === 'running' && running ? turnStatus(running, waiting) : null;
-  // A turn without a known start shows its status at once.
   const statusFrom =
     status !== null && status.kind !== 'ended'
       ? (running?.started_at ?? running?.at ?? 0) + STATUS_DELAY_MS
@@ -429,7 +410,6 @@ export function SessionCompose({
   const ended = endedText(listed);
   const attachable = ended === null;
   const [modeError, setModeError] = useState<string | null>(null);
-  // A file picked or a message sent clears an older mode or backend error, so what it reports shows.
   useEffect(() => {
     if (busy !== null) setModeError(null);
   }, [busy]);
@@ -446,16 +426,13 @@ export function SessionCompose({
     },
     attachable,
   );
-  // Window snapshots ask for macOS screen recording access, so they are offered only there.
   const snapshottable = attachable && onMac() && !!window.pantheon;
   const [snapshots, setSnapshots] = useState(false);
-  // A model of another runtime: the next message opens a new session on it.
   const [handoff, setHandoff] = useState<ModelChoice | null>(null);
   const completion = useCompletion({
     project_id: session.project_id,
     session_id: session.id,
     runtime,
-    // A handoff's message goes to the other runtime, so it takes that runtime's skills.
     skillsOf: handoff?.runtime,
     text: input,
     onText: change,
@@ -464,7 +441,6 @@ export function SessionCompose({
     compactable: compaction !== null,
   });
   const runtimes = offeredRuntimes(runtimeStatus.read, [runtime]);
-  // A resumed query reports no model until its next turn; the newest turn's report stands meanwhile.
   const reportedModel = useBoard(
     (s) =>
       session.reported_model ??
@@ -474,7 +450,6 @@ export function SessionCompose({
       null,
   );
   const inPlace = listed?.workspace_kind === 'in_place';
-  // The daemon forks only a worktree session, and a running one only from a turn that completed.
   const completedTurn = useBoard((s) =>
     (s.board?.session_turns ?? NO_TURNS).some(
       (turn) =>
@@ -506,16 +481,13 @@ export function SessionCompose({
   const models = useRuntimeModels(session.project_id, runtimes);
   const skillCount = useSkills(session.project_id, handoff?.runtime ?? runtime).length;
   const connectors = useConnectors(session.project_id, runtime);
-  // Without its own list the session uses every connector the project turned on.
   const connected = listed?.enabled_user_connectors ?? connectors.map((c) => c.name);
   const backends = useBackends();
   const [switching, setSwitching] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [forking, setForking] = useState(false);
   const [forkError, setForkError] = useState<string | null>(null);
-  // The mode plan mode was turned on from, which turning it off goes back to.
   const beforePlan = useRef<WorkbenchSession['permission_mode'] | null>(null);
-  // The session the composer shows; a fork answered after a switch leaves the view alone.
   const shown = useRef<string | null>(session.id);
   useEffect(() => {
     shown.current = session.id;
@@ -524,7 +496,6 @@ export function SessionCompose({
     };
   }, [session.id]);
   const writable = state.send.enabled || state.steer.enabled;
-  // Where the caret goes once the box shows text the add menu put in.
   const caretTo = useRef<number | null>(null);
   useEffect(() => {
     const to = caretTo.current;
@@ -542,7 +513,6 @@ export function SessionCompose({
     change(next.value);
     el?.focus();
   });
-  // ⌘U opens the add menu, which takes files, references and commands.
   const [adding, setAdding] = useState(false);
   useShortcut(
     'attach',
@@ -550,7 +520,6 @@ export function SessionCompose({
     active && (attachable || writable) && voice.state.phase === 'idle',
   );
 
-  /** Puts the trigger of a completion into the box, which opens its options. */
   function begin(text: string, caret: number) {
     caretTo.current = caret;
     change(text);
@@ -582,7 +551,6 @@ export function SessionCompose({
     if (!result.ok) setModeError(failureText(result.error));
   }
 
-  /** Turns fast mode on or off; answers with why it was refused, else null. */
   async function switchFast(fast: boolean): Promise<string | null> {
     const result = await runCommand(
       'session.setFastMode',
@@ -592,7 +560,6 @@ export function SessionCompose({
     return result.ok ? null : failureText(result.error);
   }
 
-  /** Turns ultracode on or off; answers with why it was refused, else null. */
   async function switchUltracode(ultracode: boolean): Promise<string | null> {
     const result = await runCommand(
       'session.setUltracode',
@@ -621,7 +588,6 @@ export function SessionCompose({
 
   async function switchModel(next: ModelChoice) {
     if (next.backend !== (listed?.backend_id ?? null)) return switchBackend(next);
-    // session.setModel needs a model; the runtime default cannot be chosen again.
     if (next.model === null) return;
     setSwitching(true);
     setModeError(null);
@@ -641,19 +607,16 @@ export function SessionCompose({
   function choose(next: ModelChoice) {
     setForkError(null);
     if (next.runtime !== runtime) return setHandoff(next);
-    // Back on the session's runtime: the switch is off and the session keeps its model.
     if (handoff) return setHandoff(null);
     void switchModel(next);
   }
 
-  /** The names of the skills a message sent with text took off; one the newer text names stays. */
   function spentSkills(text: string, picked: readonly SkillRef[]) {
     const now = (useDrafts.getState().drafts[key] ?? EMPTY_DRAFT).text;
     const named = skills.inText(now === text ? '' : now).map((skill) => skill.name);
     return picked.filter((skill) => !named.includes(skill.name)).map((skill) => skill.name);
   }
 
-  /** Opens a new session on the handoff's model with the message, then shows it. */
   async function fork(to: ModelChoice) {
     if (forking || empty) return;
     setForking(true);
@@ -661,7 +624,6 @@ export function SessionCompose({
     setModeError(null);
     const text = input;
     const carried = feedback;
-    // What the message carries is taken with its text; what is added while it waits is the next one's.
     const {
       refs: carriedRefs,
       github: carriedGithub,
@@ -690,7 +652,6 @@ export function SessionCompose({
         ...(picked.length ? { skills: picked } : {}),
         ...refsInput(carriedRefs, carriedGithub),
       },
-      // The fork is a new session; the source's revision would be refused.
       null,
     ).catch(fail);
     setForking(false);
@@ -704,7 +665,6 @@ export function SessionCompose({
       comments: drafted.map((c) => c.id),
       mentions: carriedMentions.map((m) => m.id),
     });
-    // An item taken off and attached again while the fork was on its way stays.
     const attached = useFeedback.getState().items[session.id] ?? [];
     clearFeedback(carried.filter((item) => attached.includes(item)).map((item) => item.id));
     for (const comment of comments) void commentSent(comment);
@@ -765,7 +725,6 @@ export function SessionCompose({
         listed.runtime,
         own?.state === 'ready' ? defaultModelFor(own.models, listed.model ?? undefined) : null,
       );
-      // A session without a workspace is read-only: it only asks or plans.
       const modes: WorkbenchSession['permission_mode'][] =
         listed.workspace_id !== null ? offered : offered.includes('plan') ? ['ask', 'plan'] : [];
       if (modes.length === 0) return;
@@ -798,7 +757,6 @@ export function SessionCompose({
     const lead = input === '' || /\s$/.test(input) ? input : `${input} `;
     begin(`${lead}@`, lead.length + 1);
   };
-  // A command is completed only at the start of the message.
   const command = () => begin(input.trim() === '' ? '/' : `/ ${input}`, 1);
   const connect = () => {
     useSettingsView.getState().setPage('connections');
@@ -1170,7 +1128,6 @@ export function SessionCompose({
                       effort: listed?.effort ?? null,
                     }
                   }
-                  // session.fork takes no backend.
                   backends={handoff ? [] : backends}
                   backendLocked={
                     inPlace
@@ -1182,7 +1139,6 @@ export function SessionCompose({
                   }
                   disabled={ended !== null || !listed?.workspace_id || switching || forking}
                   onChange={choose}
-                  // The fork takes the source's mode, so the target's menu offers none to change.
                   mode={listed?.workspace_id && !handoff ? listed.permission_mode : null}
                   onMode={(mode) => void switchMode(mode)}
                   fast={handoff ? null : (listed?.fast_mode ?? null)}

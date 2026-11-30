@@ -7,7 +7,6 @@ import { useQueued } from '../screens/sessions/compose';
 const runningCount = (board: BoardSnapshot | null): number =>
   board?.sessions.filter((session) => session.state === 'running').length ?? 0;
 
-/** Answers the desktop app's quit request: at once with no session running, else after the app asks. */
 export function QuitDialog() {
   useEffect(
     () =>

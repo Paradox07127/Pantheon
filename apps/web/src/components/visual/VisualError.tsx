@@ -4,7 +4,6 @@ import { t } from '../../i18n';
 import './sandbox-frame.css';
 import './visual.css';
 
-/** A picture that did not draw: what went wrong, the error as it came, the fix request and the spec. */
 export function VisualError({
   message,
   error,
@@ -13,7 +12,6 @@ export function VisualError({
 }: {
   message: string;
   error: string;
-  /** Sends the error to the session that drew the visual and resolves to why that failed. */
   onFix?: ((error: string) => Promise<string | null>) | undefined;
   onViewSpec: () => void;
 }) {

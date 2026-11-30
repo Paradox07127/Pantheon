@@ -17,7 +17,6 @@ const STATES = {
   },
 };
 
-/** The card beside a hovered or keyboard-focused node: title, summary and state. */
 export function GraphHoverCard({ node, id }: { node: GraphNode; id?: string }) {
   const state = node.state && STATES[node.state];
   return (

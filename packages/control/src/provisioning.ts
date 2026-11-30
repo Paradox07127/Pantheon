@@ -23,7 +23,6 @@ import { afterSpawnedTurn } from './conductor.js';
 type Provisioning = NonNullable<Workspace['provisioning']>;
 interface Job {
   cancelled: boolean;
-  /** Stops the dependency copy, which runs outside the tracked git child. */
   copying: AbortController;
   timedOut?: boolean;
   child?: ChildProcess;
@@ -32,7 +31,6 @@ interface Job {
   stop?: CancelReceipt;
 }
 const jobs = new WeakMap<ControlContext, Map<string, Job>>();
-// Concurrent `git worktree add` in one repository can read another's half-written .git/worktrees entry.
 const worktreeAdds = new WeakMap<ControlContext, Map<string, Promise<unknown>>>();
 
 export function workspaceReady(workspace: Workspace): boolean {
@@ -54,7 +52,6 @@ function workbenchSessions(ctx: ControlContext, workspace: Workspace): Session[]
     .filter((session) => session.workspace_id === workspace.id && session.state !== 'closed');
 }
 
-/** Fails the session's queued and running turns; the caller owns the transaction. */
 export function failWorkbenchTurns(ctx: ControlContext, session: Session, error: string): void {
   for (const turn of workbenchTurns(ctx, session)) {
     const failed = ctx.store.update(
@@ -70,7 +67,6 @@ export function failWorkbenchTurns(ctx: ControlContext, session: Session, error:
   }
 }
 
-/** Ends the sessions waiting for a worktree that will never be ready and returns them; the caller owns the transaction. */
 function failWorkbenchSessions(
   ctx: ControlContext,
   workspace: Workspace,
@@ -123,7 +119,6 @@ function record(
         ctx.store
           .list<Session>('sessions')
           .some((session) => session.workspace_id === next.id && session.outcome === 'discarded') ||
-        // A session deleted while provisioning has no row; its delete queued the removal.
         ctx.store
           .pending()
           .some(
@@ -131,12 +126,9 @@ function record(
               job.kind === 'workspace.remove' && JSON.parse(job.payload).workspace_id === next.id,
           )
       ) {
-        // Worktree removal leaves behind a reservation Git never populated.
         try {
           rmdirSync(next.path);
-        } catch {
-          /* A populated worktree is removed with its Git metadata. */
-        }
+        } catch {}
         ctx.store.enqueue('workspace.remove', { workspace_id: next.id, reason: 'discarded' });
       }
     }
@@ -179,10 +171,8 @@ function stop(job: Job): void {
   ).then((receipt) => (job.stop = receipt));
 }
 
-/** Launches bounded work without holding the dispatch loop or command transaction open. */
 export function startWorkspaceProvisioning(ctx: ControlContext, workspaceId: string): void {
   const workspace = ctx.store.must<Workspace>('workspaces', workspaceId);
-  // The user's own folder is never created, populated or removed.
   if (workspace.kind === 'in_place') return;
   let active = jobs.get(ctx);
   if (!active) jobs.set(ctx, (active = new Map()));
@@ -222,7 +212,6 @@ export function startWorkspaceProvisioning(ctx: ControlContext, workspaceId: str
       processIdentity = child.pid ? (ctx.readProcess(child.pid) ?? { pid: child.pid }) : undefined;
       record(ctx, workspaceId, { process_identity: processIdentity });
     } catch {
-      // An unrecorded process cannot safely be recovered, so stop this owned child.
       stop(job);
     }
   };
@@ -232,7 +221,6 @@ export function startWorkspaceProvisioning(ctx: ControlContext, workspaceId: str
     let lastProgress = 0;
     const result = await runGit(cwd, args, undefined, true, {
       before_spawn: check,
-      // Our deadline stops the process group and records the transport-close evidence.
       timeout_ms: 0,
       max_buffer: 1024 * 1024,
       on_spawn: (child) => {
@@ -265,7 +253,6 @@ export function startWorkspaceProvisioning(ctx: ControlContext, workspaceId: str
   let work!: Promise<void>;
   work = (async () => {
     try {
-      // Freeze the requested ref first; the worktree never follows a moving source HEAD.
       const commit = await git(
         workspace.source!,
         [
@@ -287,7 +274,6 @@ export function startWorkspaceProvisioning(ctx: ControlContext, workspaceId: str
             [
               'worktree',
               'add',
-              // Windows git prunes the registration of a worktree at a path it cannot see, unless locked.
               ...(onWslAutomount(source)
                 ? ['--lock', '--reason', 'Pantheon session worktree']
                 : []),
@@ -310,7 +296,6 @@ export function startWorkspaceProvisioning(ctx: ControlContext, workspaceId: str
       if (workspace.provisioning!.checkpoint)
         await restoreCheckpoint(workspace.path, workspace.provisioning!.checkpoint);
       record(ctx, workspaceId, { phase: 'dependencies', progress: undefined });
-      // Sessions can work without dependencies; failing here would keep the session from starting.
       let dependenciesSkipped: string | undefined;
       try {
         await copyDependencyFolders(workspace.source!, workspace.path, job.copying.signal);
@@ -340,7 +325,6 @@ export function startWorkspaceProvisioning(ctx: ControlContext, workspaceId: str
             recursive: true,
             dereference: false,
             verbatimSymlinks: true,
-            // Runs per file, so a stop does not wait for the whole tree.
             filter: () => {
               if (job.cancelled) check();
               return true;
@@ -442,7 +426,6 @@ export function stopWorkspaceProvisioning(ctx: ControlContext): void {
   for (const job of jobs.get(ctx)?.values() ?? []) stop(job);
 }
 
-/** Never restart into a partially populated directory or assume missing leader means stopped descendants. */
 export function recoverWorkspaceProvisioning(ctx: ControlContext): void {
   for (const workspace of ctx.store.list<Workspace>('workspaces')) {
     const provisioning = workspace.provisioning;
@@ -461,7 +444,6 @@ export function recoverWorkspaceProvisioning(ctx: ControlContext): void {
         groupAbsent = (error as NodeJS.ErrnoException).code === 'ESRCH';
       }
     }
-    // Before recovery the spawner may still look busy with a turn the restart ends; recovery tells it.
     record(
       ctx,
       workspace.id,

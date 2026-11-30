@@ -71,7 +71,6 @@ function attributedCommits<T extends { sha: string }>(
 const LOG_FORMAT = '--format=%x00%H%x00%P%x00%D%x00%an%x00%ae%x00%ct%x00%s%x00%b',
   LOG_FIELDS = 8;
 
-/** The fields of one record of git log in LOG_FORMAT. */
 function loggedCommit(fields: string[]): RepoCommit {
   const [sha, parents, refs, author, email, time, subject, body] = fields;
   return {
@@ -95,7 +94,6 @@ export async function repoLog(
 ): Promise<RepoLog> {
   const { root, git, read } = repository(ctx, p, input.project_id);
   if (input.ref === undefined) {
-    // A new repository's branch has no commit yet.
     const head = await git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], BOUND);
     if (head.exit_code === 1) return { commits: [], has_more: false };
     requireThat(
@@ -110,7 +108,6 @@ export async function repoLog(
       'log',
       ...PARSED_DIFF,
       '-z',
-      // The graph's lanes need every commit before its parents.
       '--topo-order',
       `--max-count=${input.limit + 1}`,
       `--skip=${input.skip}`,
@@ -127,7 +124,6 @@ export async function repoLog(
   };
 }
 
-/** The change one commit made against its first parent. */
 export async function repoCommitDiff(
   ctx: ControlContext,
   p: Principal,
@@ -171,7 +167,6 @@ export async function repoCompare(
   let compared = listed.find(
     (worktree) => worktree.branch && `refs/heads/${worktree.branch}` === headRef.trim(),
   );
-  // A commit given as a SHA names no branch; the one session worktree at it is the compared one.
   if (!headRef.trim()) {
     const matches = worktrees.filter((worktree) => worktree.head_sha === headSha);
     if (matches.length === 1) compared = matches[0];
@@ -216,7 +211,6 @@ export async function repoCompare(
 }
 
 async function conflictFiles(git: ReturnType<typeof sourceGit>, merge: GitResult) {
-  // Git versions without merge-tree --write-tree return its usage.
   if (merge.exit_code === 129) return undefined;
   requireThat(
     merge.exit_code === 0 || merge.exit_code === 1,
@@ -236,13 +230,11 @@ async function conflictFiles(git: ReturnType<typeof sourceGit>, merge: GitResult
   );
 }
 
-/** The first conflict in the lines of a merged file. */
 function firstConflict(lines: string[]): Omit<RepoConflict, 'path'> {
   const start = lines.findIndex((line) => line.startsWith('<<<<<<<'));
   if (start === -1) return { line: null, base_lines: [], head_lines: [] };
   const middle = lines.findIndex((line, index) => index > start && line.startsWith('=======')),
     end = lines.findIndex((line, index) => index > middle && line.startsWith('>>>>>>>'));
-  // The diff3 conflict styles put the merge base's lines between ||||||| and =======.
   const ancestor = lines.findIndex(
     (line, index) => index > start && index < middle && line.startsWith('|||||||'),
   );
@@ -267,7 +259,6 @@ export async function repoCommitAfter(
     await read(['rev-list', '--first-parent', '--count', `${commit}..${head}`, '--']),
   );
   if (!count) return { next: null };
-  // A side branch can also exclude part of this line. Check the candidate's first parent.
   const log = await read([
     'log',
     ...PARSED_DIFF,
@@ -284,7 +275,6 @@ export async function repoCommitAfter(
 
 const LITERAL = '--literal-pathspecs';
 
-/** The hunks of a -U0 diff, in order; a count of 0 is an insertion after line start. */
 function hunks(diff: string) {
   return [...diff.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)].map((hunk) => ({
     start: Number(hunk[1]),
@@ -321,9 +311,7 @@ export async function repoBlame(
     shown.error ?? shown.stderr.toString(),
   );
   const text = truncated ? new StringDecoder('utf8').write(shown.stdout) : shown.stdout.toString();
-  // Only the lines the preview holds are blamed, the last one possibly in part.
   const previewed = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
-  // Incremental output has a header for each run of lines, where porcelain repeats every line.
   const blamed = await read([
     LITERAL,
     'blame',
@@ -335,7 +323,6 @@ export async function repoBlame(
   ]);
   const groups: typeof runs = [];
   for (const line of blamed.split('\n')) {
-    // Each run of lines from one commit opens with "<sha> <original line> <final line> <lines>".
     const opening = /^([0-9a-f]{40,64}) \d+ (\d+) (\d+)$/.exec(line);
     if (opening) {
       current = opening[1]!;
@@ -345,7 +332,6 @@ export async function repoBlame(
     else if (line.startsWith('author-time '))
       authors.get(current)!.at = Number(line.slice('author-time '.length)) * 1000;
   }
-  // Runs come in the order blame settles them.
   for (const run of groups.sort((a, b) => a.start - b.start)) {
     const last = runs.at(-1);
     if (last?.sha === run.sha && last.start + last.count === run.start) last.count += run.count;
@@ -366,7 +352,6 @@ export async function repoBlame(
             if (hunk.start + Math.max(hunk.count, 1) - 1 < line)
               shift += hunk.new_count - hunk.count;
             else if (hunk.count > 0 && hunk.start <= line) {
-              // A deletion's new_start is the preceding line. A range can start only after it.
               return hunk.new_start + (edge === 'start' && hunk.new_count === 0 ? 1 : 0);
             } else break;
           }
@@ -449,7 +434,6 @@ export async function repoFileHistory(
   }
 
   const changes = loggedFields(changed, LOG_FIELDS);
-  // --follow reports the file's name at each change, including before a rename.
   const changedPath = new Map(changes.map(({ fields, names }) => [fields[0]!, names[0]!]));
   const scanned = loggedFields(scannedLog, 1);
   const together = new Map<string, number>();

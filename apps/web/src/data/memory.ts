@@ -3,10 +3,6 @@ import { useBoard } from './board';
 import { STREAM_KINDS } from './sync';
 import { useFocusTick, useQuery, useRefetchTick } from './workbench-sessions';
 
-/**
- * Summary queries never fetch bodies. Hidden detail/document panes issue no query. While a read is
- * out the last data stays with `refreshing` set; it is no authority for a write until the read lands.
- */
 export function useMemoryQuery<T>(
   method: string,
   projectId: string,
@@ -33,7 +29,6 @@ export function useMemoryQuery<T>(
   );
 }
 
-/** One memory entry a turn was given; `version` counts committed versions of its key, none for a draft. */
 interface MemoryTurnItem {
   id: string;
   key: string;
@@ -43,7 +38,6 @@ interface MemoryTurnItem {
   version?: number;
 }
 
-/** The memory delivered with one turn, read once per mount; null `turnId` reads nothing. */
 export function useMemoryTurn(sessionId: string, turnId: string | null) {
   return useQuery<{ items: MemoryTurnItem[] }>(
     'memory.turn',
@@ -57,7 +51,6 @@ export function useMemoryTurn(sessionId: string, turnId: string | null) {
   );
 }
 
-/** How many memory entries each turn of the session was given; read again when a turn ends. */
 export function useMemorySessionTurns(sessionId: string) {
   const ended = useBoard(
     (s) =>

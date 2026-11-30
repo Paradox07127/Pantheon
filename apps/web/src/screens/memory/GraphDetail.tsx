@@ -20,7 +20,6 @@ type GraphEdge = MemoryGraph['edges'][number];
 interface GraphDetailProps {
   projectId: string;
   memoryId: string;
-  /** The whole graph, to find what rests on the memory and what it replaced. */
   nodes: readonly GraphNode[];
   edges: readonly GraphEdge[];
   onFocus: (id: string) => void;
@@ -29,15 +28,12 @@ interface GraphDetailProps {
 }
 
 export interface GraphDetailViewProps extends Omit<GraphDetailProps, 'projectId'> {
-  /** null while the memory reads or after the read failed. */
   item: EntryItem | null;
-  /** The sessions that wrote the memory, from `memoryWriters`. */
   writers: readonly { id: string; title: string }[];
   error: string | null;
   onRetry: () => void;
 }
 
-/** The memory's neighbours in the graph, by relation; edges point from the newer or dependent side. */
 export function graphRelations(
   memoryId: string,
   nodes: readonly GraphNode[],
@@ -58,10 +54,6 @@ export function graphRelations(
   };
 }
 
-/**
- * The sessions that wrote the memory as `memory.item` reads it: its author, then the reviews that
- * reported it; a session no longer on the board is left out.
- */
 export function memoryWriters(
   item: (EntryItem & { source_sessions?: { id: string }[] }) | null,
   board: Pick<BoardSnapshot, 'sessions' | 'projects'> | null,
@@ -103,7 +95,6 @@ const sourceText: Record<string, () => string> = {
   unverified: () => t({ id: 'memory.graphSide.source.unverified', defaultMessage: 'Not checked' }),
 };
 
-/** What a source row shows: a file by its full path, a page without its scheme. */
 function sourceName(node: GraphNode) {
   const uri = node.uri ?? node.label;
   return node.source_kind === 'url' ? uri.replace(/^https?:\/\//, '') : uri;

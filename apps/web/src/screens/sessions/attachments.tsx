@@ -47,7 +47,6 @@ import { sessionRow } from './model';
 import './attachments.css';
 
 const MAX_ATTACHMENTS = 10;
-// Main refuses a bigger file with this error; checked first, the renderer never reads its bytes.
 const MAX_BYTES = 20 * 1024 * 1024;
 const TOO_LARGE = {
   code: 'invalid_input',
@@ -62,7 +61,6 @@ const tooMany = () =>
     { max: MAX_ATTACHMENTS },
   );
 
-/** A pasted or dropped file that is uploading or whose upload failed. */
 interface PendingFile {
   id: string;
   file: File;
@@ -72,31 +70,23 @@ interface PendingFile {
 
 const NO_PENDING: readonly PendingFile[] = [];
 
-/** The line count of each text pasted as a file. */
 const pastedLines = new WeakMap<File, number>();
 
 const PASTED_NAME = 'pasted-text';
 
-/** The number of lines of a text; a final line break starts no line. */
 export const lineCount = (text: string): number =>
   text.replace(/(\r\n|\r|\n)$/, '').split(/\r\n|\r|\n/).length;
 
-/** Each draft's files not uploaded yet, by draft key; kept only while the window is open. */
 const usePending = create<{ files: Readonly<Record<string, readonly PendingFile[]>> }>()(() => ({
   files: {},
 }));
 
 let pendingCount = 0;
 
-/** Numbers each piece of attaching work as it begins, so a send knows which came before it. */
 let begun = 0;
-/** The number of the work that is uploading or failed each pending file, by pending id. */
 const pendingAt = new Map<string, number>();
-/** The number of this window's work that attached each file, by attachment id. */
 const attachedAt = new Map<string, number>();
-/** Window snapshots being taken, by draft key; each holds a place among the draft's files. */
 const snapping = new Map<string, number>();
-/** The file dialogs and window snapshots under way, by draft key; one that fails keeps why. */
 const working = new Map<string, Set<{ failed: string | null }>>();
 
 function beginWork(key: string) {
@@ -112,7 +102,6 @@ function endWork(key: string, work: { failed: string | null }, failed: string | 
   if (!left.size) working.delete(key);
 }
 
-// A file sent or taken off its draft needs no place among the draft's files any more.
 useDrafts.subscribe((s) => {
   if (!attachedAt.size) return;
   const kept = new Set(Object.values(s.drafts).flatMap((d) => d.attachments.map((a) => a.id)));
@@ -125,12 +114,6 @@ const failedText = (name: string) =>
     { name },
   );
 
-/**
- * Marks a message of the draft as sent now. Once its uploads are done, `failure` says why it cannot
- * go: a file of it failed to upload, or a file dialog or snapshot under way at the mark failed; `ids`
- * lists its files: those the draft held at the mark and those this window's work begun before the
- * mark attached since.
- */
 export function markSend(key: string) {
   const mark = ++begun;
   const before = (at: number | undefined) => (at ?? 0) < mark;
@@ -154,7 +137,6 @@ export function markSend(key: string) {
   };
 }
 
-/** Object URLs of the images the renderer holds the bytes of, by pending or attachment id. */
 const thumbs = new Map<string, { key: string; url: string }>();
 
 function changePending(key: string, change: (files: readonly PendingFile[]) => PendingFile[]) {
@@ -170,10 +152,6 @@ function dropThumb(id: string) {
   thumbs.delete(id);
 }
 
-/**
- * The files attached to the next message, kept in the draft under key so an upload that finishes
- * after the composer moved on still lands; a failed upload is retried on its own.
- */
 export function useAttachments(project_id: string, key: string) {
   const { attachments: items } = useDrafts((s) => s.drafts[key]) ?? EMPTY_DRAFT;
   const pending = usePending((s) => s.files[key]) ?? NO_PENDING;
@@ -187,14 +165,12 @@ export function useAttachments(project_id: string, key: string) {
     return Math.max(MAX_ATTACHMENTS - taken, 0);
   };
 
-  // A sent or removed image lets its thumbnail go.
   useEffect(() => {
     for (const [id, thumb] of thumbs)
       if (thumb.key === key && !items.some((a) => a.id === id) && !pending.some((p) => p.id === id))
         dropThumb(id);
   }, [items, pending]);
 
-  // The dialog and a snapshot count as uploading, so a send waits for the files they bring.
   async function choose() {
     setError(null);
     const at = ++begun;
@@ -206,7 +182,6 @@ export function useAttachments(project_id: string, key: string) {
       : { ok: false as const, error: NO_BRIDGE };
     const failed = result.ok ? null : failureText(result.error);
     endWork(key, work, failed);
-    // A refused file leaves the ones uploaded before it attached.
     const chosen = result.ok
       ? result.value
       : ((result.error.details?.attached as AttachmentMeta[] | undefined) ?? []);
@@ -220,7 +195,6 @@ export function useAttachments(project_id: string, key: string) {
     }));
   }
 
-  /** Attaches a snapshot of the window of another app with this id. */
   async function snapshot(id: string) {
     setError(null);
     if (room() === 0) {
@@ -265,7 +239,6 @@ export function useAttachments(project_id: string, key: string) {
 
   async function send(entry: PendingFile) {
     const result = await upload(entry.file);
-    // Removed while it uploaded: remove released it, and the uploaded file is left out.
     if (!pendingNow().some((p) => p.id === entry.id)) return;
     update((draft) => ({ uploading: draft.uploading - 1 }));
     if (!result.ok) {
@@ -308,7 +281,6 @@ export function useAttachments(project_id: string, key: string) {
     for (const entry of entries) if (pendingNow().some((p) => p.id === entry.id)) await send(entry);
   }
 
-  /** Uploads the text as a file, numbered after the draft's other files of that name. */
   async function addText(text: string) {
     const draft = useDrafts.getState().drafts[key] ?? EMPTY_DRAFT;
     const names = [
@@ -327,7 +299,6 @@ export function useAttachments(project_id: string, key: string) {
     const entry = pendingNow().find((p) => p.id === id);
     if (entry?.state !== 'failed') return;
     const again: PendingFile = { ...entry, state: 'uploading', error: null };
-    // It keeps its number, so a message sent before its first try still waits for it.
     changePending(key, (files) => files.map((p) => (p.id === id ? again : p)));
     update((draft) => ({ uploading: draft.uploading + 1 }));
     await send(again);
@@ -350,7 +321,6 @@ type WindowList = BridgeResult<{
   windows: WindowSnapshotSource[];
 }>;
 
-/** The windows of other apps as thumbnails above the composer; picking one hands its id to onPick. */
 export function WindowSnapshots({
   open,
   anchor,
@@ -492,16 +462,13 @@ const FEEDBACK_KIND = {
   },
 } as const;
 
-/** The file's type as its tile names it: the extension, else the subtype of its mime type. */
 const typeTag = (name: string, mime: string): string =>
   (/\.(\w{1,6})$/.exec(name)?.[1] ?? mime.split('/')[1] ?? '').toUpperCase();
 
-/** A 72×72 tile of a file: an image's thumbnail, else its type and name; pasted text by its lines. */
 function AttachmentTile(props: {
   id: string;
   name: string;
   mime: string;
-  /** The line count of pasted text, shown in place of the file name. */
   lines?: number | undefined;
   state: 'done' | 'uploading' | 'failed';
   error?: string | null;
@@ -602,17 +569,11 @@ function AttachmentTile(props: {
   return props.error ? <Tip content={props.error}>{tile}</Tip> : tile;
 }
 
-/** The most sessions one message refers to. */
 export const MAX_REFS = 8;
 
-/**
- * The add menu's submenu of sessions to refer to, each off once referred or at the limit; nothing
- * without sessions.
- */
 export function sessionRefMenu(props: {
   sessions: readonly WorkbenchSession[];
   refs: readonly WorkbenchSession[];
-  /** Whether the message refers to MAX_REFS sessions, pull requests and issues together. */
   full: boolean;
   onRefer: (session: WorkbenchSession) => void;
   finalFocus: RefObject<HTMLTextAreaElement | null>;
@@ -653,7 +614,6 @@ export function sessionRefMenu(props: {
   );
 }
 
-/** A referenced session: its runtime with its state, title, state, diff size and remove. */
 export function sessionRefCard(s: WorkbenchSession, onRemove: (id: string) => void): ReactNode {
   const title = sessionRow(s).title;
   return (
@@ -710,11 +670,9 @@ const CHECKS = {
   },
 } as const;
 
-/** What a pull request's checks state is, in words. */
 export const checksLabel = (checks: NonNullable<GithubRef['checks']>): string =>
   CHECKS[checks].label;
 
-/** A pull request's checks: a shape per state, named for screen readers. */
 function checksIcon(checks: NonNullable<GithubRef['checks']>): ReactNode {
   const { Icon, color, label } = CHECKS[checks];
   return <Icon style={{ color }} role="img" aria-label={label} />;
@@ -725,15 +683,10 @@ type ItemsRead =
   | { state: 'ready'; items: readonly GithubItem[] }
   | { state: 'failed'; error: string };
 
-/**
- * The add menu's submenu of the project's open pull requests or issues, read when it opens; each
- * is off once referred or at the limit. A failed read says why and offers the connections page.
- */
 export function GithubRefMenu(props: {
   kind: 'pr' | 'issue';
   project_id: string;
   refs: readonly GithubRef[];
-  /** The message refers to as many things as it can. */
   full: boolean;
   onRefer: (ref: GithubRef) => void;
   onConnect: () => void;
@@ -825,7 +778,6 @@ export function GithubRefMenu(props: {
   );
 }
 
-/** A referenced pull request or issue: its kind, number, title, checks and remove. */
 export function githubRefCard(ref: GithubRef, onRemove: (ref: GithubRef) => void): ReactNode {
   const KindIcon = ref.kind === 'pr' ? GitPullRequest : CircleDot;
   return (
@@ -862,10 +814,6 @@ export function githubRefCard(ref: GithubRef, onRemove: (ref: GithubRef) => void
   );
 }
 
-/**
- * A card per referenced session, pull request and issue, a tile per attachment and pending file,
- * and a removable chip per feedback item and reference.
- */
 export function AttachmentStrip(props: {
   items: readonly DraftAttachment[];
   pending: readonly PendingFile[];

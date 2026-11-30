@@ -13,7 +13,6 @@ function newest(
 }
 
 interface SessionRead<T> {
-  /** null until a read succeeds and after a read fails. */
   data: T | null;
   loading: boolean;
   error: string | null;
@@ -30,10 +29,6 @@ const acceptActivity = (value: unknown): SessionActivity | null => {
 
 const REREAD_MS = 5 * 60_000;
 
-/**
- * The session's completed tool calls of the last hour; read again after the session's events,
- * and every five minutes, as the hour moves on.
- */
 export function useSessionActivity(sessionId: string | null): SessionRead<SessionActivity> {
   const keep = (e: DaemonEvent) => sessionId !== null && touchesSession(e, sessionId);
   const sequence = useBoard((s) => newest(s.events, keep)?.sequence ?? 0);

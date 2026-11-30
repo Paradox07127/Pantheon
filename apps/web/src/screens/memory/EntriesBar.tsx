@@ -20,11 +20,9 @@ type EntriesState = 'active' | 'draft' | 'archived';
 export interface EntriesFilters {
   state: EntriesState;
   kind?: MemoryRecord['kind'];
-  /** Entries must carry every one of these tags; empty filters none. */
   tag: string[];
 }
 
-/** The search field of the top bar; `/` focuses it. */
 export const ENTRIES_SEARCH_ID = 'memory-entries-search';
 
 const STATES: { state: EntriesState; label: () => string }[] = [
@@ -57,7 +55,6 @@ const KINDS: { kind: MemoryRecord['kind']; label: () => string }[] = [
   },
 ];
 
-/** Saves the memory and selects it, also when only its confirmation failed. */
 export async function saveAndSelect(
   input: MemoryProposal,
   confirm: boolean,
@@ -68,7 +65,6 @@ export async function saveAndSelect(
   return outcome;
 }
 
-/** The entries filter row: state, kind and tag, and how many entries match. */
 export function EntriesBar({
   filters,
   counts,
@@ -158,7 +154,6 @@ export function EntriesBar({
             placeholder={tagLabel}
             value={tagFind}
             onChange={(e) => setTagFind(e.target.value)}
-            // Typing stays in the field instead of moving the menu's highlight.
             onKeyDown={(e) => {
               if (e.key !== 'Escape' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp')
                 e.stopPropagation();
@@ -205,7 +200,6 @@ export function EntriesBar({
   );
 }
 
-/** The entries tab's top bar controls: the search field and the button that records a memory. */
 export function EntriesTopControls({ projectId }: { projectId: string }) {
   const query = useMemoryView((s) => s.query);
   const setQuery = useMemoryView((s) => s.setQuery);

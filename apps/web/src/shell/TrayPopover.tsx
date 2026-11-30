@@ -27,11 +27,9 @@ import { readyAfterPaint } from './window-kind';
 import { EmptyState } from '../components/EmptyState';
 import './tray-popover.css';
 
-/** The needs-you reasons that want an answer now: a permission request. */
 export const WAITING: readonly NeedsYouItem['reason'][] = ['permission_requested'];
 const SHOWN = 5;
 
-/** A permission request answered with allow or deny; a request that asks questions opens instead. */
 const isRequest = (item: NeedsYouItem) =>
   item.reason === 'permission_requested' && !item.questions?.length;
 
@@ -43,7 +41,6 @@ const newestSessionEvent = (events: readonly DaemonEvent[]): number => {
   return 0;
 };
 
-/** The session lists of the projects, read again after session events, on focus and on resync. */
 export function useProjectSessions(projectIds: readonly string[]) {
   const resync = useBoard((s) => s.resync);
   const tick = useRefetchTick(
@@ -53,7 +50,6 @@ export function useProjectSessions(projectIds: readonly string[]) {
   const focus = useFocusTick();
   const [lists, setLists] = useState<Readonly<Record<string, readonly WorkbenchSession[]>>>({});
   const key = projectIds.join('\n');
-  // Session events read only their own projects; the newest read sent of a project wins.
   const sent = useRef({
     triggers: null as readonly unknown[] | null,
     through: 0,
@@ -95,7 +91,6 @@ export function useProjectSessions(projectIds: readonly string[]) {
   );
 }
 
-/** When the session's running turn started: from its event, else from the session list. */
 export function runningSince(
   sessionId: string,
   board: BoardSnapshot,
@@ -114,7 +109,6 @@ export function runningSince(
 
 const NO_PROJECTS: readonly never[] = [];
 
-/** The tray popover: what waits for an answer, what can be reviewed, what runs, and the quota. */
 export function TrayPopover() {
   const board = useBoard((s) => s.board);
   const events = useBoard((s) => s.events);

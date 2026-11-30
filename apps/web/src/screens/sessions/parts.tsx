@@ -1,5 +1,4 @@
 import { useState } from 'react';
-// The discard confirmation is this file's one dialog, and an alert dialog.
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { type WorkbenchSession } from '@pantheon/protocol';
 import { DiffCounts } from '../../components/DiffCounts';
@@ -36,10 +35,6 @@ export { ModelMenu, type ModelChoice } from './ModelMenu';
 import './thread.css';
 import './discard-dialog.css';
 
-/**
- * Resume and close of a reconciling session, and its discard once confirmed when the item allows
- * it, sent at the revision of its needs-you item.
- */
 export function ResolveButtons({ item, title }: { item: NeedsYouItem; title: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +117,6 @@ export function DiscardDialog(props: {
   onClose: () => void;
   onDiscarded?: () => void;
   description?: string;
-  /** The listed session, whose branch, unmerged commits and changed lines the body names. */
   listed?: WorkbenchSession | null;
 }) {
   const [busy, setBusy] = useState(false);

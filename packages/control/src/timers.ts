@@ -2,7 +2,6 @@ import type { Timer } from '@pantheon/domain';
 import type { ControlContext } from './context.js';
 import { rollbackTransaction } from './workbench-session.js';
 
-/** A returned time keeps the timer pending until then. */
 type TimerHandler = (ctx: ControlContext, timer: Timer) => number | void;
 export const timerHandlers = new Map<string, TimerHandler>();
 
@@ -22,7 +21,6 @@ export function cancelTimer(ctx: ControlContext, id: string): void {
     ctx.store.update<Timer>('timers', { ...timer, state: 'cancelled' }, timer.revision);
 }
 
-// One failing handler must not keep later timers or the rest of the tick from running.
 export function fireDueTimers(ctx: ControlContext): void {
   const errors: unknown[] = [];
   for (const timer of ctx.store.list<Timer>('timers')) {

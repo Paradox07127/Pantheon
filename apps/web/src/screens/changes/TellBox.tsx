@@ -13,10 +13,6 @@ import './tell-box.css';
 
 type Recipient = 'session' | 'main';
 
-/**
- * A message about one change to the session doing it or to the main agent that started that
- * session, kept per recipient and change until sent; Enter sends it, Shift+Enter starts a new line.
- */
 export function TellBox({
   row,
   session,
@@ -25,9 +21,7 @@ export function TellBox({
 }: {
   row: Pick<ChangeRow, 'id' | 'title' | 'branch'>;
   session: Pick<WorkbenchSession, 'id'>;
-  /** The main agent that spawned the session; null when none did or it is not listed. */
   main: Pick<WorkbenchSession, 'id'> | null;
-  /** The message's first line; the change's title and branch by default. */
   draft?: string;
 }) {
   const [choice, setChoice] = useState<Recipient>('session');
@@ -42,7 +36,6 @@ export function TellBox({
   const sent = sentTo === key;
   const state = tellState(target);
   const input = text.trim();
-  // The prefilled reference alone says nothing to the agent.
   const empty = !input || input === draft.trim();
   const send = async () => {
     if (busy || sent || empty || !target || !state.enabled) return;

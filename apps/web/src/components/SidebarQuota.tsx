@@ -9,7 +9,6 @@ import './sidebar-quota.css';
 
 const level = (percent: number) => (percent >= 95 ? 'out' : percent >= 80 ? 'high' : undefined);
 
-/** Each runtime's subscription quota: its most used window as a bar and when it resets. */
 export function SidebarQuota({ rail = false }: { rail?: boolean }) {
   const { read } = useRuntimeStatus();
   const now = useNow(30_000);

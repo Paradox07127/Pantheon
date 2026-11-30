@@ -17,10 +17,6 @@ import {
 
 const at = (x: number): CSSProperties => ({ left: `${x * 100}%` });
 
-/**
- * Where the labels of marks at xs, left to right, go: each starts at its mark and stops short of
- * the next one; the last, near the axis end, ends at its mark and shares the gap before it.
- */
 function labelPlaces(xs: readonly number[]): { style: CSSProperties; end: boolean }[] {
   const flip = (xs.at(-1) ?? 0) > 0.8;
   const pct = (share: number) => `calc(${share * 100}% - 8px)`;
@@ -65,7 +61,6 @@ function landingText(state: TimelineRow['landings'][number]['state'], time: stri
   );
 }
 
-/** What a replan did, a line each: when, the items it removed, each item it moved. */
 function replanLines(replan: PlanTimeline['replans'][number], now: number): string[] {
   const none = t({ id: 'project.history.noMilestone', defaultMessage: 'no milestone' });
   return [
@@ -93,10 +88,6 @@ function replanLines(replan: PlanTimeline['replans'][number], now: number): stri
   ];
 }
 
-/**
- * The plan over time, a row per item from when a revision added it to when one removed or dropped
- * it, with its sessions' landings on it, milestone lines and replan marks above.
- */
 export function PlanHistory({
   projectId,
   plan,
@@ -105,7 +96,6 @@ export function PlanHistory({
 }: {
   projectId: string;
   plan: NonNullable<ProjectPlanView['plan']>;
-  /** The item whose details are open. */
   selected: string | null;
   onSelect: (itemId: string) => void;
 }) {
@@ -119,7 +109,6 @@ export function PlanHistory({
     [revisions, records, now],
   );
   const error = history.error ?? landings.error;
-  // Only an item still in the plan has details to open.
   const open = new Set(plan.items.filter((item) => !item.dropped).map((item) => item.id));
   const title = t({ id: 'project.history.title', defaultMessage: 'Plan history' });
   const labels = milestoneLabels(timeline?.milestones ?? []);
@@ -190,7 +179,6 @@ export function PlanHistory({
                     className="pj-hs-row"
                     data-ended={row.ended ? row.ended.kind : undefined}
                     aria-current={row.id === selected ? 'true' : undefined}
-                    // The title button is the keyboard path; a click elsewhere on the row selects the same item.
                     onClick={pick}
                   >
                     <span className="pj-hs-lbl">

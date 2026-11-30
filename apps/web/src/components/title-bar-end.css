@@ -1,4 +1,3 @@
-/* The global controls at the right end of the window's title bar. */
 .tbe {
   position: fixed;
   top: 0;
@@ -13,19 +12,16 @@
 .tbe button {
   -webkit-app-region: no-drag;
 }
-/* The waiting count keeps one width, so the page bars know where these controls begin. */
 .tbe .tbe-wait {
   justify-content: center;
   width: var(--tbe-wait);
   height: var(--h-ctl);
 }
-/* The device summary takes the same width as the waiting count. */
 .tbe .tbe-dev {
   justify-content: center;
   width: var(--tbe-wait);
   height: var(--h-ctl);
 }
-/* The page bars in the title bar end where these controls begin (--end-w on .app in index.css). */
 :root[data-title-needs] .app {
   --end-w: var(--tbe-wait);
 }

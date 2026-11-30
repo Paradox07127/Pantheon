@@ -73,13 +73,11 @@ import { resolveTheme, useShell, type Screen } from './store';
 const NO_PROJECTS: readonly never[] = [];
 const KEPT: readonly Screen[] = ['sessions', 'project', 'changes', 'trace', 'memory', 'projects'];
 
-/** Whether the screen belongs to a project that is not there. */
 function showsMissingProject(screen: Screen, current: string | null): boolean {
   if (screen === 'projects') return false;
   return current === null;
 }
 
-/** The palette's settings pages, except the parts of one project's page, and appearance choices. */
 export function settingsPaletteItems(look: Look): PaletteItem[] {
   const action = (id: string, label: string, run: () => void, keys?: string): PaletteItem => ({
     id,
@@ -174,7 +172,6 @@ export function settingsPaletteItems(look: Look): PaletteItem[] {
   ];
 }
 
-/** A session in the palette: its state glyph, its title, then its state and runtime. */
 export function sessionPaletteItem(
   session: WorkbenchSession,
   open: (sessionId: string) => void,
@@ -189,14 +186,12 @@ export function sessionPaletteItem(
   };
 }
 
-/** Puts the text into the project's new-session composer, then opens it. */
 export function paletteNewSession(projectId: string, text: string, start: () => void) {
   useDrafts.getState().put(draftKey(projectId, null), { text, attachments: [], skills: [] });
   start();
 }
 
 export function App() {
-  // A window keeps what it shows for its whole life.
   const [shown] = useState(shownWindow);
   const theme = useShell((s) => s.theme);
   const appearance = useAppearance();
@@ -207,7 +202,6 @@ export function App() {
   const accent = useAccent();
 
   useEffect(() => {
-    // The main window carries out the sessions' browser tool calls in its browser panel.
     const bridge = window.pantheon;
     useBoard
       .getState()
@@ -220,7 +214,6 @@ export function App() {
     return () => useBoard.getState().stop();
   }, []);
 
-  // The theme's and the accent's tokens are on the root by now, so the colours read are the ones shown.
   useLayoutEffect(() => {
     const query = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
@@ -234,11 +227,9 @@ export function App() {
     return () => query.removeEventListener('change', apply);
   }, [theme, accent]);
 
-  // The body is the .pt shell.
   useLayoutEffect(() => {
     document.body.dataset.density = density;
   }, [density]);
-  // The type scale is worked out on the root, so its size goes there.
   useLayoutEffect(() => {
     applyText(appearance, document.documentElement.style);
   }, [appearance.chat_font, appearance.line_height]);
@@ -265,7 +256,6 @@ export function App() {
   );
 }
 
-/** A session window, with the command palette, the shortcut sheet and the steps back and forward its menu and keys run. */
 function SessionShell({ project_id, session_id }: { project_id: string; session_id: string }) {
   const back = useShell((s) => s.back);
   const forward = useShell((s) => s.forward);
@@ -274,7 +264,6 @@ function SessionShell({ project_id, session_id }: { project_id: string; session_
   const look = useLook();
   const root = useBoard((s) => s.board?.projects.find((p) => p.id === project_id)?.roots[0]);
   const miniWindowItems = useMiniWindowPaletteItems(palette);
-  // Settings, other screens, sessions and the sidebar are the main window's, so only its actions are offered.
   const paletteItems = useMemo(
     () =>
       palette
@@ -306,7 +295,6 @@ function SessionShell({ project_id, session_id }: { project_id: string; session_
   );
 }
 
-/** The whole app, or in a project window the whole of one project. */
 function MainWindow({ kind }: { kind: 'main' | 'project' }) {
   const {
     screen,
@@ -332,10 +320,8 @@ function MainWindow({ kind }: { kind: 'main' | 'project' }) {
   const current = useBoard((state) => currentProject(state.board, storedProject)?.id ?? null);
   const currentRoot = allProjects.find((p) => p.id === current)?.roots[0];
   useRecentProject(kind);
-  // The sessions page answers a pending request through its needs-you item.
   const needs = useNeedsYou(current);
   const allNeeds = useNeedsYou(null);
-  // The title bar counts what its popover lists, which leaves out the home's items.
   const shownNeeds = useMemo(
     () => (allNeeds.items ?? []).filter((item) => projects.some((p) => p.id === item.project_id)),
     [allNeeds.items, projects],
@@ -346,9 +332,7 @@ function MainWindow({ kind }: { kind: 'main' | 'project' }) {
   const [palette, setPalette] = useState(false);
   const [sheet, setSheet] = useState(false);
   const miniWindowItems = useMiniWindowPaletteItems(palette);
-  // The shown session has a tool call with an interface for the app entries to act on.
   const appShown = useAppDisplay((s) => !!s.hosted && !!s.calls[s.hosted]?.length);
-  // The screens shown in this project stay mounted, hidden, so a switch back keeps their state.
   const [kept, setKept] = useState<{ project: string | null; screens: readonly Screen[] }>({
     project: current,
     screens: [],
@@ -372,7 +356,6 @@ function MainWindow({ kind }: { kind: 'main' | 'project' }) {
     keys,
     run,
   });
-  // The palette's items are built only while it is open.
   const paletteItems = useMemo(
     (): PaletteItem[] =>
       palette
@@ -461,16 +444,13 @@ function MainWindow({ kind }: { kind: 'main' | 'project' }) {
     [palette, history],
   );
 
-  // A remembered project that was removed leaves its screen for the project picker.
   useEffect(() => {
     if (loaded && showsMissingProject(screen, current)) setScreen('projects');
   }, [loaded, screen, current]);
-  // A screen this window does not draw, which an older state may still hold, leaves for the sessions.
   useEffect(() => {
     if (!KEPT.includes(screen)) setScreen('sessions');
   }, [screen]);
 
-  // Another window asks this one to show a place, or the menu to open the project in a window.
   useEffect(
     () =>
       window.pantheon?.onShowInMainWindow(({ project_id, session_id }) =>
@@ -498,7 +478,6 @@ function MainWindow({ kind }: { kind: 'main' | 'project' }) {
   useShortcut('forward', forward);
 
   const main = useRef<HTMLDivElement>(null);
-  // A kept screen leaves display:none here, which would run every entrance transition in it again.
   useLayoutEffect(() => {
     const el = main.current!;
     el.setAttribute('data-switching', '');
@@ -520,7 +499,6 @@ function MainWindow({ kind }: { kind: 'main' | 'project' }) {
   return (
     <div
       className={layout.collapsed ? 'app sb-off' : 'app'}
-      // The content's left edge: the open sidebar's width, or the rail and the 8px gap.
       style={
         { '--main-x': `${layout.collapsed ? SIDEBAR.rail + 8 : layout.width}px` } as CSSProperties
       }
@@ -538,7 +516,6 @@ function MainWindow({ kind }: { kind: 'main' | 'project' }) {
         <RuntimeBanner />
         {KEPT.filter((s) => keptScreens.includes(s)).map((s) => (
           <Activity key={s} mode={s === screen ? 'visible' : 'hidden'}>
-            {/* Showing the screen again clears its failure, so it mounts afresh. */}
             <PanelBoundary model={s === screen}>
               {s === 'sessions' ? (
                 <SessionsScreen projectId={current} needs={needs} list={list} />
@@ -582,7 +559,6 @@ function MainWindow({ kind }: { kind: 'main' | 'project' }) {
       <SettingsDialog />
       <AddProject projects={allProjects} onOpened={openProject} />
       <Toasts />
-      {/* Notice cards, the badge, keeping awake and queued sends run once, in the main window. */}
       {kind === 'main' && (
         <BackgroundHooks projectId={current} sessions={list.data} allNeeds={allNeeds.items} />
       )}

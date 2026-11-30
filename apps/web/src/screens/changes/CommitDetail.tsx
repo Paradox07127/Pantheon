@@ -28,7 +28,6 @@ function CopySha({ sha }: { sha: string }) {
   );
 }
 
-/** One commit beside the graph: its message, facts, who brought it in, its files and their diff. */
 export function CommitDetail({
   projectId,
   sha,
@@ -39,7 +38,6 @@ export function CommitDetail({
 }: {
   projectId: string | null;
   sha: string;
-  /** The commit as the graph listed it; read here when the graph has not loaded it. */
   commit: RepoCommit | null;
   sessions: readonly WorkbenchSession[] | null;
   onOpen: (sha: string) => void;
@@ -64,7 +62,6 @@ export function CommitDetail({
   );
 
   const opened = files.find((f) => f.path === history);
-  // A deleted file has no lines at its commit; a file reached from co-changes may not exist there.
   const at = opened ? (opened.status === 'deleted' ? `${sha}^` : sha) : undefined;
   if (history)
     return (

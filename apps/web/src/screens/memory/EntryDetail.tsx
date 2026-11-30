@@ -15,17 +15,13 @@ export type EntryItem = MemoryItem & {
 
 export interface EntryDetailProps {
   item: EntryItem;
-  /** Every record with the item's key, drafts included, in any order. */
   versions: MemoryItem[];
   dependencies: MemorySummary[];
   dependents: MemorySummary[];
-  /** The directory signature now; a draft proposed against it is still the latest. */
   signature?: string;
-  /** The session that proposed a draft. */
   author?: { title: string; runtime: string };
   footer: ReactNode;
   onOpen: (memoryId: string) => void;
-  /** Sets the list's tag filter to this tag. */
   onTag: (tag: string) => void;
   onClose: () => void;
 }
@@ -57,8 +53,7 @@ const stateText = (r: Pick<MemoryRecord, 'state' | 'reason' | 'expires_at'>) =>
       : r.reason === 'superseded'
         ? t({ id: 'memory.detail.state.superseded', defaultMessage: 'Replaced' })
         : r.reason === 'expired' && r.expires_at === undefined
-          ? // The daemon's idle limit for an agent's note; web does not import control.
-            t({ id: 'memory.detail.state.unread', defaultMessage: 'Expired: not read in 90 days' })
+          ? t({ id: 'memory.detail.state.unread', defaultMessage: 'Expired: not read in 90 days' })
           : t({ id: 'memory.detail.state.archived', defaultMessage: 'Archived' });
 
 const sourceStates: Record<string, { tone: Tone | 'bad'; text: () => string }> = {

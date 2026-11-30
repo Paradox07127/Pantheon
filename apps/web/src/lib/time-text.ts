@@ -5,7 +5,6 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** The one duration text: each unit floors, and a zero second unit is left out. */
 export function durationText(ms: number): string {
   const at = Math.max(0, ms);
   if (at < SECOND) return t({ id: 'lib.time.underSecond', defaultMessage: '<1s' });
@@ -46,7 +45,6 @@ export function durationText(ms: number): string {
     : t({ id: 'lib.time.days', defaultMessage: '{days}d' }, { days });
 }
 
-/** An age as a unit and a count, for one message to word. */
 export function ageParts(ms: number): { unit: 'now' | 'minute' | 'hour' | 'day'; count: number } {
   if (ms < MINUTE) return { unit: 'now', count: 0 };
   if (ms < HOUR) return { unit: 'minute', count: Math.floor(ms / MINUTE) };
@@ -65,7 +63,6 @@ function dateFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   return format;
 }
 
-/** The one time of day text, 24-hour, in the interface language. */
 export function clockText(at: number, opts?: { seconds?: boolean }): string {
   return dateFormat({
     ...CLOCK,
@@ -73,12 +70,10 @@ export function clockText(at: number, opts?: { seconds?: boolean }): string {
   }).format(at);
 }
 
-/** A day as a short month and day, such as Nov 11. */
 export function shortDateText(at: number | Date): string {
   return dateFormat({ month: 'short', day: 'numeric' }).format(at);
 }
 
-/** The one date text: today and yesterday by name, then the day, with the year before this one. */
 export function dayText(at: number, now: number, opts?: { time?: boolean }): string {
   const day = new Date(at);
   const today = new Date(now);

@@ -1,4 +1,3 @@
-/* A column of the panel dock, or the whole sheet in a narrow window. */
 .ov-card {
   display: flex;
   flex-direction: column;
@@ -173,7 +172,6 @@
   color: var(--mu);
 }
 .ov-path {
-  /* The parent folder gives way before the folder's own name is cut. */
   flex-shrink: 100;
   font-size: var(--fs-xs);
   color: var(--mu);
@@ -210,7 +208,6 @@
 .ov-file:hover .ov-cut {
   text-decoration: underline;
 }
-/* The overview names no runtime or model over its context. */
 .ov-cx .cp-cxh {
   display: none;
 }
@@ -230,7 +227,6 @@
   background: var(--series-4);
 }
 
-/* The context breakdown's share line, blocks of rows and itemised lists, here and in the composer. */
 .cp-cxu {
   display: flex;
   gap: 8px;

@@ -15,7 +15,6 @@ export type WindowContext = ReturnType<DesktopBridge['windowContext']>;
 export type WindowRequest = Parameters<DesktopBridge['openWindow']>[0];
 export type WindowPlace = Parameters<DesktopBridge['showInMainWindow']>[0];
 
-/** The window's size and place as last saved; x and y are absent until the window first moves. */
 interface WindowState {
   x?: number;
   y?: number;
@@ -39,7 +38,6 @@ const isWindowState = (value: unknown): value is WindowState => {
   );
 };
 
-/** The saved state, or the defaults when the file is missing or unreadable. */
 export function readWindowState(file: string): WindowState {
   try {
     const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
@@ -55,7 +53,6 @@ export function writeWindowState(file: string, state: WindowState): void {
   replaceFile(file, JSON.stringify(state));
 }
 
-/** The saved page zoom; 1 when the file is missing, unreadable or names another factor. */
 export function readZoom(file: string): number {
   try {
     const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
@@ -72,7 +69,6 @@ export function writeZoom(file: string, factor: number): void {
 export type ThemeSource = Parameters<DesktopBridge['setThemeSource']>[0];
 export const THEME_SOURCES: readonly ThemeSource[] = ['system', 'light', 'dark'];
 
-/** The saved theme source; 'system' when the file is missing, unreadable or names another. */
 export function readThemeSource(file: string): ThemeSource {
   try {
     const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
@@ -87,19 +83,16 @@ export function writeThemeSource(file: string, source: ThemeSource): void {
   replaceFile(file, JSON.stringify({ source }));
 }
 
-/** The page's --bg in the light and dark themes of apps/web/src/index.css. */
 export const WINDOW_BACKGROUND = { light: '#F3F3F1', dark: '#0E0E0D' } as const;
 
 export type ZoomStep = 'reset' | 'in' | 'out';
 
-/** The factor a view-menu zoom moves to; the ends of ZOOM_FACTORS stay put. */
 export function nextZoom(current: number, step: ZoomStep): number {
   if (step === 'reset') return 1;
   if (step === 'in') return ZOOM_FACTORS.find((factor) => factor > current) ?? current;
   return ZOOM_FACTORS.findLast((factor) => factor < current) ?? current;
 }
 
-/** The saved bounds when their title bar lies in a work area, else the saved size centred on the primary one; the size never exceeds the work area. */
 export function placeWindow(
   state: WindowState,
   workAreas: Rectangle[],
@@ -110,7 +103,6 @@ export function placeWindow(
     for (const area of workAreas) {
       const width = Math.min(state.width, area.width);
       const height = Math.min(state.height, area.height);
-      // The top 44 px band is the title bar the user drags the window by.
       const titleBarInside =
         x >= area.x &&
         y >= area.y &&
@@ -132,14 +124,12 @@ export function placeWindow(
 
 export const MINI_WINDOW = { width: 360, height: 40 } as const;
 
-/** The mini window's place saved after the user dragged it; null unless x and y are integers. */
 export function readMiniPlace(value: unknown): { x: number; y: number } | null {
   if (typeof value !== 'object' || value === null) return null;
   const { x, y } = value as Record<string, unknown>;
   return Number.isInteger(x) && Number.isInteger(y) ? { x: x as number, y: y as number } : null;
 }
 
-/** The saved place when the whole bar lies in a work area, else 16 px in from the primary one's bottom right corner. */
 export function placeMiniWindow(
   saved: { x: number; y: number } | null,
   workAreas: Rectangle[],
@@ -161,10 +151,6 @@ export function placeMiniWindow(
   };
 }
 
-/**
- * The top bar's --sf and --tx in the light and dark themes of apps/web/src/index.css, and its height;
- * they stand in until the page reports its own.
- */
 export const titleBarOverlay = (dark: boolean): TitleBarOverlay => ({
   color: dark ? '#171716' : '#FFFFFF',
   symbolColor: dark ? '#EDEDE9' : '#1A1A18',
@@ -176,7 +162,6 @@ export type WindowColours = Parameters<DesktopBridge['setTitleBarTheme']>[0];
 const isHex = (value: unknown): value is string =>
   typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
-/** The colours a page reports; null unless dark is a boolean and each colour is #rrggbb. */
 export function readWindowColours(value: unknown): WindowColours | null {
   if (typeof value !== 'object' || value === null) return null;
   const { dark, color, symbolColor, background } = value as Record<string, unknown>;
@@ -185,10 +170,6 @@ export function readWindowColours(value: unknown): WindowColours | null {
   return { dark, color, symbolColor, background };
 }
 
-/**
- * The renderer's top bar is the title bar: macOS insets its buttons, elsewhere the system draws them at its right end
- * in the overlay's colours and the page's menu button stands in for the menu bar.
- */
 export const windowChrome = (
   platform: NodeJS.Platform,
   overlay: TitleBarOverlay,
@@ -197,11 +178,9 @@ export const windowChrome = (
   'titleBarStyle' | 'trafficLightPosition' | 'titleBarOverlay' | 'autoHideMenuBar'
 > =>
   platform === 'darwin'
-    ? // The title bar's height (52 px) centres these buttons.
-      { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 } }
+    ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 } }
     : { titleBarStyle: 'hidden', titleBarOverlay: overlay, autoHideMenuBar: true };
 
-/** run happens ms after the last schedule; flush runs a pending or fresh call at once. */
 export function debounced(run: () => void, ms: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return {
@@ -220,7 +199,6 @@ export function debounced(run: () => void, ms: number) {
   };
 }
 
-/** Holds one blocker against app suspension while enabled and a session runs; releases it otherwise. */
 export function sleepGuard(blocker: Pick<PowerSaveBlocker, 'start' | 'stop'>) {
   let id: number | undefined;
   return ({ enabled, running }: { enabled: boolean; running: number }): void => {
@@ -233,11 +211,9 @@ export function sleepGuard(blocker: Pick<PowerSaveBlocker, 'start' | 'stop'>) {
   };
 }
 
-/** A macOS app keeps running with no window until the user quits it. */
 export const quitsWhenAllWindowsClosed = (platform: NodeJS.Platform): boolean =>
   platform !== 'darwin';
 
-/** A crash within 10 s of a reload draws only the crash page; one within 10 s of that gives up. */
 export const crashRecovery = (
   last: { at: number; recovery: 'reload' | 'crash-page' } | undefined,
   now: number,
@@ -248,7 +224,6 @@ export const crashRecovery = (
       ? 'crash-page'
       : 'give-up';
 
-/** The keys of the menu items the user may rebind, the renderer's defaults until it sends its own. */
 const DEFAULT_ACCELERATORS: Partial<Record<MenuAction, string>> = {
   'new-session': 'CmdOrCtrl+N',
   'open-project': 'CmdOrCtrl+O',
@@ -296,7 +271,6 @@ const ACCELERATOR_KEYS: Record<string, string> = {
   MediaPlayPause: 'MediaPlayPause',
 };
 
-/** The accelerator for keys in aria-keyshortcuts notation; null unless they hold Meta, Control or Alt and one key. */
 function accelerator(keys: string): string | null {
   const parts = keys.split('+');
   const key = parts.pop()!;
@@ -309,7 +283,6 @@ function accelerator(keys: string): string | null {
   return name === null ? null : [...mods, name].join('+');
 }
 
-/** The menu's accelerators for the keys the renderer sent, leaving out entries that are not a menu action and its keys; null unless value is an object. */
 export function readMenuShortcuts(value: unknown): Partial<Record<MenuAction, string>> | null {
   if (typeof value !== 'object' || value === null) return null;
   const accelerators: Partial<Record<MenuAction, string>> = {};
@@ -323,7 +296,6 @@ export function readMenuShortcuts(value: unknown): Partial<Record<MenuAction, st
 
 const isId = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
-/** The session or project the renderer asked a window for; null unless its ids are non-empty strings. */
 export function readWindowRequest(value: unknown): WindowRequest | null {
   if (typeof value !== 'object' || value === null) return null;
   const { kind, project_id, session_id } = value as Record<string, unknown>;
@@ -333,7 +305,6 @@ export function readWindowRequest(value: unknown): WindowRequest | null {
   return null;
 }
 
-/** The place the renderer asked the main window for; null unless its ids are strings, the project's non-empty. A session id '' asks for the new-session composer. */
 export function readWindowPlace(value: unknown): WindowPlace | null {
   if (typeof value !== 'object' || value === null) return null;
   const { project_id, session_id } = value as Record<string, unknown>;
@@ -344,7 +315,6 @@ export function readWindowPlace(value: unknown): WindowPlace | null {
 
 const LAUNCH_FLAGS = { '--new-session': 'new-session', '--open-project': 'open-project' } as const;
 
-/** The menu action a jump list task's flag asks a second launch for; null without one. */
 export function launchAction(argv: readonly string[]): MenuAction | null {
   const flag = argv.find((arg): arg is keyof typeof LAUNCH_FLAGS =>
     Object.hasOwn(LAUNCH_FLAGS, arg),
@@ -352,13 +322,11 @@ export function launchAction(argv: readonly string[]): MenuAction | null {
   return flag ? LAUNCH_FLAGS[flag] : null;
 }
 
-/** What a pantheon:// link opens. */
 export type PantheonLink =
   | { kind: 'session'; project_id: string; session_id: string }
   | { kind: 'project'; project_id: string }
   | { kind: 'new-session' };
 
-/** The session, project or new session a pantheon:// link names; null for any other text. */
 export function readLink(text: string): PantheonLink | null {
   try {
     const url = new URL(text);
@@ -372,19 +340,15 @@ export function readLink(text: string): PantheonLink | null {
     if (url.host === 'project' && ids.length === 1)
       return { kind: 'project', project_id: project_id! };
     if (url.host === 'new-session' && ids.length === 0) return { kind: 'new-session' };
-  } catch {
-    // Not a URL, or an id that does not decode.
-  }
+  } catch {}
   return null;
 }
 
-/** The system accent colour as #rrggbb from the RRGGBBAA the system gives; null for anything else. */
 export const accentHex = (rgba: unknown): string | null =>
   typeof rgba === 'string' && /^[0-9a-f]{8}$/i.test(rgba)
     ? `#${rgba.slice(0, 6).toLowerCase()}`
     : null;
 
-/** The Windows jump list tasks, each starting program with its flag; none outside a packaged Windows app. */
 export function jumpListTasks(
   platform: NodeJS.Platform,
   packaged: boolean,
@@ -398,10 +362,8 @@ export function jumpListTasks(
   });
 }
 
-/** The number beside the tray icon: the sessions waiting on the user, none at 0. */
 export const trayTitle = (count: number): string => (count > 0 ? String(count) : '');
 
-/** The mini window's menu item, checked while it is shown. */
 interface MiniWindowItem {
   shown: boolean;
   toggle: () => void;
@@ -452,18 +414,14 @@ interface AppMenuOptions {
   zoom: (step: ZoomStep) => void;
   newWindow: () => void;
   openLogs: () => void;
-  /** Writes the `pantheon` launcher; a development build leaves it out of the menu. */
   installCli?: () => void;
-  /** Shows the native About panel; the macOS menu reaches it through the about role. */
   about: () => void;
   mini: MiniWindowItem;
-  /** The accelerators readMenuShortcuts made; an action left out keeps its default. */
   accelerators?: Partial<Record<MenuAction, string>>;
 }
 
 const separator: MenuItemConstructorOptions = { type: 'separator' };
 
-/** The View menu; the full-screen item is the platform's own. */
 function viewMenu(
   options: AppMenuOptions,
   action: (label: string, action: MenuAction) => MenuItemConstructorOptions,
@@ -497,7 +455,6 @@ function viewMenu(
   };
 }
 
-/** The menu bar on macOS, in the order of Apple's guidelines; elsewhere the menu the title bar's menu button pops up. */
 export function appMenuTemplate(options: AppMenuOptions): MenuItemConstructorOptions[] {
   const {
     platform,

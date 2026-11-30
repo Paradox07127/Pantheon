@@ -19,7 +19,6 @@ export function baselineStartRequest(project_id: string): Request {
   };
 }
 
-/** The editable form of a handed-back baseline: every gate command checked. */
 export function baselineDraft(baseline: ProjectBaseline): BaselineDraft {
   return {
     gate: (baseline.result?.folders ?? []).flatMap((folder) =>
@@ -28,7 +27,6 @@ export function baselineDraft(baseline: ProjectBaseline): BaselineDraft {
   };
 }
 
-/** The baseline's folders in its order, each with its setup command and its draft gate indexes. */
 export function baselineFolders(
   baseline: ProjectBaseline,
   draft: BaselineDraft,
@@ -52,7 +50,6 @@ const notSubmitted = (): Request => ({
 
 export function baselineConfirmRequest(baseline: ProjectBaseline, draft: BaselineDraft): Request {
   if (baseline.state !== 'submitted') return notSubmitted();
-  // A folder with every command unchecked is sent with none, which clears its gate.
   const gates: { root: string; commands: Omit<GateCommand, 'sources'>[] }[] = [];
   for (const { root, checked, command } of draft.gate) {
     let entry = gates.find((item) => item.root === root);

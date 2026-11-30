@@ -159,7 +159,6 @@ function eventEvidence(event: Event, lane: string, turn?: string): TraceTimeEvid
   };
 }
 
-/** Each lane's share of events, in order: allocationOf of one lane reads only these. */
 export function laneEvents(lanes: Lane[], events: Event[]): Map<string, Event[]> {
   const byLane = new Map(lanes.map((entry) => [entry.lane.key, [] as Event[]]));
   const owned = (owners: Map<string, Set<Event[]>>, id: string, lane: Event[]) =>
@@ -167,7 +166,6 @@ export function laneEvents(lanes: Lane[], events: Event[]): Map<string, Event[]>
   const turnLanes = new Map<string, Set<Event[]>>();
   for (const entry of lanes)
     for (const turn of entry.turns) owned(turnLanes, turn.id, byLane.get(entry.lane.key)!);
-  // An approval belongs to every lane any of its requests names.
   const approvalLanes = new Map<string, Set<Event[]>>();
   for (const event of events) {
     const lane = byLane.get(string(payload(event).session_id) ?? '');
@@ -379,8 +377,6 @@ export function allocationOf(
     for (const { span, kind, evidence } of durationOnly) {
       operationCount++;
       unplaced++;
-      // Codex associates inner executions by time. An enclosing measured call can
-      // already include an unplaced child's duration; leave it out of the sum.
       const parent = span.parent ? candidates.get(span.parent) : undefined;
       if (
         entry.lane.runtime === 'codex' &&
@@ -394,7 +390,6 @@ export function allocationOf(
     }
     for (const [id, interval] of candidates) {
       const span = spanOf.get(id)!;
-      // Native subagent turns are containers between the spawning call and their operations.
       const direct = span.parent ? spanOf.get(span.parent) : undefined;
       const parentId = direct?.kind === 'turn' ? direct.parent : span.parent;
       const parent = parentId ? candidates.get(parentId) : undefined;

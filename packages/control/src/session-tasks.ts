@@ -13,11 +13,6 @@ const TASK_KINDS = [
 
 type Payload<K extends AgentEvent['kind']> = Extract<AgentEvent, { kind: K }>;
 
-/**
- * The session's tasks folded from the runtime's task edges, reconciled with its background lists:
- * a listed task not seen before gets a row, a running background task missing from a list ended
- * in the background, and a task still running when the process started anew or exited stopped.
- */
 export function sessionTasks(ctx: ControlContext, sessionId: string): SessionTasks {
   const { cursor } = ctx.store
     .statement('SELECT coalesce(max(sequence),0) AS cursor FROM events WHERE aggregate_id=?')
@@ -82,7 +77,6 @@ export function sessionTasks(ctx: ControlContext, sessionId: string): SessionTas
             background: true,
             state: 'running',
           });
-        // A foreground task the runtime moved to the background is listed with the same id.
         else if (!task.background && task.state === 'running') change(task, { background: true });
       }
     } else

@@ -11,7 +11,6 @@ import './changed-files.css';
 
 type DiffFile = SessionDiff['files'][number];
 
-/** Five cells split between added and removed lines. */
 export function diffCells(additions: number, deletions: number) {
   const total = additions + deletions;
   if (!total) return null;
@@ -35,13 +34,11 @@ export function diffCells(additions: number, deletions: number) {
   );
 }
 
-/** One row per changed file, its bar scaled to the file with the most changed lines; a row opens the diff. */
 export function fileBars(
   files: readonly Pick<DiffFile, 'path' | 'additions' | 'deletions'>[],
   openFile: (path: string) => void,
   openLabel: (path: string) => string,
   current?: string,
-  /** A control after the file's name. */
   after?: (path: string) => ReactNode,
 ) {
   const top = Math.max(1, ...files.map((f) => (f.additions ?? 0) + (f.deletions ?? 0)));
@@ -99,7 +96,6 @@ export function fileBars(
   );
 }
 
-/** The changed files of a session, with their total in five cells beside the heading. */
 export function ChangedFiles({ sessionId }: { sessionId: string }) {
   const diff = useSessionDiff(sessionId);
   const title = t({ id: 'changes.files.title', defaultMessage: 'Changed files' });

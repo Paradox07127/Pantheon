@@ -3,7 +3,6 @@ import { t } from '../i18n';
 import { runtimeName } from './RuntimeGlyph';
 import './review-coverage.css';
 
-// Getters, so each state is read in the language loaded by then.
 const STATES = {
   get queued() {
     return t({ id: 'components.reviewCoverage.queued', defaultMessage: 'Queued' });
@@ -49,7 +48,6 @@ function reviewCoverage(review: Pick<Review, 'state' | 'executions'>) {
   return { completed, failed, unknown, total: executions.length, label };
 }
 
-/** Aggregate settlement and individual reviewer coverage are separate facts. */
 export function ReviewCoverage({
   review,
   compact = false,

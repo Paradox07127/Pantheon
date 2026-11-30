@@ -1,4 +1,3 @@
-/* A timeline: events in lanes over a waterfall of spans, on one time axis. */
 .vis-tl {
   position: relative;
   width: 100%;
@@ -42,7 +41,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Series colours paint points, bars and legend dots; text stays neutral. */
 .vis-tl [data-series] {
   --k: var(--mu);
 }
@@ -102,7 +100,6 @@
 .vis-tl-bar {
   fill: var(--k);
 }
-/* A duration inside its bar reads on the series colour. */
 .vis-tl-du[data-inside] {
   fill: var(--sf);
 }
@@ -116,7 +113,6 @@
   fill: var(--tx);
 }
 
-/* Each item's keyboard stop and pointer target, over its marks. */
 .vis-tl-hits {
   position: absolute;
   inset: 0;

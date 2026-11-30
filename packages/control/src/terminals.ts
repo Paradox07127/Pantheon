@@ -49,19 +49,15 @@ export class Terminals {
             onData: pty.onData.bind(pty),
             onExit: pty.onExit.bind(pty),
             kill: () => {
-              // The shell's background jobs run in other process groups but share its controlling tty.
-              // macOS pgrep has no -s and its ps reports no session id, so match by tty instead.
               const rows = (
                 spawnSync('ps', ['-A', '-o', 'pid=,tty='], { encoding: 'utf8' }).stdout ?? ''
               )
                 .split('\n')
                 .map((line) => line.trim().split(/\s+/))
-                // `?` (Linux) and `??` (macOS) mean no tty, as for an exited shell; never match those.
                 .filter(([pid, tty]) => pid && tty && !/^\?+$/.test(tty));
               const tty = rows.find(([pid]) => Number(pid) === pty.pid)?.[1];
               const members = rows.filter((row) => row[1] === tty).map(([pid]) => Number(pid));
               try {
-                // PTYs start a process group; killing only the shell leaves its children alive.
                 process.kill(-pty.pid, 'SIGKILL');
               } catch (error) {
                 if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
@@ -70,7 +66,6 @@ export class Terminals {
                 try {
                   process.kill(member, 'SIGKILL');
                 } catch (error) {
-                  // ESRCH: already gone; EPERM: a job running as another user, such as under sudo.
                   if (!['ESRCH', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? ''))
                     throw error;
                 }
@@ -109,10 +104,8 @@ export class Terminals {
         'invalid_state',
         'Session has ended',
       );
-      // A session without a workspace gets the project's folder; the shell is the user's own.
       if (session.workspace_id) {
         const workspace = this.store.must<Workspace>('workspaces', session.workspace_id);
-        // A shell writing into the reservation before `git worktree add` breaks provisioning.
         requireThat(
           (workspace.provisioning?.state ?? 'ready') === 'ready' &&
             workspace.removed_at === undefined,

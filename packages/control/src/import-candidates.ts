@@ -16,7 +16,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const GIT_CONCURRENCY = 4;
 const TEMPORARY_ROOTS = ['/tmp', '/private/tmp', '/private/var/folders', os.tmpdir()];
 
-// Git answers per folder, kept for the life of the daemon.
 const toplevels = new Map<string, Promise<string | null>>();
 
 function toplevel(dir: string): Promise<string | null> {
@@ -38,7 +37,6 @@ async function mtimeOf(file: string): Promise<number | null> {
   }
 }
 
-/** The folders with native history outside every project, preselected ones first. */
 export async function importCandidates(
   ctx: ControlContext,
   temporaryRoots: readonly string[] = TEMPORARY_ROOTS,
@@ -86,8 +84,6 @@ export async function importCandidates(
   for (const [root, group] of groups) {
     const remote = group.git ? await remoteOf(root) : null;
     const parent = path.dirname(root);
-    // A repository is nested only inside another candidate, so fixture repositories of a used
-    // project drop out while one in an unrelated outer checkout stays.
     const outer = parent !== root ? await toplevel(parent) : null;
     const excluded: ImportCandidate['excluded'] = !group.cwdExists
       ? 'missing'
@@ -125,7 +121,6 @@ export async function importCandidates(
   return { indexing, candidates };
 }
 
-/** The native sessions in a project's external lanes. */
 export async function importableSessions(
   ctx: ControlContext,
   projectId: string,
@@ -134,7 +129,6 @@ export async function importableSessions(
   requireThat(project.removed_at === undefined, 'not_found', `projects/${projectId}`);
   const roots = new Set(project.roots.map((root) => resolvedPath(root)));
   const sessions = ctx.trace?.importable(projectId) ?? [];
-  // A session in a repository nested inside a root works on that repository, not the project's.
   const kept: boolean[] = [];
   let next = 0;
   await Promise.all(

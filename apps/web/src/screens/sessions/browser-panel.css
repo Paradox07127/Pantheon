@@ -1,4 +1,3 @@
-/* Fills the panel body edge to edge; the app lays the page over the view below the bar. */
 .brw {
   display: flex;
   flex-direction: column;

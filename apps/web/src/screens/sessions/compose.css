@@ -1,5 +1,3 @@
-/* The composer dock under the thread: same reading column as the thread, no rule above it */
-
 .cp-dock {
   flex: none;
   padding: 8px 0 16px;
@@ -14,9 +12,6 @@
   padding: 0 var(--sp-6);
 }
 
-/* Status line above the composer while a turn runs or waits */
-
-/* Always there, so the line coming and going does not move the thread. */
 .cp-sts {
   display: flex;
   flex-direction: column;
@@ -104,8 +99,6 @@
   gap: 4px;
 }
 
-/* The line above the composer while the next message opens a session on another runtime */
-
 .cp-fork {
   display: flex;
   align-items: center;
@@ -138,8 +131,6 @@
   flex: none;
   margin-left: auto;
 }
-
-/* Status glyph: 14px, one shape per state */
 
 .cp-stg {
   flex: none;
@@ -204,8 +195,6 @@
 .cp-stg[data-kind='queued']::before {
   border-style: dashed;
 }
-
-/* Queued messages glued to the composer's top edge, newest last */
 
 .cp-stack {
   display: flex;
@@ -292,8 +281,6 @@
   width: 16px;
   height: 16px;
 }
-
-/* The box: text, then the row of add, model, context and send */
 
 .cp-box {
   position: relative;
@@ -404,8 +391,6 @@
   color: var(--mu);
 }
 
-/* Context ring as the opener of the context breakdown */
-
 .cp-ring {
   flex: none;
   display: inline-flex;
@@ -444,8 +429,6 @@
   stroke: var(--bad);
 }
 
-/* Send key: ink, an arrow up, or the square that stops the turn */
-
 .cp-send {
   flex: none;
   display: inline-flex;
@@ -478,8 +461,6 @@
   height: 12px;
   fill: currentColor;
 }
-
-/* Menus of the row: add, and the model with its effort and permission mode */
 
 .cp-am {
   display: flex;
@@ -563,8 +544,6 @@
   display: flex;
   margin-left: auto;
 }
-
-/* Attachment tiles */
 
 .cp-att {
   position: relative;
@@ -656,8 +635,6 @@
   right: 4px;
   bottom: 4px;
 }
-
-/* Context bar as the opener of the context breakdown */
 
 .cp-cxp {
   width: 320px;

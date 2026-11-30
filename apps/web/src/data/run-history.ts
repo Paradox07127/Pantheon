@@ -6,7 +6,6 @@ import { useQuery } from './workbench-sessions';
 
 type TraceSpan = SessionTrace['spans'][number];
 
-/** The history view's spark: calls per ten minutes, widened by the daemon for long ranges. */
 export const HISTORY_BUCKET_MS = 600_000;
 
 const TURN_STATUS: Record<TraceSpan['status'], RunStatus> = {
@@ -16,10 +15,6 @@ const TURN_STATUS: Record<TraceSpan['status'], RunStatus> = {
   unknown: 'idle',
 };
 
-/**
- * One session per lane with a turn in the range, newest first, with its newest turn's state, the
- * lane's tokens and the calls of read spans; with sessionId only that session's lane.
- */
 export function historyForest(
   lanes: ProjectTrace['lanes'],
   spans: ReadonlyMap<string, readonly TraceSpan[]>,
@@ -31,7 +26,6 @@ export function historyForest(
     )
     .map(({ lane, stats, turns }) => {
       const newest = turns.at(-1) ?? null;
-      // session.trace reads the whole lane; only the turns in the range belong to this row.
       const ranged = new Set(turns.map((turn) => turn.id));
       const node = sessionNode(
         {
@@ -60,10 +54,6 @@ const acceptStats = (value: unknown): ProjectTraceStats | null =>
     ? (value as ProjectTraceStats)
     : null;
 
-/**
- * The history view's reads: the project trace and its stats over range, nothing while range is
- * null, and the spans of the lanes in open. A range without its end reaches to the time of the read.
- */
 export function useRunHistory(
   projectId: string | null,
   range: { from: number; to: number | null } | null,

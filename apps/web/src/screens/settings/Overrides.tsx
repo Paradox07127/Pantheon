@@ -19,19 +19,13 @@ import './overrides.css';
 
 type Project = BoardSnapshot['projects'][number];
 
-/** The row-end button of a setting every project follows, with the count of projects that set their own; it opens the projects' values. */
 export function Overrides<K extends ProjectSettingKey>(props: {
-  /** The setting's name. */
   name: string;
   setting: K;
-  /** Whether a project's own value sets this row; every own value does when absent. */
   sets?: (value: ProjectSettingValues[K]) => boolean;
   valueText: (value: ProjectSettingValues[K]) => string;
-  /** Clears one project's value of this row; its whole own value when absent. */
   clear?: (project: Project) => Promise<BridgeResult<unknown>>;
-  /** Clears the global value of this row; absent while there is none or nothing to fall back to. */
   clearGlobal?: () => Promise<BridgeResult<unknown>>;
-  /** The control that sets the chosen project's own value. */
   editor: (project: Project) => ReactNode;
 }) {
   const read = useProjectDefaults();

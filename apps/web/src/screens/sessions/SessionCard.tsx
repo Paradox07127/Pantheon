@@ -47,13 +47,10 @@ import {
 } from './overview-model';
 import './overview.css';
 
-/** The changes tab shows the whole branch under this value, else the turn whose id it is. */
 export const BRANCH = '';
 
-/** The file an output asked the changes tab to show, by session. */
 export const useChangedFile = create<Record<string, string>>()(() => ({}));
 
-/** Asks the changes tab for the whole branch at the file, for an output with no file left to read. */
 export function showChangedFile(sessionId: string, path: string): void {
   useChangedFile.setState({ [sessionId]: path });
   useTurnScope.getState().set(sessionId, BRANCH);
@@ -67,24 +64,20 @@ export const fileTotals = (
   deletions: files.reduce((total, f) => total + (f.deletions ?? 0), 0),
 });
 
-/** What the session card and the inspector's summary and merge bar read of a session. */
 export function useSessionCard(
   sessionId: string,
   listed: WorkbenchSession | null,
   session: Session | null,
 ) {
   const worktree = inspectorTabs(listed).includes('changes');
-  // A session in its own folder is never gated or merged; one not listed yet may have no worktree.
   const mergeable = listed !== null && inspectorTabs(listed).includes('checks');
   const ended = endedText(listed);
   const live = listed !== null && !ended;
-  // A merged session's diff is read from its source.
   const diff = useSessionDiff(readsDiff(listed) ? sessionId : null);
   const gates = useSessionGates(mergeable ? sessionId : null);
   const workspace = useBoard(
     (s) => s.board?.workspaces.find((w) => w.id === listed?.workspace_id) ?? null,
   );
-  // Git cannot read a worktree that is still being set up.
   const settingUp = !!workspace?.provisioning && workspace.provisioning.state !== 'ready';
   const preflight = useSessionPreflight(mergeable && live && !settingUp ? sessionId : null);
   const projectId = session?.project_id ?? null;
@@ -142,10 +135,8 @@ const usageCount = (usage: unknown, key: string): number | null => {
 };
 
 const NO_PROJECTS: BoardSnapshot['projects'] = [];
-// The toast stack keeps within the overview column while one is in the page (toast.css).
 const overviewFlag = () => holdRootFlag('session-overview');
 
-/** The session's overview, a panel at the thread's right, over its merge bar. */
 export function SessionCard(props: {
   sessionId: string;
   listed: WorkbenchSession | null;
@@ -175,7 +166,6 @@ export function SessionCard(props: {
   const attached = conflict !== null && feedback.some((item) => item.id === conflict.id);
   const { turns, usage } = useThreadTurns(props.sessionId);
   const display = useSessionDisplay();
-  // The session's own choice, else the one chosen in Session display.
   const [folded, setFolded] = useState(() => {
     try {
       const stored = localStorage.getItem(foldKey(props.sessionId));
@@ -210,12 +200,10 @@ export function SessionCard(props: {
   const machine = device?.name ?? (deviceId === 'local' ? null : deviceId);
   const path = workspace?.path ?? projects.find((p) => p.id === projectId)?.roots[0] ?? null;
   const folder = path === null ? null : folderParts(path, device?.home ?? null);
-  // A session without a worktree runs in the project's first folder.
   const onBranch = sessionBranch(
     props.listed,
     props.listed?.workspace_id === null ? (facts?.folders[0]?.branch ?? null) : branch,
   );
-  // Pantheon's own server carries its tools to every session; it is not one of the user's connectors.
   const connectors = servers.filter(
     (server) => server.state !== 'disabled' && server.name !== 'pantheon',
   );
@@ -236,9 +224,7 @@ export function SessionCard(props: {
     setFolded(!folded);
     try {
       localStorage.setItem(foldKey(props.sessionId), folded ? 'open' : 'folded');
-    } catch {
-      // The choice still holds until the app closes.
-    }
+    } catch {}
   };
   const separator = t({ id: 'sessions.parts.separator', defaultMessage: ', ' });
   const overview = t({ id: 'sessions.overview.title', defaultMessage: 'Overview' });

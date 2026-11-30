@@ -106,14 +106,12 @@ import './create.css';
 const scratchLabel = () =>
   t({ id: 'sessions.composer.fromScratch', defaultMessage: 'Start from scratch' });
 
-/** The picked value of the new-session composer; session ids are never empty. */
 export const NEW = '';
 
 const NO_PROJECTS: BoardSnapshot['projects'] = [];
 const NO_SESSIONS: readonly WorkbenchSession[] = [];
 const NO_GITHUB: readonly GithubRef[] = [];
 const NO_RESIDENT: DraftResident = { instructions: '', routines: [] };
-// The most the daemon takes as resident instructions.
 const MAX_INSTRUCTIONS = 4000;
 
 type Workspace = DraftWorkspace;
@@ -124,18 +122,13 @@ type BranchRead =
   | { state: 'failed'; text: string };
 
 const WORKSPACE_KEYS = 'Meta+Shift+W';
-// Sessions in progress offered before the rest fold behind a more row; ⌘1 to ⌘3 open them.
 const SUGGESTED = 3;
-// More branches than this get a filter above them.
 const BRANCH_FILTER_FROM = 8;
-// The start menu's value for the project's own checkout; other values are the start as JSON.
 const HEAD = '';
-// Open pull requests, issues assigned to the user and open issues offered each.
 const GITHUB_SUGGESTED = 3;
 
 type GithubKind = GithubRef['kind'];
 
-/** The project's open pull requests, issues assigned to the user and open issues once GitHub is connected; empty when a read fails. */
 function useGithubItems(projectId: string, connected: boolean) {
   const [read, setRead] = useState<{
     for: string;
@@ -160,7 +153,6 @@ function useGithubItems(projectId: string, connected: boolean) {
   return read?.for === projectId ? read : null;
 }
 
-/** A pull request by the state of its checks; an issue by its mark. */
 function githubGlyph(kind: GithubKind, item: GithubItem) {
   if (kind === 'issue') return <CircleDot className="ic-sm" aria-hidden="true" />;
   if (item.checks === 'passing') return <StateGlyph name="done" />;
@@ -174,18 +166,13 @@ export function NewSession(props: {
   defaults: BoardSnapshot['projects'][number]['session_defaults'];
   focus: number;
   onCreated: (id: string) => void;
-  /** The open sessions of the list, offered while the message is empty and in the add menu. */
   recent: WorkbenchSession[];
-  /** The project's needs-you items, which say why an offered session waits. */
   needs?: readonly NeedsYouItem[] | null;
   onOpen: (id: string) => void;
-  /** Called on Escape without creating a session; absent, Escape stays in the page. */
   onClose?: () => void;
 }) {
-  // The session edits code in its own worktree, so it needs a runtime that can write in isolation.
   const { read: status, runtimes, unavailable, disconnected } = useRuntimeStatus('writer');
   const key = draftKey(props.projectId, null);
-  // Kept with the draft, so leaving and opening the composer again keeps them like the text.
   const pick = (change: Partial<Draft>) => {
     useDrafts.getState().start(key, '');
     useDrafts.getState().update(key, () => change);
@@ -205,15 +192,12 @@ export function NewSession(props: {
       resident: { ...(useDrafts.getState().drafts[key]?.resident ?? NO_RESIDENT), ...change },
     });
   const residentRead = useProjectResident(conductor ? props.projectId : null);
-  // A cached read may predate a resident set since; the switch waits for the fresh one.
   const residentFresh = residentRead.read !== null && !residentRead.stale && !residentRead.error;
   const residentKnown = residentFresh || !!residentRead.error;
-  // The resident a new one would replace; while unread the switch waits, and a failed read starts it off.
   const currentResident = residentRead.read?.session_id ?? null;
   const residentOn = residentDraft.on ?? (residentFresh && residentRead.read?.session_id === null);
   const asResident = conductor && residentOn;
   const tooLong = asResident && residentDraft.instructions.length > MAX_INSTRUCTIONS;
-  // The draft routine the form is open on, as it was opened; a null index adds one.
   const [routineEdit, setRoutineEdit] = useState<{
     index: number | null;
     opened: RoutineInput | null;
@@ -235,11 +219,9 @@ export function NewSession(props: {
   const setWorkspace = (next: Workspace) =>
     useDrafts.getState().update(key, () => ({ workspace: next }));
   const refs = useDrafts((s) => s.drafts[key]?.refs) ?? NO_SESSIONS;
-  // The branch or referenced session the worktree starts from; null starts from the project's checkout.
   const start = useDrafts((s) => s.drafts[key]?.from) ?? null;
   const setStart = (next: From | null) =>
     useDrafts.getState().update(key, () => ({ from: next ?? undefined }));
-  // Without a choice the daemon picks the project folder, or a worktree while a session writes there.
   const holders = props.recent.filter((s) => s.holds_folder);
   const workspace: Workspace =
     pickedWorkspace ?? (start !== null || holders.length ? 'worktree' : 'in_place');
@@ -297,7 +279,6 @@ export function NewSession(props: {
     useSettingsView.getState().setPage('connections');
     useShell.getState().openSettings(null);
   };
-  // Read on each opening of the start menu; a list already read stays while it is read again.
   const listBranches = () => {
     if (branchRead?.state !== 'ready') setBranchRead({ state: 'loading' });
     void readBranches(props.projectId, projectFolder).then((result) =>
@@ -308,7 +289,6 @@ export function NewSession(props: {
       ),
     );
   };
-  // A referenced session as the list shows it now.
   const referred = refs.map((r) => props.recent.find((s) => s.id === r.id) ?? r);
   const now = useNow(30_000);
   const chosen = choice?.runtime ?? defaultRuntime(runtimes, props.defaults?.runtime, unavailable);
@@ -334,8 +314,6 @@ export function NewSession(props: {
     model: preset?.id ?? null,
     effort: (projectModel ? props.defaults?.effort : undefined) ?? preset?.default_effort ?? null,
   };
-  // A backend's models list no modes or fast mode of their own; without a listed model the
-  // session runs on the default one.
   const pickedModel =
     model.backend === null && listedModels?.state === 'ready'
       ? defaultModelFor(listedModels.models, model.model ?? undefined)
@@ -351,7 +329,6 @@ export function NewSession(props: {
   const fastOn = fast && pickedModel?.fast === true;
   const ultracodeOn = ultracode && chosen === 'claude';
   const empty = input.trim() === '';
-  // An empty project offers a guided start.
   const fromScratch = useFactsRead(props.projectId).read?.empty === true;
   const completion = useCompletion({
     project_id: props.projectId,
@@ -362,7 +339,6 @@ export function NewSession(props: {
     onSkill: skills.add,
     box,
   });
-  // Where the caret goes once the box shows text the add menu put in.
   const caretTo = useRef<number | null>(null);
   useEffect(() => {
     const to = caretTo.current;
@@ -381,7 +357,6 @@ export function NewSession(props: {
     el?.focus();
   });
 
-  /** Puts the trigger of a completion into the box, which opens its options. */
   function begin(text: string, caret: number) {
     caretTo.current = caret;
     setInput(text);
@@ -389,7 +364,6 @@ export function NewSession(props: {
   }
 
   useEffect(() => box.current?.focus(), [props.focus]);
-  // The project the composer shows; a creation answered after a switch leaves the view alone.
   const shown = useRef<string | null>(props.projectId);
   useEffect(() => {
     shown.current = props.projectId;
@@ -398,7 +372,6 @@ export function NewSession(props: {
     };
   }, [props.projectId]);
 
-  // ⌘U opens the add menu, which takes files, references and commands.
   const [adding, setAdding] = useState(false);
   useShortcut('attach', () => setAdding(true), voice.state.phase === 'idle');
 
@@ -461,7 +434,6 @@ export function NewSession(props: {
       setError(failureText(result.error));
       return;
     }
-    // A skill the newer text still names stays for the next message.
     const now = (useDrafts.getState().drafts[key] ?? EMPTY_DRAFT).text;
     const named = skills.inText(now === text ? '' : now).map((skill) => skill.name);
     useDrafts.getState().sent(key, {
@@ -484,7 +456,6 @@ export function NewSession(props: {
     props.onCreated(id);
   }
 
-  // Its keys start the session and open the sessions offered.
   const onComposerKey = (e: KeyPress) => {
     if (e.isDefaultPrevented() || e.nativeEvent.isComposing) return;
     if (props.onClose && e.key === 'Escape') {
@@ -614,7 +585,6 @@ export function NewSession(props: {
     const lead = input === '' || /\s$/.test(input) ? input : `${input} `;
     begin(`${lead}@`, lead.length + 1);
   };
-  // A command is completed only at the start of the message.
   const command = () => begin(input.trim() === '' ? '/' : `/ ${input}`, 1);
   const inProgress = t({ id: 'sessions.composer.inProgress', defaultMessage: 'In progress' });
 
@@ -698,7 +668,6 @@ export function NewSession(props: {
                     })}
                     value={branchFilter}
                     onChange={(e) => setBranchFilter(e.target.value)}
-                    // The menu's typeahead would take the typed letters; arrows and Escape still reach it.
                     onKeyDown={(e) => {
                       if (!['ArrowDown', 'ArrowUp', 'Escape', 'Tab'].includes(e.key))
                         e.stopPropagation();
@@ -1077,7 +1046,6 @@ export function NewSession(props: {
       )}
     </div>
   );
-  // Sessions in progress and GitHub items, under the box; they take its keys too.
   const sug = empty && (props.recent.length > 0 || githubOffered || githubOff) && (
     <div className="cr-sug" onKeyDown={onComposerKey}>
       {props.recent.length > 0 && (
@@ -1171,7 +1139,6 @@ export function NewSession(props: {
   const keepRoutine = async (routine: RoutineInput) => {
     const at = routineEdit?.index ?? null;
     const routines = (useDrafts.getState().drafts[key]?.resident ?? NO_RESIDENT).routines;
-    // Another window may have moved or removed it since the form opened.
     if (at !== null && JSON.stringify(routines[at]) !== JSON.stringify(routineEdit?.opened))
       return {
         ok: false as const,
@@ -1271,7 +1238,6 @@ export function NewSession(props: {
       )}
     </div>
   );
-  // Outside the composer's section, so the form's keys do not start the session or close it.
   const routineDialog = (
     <Dialog.Root
       open={routineEdit !== null}

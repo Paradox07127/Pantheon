@@ -22,7 +22,6 @@ import {
   type SessionAttention,
 } from './needs-you-item.js';
 
-/** The listed sessions' failures, stuck merges, alerts of running turns and long background tasks. */
 export function sessionItems(
   ctx: ControlContext,
   scope: NeedsYouScope,
@@ -187,7 +186,6 @@ export function sessionItems(
               : stop!.at,
         reason: kind,
         decision: 'other',
-        // session.resolve answers a reconciling session, not its worktree.
         actions: [],
         next_step: NEXT_STEP[kind],
       });
@@ -232,7 +230,6 @@ export function sessionItems(
         : undefined;
     const actions: NeedsYouItem['actions'] = [];
     if (kind === 'session.reconciling')
-      // Without a stored process identity session.resolve can never confirm the old process ended.
       actions.push(
         ...(session.process_identity
           ? [

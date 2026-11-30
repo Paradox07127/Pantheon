@@ -22,16 +22,13 @@ import './devices.css';
 
 const isLocal = (d: DeviceListItem) => d.id === 'local';
 
-/** The runtimes a device probe looks for, with the command that signs each in. */
 const LOGIN_COMMAND: Record<string, string> = {
   claude: 'claude auth login',
   codex: 'codex login',
 };
 
-/** The tool's version out of its --version line, else the whole line. */
 const toolVersion = (line: string) => /\d+(\.\d+)+/.exec(line)?.[0] ?? line;
 
-/** A device id from an SSH host name, as device.save accepts it. */
 const deviceId = (host: string) =>
   host
     .toLowerCase()
@@ -53,7 +50,6 @@ const Spinner = () => (
   </svg>
 );
 
-/** The mounted page's probe of every device, and whether one it ran has not answered yet. */
 const useReprobeAll = create<{ run: (() => void) | null; busy: boolean }>(() => ({
   run: null,
   busy: false,
@@ -76,7 +72,6 @@ function ReprobeAll() {
 
 registerPageHeader('devices', { tools: ReprobeAll });
 
-/** This machine and the SSH execution devices; a device opens to what its last probe found. */
 export function DevicesPage() {
   const { read, reload } = useDevices();
   useEffect(() => {
@@ -92,13 +87,9 @@ export function DevicesPage() {
   const runtimeStatus = useRuntimeStatus();
   const board = useBoard((s) => s.board);
   const now = useNow(30_000);
-  /** The device whose details show instead of the list. */
   const [open, setOpen] = useState<string | null>(null);
-  /** The devices whose connection test has not answered yet. */
   const [testing, setTesting] = useState<Record<string, boolean>>({});
-  /** The hosts of ~/.ssh/config; null until they are read. */
   const [hosts, setHosts] = useState<SshHost[] | null>(null);
-  /** Failures by the control they belong to. */
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [host, setHost] = useState('');
   const [addError, setAddError] = useState<string | null>(null);
@@ -118,7 +109,6 @@ export function DevicesPage() {
   const fail = (at: string, text: string | null) =>
     setErrors(({ [at]: _, ...rest }) => (text === null ? rest : { ...rest, [at]: text }));
 
-  /** Probes only this device, then reads the list again. */
   const test = async (id: string) => {
     setTesting((b) => ({ ...b, [id]: true }));
     const result = await readQuery('device.probe', { id });
@@ -127,7 +117,6 @@ export function DevicesPage() {
     setTesting(({ [id]: _, ...rest }) => rest);
   };
 
-  /** Adds the SSH host as a device and tests it; the failure text, else null. */
   const addHost = async (ssh: string): Promise<string | null> => {
     const id = deviceId(ssh);
     if (devices.some((d) => d.id === id))
@@ -187,7 +176,6 @@ export function DevicesPage() {
       </span>
     );
 
-  /** Whether the device answers, or that a probe of it has not answered yet. */
   const dot = (d: DeviceListItem) => {
     const probing = testing[d.id] || reprobingAll;
     return (
@@ -246,7 +234,6 @@ export function DevicesPage() {
     </span>
   );
 
-  /** The runtimes of the device in display order; version is absent for one not installed. */
   const runtimesOf = (
     d: DeviceListItem,
   ): { runtime: string; version?: string; signedIn: boolean }[] =>
@@ -360,7 +347,6 @@ export function DevicesPage() {
     );
   };
 
-  /** The labels the device's probe found. */
   const labelsRow = (d: DeviceListItem) =>
     d.labels.length > 0 && (
       <>
@@ -377,7 +363,6 @@ export function DevicesPage() {
       </>
     );
 
-  /** The open sessions on the device; one opens where the board knows its project. */
   const runningRow = (d: DeviceListItem) =>
     d.load.active_sessions.length > 0 && (
       <>
@@ -527,7 +512,6 @@ export function DevicesPage() {
     );
   };
 
-  /** A host of ~/.ssh/config with a switch that adds it as a device or removes the device. */
   const hostRow = (h: SshHost) => {
     const device = devices.find((d) => d.ssh === h.host);
     const target =

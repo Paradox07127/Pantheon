@@ -9,7 +9,6 @@ interface GraphZoomProps {
   onFit(): void;
 }
 
-/** Zoom out, the zoom in percent, zoom in, and fit the drawing to the window. */
 export function GraphZoom({ zoom, onZoom, onFit }: GraphZoomProps) {
   return (
     <div

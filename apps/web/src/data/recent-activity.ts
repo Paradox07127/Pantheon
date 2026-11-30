@@ -32,14 +32,9 @@ function activityKind(event: Pick<DaemonEvent, 'kind'>): ActivityKind | null {
 export const isActivityEvent = (event: Pick<DaemonEvent, 'kind'>): boolean =>
   activityKind(event) !== null;
 
-/**
- * The listed sessions' merges, blocked merges, failed and completed turns, newest first; a session's
- * completed turns in a row keep only the newest.
- */
 export function recentActivity(
   events: readonly DaemonEvent[],
   sessions: readonly WorkbenchSession[],
-  // Turn events name the turn; its session is found here.
   turns: readonly Pick<SessionTurn, 'id' | 'session_id'>[],
   limit = 50,
 ): ActivityRow[] {

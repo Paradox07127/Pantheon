@@ -5,17 +5,14 @@ import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
 import { shownInput } from './thread-model';
 
-/** What a session's Markdown export is made of. */
 interface MarkdownSource {
   title: string;
   project?: string | null;
   branch?: string | null;
   runtime: string;
   model?: string | null;
-  /** ISO time. */
   created_at?: string | null;
   turns: readonly TurnView[];
-  /** Tool call paths are written relative to these folders. */
   folders?: readonly string[];
 }
 
@@ -26,7 +23,6 @@ const localTime = (at: number | string): string => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-/** Whether a code fence the text opens is still open at its end. */
 function openFence(text: string): boolean {
   let open: string | null = null;
   for (const line of text.split('\n')) {
@@ -39,7 +35,6 @@ function openFence(text: string): boolean {
   return open !== null;
 }
 
-/** The text as written; one whose fence never closes goes inside a longer fence, so it cannot swallow what follows. */
 function block(text: string): string {
   const body = text.replace(/^\n+/, '').trimEnd();
   if (!openFence(body)) return body;
@@ -48,7 +43,6 @@ function block(text: string): string {
   return `${fence}\n${body}\n${fence}`;
 }
 
-/** A run of calls as its folded row reads; a lone call as its own row's title and argument. */
 function callLine(calls: ToolItem[], folders: readonly string[]): string {
   const [call] = calls;
   const label =
@@ -61,10 +55,6 @@ function callLine(calls: ToolItem[], folders: readonly string[]): string {
   return `> ${line.replace(/\s+/g, ' ').trim()}`;
 }
 
-/**
- * The session as Markdown: title, facts, then each turn's message and reply, tool calls one quoted
- * line each. Reasoning, requests and tool input and output are left out.
- */
 export function sessionMarkdown(source: MarkdownSource, now = Date.now()): string {
   const runtime = runtimeName(source.runtime);
   const facts = [
@@ -125,7 +115,6 @@ export function sessionMarkdown(source: MarkdownSource, now = Date.now()): strin
   return `${[`# ${source.title}`, facts.map((fact) => `- ${fact}`).join('\n'), ...turns].join('\n\n')}\n`;
 }
 
-/** The title as a file name: characters a file name cannot hold become -, cut to 80, with .md. */
 export function markdownFileName(title: string): string {
   const name = title.replace(/[\\/:*?"<>|\p{Cc}]/gu, '-').trim();
   return `${Array.from(name).slice(0, 80).join('')}.md`;

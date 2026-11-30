@@ -27,30 +27,24 @@ export const records = (ctx: ControlContext, project: string) =>
 export const state = (ctx: ControlContext, project: string) =>
   ctx.store.get<MemoryState>('memory_states', project);
 
-/** Only authoritative source fields. Delivery acknowledgements, page writes and inbox consumption are excluded. */
 export function sources(ctx: ControlContext, project: string) {
   return {
     brief: ctx.store.get('project_briefs', project) ?? null,
-    // Kept so the source signatures of stored reports stay valid.
     tasks: [],
     experiences: [],
   };
 }
-/** A record scoped to a board task is never current. */
 export function taskCurrent(r: Pick<MemoryRecord, 'task'>): boolean {
   return !r.task;
 }
 const NOTE_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
-/** Past its expires_at, or an agent's own note no session read for NOTE_IDLE_MS. */
 export function expired(ctx: ControlContext, r: MemoryRecord): boolean {
   const now = ctx.store.now();
   return (
     (!!r.expires_at && r.expires_at <= now) ||
     (r.authority === 'agent_reported' &&
       r.kind === 'note' &&
-      // Handoff notes and notes imported from files stay while their source does.
       !r.tags?.some((t) => t === 'handoff' || t === 'imported') &&
-      // A plan decision kept as a note for lack of budget stays a decision of the plan.
       !r.origin &&
       now - (r.last_used_at ?? r.created_at) > NOTE_IDLE_MS)
   );
@@ -65,19 +59,12 @@ export function sourceSignature(
 ): string {
   return hash({
     sources: sources(ctx, project),
-    // A decision Pantheon wrote from a plan does not make the project's reports stale.
     decisions: all
       .filter((r) => r.kind === 'decision' && !r.origin && alive(ctx, r))
       .map((r) => r.id),
   });
 }
-/** The one lifecycle gate every memory read goes through. */
-export function current(
-  ctx: ControlContext,
-  project: string,
-  // The project's sourceSignature, when the caller computed it since the last write.
-  known?: string,
-): MemoryRecord[] {
+export function current(ctx: ControlContext, project: string, known?: string): MemoryRecord[] {
   const all = records(ctx, project),
     byId = new Map(all.map((r) => [r.id, r]));
   const stamp = known ?? sourceSignature(ctx, project, all),
@@ -110,7 +97,6 @@ export function signature(
     current: valid.map((r) => r.id),
   });
 }
-/** Serialized item bytes, including JSON escaping, without opening indexed artifact bodies. */
 export function memoryItemBytes(ctx: ControlContext, r: MemoryRecord): number {
   const row = ctx.store.db
     .prepare(
@@ -130,7 +116,6 @@ export function body(ctx: ControlContext, r: MemoryRecord): MemoryItem {
   requireThat(ctx.files.valid(r.body_hash), 'invalid_state', 'Memory body is missing or corrupt');
   return { ...r, text: readFileSync(path.join(ctx.files.directory, r.body_hash), 'utf8') };
 }
-/** The identity of a task scope; other session task fields do not narrow it. */
 export function taskScope(task?: { lead_session_id: string; id: string; generation?: number }) {
   return (
     task && { lead_session_id: task.lead_session_id, id: task.id, generation: task.generation ?? 1 }

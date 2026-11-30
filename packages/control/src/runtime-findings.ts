@@ -175,7 +175,6 @@ export function runtimeDiagnostics(
   let tools_timed = 0,
     tools_untimed = 0;
   const tools = new Map<string, Event>();
-  // By lane and tool call: a call's run starts at the user's decision, not while it waits for it.
   const approvedAt = new Map<string, number>();
   const asking = new Set<string>();
   const callKey = (p: Record<string, unknown>) => {
@@ -192,7 +191,6 @@ export function runtimeDiagnostics(
     const evidence = [start?.event_id, event?.event_id, native?.id].filter(
       (id): id is string => !!id,
     );
-    // An explicit zero is a reported measurement, unlike a zero daemon receipt interval.
     const reported = nonnegativeMs(p.duration_ms ?? native?.duration_ms);
     const nativeDuration =
       native?.timing === 'native' &&
@@ -321,7 +319,6 @@ export function runtimeDiagnostics(
     } else if (event.kind === 'approval.approved' || event.kind === 'approval.rejected') {
       const key = pairKey('approval', id);
       const request = pending.get(key);
-      // A runtime/session rejection can also use approval.rejected. Its event has no user decision.
       if (request && (p.decided_by || event.causation_id)) {
         asking.delete(callKey(p));
         if (callKey(p)) approvedAt.set(callKey(p), event.created_at);
@@ -415,8 +412,6 @@ export function runtimeDiagnostics(
   for (const { lane, span } of nativeTools.values())
     if (span.status === 'ok' || span.status === 'error') toolDone(lane, span);
   for (const { event, finding } of pending.values()) {
-    // Live rows must still be pending in the authoritative entities. A historical unmatched start
-    // has no proven outcome and is omitted.
     if (!live) continue;
     const { kind, turn_id } = finding;
     const open =

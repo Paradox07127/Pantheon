@@ -16,7 +16,6 @@ import './mini-window.css';
 
 const NO_PROJECTS: readonly never[] = [];
 
-/** The palette's switch of the mini window; shown says which way it switches. */
 export function miniWindowPaletteItem(shown: boolean): PaletteItem {
   return {
     id: 'mini-window',
@@ -28,7 +27,6 @@ export function miniWindowPaletteItem(shown: boolean): PaletteItem {
   };
 }
 
-/** The mini window's palette item, read each time the palette opens; none outside the desktop app. */
 export function useMiniWindowPaletteItems(open: boolean): PaletteItem[] {
   const [shown, setShown] = useState<boolean | null>(null);
   useEffect(() => {
@@ -47,7 +45,6 @@ export function useMiniWindowPaletteItems(open: boolean): PaletteItem[] {
   return useMemo(() => (shown === null ? [] : [miniWindowPaletteItem(shown)]), [shown]);
 }
 
-/** The mini window: one bar above other windows with the request, or else the session, to watch. */
 export function MiniWindow() {
   const board = useBoard((s) => s.board);
   const events = useBoard((s) => s.events);
@@ -61,7 +58,6 @@ export function MiniWindow() {
   const [listedOnce, setListedOnce] = useState(false);
   if (!listedOnce && (needs.items || needs.error)) setListedOnce(true);
   useEffect(() => (listedOnce ? readyAfterPaint() : undefined), [listedOnce]);
-  // A read without a request drops what the bar kept for it.
   useEffect(() => {
     if (!needs.items || needs.error !== null) return;
     const ids = new Set(needs.items.map((item) => item.source.id));

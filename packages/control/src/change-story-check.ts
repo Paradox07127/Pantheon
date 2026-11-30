@@ -18,7 +18,6 @@ interface StoryCheckInput {
   task: StoryTask;
   gates: NonNullable<LandingItem['gate_results']>;
   submission: StorySubmission;
-  /** File text at a commit; null when the file does not exist there. */
   show: (sha: string, file: string) => string | null;
 }
 
@@ -187,7 +186,6 @@ function diagramView(
   return { spec, inferred, hunks };
 }
 
-/** Checks a model's interpretation against the diff it was given; nothing it claims is trusted. */
 export function checkStory(
   input: StoryCheckInput,
 ): { ok: true; result: StoryResult } | { ok: false; errors: string[] } {
@@ -210,7 +208,6 @@ export function checkStory(
     const view = diagram && diagramView(diff, card, diagram, text);
     cards.push({
       ...card,
-      // Without acceptance items there is no task scope to fall outside of.
       out_of_scope: task.acceptance.length > 0 && card.acceptance.length === 0,
       evidence: evidence(diff, card, gates),
       ...(view && { diagram: view }),
@@ -234,7 +231,6 @@ export function checkStory(
   };
 }
 
-/** A patch of only the given hunks, for `git apply -R` on to_sha. */
 export function cardPatch(diff: LandingDiff, hunkIds: string[]): string {
   const chosen = new Set(hunkIds);
   const lines: string[] = [];
@@ -243,7 +239,6 @@ export function cardPatch(diff: LandingDiff, hunkIds: string[]): string {
     if (!hunks.length) continue;
     const old = file.old_path ?? file.path;
     lines.push(`diff --git a/${old} b/${file.path}`);
-    // git apply refuses a /dev/null side without the mode line.
     if (file.status === 'added') lines.push('new file mode 100644');
     if (file.status === 'deleted') lines.push('deleted file mode 100644');
     if (file.status === 'renamed') lines.push(`rename from ${old}`, `rename to ${file.path}`);

@@ -39,7 +39,6 @@ import {
 
 type Plan = NonNullable<ProjectPlanView['plan']>;
 
-/** The overlap read as the inspector needs it. */
 interface OverlapRead {
   read: ProjectOverlap | null;
   error: string | null;
@@ -50,7 +49,6 @@ const BOX = 28;
 const GAP = 8;
 const LINK = 16;
 
-/** The upstream items, then the item, joined by curves; a landed item's box and curve are green. */
 function dependencyGraph(item: ShownPlanItem, ups: readonly Upstream[]) {
   const column = ups.length * BOX + (ups.length - 1) * GAP;
   const mid = column / 2;
@@ -98,7 +96,6 @@ const MERGE = (
 const SHIELD = 'M7 1.8 11.5 3.5v3.3c0 2.7-1.9 4.6-4.5 5.4-2.6-.8-4.5-2.7-4.5-5.4V3.5z';
 const CROSS = 'M4.5 4.5l5 5M9.5 4.5l-5 5';
 
-/** One entry of the session's thread: its glyph and tone, its line, and what opens under it. */
 function threadRow(
   entry: SessionThreadEntry,
   open: boolean,
@@ -361,10 +358,6 @@ function threadRow(
   }
 }
 
-/**
- * One plan item beside the plan: its state and what backs it, its failure, its acceptance, its
- * change, the use of its session and what it depends on; it opens the session and accepts the item.
- */
 export function ItemInspector({
   item,
   plan,
@@ -429,7 +422,6 @@ export function ItemInspector({
   const others = overlap?.error ? [] : overlapsOf(overlap?.read, sessionId);
   const thread = useSessionThread(sessionId);
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
-  // The session whose earlier entries are open; the item can turn to another session.
   const [earlierOf, setEarlierOf] = useState<string | null>(null);
   const earlier = earlierOf !== null && earlierOf === sessionId;
   const entries = thread.data?.entries ?? [];

@@ -39,15 +39,10 @@ function sessionStatus(
   if (state === 'waiting' || todo.has(listed.id)) return 'needs_you';
   if (state === 'ready' || state === 'merging' || (state === 'idle' && (listed.ahead ?? 0) > 0))
     return 'ready';
-  // A session that stays open after it lands, as a conductor does, with no commit since.
   if (state === 'idle' && landed.has(listed.id)) return 'merged';
   return undefined;
 }
 
-/**
- * The project's changes: its worktree sessions with work to show and the branch landings no session
- * owns. Reads the session list from its cache, so worktree facts not read yet show as unknown.
- */
 export function projectChanges(
   ctx: ControlContext,
   reader: Principal,
@@ -151,7 +146,6 @@ export function projectChanges(
       ...(landing.state === 'queued' || landing.state === 'running'
         ? { landing: landing.state }
         : {}),
-      // A queued landing has no time of its own yet.
       updated_at: new Date(
         landing.finished_at ?? landing.started_at ?? ctx.store.now(),
       ).toISOString(),
@@ -159,7 +153,6 @@ export function projectChanges(
   return rows;
 }
 
-/** project.changes: the rows read_state lists, to whoever project.read admits. */
 export function changesRead(
   ctx: ControlContext,
   principal: Principal,
@@ -167,7 +160,6 @@ export function changesRead(
 ): ProjectChanges {
   projectAccess(ctx, principal, projectId, 'project.read');
   ctx.store.must('projects', projectId);
-  // As read_state, the shared reads run as for the user once access is checked.
   const reader: Principal = { id: principal.id, role: 'user' };
   return {
     changes: projectChanges(ctx, reader, projectId, needsYou(ctx, reader, projectId).items),

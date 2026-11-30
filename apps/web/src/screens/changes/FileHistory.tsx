@@ -12,7 +12,6 @@ import { sessionRow } from '../sessions/session-groups';
 import { CommitAttribution } from './CommitAttribution';
 import './file-history.css';
 
-/** Lines drawn in the blame; there is no virtual scroll to draw the rest on demand. */
 const SHOWN_LINES = 2000;
 
 type Chunk = RepoBlame['chunks'][number];
@@ -22,7 +21,6 @@ const sessionName = (id: string, sessions: readonly WorkbenchSession[] | null) =
   return session ? sessionRow(session).title : id;
 };
 
-/** Each shown line's sessions whose worktree changes it unmerged; an insertion marks the line it follows, line 1 at the top. */
 function pendingLines(blame: RepoBlame, shown: number) {
   const marks = new Map<number, string[]>();
   for (const { session_id, ranges } of blame.pending)
@@ -215,7 +213,6 @@ function historyParts(
   );
 }
 
-/** One file in the commit's place: who last changed each line, and the file's history. */
 export function FileHistory({
   projectId,
   path,
@@ -227,7 +224,6 @@ export function FileHistory({
 }: {
   projectId: string | null;
   path: string;
-  /** The revision the lines are read at; HEAD without one. */
   at?: string;
   sessions: readonly WorkbenchSession[] | null;
   onOpenCommit: (sha: string) => void;

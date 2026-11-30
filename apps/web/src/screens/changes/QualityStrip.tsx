@@ -8,19 +8,13 @@ import './quality-strip.css';
 
 const percent = (share: number | null) => (share === null ? '—' : `${Math.round(share * 100)}%`);
 
-/**
- * The project's gate and review quality above the changes: the first-pass rate, the flaky steps,
- * the gate history and each reviewer's adoption rate.
- */
 export function QualityStrip({
   projectId,
   onOpenLanding,
   landingIds,
 }: {
   projectId: string | null;
-  /** Opens the change of a branch landing whose gate run was chosen. */
   onOpenLanding: (landingId: string) => void;
-  /** Landings the changes list still shows; older ones have no row to open. */
   landingIds: ReadonlySet<string>;
 }) {
   const history = useGateHistory(projectId);

@@ -13,12 +13,9 @@ import {
   type Picked,
 } from './model';
 
-/** Width of a heatmap day cell plus its gap, px. */
 const HEAT_CELL_PX = 20;
-/** Hours whose row writes its hour. */
 const HOUR_MARKS = new Set([0, 6, 12, 18]);
 
-/** Sessions by day: the project's commits on top, then one row of call levels per session. */
 export function Heatmap({
   heatmap,
   picked,
@@ -41,12 +38,10 @@ export function Heatmap({
     },
     [measure],
   );
-  // Today is the last column; keep it in view when the range or the width changes.
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el) el.scrollLeft = el.scrollWidth;
   }, [grid.days.length, size.w]);
-  // The header and the commit row, one row height each, sit above the session rows.
   const { first, last } = visibleWindow(
     grid.lanes.length,
     Math.max(0, top - 2 * ROW_HEIGHT),
@@ -164,7 +159,6 @@ export function Heatmap({
   );
 }
 
-/** The project's calls by local hour: one row per hour under the same day columns. */
 export function HourHeatmap({
   heatmap,
   onOpenHour,
@@ -182,7 +176,6 @@ export function HourHeatmap({
     },
     [measure],
   );
-  // Today is the last column; keep it in view when the range or the width changes.
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el) el.scrollLeft = el.scrollWidth;

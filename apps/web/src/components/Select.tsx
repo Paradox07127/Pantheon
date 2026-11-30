@@ -2,7 +2,6 @@ import { Select as BaseSelect } from '@base-ui/react/select';
 import { Check, ChevronDown } from 'lucide-react';
 import './menu.css';
 
-/** A choice of one of `options`, listed in the menu's rows; `onChange` hears only a new value. */
 export function Select<V extends string>({
   value,
   onChange,

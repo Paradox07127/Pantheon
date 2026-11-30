@@ -36,7 +36,6 @@ export async function mcpStatus(
   };
 }
 
-/** The servers the session's newest start reported, else the names it last loaded; read from its events only. */
 export function sessionMcpServers(
   ctx: ControlContext,
   principal: Principal,
@@ -173,7 +172,6 @@ export async function mcpAppToolCall(
   );
   const tool = await adapter.findMcpTool(handle, input.server, input.tool);
   requireThat(tool, 'not_found', `${input.server} lists no tool ${input.tool}`);
-  // The spec's default visibility is ["model", "app"].
   requireThat(
     (tool.visibility ?? ['model', 'app']).includes('app'),
     'permission_denied',

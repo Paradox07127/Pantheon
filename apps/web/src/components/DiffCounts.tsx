@@ -1,4 +1,3 @@
-/** A change's added and removed line counts; a zero count is muted and an unknown one left out. */
 export function DiffCounts({
   additions,
   deletions,

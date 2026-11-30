@@ -36,12 +36,9 @@ import { baselineStart, TURN_ENDS } from './workbench-session.js';
 import { allocationOf, laneEvents, TIME_EVENTS } from './trace-time.js';
 
 const SCAN_MS = 300;
-// The daemon scans this often and announces what changed, so a query reads a scan this recent as it is.
 const FRESH_MS = 2000;
-// A turn is taken to last less than this, so the spans of a turn crossing the window edge are read with it.
 const TURN_REACH_MS = 24 * 60 * 60 * 1000;
 const GIT_JOBS = 4;
-// Commit histories kept, by root and since.
 const LOGS_KEPT = 16;
 const MAX_BUCKETS = 2000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -49,9 +46,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 type Lane = TitledTraceLane;
 interface MergedLane {
   lane: Lane;
-  /** Turn spans ordered by start. */
   turns: TraceSpan[];
-  /** Every other span, each pointing at one of turns. */
   spans: TraceSpan[];
 }
 type Segment = ProjectTrace['lanes'][number]['turns'][number]['segments'][number];
@@ -69,7 +64,6 @@ const timeOf = (span: TraceSpan): number | null => span.start ?? span.end;
 const byTime = (a: TraceSpan, b: TraceSpan) => (timeOf(a) ?? Infinity) - (timeOf(b) ?? Infinity);
 const isTool = (span: TraceSpan) => span.kind === 'tool' || span.kind === 'subagent';
 
-/** Every project, so a transcript is placed in the project that owns it. */
 export function traceProjects(ctx: ControlContext): TraceProject[] {
   const sessions = ctx.store.list<Session>('sessions'),
     workspaces = ctx.store.list<Workspace>('workspaces');
@@ -89,7 +83,6 @@ export function traceProjects(ctx: ControlContext): TraceProject[] {
   }));
 }
 
-/** Indexes native transcripts for at most SCAN_MS; the query then reads what is indexed. */
 function scan(ctx: ControlContext): Promise<{ done_files: number; total_files: number }> | null {
   if (!ctx.trace) return null;
   const last = ctx.trace.lastScan;
@@ -102,7 +95,6 @@ function scan(ctx: ControlContext): Promise<{ done_files: number; total_files: n
   return ctx.trace.scan(traceProjects(ctx), SCAN_MS);
 }
 
-/** The first index whose item passes, for a test that stays true once it is. */
 function firstIndex<T>(items: T[], test: (item: T) => boolean): number {
   let low = 0,
     high = items.length;
@@ -114,11 +106,8 @@ function firstIndex<T>(items: T[], test: (item: T) => boolean): number {
   return low;
 }
 
-/** The turn a span falls in: the first containing it, else the latest started before it, else the first. */
 function placer(turns: TraceSpan[]): (time: number | null) => TraceSpan {
-  // Turns are ordered by start, so the started ones before a time are a prefix of these.
   const started = turns.filter((turn) => turn.start !== null);
-  // The latest end among the turns up to each one; the first containing turn is the first reaching the time.
   const reach: number[] = [];
   for (const turn of started) reach.push(Math.max(reach.at(-1) ?? -Infinity, turn.end ?? Infinity));
   return (time) => {
@@ -132,7 +121,6 @@ function placer(turns: TraceSpan[]): (time: number | null) => TraceSpan {
   };
 }
 
-/** Runs each job with at most limit running at once; the results keep the order of the items. */
 async function limited<T, R>(
   items: T[],
   limit: number,
@@ -171,7 +159,6 @@ function merged(event: TraceSpan, native: TraceSpan): TraceSpan {
 
 const TOOL_KINDS = ['agent.tool.started', 'agent.tool.completed'];
 
-/** The project's events of these kinds created between from and to, or only the aggregate's, in order. */
 function eventsOf(
   ctx: ControlContext,
   projectId: string,
@@ -199,7 +186,6 @@ function eventsOf(
 
 type EventTime = Pick<Event, 'kind' | 'aggregate_id' | 'created_at' | 'sequence'>;
 
-/** The project's turn events without their payloads, or only those of the session's turns, in order. */
 function turnEvents(ctx: ControlContext, projectId: string, sessionId?: string): EventTime[] {
   const turnKinds = ['turn.queued', 'turn.running', ...TURN_ENDS],
     kinds = turnKinds.map(() => '?').join(',');
@@ -219,10 +205,6 @@ function turnEvents(ctx: ControlContext, projectId: string, sessionId?: string):
         .all(sessionId, projectId, ...turnKinds)) as unknown as EventTime[];
 }
 
-/**
- * Each session of the project as a lane of its turns, tool calls and native spans, then the
- * external lanes; laneKey builds only that lane.
- */
 function projectLanes(
   ctx: ControlContext,
   projectId: string,
@@ -294,8 +276,6 @@ function projectLanes(
   };
   for (const event of bounded?.events ?? turnEvents(ctx, projectId, laneKey)) record(event);
   if (!bounded) {
-    // Tool events are read only around the window, but as far as every turn it overlaps reaches,
-    // so such a turn keeps all its calls.
     let low = from === undefined ? undefined : from - TURN_REACH_MS,
       high = to === undefined ? undefined : to + TURN_REACH_MS;
     for (const at of times.values()) {
@@ -325,7 +305,6 @@ function projectLanes(
     };
     const turns = turnsOf
       .get(session.id)!
-      // A steer that never ran on its own was delivered into the running turn.
       .filter((turn) => turn.kind !== 'steer' || times.get(turn.id)?.running !== undefined)
       .map((turn): TraceSpan => {
         const at = times.get(turn.id);
@@ -339,7 +318,6 @@ function projectLanes(
           end: at?.end ?? null,
           status: TURN_STATUS[turn.state],
           timing: 'daemon',
-          // A turn that never ran spent nothing; one that ran without counts is unknown.
           ...(!turn.usage && at?.running === undefined
             ? { tokens: { input: 0, output: 0 } }
             : turn.usage && !turn.usage.tokens_unreported
@@ -434,7 +412,6 @@ function projectLanes(
       if (span.kind === 'turn') continue;
       const event = spans.get(span.id);
       const turn = event?.turn ?? placed(timeOf(span)).id;
-      // A subagent's turn hangs under the tool call that spawned it.
       const nativeParent = span.parent === null ? undefined : nativeTurns.get(span.parent);
       const moved: TraceSpan = {
         ...span,
@@ -497,7 +474,6 @@ const childrenOf = (spans: TraceSpan[]): Map<string, TraceSpan[]> => {
   return children;
 };
 
-/** A turn's own tokens, else the sum of its model calls. */
 function turnTokens(turn: TraceSpan, children: TraceSpan[]): NonNullable<TraceSpan['tokens']> {
   if (turn.tokens) return turn.tokens;
   const tokens: NonNullable<TraceSpan['tokens']> = { input: 0, output: 0 };
@@ -518,7 +494,6 @@ function statsOf(
   from: number,
   to: number,
 ): TraceStats {
-  // A turn crossing the window's edge keeps its spans outside the window; they are not counted.
   const spans = allSpans.filter((span) => {
     const at = timeOf(span);
     return at === null || (at >= from && at <= to);
@@ -827,7 +802,6 @@ export async function projectCollab(
   for (const event of events) {
     if (event.kind === 'session.opened') {
       const session = event.payload as Session;
-      // Purpose-only opening events do not identify a model selector.
       if (session.runtime !== undefined)
         models.set(event.aggregate_id, session.requested_model ?? null);
     } else if (event.kind === 'session.runtime_changed') {
@@ -930,7 +904,6 @@ export async function toolCalls(
     .slice(0, limit);
 }
 
-/** Cache reads / input tokens from turns that report cache reads. */
 const cacheReadShare = (
   input: number,
   cache: number,
@@ -998,7 +971,6 @@ export async function projectTraceStats(
 
 const TIME_LIMIT = 8192;
 
-/** Summarizes already indexed observations. A chart read never triggers a transcript scan. */
 export function traceTime(
   ctx: ControlContext,
   p: Principal,
@@ -1057,14 +1029,10 @@ export function traceTime(
 
 type Commit = ProjectHeatmap['commits'][number];
 
-/** Commit histories by root and since, each kept while the tips it was read from stay the same. */
 const logs = new Map<string, { tips: string; commits: Commit[] | null }>();
 
-/** The commits of a root since a time, null when the root is no Git repository. */
 async function rootCommits(root: string, since: number | undefined): Promise<Commit[] | null> {
-  // Checkpoints and landing candidates under refs/pantheon are not project history.
   const exclude = '--exclude=refs/pantheon/*';
-  // The commits git log --all starts from, with the detached HEAD of each session worktree.
   const listed = await runGit(root, ['rev-list', exclude, '--all', '--no-walk'], undefined, true);
   const tips =
       listed.exit_code === 0 ? createHash('sha1').update(listed.stdout).digest('hex') : undefined,
@@ -1120,7 +1088,6 @@ async function rootCommits(root: string, since: number | undefined): Promise<Com
   return commits;
 }
 
-/** Commits of every root that is a Git repository, once each, and the roots that are. */
 async function commitsOf(
   roots: string[],
   since: number | undefined,
@@ -1186,7 +1153,6 @@ export async function projectHeatmap(
     if (revisions[index]!.exit_code === 0)
       for (const sha of revisions[index]!.stdout.toString().split('\n'))
         if (sha) mergedBy.set(sha, session);
-  // Each named sha with the first lane naming it, in lane and span order.
   const committed = new Map<string, { lane: string; order: number }>();
   for (const { lane, spans } of lanes)
     for (const span of spans)
@@ -1198,7 +1164,6 @@ export async function projectHeatmap(
     .map((commit): Commit => {
       const merge = mergedBy.get(commit.sha);
       if (merge) return { ...commit, lane_key: merge, via: 'merge' };
-      // A commit line in Bash output names the commit by an abbreviated sha.
       let output: { lane: string; order: number } | undefined;
       for (const length of lengths) {
         const named = committed.get(commit.sha.slice(0, length));

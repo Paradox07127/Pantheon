@@ -53,10 +53,8 @@ export function excerpt(text: string, max = 600): string {
   }
   return out;
 }
-// A search row carries its record's rowid, so a presence check is a rowid lookup: `id` is UNINDEXED.
 export function indexMemory(ctx: ControlContext, r: MemoryRecord, text: string): void {
   const db = ctx.store.db;
-  // An older row may sit at this record's rowid.
   if (!alignedIndexes.has(ctx.store)) {
     alignMemoryIndex(ctx);
     alignedIndexes.add(ctx.store);
@@ -67,7 +65,6 @@ export function indexMemory(ctx: ControlContext, r: MemoryRecord, text: string):
   db.prepare('INSERT INTO memory_search(rowid,id,body) VALUES(?,?,?)').run(position, r.id, text);
   settledIndexes.delete(ctx.store);
 }
-/** Gives older search rows, written with their own rowids, their record's rowid, keeping the text. */
 function alignMemoryIndex(ctx: ControlContext): void {
   const db = ctx.store.db;
   const stray = db
@@ -78,7 +75,6 @@ function alignMemoryIndex(ctx: ControlContext): void {
     .get();
   if (!stray) return;
   const rows = new Map<string, { position: number; body: string }>();
-  // A row already at its record's rowid is the newest text for that id.
   for (const row of db
     .prepare(
       `SELECT r.rowid AS position, f.id, f.body FROM memory_search f JOIN memory_records r ON r.id=f.id
@@ -91,10 +87,8 @@ function alignMemoryIndex(ctx: ControlContext): void {
   for (const [id, row] of rows) insert.run(row.position, id, row.body);
 }
 const alignedIndexes = new WeakSet<ControlContext['store']>();
-// A pass found nothing missing; the next memory write starts a new pass from the first record.
 const settledIndexes = new WeakSet<ControlContext['store']>();
 const backfillCursors = new WeakMap<ControlContext['store'], number>();
-/** Indexes up to limit records that lack a search row; the rest stay visibly pending. */
 export function backfillMemoryIndex(ctx: ControlContext, limit = 16): number {
   if (settledIndexes.has(ctx.store)) return 0;
   if (!alignedIndexes.has(ctx.store)) {
@@ -108,7 +102,6 @@ export function backfillMemoryIndex(ctx: ControlContext, limit = 16): number {
     ORDER BY r.rowid LIMIT ?`,
     )
     .all(backfillCursors.get(ctx.store) ?? 0, limit);
-  // Rotate past corrupt artifacts so they cannot starve later versions. Retry them after a write.
   if (missing.length) backfillCursors.set(ctx.store, Number(missing.at(-1)!.position));
   else {
     backfillCursors.delete(ctx.store);
@@ -122,9 +115,7 @@ export function backfillMemoryIndex(ctx: ControlContext, limit = 16): number {
       indexMemory(ctx, record, body(ctx, record).text);
       count++;
       projects.add(record.project_id);
-    } catch {
-      /* Detail reports missing/corrupt evidence; never fabricate text. */
-    }
+    } catch {}
   }
   for (const project of projects)
     ctx.store.event('memory.indexed', ctx.store.must<Project>('projects', project), project, {});
@@ -219,7 +210,6 @@ function view(
   );
   return { all, chosen, signature: signature(ctx, project) };
 }
-/** SQL reads the search index; no artifact body is opened for ranking or directory browsing. */
 function matches(ctx: ControlContext, project: string, q: string, candidates: MemoryRecord[]) {
   if (!q.trim()) return candidates.map((record) => ({ record, reasons: [] as string[], score: 0 }));
   const query = fold(q.trim()),
@@ -277,7 +267,6 @@ function matches(ctx: ControlContext, project: string, q: string, candidates: Me
     return reasons.length ? [{ record, reasons, score }] : [];
   });
 }
-/** The candidates' summaries, in order, until their JSON would pass 16000 bytes. */
 function summariesWithinBytes<T>(
   candidates: T[],
   summarize: (candidate: T) => MemorySummary,
@@ -338,9 +327,7 @@ export function memoryRead(
     let cursor: { stamp?: string; offset?: number } = {};
     try {
       cursor = JSON.parse(Buffer.from(input.cursor, 'base64url').toString('utf8'));
-    } catch {
-      /* Checked below. */
-    }
+    } catch {}
     requireThat(
       cursor.stamp === stamp,
       'revision_conflict',
@@ -401,7 +388,6 @@ export function memoryRead(
         title: s.title,
         delivered: s.memory_delivery?.delivered_signature === selected.signature,
         prepared: s.memory_delivery?.prepared_signature === selected.signature,
-        // Matches the sessions a turn delivers memory to.
         memory_tool:
           usesPantheonTools(ctx, s) &&
           !s.conductor &&
@@ -542,9 +528,7 @@ export function captureReferences(
       let url: URL | undefined;
       try {
         url = new URL(ref.uri);
-      } catch {
-        /* Checked below. */
-      }
+      } catch {}
       requireThat(
         url && ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password,
         'invalid_input',
@@ -561,9 +545,7 @@ export function captureReferences(
     let file: string | undefined;
     try {
       file = realpathSync(path.resolve(root, ref.uri));
-    } catch {
-      /* Checked below. */
-    }
+    } catch {}
     requireThat(file, 'invalid_input', 'Referenced project file is unavailable');
     requireThat(
       inside(realpathSync(root), file),
@@ -713,7 +695,6 @@ export function memoryGraph(ctx: ControlContext, p: Principal, raw: unknown): Me
     memoryKinds = kinds?.filter(
       (k): k is MemoryRecord['kind'] => k === 'decision' || k === 'report' || k === 'note',
     ),
-    // Sources hang off memories, so a source-only filter walks every memory without drawing it.
     sourceOnly = memoryKinds?.length === 0,
     selected = graphSelection(
       ctx,
@@ -804,7 +785,6 @@ export function memoryGraph(ctx: ControlContext, p: Principal, raw: unknown): Me
         },
         'source',
       );
-    // Tags hang off the memories drawn, and a source-only filter draws none.
     if (input.include_tags && !sourceOnly)
       for (const tag of r.tags ?? [])
         append(id, { id: 'tag:' + hash(fold(tag)), label: tag, kind: 'tag' }, 'tagged');

@@ -5,7 +5,6 @@ export type { SessionSearchResult };
 
 const LIMIT = '8';
 
-/** GET /v1/session.search over every project, archived sessions included, or over project_id only. */
 export async function searchSessions(
   text: string,
   project_id: string | null,

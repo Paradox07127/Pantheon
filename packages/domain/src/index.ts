@@ -23,7 +23,6 @@ export class DomainError extends Error {
 export function requireThat(condition: unknown, code: string, message: string): asserts condition {
   if (!condition) throw new DomainError(code, message);
 }
-/** A role older rows may also hold worker, which reads as a plain session. */
 export type Role = 'user' | 'planner' | 'writer' | 'reviewer' | 'personal' | 'conductor';
 export interface Principal {
   id: string;
@@ -36,15 +35,12 @@ export interface Entity {
   id: string;
   revision: number;
 }
-/** A credential the user issued to a personal agent; the token itself lives only in its file. */
 export interface PersonalKey extends Entity {
   label: string;
-  /** SHA-256 of the token, hex. */
   digest: string;
   created_at: number;
   revoked_at?: number;
 }
-/** The lucide icons a graph node may name in place of its kind's icon. */
 export type GraphIcon =
   | 'monitor'
   | 'smartphone'
@@ -86,7 +82,6 @@ export type GraphIcon =
   | 'code'
   | 'test-tube'
   | 'rocket';
-/** In the order of the series colours they paint with. */
 export type GraphColor = 'blue' | 'teal' | 'orange' | 'violet' | 'gray' | 'green';
 export type GraphStatus = 'waiting' | 'running' | 'done' | 'failed' | 'blocked';
 export type VisualContent =
@@ -141,7 +136,6 @@ export type VisualContent =
         timezone?: string;
         lanes?: { id: string; label: string }[];
         groups?: { id: string; label: string }[];
-        /** An item with `end` is a span, drawn as a bar; one without is an event, a point. */
         items: {
           id: string;
           label: string;
@@ -196,16 +190,12 @@ export interface ExtensionOverrides {
   disabled_skills: string[];
   disable_apps: boolean;
   disable_hooks: boolean;
-  /** User-level MCP servers the project opens; when set, every other user-level server is off. */
   enabled_user_mcp_servers?: string[];
-  /** User-level skill ids the project opens; when set, every other user-level skill is off. */
   enabled_user_skills?: string[];
-  /** Account connectors the project opens; when set, every other one is off. */
   enabled_user_connectors?: string[];
 }
 export interface ExtensionInventory {
   runtime: string;
-  /** `user` marks an item from the user's own configuration rather than the project's. */
   mcp_servers: { name: string; enabled: boolean; plugin?: string; user?: boolean }[];
   plugins: { id: string; enabled: boolean }[];
   skills: {
@@ -217,12 +207,10 @@ export interface ExtensionInventory {
     user?: boolean;
   }[];
   apps: boolean;
-  /** Account connectors by the runtime's own key: a Claude server name or a Codex app id. */
   connectors: { name: string; enabled: boolean; title?: string }[];
   hooks: { event: string; plugin?: string }[];
   hooks_enabled?: boolean;
 }
-/** The overrides with the user-level MCP servers and skills the project has not opened disabled too. */
 export function closeUserExtensions(
   overrides: ExtensionOverrides,
   listed: {
@@ -257,11 +245,9 @@ export interface RuntimeModel {
   description?: string;
   permission_modes: PermissionMode[];
   fast?: true;
-  /** Effort levels this model accepts; empty when it has no effort setting. */
   efforts: EffortLevel[];
   default_effort: EffortLevel | null;
   default: boolean;
-  /** The full model id this entry resolves to, when the runtime reports one. */
   resolved?: string;
 }
 export interface RuntimeChoice {
@@ -271,11 +257,8 @@ export interface RuntimeChoice {
 }
 export interface SessionDefaults extends RuntimeChoice {
   permission_mode: PermissionMode;
-  /** Task and review sessions also run on this runtime, model and effort; absent is off. */
   single_model?: boolean;
-  /** Absent runs task sessions on the lead's runtime, model and effort. */
   writer?: RuntimeChoice;
-  /** Absent follows reviewer selection. */
   reviewer?: RuntimeChoice;
   fallbacks?: Partial<Record<'lead' | 'writer' | 'reviewer', RuntimeChoice>>;
 }
@@ -300,86 +283,59 @@ export type Routine = RoutineSchedule & {
   prompt: string;
   enabled: boolean;
   precheck?: { argv: string[]; timeout_ms?: number };
-  /** Unix milliseconds of the latest save, and of the latest run that woke the resident; a precheck's {since} is the second, else the first. */
   saved_at: number;
   woken_at?: number;
 };
 
 export interface Project extends Entity {
   name: string;
-  /** The main agent session the user marked resident; since is Unix milliseconds of marking it. */
   resident?: { session_id: string; since: number; instructions?: string };
   routines?: Routine[];
-  /** Real, pairwise non-nested folders of equal standing; the order is the user's and carries no priority. */
   roots: string[];
   permission_rules?: { rule: string; session_id: string; added_at: number }[];
   worktree?: { copy_paths: string[]; command?: { argv: string[]; timeout_ms?: number } };
   extension_overrides?: Record<string, ExtensionOverrides>;
   extension_auto?: import('./planning.js').AutoClosedExtension[];
-  /** Gate commands keyed by root realpath; a root without commands has no key. */
   gates?: Record<
     string,
     { name: string; argv: string[]; timeout_ms?: number; enabled?: boolean; skippable?: boolean }[]
   >;
-  /** Repository paths or globs a landing may change only with the user's release, keyed as gates are; the files the gate argv names are protected too. */
   protected_paths?: Record<string, string[]>;
-  /** Set on every native session process and gate command; Pantheon's own variables win. */
   env?: Record<string, string>;
-  /** What a new session starts on; absent follows the global value, else the composer's own default. */
   session_defaults?: SessionDefaults;
-  /** Not read. */
   usage_targets?: unknown;
-  /** Not read. */
   auto_merge?: boolean;
-  /** Not read. */
   external_events?: unknown;
-  /** Hidden from project lists while its history is kept; reopening the root clears it. */
   removed_at?: number;
-  /** The personal agent's home: no roots, in no project list, refuses project commands. */
   kind?: 'personal';
 }
 export interface Approval extends Entity {
   project_id: string;
   kind: 'permission';
   session_id?: string;
-  /** The turn that raised the request; absent on approvals recorded before this field existed. */
   turn_id?: string;
   request_id?: string;
-  /** Runtime's tool call ID, when the approval is bound to one operation. */
   tool_call_id?: string;
   tool?: string;
-  /** Complete shell command identified by the adapter. */
   command?: string;
   input_hash: string;
-  /** Request input as one line of at most 300 characters; absent when the request has no input. */
   input_summary?: string;
-  /** Rows stored earlier may hold 'lead', an answer that was not the user's. */
   decider: 'user';
   state: 'pending' | 'approved' | 'rejected' | 'void';
   reason?: 'session_lost' | 'input_replaced';
   created_at: number;
   decided_by?: string;
   resolved_at?: number;
-  /** The rule a session-wide approval adds to Session.allowed_rules. */
   rule?: string;
-  /** Whether this request offers the project-wide answer. */
   project_rule_supported?: boolean;
-  /** The stored project rule that answered this request. */
   answered_by_rule?: string;
   project_wide?: boolean;
-  /** Approved for the rest of the session. */
   session_wide?: boolean;
-  /** The user's reason, sent back with a denial. */
   decision_reason?: string;
-  /** Why the main agent that spawned the session answered the request as it did. */
   conductor_reason?: string;
-  /** The full questions of an AskUserQuestion request. */
   questions?: ApprovalQuestion[];
-  /** Question text to the chosen labels joined by ", ", or to the user's own words. */
   answers?: Record<string, string>;
-  /** Why the latest attempt to deliver the answer to the runtime failed; cleared once it arrives. */
   delivery_error?: string;
-  /** A decision the runtime refused for this still pending request, and its reason. */
   refused?: { decision: PermissionDecision; reason: string };
 }
 export interface ApprovalQuestion {
@@ -387,19 +343,11 @@ export interface ApprovalQuestion {
   header: string;
   options: { label: string; description: string }[];
   multiSelect: boolean;
-  /** The runtime's id of the question. */
   id?: string;
-  /** Whether the user may answer in their own words; absent allows it. */
   other?: boolean;
-  /** The answer is entered like a password. */
   secret?: boolean;
-  /** The label of the recommended option. */
   recommended?: string;
 }
-/**
- * The allowed-rule key of a tool call: the tool name; for Bash, Bash(<word1> <word2>) when the
- * second word is not an option, Bash(<word1>) otherwise, or Bash(<whole command>) when it has shell syntax.
- */
 export function permissionRule(tool: string, input: unknown): string {
   const command =
     tool === 'Bash' && input && typeof input === 'object'
@@ -407,8 +355,6 @@ export function permissionRule(tool: string, input: unknown): string {
       : undefined;
   if (typeof command !== 'string' || !command.trim()) return tool;
   const [first = '', second] = command.trim().split(/\s+/);
-  // Chaining, substitution, redirection, globs, expansions, env prefixes and paths key on the whole
-  // text, so a rule for a plain command never covers what they add.
   if (/[;&|`\n<>{}*?[~$]/.test(command) || /[=/]/.test(first)) return `Bash(${command.trim()})`;
   return second && !second.startsWith('-') ? `Bash(${first} ${second})` : `Bash(${first})`;
 }
@@ -432,9 +378,7 @@ export interface NeedsYouItem {
     | 'project.over_budget'
     | 'setting.proposed';
   project_id: string;
-  /** The approval's session; absent on session items, whose source is the session. */
   session_id?: string;
-  /** The turn and native request of a lost request or an undelivered answer. */
   turn_id?: string;
   request_id?: string;
   status: string;
@@ -457,9 +401,7 @@ export interface NeedsYouItem {
     | 'background_task_long'
     | 'project_over_budget'
     | 'setting_proposed';
-  /** What the user decides. */
   decision: 'question' | 'permission' | 'budget' | 'other';
-  /** The command of the item's one primary action. */
   primary?: string;
   actions: {
     command: string;
@@ -467,13 +409,9 @@ export interface NeedsYouItem {
     disabled_reason?: string;
     decision?: 'approve' | 'reject' | 'keep' | 'revert';
   }[];
-  /** When a session that waits for its used-up usage limit resumes, in Unix milliseconds. */
   resets_at?: number;
-  /** The background task that has run too long; session.background.stop takes its id. */
   background?: BackgroundTask;
-  /** The input tokens a project over its budget spent since the budget was set, and the budget. */
   project_budget?: { used_input_tokens: number; input_tokens: number };
-  /** The change a main agent proposed: its command, the gate root or extension runtime it names, the values now and after, and why; the personal agent gets no values of a gate change. */
   setting?: {
     command: ProposableSettingCommand;
     root?: string;
@@ -482,26 +420,18 @@ export interface NeedsYouItem {
     after?: Record<string, unknown>;
     reason: string;
   };
-  /** How long a permission request has waited for an answer, in milliseconds; set once it is escalated. */
   waited_ms?: number;
-  /** Set on a permission request that stayed unanswered past the escalation window, so the user was reminded. */
   escalated?: true;
-  /** Why the gate of a failed gate or a merge blocked by its gate failed, when that is known. */
   failure_class?: GateFailureClass;
-  /** The protected files whose change holds the session's merge for the user's leave. */
   files?: string[];
-  /** The questions of a pending AskUserQuestion request, as it asked them. */
   questions?: ApprovalQuestion[];
   binding?: {
     action?: string;
     input_hash?: string;
-    /** Request input as one line of at most 300 characters; absent when the request has no input. */
     input_summary?: string;
-    /** What an allow for the session adds; absent when the request cannot be allowed for the session. */
     rule?: string;
     project_rule_supported?: boolean;
   };
-  /** Who acts next and how. */
   next_step?: string;
 }
 export interface SignalIssue extends Entity {
@@ -513,7 +443,6 @@ export interface SignalIssue extends Entity {
   count: number;
   first_seen: number;
   last_seen: number;
-  /** Null while a repeated gate failure is still below its opening threshold. */
   opened_at: number | null;
   resolved_at?: number;
   samples: { at: number; text: string }[];
@@ -548,27 +477,18 @@ export interface LandingItem {
     tests?: TestCounts;
     carried?: boolean;
     passed_after_code_failure?: true;
-    /** Set on a failed result. */
     failure_class?: GateFailureClass;
   }[];
 }
-/** One landing of a branch that no Pantheon session owns. */
 export interface Landing extends Entity {
   project_id: string;
-  /** The project root whose repository holds the branch. */
   root: string;
-  /** The ref the user named. */
   branch: string;
-  /** The branch checked out in root when the landing was requested; the landing fast-forwards it. */
   target_branch: string;
   workspace_id: string;
-  /** When present, the branch's commits land as one commit with this message. */
   message?: string;
-  /** The branch's commit that lands as that one commit; a branch cut from it lands only the commits after it. */
   squashed_sha?: string;
-  /** The user let the branch change protected paths. */
   allow_gate_change?: boolean;
-  /** The user stopped the landing; it ends blocked with the reason `cancelled` at its next safe point. */
   cancel_requested?: boolean;
   state: 'queued' | 'running' | 'landed' | 'no_changes' | 'blocked';
   reason?: string;
@@ -581,13 +501,10 @@ export interface Landing extends Entity {
   started_at?: number;
   gate_runs?: number;
   first_gate_passed?: boolean;
-  /** When the gate's latest run started, after the landing's wait for the root. */
   gate_started_at?: number;
-  /** When that gate reached its verdict; absent while it runs and when it was cut short. */
   gate_finished_at?: number;
   finished_at?: number;
 }
-/** The facts at the end of a single landing attempt. Times are Unix milliseconds. */
 export interface LandingRecord extends Entity {
   project_id: string;
   session_id?: string;
@@ -598,12 +515,10 @@ export interface LandingRecord extends Entity {
   landed_sha: string | null;
   gate_runs: number;
   first_gate_passed: boolean | null;
-  /** Null when Git could not list the commits for a branch landing. */
   review_rounds: number | null;
   turns: number;
   input_tokens: number;
   output_tokens: number;
-  /** Null when there is no session turn to measure from. */
   wall_ms: number | null;
 }
 export interface Workspace extends Entity {
@@ -619,21 +534,14 @@ export interface Workspace extends Entity {
     started_at?: number;
     finished_at?: number;
     progress?: string;
-    /** Last 4000 characters of preparation command output, stdout and stderr combined. */
     output?: string;
     stop?: CancelReceipt;
-    /** Runs in place of the project's worktree preparation command. */
     command?: { argv: string[]; timeout_ms?: number };
   };
   project_id: string;
   path: string;
-  /**
-   * linked_worktree: a worktree Pantheon provisions for the session;
-   * in_place: the user's own folder, path its realpath and source the project root holding it, without provisioning.
-   */
   kind: 'linked_worktree' | 'in_place';
   source?: string;
-  /** The branch the source repository had checked out when the session opened; merges land only on it. */
   source_branch?: string;
   base_sha?: string;
   owner: string;
@@ -641,38 +549,23 @@ export interface Workspace extends Entity {
   removed_at?: number;
 }
 export interface ContextBreakdown {
-  /** Rows in the runtime's order. */
   categories: { id: string; tokens: number; kind: 'used' | 'free' | 'buffer' | 'deferred' }[];
   memory_files: { path: string; tokens: number }[];
   mcp_tools: { name: string; server: string; tokens: number; loaded: boolean }[];
   agents: { type: string; source: string; tokens: number }[];
 }
 export interface Usage {
-  /** Total input tokens, including cached tokens, in tokens. */
   input_tokens: number;
-  /** Part of input_tokens served from cache reads, in tokens; absent when the runtime did not report it. */
   cached_input_tokens?: number;
-  /** Input tokens written to the cache, in tokens; absent when the runtime did not report it. */
   cache_write_input_tokens?: number;
-  /** Total output tokens, in tokens. */
   output_tokens: number;
-  /** Part of output_tokens spent on reasoning, in tokens; absent when the runtime did not report it. */
   reasoning_output_tokens?: number;
-  /** Model requests made in this turn, a count; absent when the runtime did not report it. */
   model_requests?: number;
-  /** Total reported cost, in USD; absent when no cost was reported. */
   cost_usd?: number;
-  /** Source of the last reported cost classification. */
   cost_source?: CostSource;
-  /** Approximate context occupancy after the latest model request, in tokens. */
   context_tokens?: number;
-  /** Context window of the model after the latest model request, in tokens. */
   context_window?: number;
   context_breakdown?: ContextBreakdown;
-  /**
-   * The runtime reported no input or output tokens: input_tokens and output_tokens are 0 and mean
-   * unknown. On a session, none of its turns reported them.
-   */
   tokens_unreported?: true;
 }
 export interface SessionComment extends Entity {
@@ -681,11 +574,8 @@ export interface SessionComment extends Entity {
   line: number;
   side: 'old' | 'new';
   text: string;
-  /** The commented line's text as the diff showed it, without the diff sign. */
   line_text?: string;
-  /** The turn whose diff the comment was made on; absent for the branch diff. */
   turn_id?: string;
-  /** Unix epoch milliseconds. */
   created_at: number;
   state: 'open' | 'sent' | 'kept';
 }
@@ -702,34 +592,21 @@ export interface Session extends Entity {
     delivered_epoch?: number;
   };
   forked_from?: { session_id: string; before_turn_id?: string; before_span_id?: string };
-  /** A session starting a project from an empty folder with the setup guide. */
   project_setup?: true;
-  /** A native session with only the conductor tools (sessionTools.conductor in protocol). */
   conductor?: true;
-  /** The conductor's turn that declared its work ready, by command command_id; it merges once that turn completes. */
   ready?: { turn_id: string; command_id: string };
-  /** The conductor session that started this one; it gets no Pantheon tools. */
   spawned_by?: { session_id: string };
   main_agent_command_decisions?: { total: number; consecutive_declines: number };
-  /**
-   * What the conductor that spawned the session gave it: what done means, the path globs it may
-   * change, and the id shared by the sessions started together on several runtimes.
-   */
   contract?: { acceptance?: string[]; owns?: string[]; group?: string };
-  /** Native history fork applied before the next input; after is a runtime message or turn id. */
   native_fork?: { session_id: string; after: string };
   baseline?: import('./planning.js').BaselineTag;
   change_story?: import('./change-story.js').StoryTag;
-  /** Retired; only present on rows an older version stored. */
   range_story?: unknown;
   intro?: true;
-  /** Managed durable native history location; absent on legacy native sessions. */
   native_state_dir?: string;
-  /** Human-readable provider session title, never the serialized control prompt. */
   native_title?: string;
   project_id: string;
   runtime: string;
-  /** Backend id in the user's configuration; absent uses the runtime's own login. */
   backend_id?: string;
   requested_model?: string;
   requested_effort?: EffortLevel;
@@ -737,7 +614,6 @@ export interface Session extends Entity {
   profile_version?: number;
   account_ref?: string;
   device_id?: string;
-  /** The device's changes of the last turn are not yet back in the local worktree. */
   remote_pull_pending?: boolean;
   remote_pull?: { changed_at: string } & (
     { status: 'not_needed' | 'running' | 'done' } | { status: 'failed'; reason: string }
@@ -750,41 +626,23 @@ export interface Session extends Entity {
   review_id?: string;
   state: 'open' | 'running' | 'closed' | 'reconciling';
   turn_count: number;
-  /** Usage across all turns of this session, in tokens and USD. */
   usage?: Usage;
-  /** Keeps a concurrency slot until termination is confirmed, including after restart. */
   stop_pending?: boolean;
-  /**
-   * A discard waiting for the native process to stop; recovery finishes it after a restart.
-   * agent: the main agent that spawned the session closed it; rows stored earlier hold 'lead' for it.
-   */
   stop_requested?: { reason: string; at: number; by: 'user' | 'agent' };
-  /** The linked worktree a workbench session writes in. */
   workspace_id?: string;
-  /**
-   * A session the user opened in the project folder, not one adopted there; base_sha is the
-   * folder's HEAD when it opened, absent outside a Git checkout.
-   */
   in_place?: { base_sha?: string };
-  /** Why the session opened a worktree though the user chose none: the session writing the project folder. */
   worktree_reason?: { holder_session_id: string };
   permission_mode?: PermissionMode;
   enabled_user_connectors?: string[];
   auto_compact_at_tokens?: number;
   fast?: true;
   fast_mode?: { state: 'on' | 'off' | 'cooldown'; reason?: string };
-  /** Claude's standing dynamic-workflow orchestration. */
   ultracode?: true;
-  /** Rule keys (see permissionRule) the user allowed for the rest of the session. */
   allowed_rules?: string[];
   title?: string;
-  /** 'user' once the user renamed the session; absent means the title is automatic. */
   title_source?: 'user';
-  /** How the user ended a workbench session's worktree. */
   outcome?: 'merged' | 'discarded';
-  /** The newest pull request opened from the session's worktree. */
   pull_request?: { number: number; url: string };
-  /** The latest explicit gate run, including a durable request to stop it. */
   gate_run?: {
     id: string;
     state: 'running' | 'cancelling' | 'cancelled' | 'completed' | 'failed';
@@ -792,75 +650,50 @@ export interface Session extends Entity {
     finished_at?: number;
     error?: string;
   };
-  /**
-   * Protected files the user let a merge change whose gate then failed, by path to blob id; a later
-   * merge whose protected changes are exactly these needs no new leave.
-   */
   allowed_gate_files?: Record<string, string>;
-  /** The user's merge of the worktree into its source; cleared when the next turn starts. */
   merge?: {
     state: 'running' | 'blocked';
     cancel_requested?: boolean;
     reason?: string;
     conflicts?: string[];
-    /** Titles of the target branch's commits that changed the conflicting files since the session forked. */
     conflict_commits?: string[];
-    /** Board task ids (lead:task) whose merges landed those commits; commits no task merged name none. */
     conflict_tasks?: string[];
     gate?: { name: string; output: string; tests?: TestCounts };
     failure_class?: GateFailureClass;
-    /** Not read. */
     allow_out_of_scope?: boolean;
-    /** Files outside the task's scope the lead let this merge land; others are still checked. */
     allowed_files?: string[];
-    /** The user let this merge change protected paths. */
     allow_gate_change?: boolean;
-    /** How far a running merge got, saved before the source moves; a rerun resumes from it. */
     landing?: {
       stage: 'gated' | 'fast_forwarded';
       candidate: string;
       branch: string;
       from_sha: string;
-      /** The gate commands and settings that passed, as JSON. */
       gate_argv?: string;
     };
   };
-  /** The turn the user rolled back to; the next input starts with the record before it, then clears it. */
   handoff_before_turn_id?: string;
-  /** Original queued inputs held while changing native runtime; never replaces their turn ids. */
   queued_handoff?: {
     first_turn_id: string;
     retry_at?: number;
     attempts?: number;
     blocked?: 'delivery_unknown' | 'retry_limit';
   };
-  /** A rollback whose files may have moved but whose record is not written yet; input waits for it. */
   rollback_pending?: { checkpoint: string; turn_id: string; scope?: 'files' | 'both' };
-  /** Read only to keep the name of a task session an older version stored. */
   task?: unknown;
-  /** ISO time the user pinned the session in the session list. */
   pinned_at?: string;
-  /** ISO time the user archived the ended session. */
   archived_at?: string;
-  /** ISO time the user snoozed the session; news from the session clears it. */
   snoozed_at?: string;
   recap?: SessionRecap;
-  /** The line the session last set in turn turn_id of what it does now; at is Unix ms. */
   status_line?: { text: string; at: number; turn_id: string };
 }
-/** A short account of where a session stands, refreshed after its turns. */
 export interface SessionRecap {
-  /** At most 64 characters. */
   headline: string;
-  /** What the session waits on the user for, at most 140 characters; only while it waits. */
   needs_you?: string;
-  /** At most 140 characters. */
   happened: string;
   turn_id?: string;
   at: number;
   model?: string;
 }
-/** A message an agent leaves for the user. */
 export interface AgentMessage extends Entity {
   project_id: string;
   agent_id: string;
@@ -869,15 +702,9 @@ export interface AgentMessage extends Entity {
   urgency: 'normal' | 'high';
   at: number;
   read_at?: number;
-  /** The main agent the message went to instead of the user. */
   routed_to?: string;
-  /** How a message to the user reaches them: feed without a notification; absent: notify. */
   delivery?: 'feed' | 'notify';
 }
-/**
- * The Pantheon MCP role a session's credential carries; undefined for a session the user opened
- * or imported, which runs without a credential. A project setup session reads and draws like a planner.
- */
 export function credentialRole(
   session: Pick<
     Session,
@@ -905,34 +732,22 @@ export interface TurnAttachment {
   id: string;
   name: string;
   mime: string;
-  /** Absolute path of the copy the session can read. */
   path: string;
-  /** The copy on this machine when `path` names a file on a device. */
   source?: string;
 }
 export interface TurnSkill {
   name: string;
   path: string;
 }
-/** The user's personal agent acted for the user with the key of this id. */
 export type PersonalVia = { kind: 'personal'; key_id: string };
 export interface SessionTurn extends Entity {
   project_id: string;
   session_id: string;
-  /**
-   * The model the session was set to when the turn started running; a steer, or a turn that never
-   * ran, keeps the one from when it was created. null means the runtime default.
-   * Absent on turns recorded before this field existed.
-   */
   model?: string | null;
-  /** The full model id the runtime reported for the turn; absent when it reported none. */
   reported_model?: string;
   input: string;
-  /** An earlier record the runtime receives before input; not the user's words. */
   handoff?: string;
-  /** A rollback put the session back to before this turn or an earlier one. */
   rolled_back?: boolean;
-  /** Runtime message or turn id at the end of this turn, for native history forks. */
   native_history_end?: string;
   attachments?: TurnAttachment[];
   skills?: TurnSkill[];
@@ -942,21 +757,9 @@ export interface SessionTurn extends Entity {
   delivery: 'pending' | 'delivered' | 'queued' | 'failed';
   delivery_reason?: string;
   state: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
-  /** The MCP server whose interface sent this input. */
   app?: { server: string };
-  /** The user's personal agent sent this request with the key of this id; the words are still the user's. */
   via?: PersonalVia;
-  /** Latest reported usage totals for this turn, in tokens and USD. */
   usage?: Usage;
-  /**
-   * notice marks a turn that carries Pantheon's own notice, such as news of a spawned session;
-   * turns stored earlier hold 'tracker' for it.
-   * baseline marks a turn that sends a baseline's failed commands back to the session to fix.
-   * continuation marks a turn the daemon queued to continue a session it drives.
-   * compaction marks a user-requested maintenance turn, whose input is compaction instructions.
-   * agent marks a turn that carries the message of the main agent that spawned the session.
-   * sync and lead are stored values only; nothing writes them now.
-   */
   origin?:
     | 'agent'
     | 'notice'
@@ -968,7 +771,6 @@ export interface SessionTurn extends Entity {
     | 'reflection'
     | 'external'
     | 'compaction';
-  /** The turn started read-only, as its UserTurn told the runtime; absent when it could write. */
   read_only?: boolean;
 }
 export type SessionRole = 'reviewer' | 'baseline' | 'story' | 'user' | 'conductor' | 'spawned';
@@ -977,13 +779,9 @@ export interface RoleUsage {
   sessions: number;
   turns: number;
   tool_calls: number;
-  /** Total input tokens, including cached tokens, in tokens. */
   input_tokens: number;
-  /** Part of input_tokens served from cache reads, in tokens; null when no turn reported it. */
   cached_input_tokens: number | null;
-  /** Total output tokens, in tokens. */
   output_tokens: number;
-  /** Wall-clock time of model turns from running to their end, in ms. */
   turn_ms: number;
   turns_without_usage: number;
 }
@@ -997,15 +795,12 @@ export interface ReviewFinding {
   evidence: string;
   impact: string;
   reproduction?: unknown;
-  /** stale: a later commit of the reviewed session no longer has the quote; it never reopens. */
   status: 'open' | 'rejected' | 'stale';
   reason?: 'quote_not_in_artifact' | 'incomplete_finding';
   artifact_error?: 'artifact_unavailable';
   blocking: boolean;
-  /** Set on a range review's finding whose location is not `path:line`; such a finding never blocks. */
   unlocated?: true;
   resolution?: {
-    /** Every outcome ends the finding: fixed, true but intended, true but not worth changing, or not true. */
     outcome: 'fixed' | 'intentional' | 'not_worth_it' | 'wrong';
     note?: string;
     resolved_at: number;
@@ -1014,27 +809,18 @@ export interface ReviewFinding {
 }
 export interface Review extends Entity {
   project_id: string;
-  /** The workbench session whose changes are reviewed. */
   session_id?: string;
-  /** The session told when this review ends. */
   notify_session_id?: string;
-  /** Frozen committed range supplied to every reviewer. */
   range?: { source: string; from_sha: string; to_sha: string };
-  /** The refs, and the paths if any, the user named for a range review; absent on every other review. */
   refs?: { base: string; head: string; paths?: string[] };
-  /** Artifact-store SHA-256 of the full reviewer input, when supplied. */
   input_hash?: string;
   round: number;
   runtimes: string[];
-  /** Runtimes that take over, in order, from a reviewer whose turn ends on its usage limit. */
   fallback?: string[];
-  /** Each reviewer session a fallback runtime took over from; the taking runtime is also in runtimes. */
   replacements?: { runtime: string; session_id: string; by: string; reason: 'usage_limit' }[];
   state: 'running' | 'completed' | 'failed';
-  /** Set on a completed review that does not pass: why a reviewer gave no full result. */
   incomplete?: string;
   findings: ReviewFinding[];
-  /** The verdict each reviewer session handed in last; `at` is epoch milliseconds. A row without `session_id` belongs to its runtime. */
   verdicts?: {
     session_id?: string;
     runtime: string;
@@ -1043,10 +829,8 @@ export interface Review extends Entity {
     at: number;
   }[];
   session_ids: string[];
-  /** Review request and completion times, epoch milliseconds; read from review events. */
   started_at?: number;
   ended_at?: number;
-  /** Read projection from session.reviews; execution failures are not clean reviews. */
   executions?: {
     runtime: string;
     session_id?: string;
@@ -1055,23 +839,16 @@ export interface Review extends Entity {
     error_code?: string;
   }[];
 }
-/** One row per reviewer runtime; a finding is valid when its status is not 'rejected'. */
 export interface ReviewMetrics {
   runtime: string;
-  /** Reviews this runtime took part in. */
   reviews: number;
-  /** Reviews in which this runtime recorded no valid finding. */
   reviews_without_findings: number;
-  /** All findings this runtime recorded, including rejected ones. */
   findings: number;
-  /** Findings the user marked fixed, intentional, not worth it and wrong. */
   fixed: number;
   intentional: number;
   not_worth_it: number;
   wrong: number;
-  /** Open findings with no resolution yet; a stale one is not counted. */
   unresolved: number;
-  /** Findings rejected on recording, such as a quote not found in the artifact. */
   invalid: number;
 }
 export interface Event {
@@ -1088,7 +865,6 @@ export interface Event {
 export interface Capability {
   status: 'supported' | 'unsupported' | 'unknown';
   evidence: string;
-  /** ACP resume request method the agent declared in initialize. */
   method?: 'resume' | 'load';
 }
 export interface CapabilityReport {
@@ -1106,14 +882,10 @@ export const NATIVE_ENV_ALLOWLIST: readonly string[] = [
   'TMPDIR',
   'LANG',
   'LC_ALL',
-  // Gate sandboxes point it at /dev/null; Homebrew Node cannot read its default config there.
   'OPENSSL_CONF',
-  // Gate sandboxes set it; git aborts when it cannot read the system config there.
   'GIT_CONFIG_NOSYSTEM',
 ];
-/** Daemon variables a session the user opened does not inherit; a name ending in `*` is a prefix. */
 export const INHERITED_ENV_DENYLIST: readonly string[] = [
-  // Sessions run only on the subscription the CLI is logged in to, never on a key or another endpoint.
   'ANTHROPIC_API_KEY',
   'ANTHROPIC_AUTH_TOKEN',
   'ANTHROPIC_BASE_URL',
@@ -1132,7 +904,6 @@ export const INHERITED_ENV_DENYLIST: readonly string[] = [
   'LD_LIBRARY_PATH',
   'NODE_OPTIONS',
   'ELECTRON_*',
-  // Set by an outer Claude Code process the daemon runs under; a session that inherits them talks to it.
   'CLAUDECODE',
   'CLAUDE_CODE_*',
   'CLAUDE_AGENT_SDK_*',
@@ -1141,23 +912,18 @@ export const INHERITED_ENV_DENYLIST: readonly string[] = [
 ];
 export interface ProcessIdentity {
   pid: number;
-  /** Microseconds since the Unix epoch. */
   start_time_us?: number;
-  /** macOS p_uniqueid as a decimal string (uint64). */
   unique_id?: string;
   launchd_label?: string;
-  /** Decimal string (uint64). */
   coalition_id?: string;
 }
 export interface SessionHandle {
   native_state_dir?: string;
   native_title?: string;
   platform_session_id: string;
-  /** '' until the runtime reports it. The adapter updates the returned object in place. */
   native_session_id: string;
   requested_model?: string;
   requested_effort?: EffortLevel;
-  /** Only a model identity reported by the runtime; absent means unknown. */
   reported_model?: string;
   adapter_version: string;
   device_id: string;
@@ -1171,55 +937,41 @@ export interface McpServerSpec {
   env: Record<string, string>;
 }
 export interface RemoteLaunch {
-  /** Runs one POSIX shell command line on the device; the line is appended as the last argument. */
   transport: string[];
-  /** As transport, without the session tools forward: for a command that ends before the runtime starts. */
   plain_transport?: string[];
-  /** The runtime executable on the device. */
   binary: string;
-  /** Set on the device before the runtime starts. */
   env?: Record<string, string>;
 }
 export interface SessionSpec {
   native_fork?: { session_id: string; after: string };
   native_state_dir?: string;
-  /** The user-level ~/.pantheon directory; when absent no user instructions or skills are projected. */
   user_config_dir?: string;
   native_title?: string;
-  /** The runtime names a new session itself; the adapter reports the name with title.generated. */
   auto_title?: boolean;
   platform_session_id: string;
   project_id: string;
   runtime: string;
   model?: string;
   effort?: EffortLevel;
-  /** Resolved at launch; api_key lives only in memory. */
   backend?: { id: string; protocol: string; base_url: string; api_key: string };
   profile_version?: number;
   account_ref?: string;
   device_id: string;
-  /** Present when device_id names another machine. */
   remote?: RemoteLaunch;
   locked_version?: string;
   role: Role;
   workspace?: { id: string; path: string };
-  /** A session the user opened directly, without Pantheon tools: it runs as the bare runtime would. */
   user_session?: true;
-  /** A runtime analyst receives evidence only through its bound MCP tools. */
   runtime_analysis?: true;
-  /** A planner may also run the Bash commands readOnlyBash judges read-only. */
   read_only_shell?: true;
   sandbox?: {
     writable_roots: string[];
     protected_entries: { path: string; deny: 'read_write' | 'write' }[];
   };
   cwd: string;
-  /** Every project folder for a planning session; cwd is only its launch directory. */
   project_roots?: { path: string; git: boolean }[];
-  /** Daemon-owned instructions for a finite, purpose-bound planner session. */
   control_instructions?: string;
   env_allowlist: readonly string[];
-  /** Project variables for the native process; allowlisted and native state variables win. */
   env?: Record<string, string>;
   skills: string[];
   mcp_servers: McpServerSpec[];
@@ -1227,21 +979,16 @@ export interface SessionSpec {
     command: string;
     args: string[];
     env: Record<string, string>;
-    /** MCP names of Pantheon tools that need the user's approval for every call. */
     ask_tools?: string[];
   };
   extensions?: { mode: 'inherit'; overrides: ExtensionOverrides } | { mode: 'none' };
   budget: {
-    /** Native agentic turns allowed within one user turn. */
     max_turns: number;
-    /** Per user turn, counted from send(). */
     wall_time_ms: number;
   };
-  /** Set only for a workbench session; other sessions keep their role's tool rights. */
   permission_mode?: PermissionMode;
   fast?: true;
   ultracode?: true;
-  /** Calls matching these rule keys (see permissionRule) run without asking. */
   allowed_rules?: string[];
 }
 export const PLAN_MODE_INSTRUCTION =
@@ -1249,11 +996,9 @@ export const PLAN_MODE_INSTRUCTION =
 export interface UserTurn {
   turn_id: string;
   input: string;
-  /** Requests manual compaction; input holds only its optional instructions. */
   compact?: true;
   attachments?: TurnAttachment[];
   skills?: TurnSkill[];
-  /** The session's plan has an unfinished task; the runtime allows only reads and Pantheon tools. */
   read_only?: boolean;
 }
 export interface DeliveryReceipt {
@@ -1264,9 +1009,7 @@ export interface DeliveryReceipt {
 export interface Receipt {
   ok: boolean;
   reason?: string;
-  /** The session process is running but holds no pending permission request with this id. */
   unknown_request?: boolean;
-  /** The runtime still holds the request but cannot take this decision. */
   refused?: boolean;
 }
 export interface NativeStatus {
@@ -1279,21 +1022,17 @@ export interface StopEvidence {
   method: 'process_group' | 'coalition' | 'none';
   members: ProcessIdentity[];
   exits?: { pid: number; code: number | null; signal: string | null }[];
-  /** Members alive after the last signal, observed on the whole group, not its leader; 0 confirms the stop. */
   live_count?: number;
-  /** The coalition was already reaped (ESRCH). */
   reaped?: boolean;
   signals?: { pid: number; signal: string; at: string }[];
 }
 export interface CancelReceipt {
   stopped: boolean;
-  /** Epoch milliseconds. */
   deadline: number;
   finished_at: string;
   evidence: StopEvidence;
   reason?: string;
 }
-/** A start/resume failure after a process was spawned; stop tells whether it was confirmed stopped. */
 export class SessionStartError extends DomainError {
   constructor(
     message: string,
@@ -1303,23 +1042,18 @@ export class SessionStartError extends DomainError {
     this.name = 'SessionStartError';
   }
 }
-/** allow_session also allows later calls with the same rule key for the rest of the session. */
 export type PermissionDecision = 'allow' | 'allow_session' | 'deny';
 export type CostSource = 'provider_reported' | 'estimated' | 'unknown';
-/** A command or agent the model started in the background, which runs on after its tool call returned. */
 export interface BackgroundTask {
   id: string;
   kind: 'shell' | 'agent' | 'other';
   description: string;
-  /** Epoch milliseconds when the adapter first saw the task; the runtimes report no start time. */
   started_at: number;
 }
-/** A subagent, shell or workflow a session's runtime started, keyed by the runtime's task id. */
 export interface SessionTask {
   id: string;
   session_id: string;
   kind: 'agent' | 'shell' | 'workflow' | 'other';
-  /** The tool call that dispatched the task. */
   tool_call_id?: string;
   parent_task_id?: string;
   depth?: number;
@@ -1335,23 +1069,19 @@ export interface SessionTask {
   summary?: string;
   output_file?: string;
 }
-/** A subscription quota window; reset times are Unix epoch milliseconds when reported. */
 export interface QuotaWindow {
   window: string;
   used_percent: number;
   resets_at?: number;
 }
 export type AgentEvent = {
-  /** Unique within one handle; the caller deduplicates on it. */
   key: string;
-  /** 1, 2, 3… in the order one handle emits its events. */
   provider_sequence: number;
   turn_id?: string;
   native_type?: string;
   parent_tool_use_id?: string;
   native_payload_ref?: string;
   native?: unknown;
-  /** Exact native resume point before the reported span, when available. */
   native_history_before?: string;
 } & (
   | {
@@ -1367,7 +1097,6 @@ export type AgentEvent = {
       method: 'chatgpt' | 'claude.ai';
       plan?: string;
     }
-  /** The extension inventory could not be read; the session started without its adjustments. */
   | { kind: 'extensions.unread'; reason: string }
   | {
       kind: 'extensions.applied';
@@ -1386,10 +1115,8 @@ export type AgentEvent = {
         apps: boolean;
         hooks: boolean;
       };
-      /** Submitted native skill policy; a configuration projection, not an invocation receipt. */
       configured_skills?: {
         allowlist: string[];
-        /** Exact native permission deny rules, e.g. Skill(name). */
         denied: string[];
         source: 'sdk_options_and_permission_rules';
       };
@@ -1405,14 +1132,12 @@ export type AgentEvent = {
       reason: 'rate_limit' | 'overloaded' | 'network';
     }
   | { kind: 'message.delta'; text: string }
-  /** Readable reasoning of the model; summary marks the runtime's summary of it. */
   | { kind: 'reasoning'; text: string; summary?: true }
   | {
       kind: 'tool.started';
       tool_call_id: string;
       name: string;
       input?: unknown;
-      /** The MCP tool declares a ui:// interface on this server. */
       app?: { server: string; resource_uri: string };
     }
   | { kind: 'visual.drawing'; tool_call_id: string; received_bytes: number }
@@ -1422,30 +1147,21 @@ export type AgentEvent = {
       ok: boolean;
       output?: unknown;
       duration_ms?: number;
-      /** The MCP CallToolResult of a call whose tool.started carried app. */
       app_result?: {
         content: unknown[];
         structuredContent?: unknown;
         isError?: boolean;
         _meta?: Record<string, unknown>;
       };
-      /**
-       * Images the call returned, base64, whole, which the traced output cuts short. The recorded
-       * event keeps only `{ mime, hash, size }`; the bytes go to the artifact files.
-       */
       images?: { mime: string; data: string }[];
-      /** The claude.ai page a Claude Artifact call published from the local file at `path`. */
       artifact?: { url: string; path: string; title?: string; version?: string };
     }
   | {
       kind: 'permission.requested';
       request_id: string;
       tool?: string;
-      /** Complete shell command eligible for a worktree scope check. */
       command?: string;
-      /** Allowed-rule key computed from the complete input; detail may be truncated. */
       rule?: string;
-      /** The adapter has a reusable rule key for this request. */
       project_rule_supported?: boolean;
       detail?: unknown;
     }
@@ -1453,7 +1169,6 @@ export type AgentEvent = {
       kind: 'permission.resolved';
       request_id: string;
       decision: PermissionDecision;
-      /** The adapter withdrew the request without an answer: the turn ended or the session closed. */
       cancelled?: true;
     }
   | {
@@ -1462,13 +1177,10 @@ export type AgentEvent = {
       cost_usd?: number;
       cost_source: CostSource;
       input_tokens?: number;
-      /** Part of input_tokens served from cache reads. */
       cached_input_tokens?: number;
       cache_write_input_tokens?: number;
       output_tokens?: number;
-      /** Part of output_tokens spent on reasoning. */
       reasoning_output_tokens?: number;
-      /** Approximate context occupancy after the latest model request. */
       context_tokens?: number;
       context_window?: number;
       context_breakdown?: ContextBreakdown;
@@ -1477,12 +1189,9 @@ export type AgentEvent = {
   | {
       kind: 'context.compacted';
       trigger?: 'auto' | 'manual';
-      /** Context occupancy before the compaction, in tokens. */
       pre_tokens?: number;
     }
-  /** The title the runtime generated for the session. */
   | { kind: 'title.generated'; title: string }
-  /** Every background task running now; it replaces the list of the previous event. */
   | { kind: 'background.changed'; tasks: BackgroundTask[] }
   | { kind: 'fast_mode.changed'; state: 'on' | 'off' | 'cooldown'; reason?: string }
   | {
@@ -1491,7 +1200,6 @@ export type AgentEvent = {
       status: 'completed' | 'failed' | 'interrupted';
       error?: string;
       error_code?: string;
-      /** Unix epoch milliseconds when the used-up limit resets; absent when unknown. */
       resets_at?: number;
     }
   | { kind: 'session.exited'; code?: number | null; signal?: string | null }
@@ -1528,13 +1236,11 @@ export type AgentEvent = {
   | { kind: 'native' }
 );
 export type AgentEventSink = (event: AgentEvent) => void;
-/** Whether a runtime is installed, recent enough and logged in on this machine. */
 export interface RuntimeStatus {
   runtime: string;
   installed: boolean;
   version: string | null;
   min_version: string | null;
-  /** null when the version or the minimum is unknown. */
   version_ok: boolean | null;
   auth: {
     state: 'ok' | 'logged_out' | 'unsupported_channel' | 'unknown';
@@ -1542,85 +1248,67 @@ export interface RuntimeStatus {
     plan?: string;
     reason?: string;
   };
-  /** ISO time of the check. */
   checked_at: string;
   error?: string;
 }
 export interface HarnessAdapter {
   name: string;
   report: CapabilityReport;
-  /** Backend protocols this runtime can send to; absent means only its own login. */
   backendProtocols?: readonly string[];
-  /** The tool the agent asks the user a question with; absent means it has none. */
   questionTool?: string;
-  /** The runtime names a session given auto_title and reports the name with title.generated. */
   generatesTitles?: boolean;
   probe(): Promise<CapabilityReport>;
   inventory?(cwd: string): Promise<ExtensionInventory>;
   models?(cwd: string): Promise<RuntimeModel[]>;
-  /** Checks a fresh native connection without sending a model turn. */
   reconnect?(): Promise<void>;
   mcpStatus?(cwd: string, handle?: SessionHandle): Promise<McpServerStatus[]>;
   reconnectMcp?(server: string, handle: SessionHandle): Promise<void>;
-  /** Reads an MCP resource through the live session's runtime; returns the resources/read result. */
   readMcpResource?(
     handle: SessionHandle,
     server: string,
     uri: string,
   ): Promise<McpResourceContents>;
-  /** Calls an MCP tool through the live session's runtime without a model turn; returns the tools/call result. */
   callMcpTool?(
     handle: SessionHandle,
     server: string,
     tool: string,
     args: Record<string, unknown> | undefined,
   ): Promise<McpToolResult>;
-  /** A tool the live session's server lists, with its declared _meta.ui.visibility; undefined when not listed. */
   findMcpTool?(
     handle: SessionHandle,
     server: string,
     tool: string,
   ): Promise<{ visibility?: string[] } | undefined>;
-  /** Checks the installed binary, its version and its login. */
   preflight?(): Promise<Omit<RuntimeStatus, 'runtime' | 'checked_at'>>;
-  /** After spawning a process it rejects only with SessionStartError; resume follows the same rule. */
   start(spec: SessionSpec, sink: AgentEventSink): Promise<SessionHandle>;
   resume?(
     spec: SessionSpec,
     native_session_id: string,
     sink: AgentEventSink,
   ): Promise<SessionHandle>;
-  /** For a handle this adapter did not return: state unknown and no process_identity. */
   inspect(handle: SessionHandle): Promise<NativeStatus>;
   attach?(
     handle: SessionHandle,
     cursor: string | undefined,
     sink: AgentEventSink,
   ): Promise<Receipt>;
-  /** Every delivered turn ends with exactly one turn.completed event, also on failure, deadline and cancel; nothing of that turn follows it. */
   send(handle: SessionHandle, turn: UserTurn): Promise<DeliveryReceipt>;
   steer?(handle: SessionHandle, turn: UserTurn): Promise<DeliveryReceipt>;
-  /** Ends the running turn with turn.completed status interrupted, keeps the native session for the next send and drops that turn's undelivered steers. */
   interrupt?(handle: SessionHandle): Promise<Receipt>;
-  /** Stops one background task of the last background.changed; rejects when the runtime refuses. */
   stopBackground?(handle: SessionHandle, taskId: string): Promise<void>;
-  /** Applies the mode to the running native session and to every later one of the handle. */
   setPermissionMode?(
     handle: SessionHandle,
     mode: NonNullable<SessionSpec['permission_mode']>,
   ): Promise<Receipt>;
   setFastMode?(handle: SessionHandle, fast: boolean): Promise<Receipt>;
   setUltracode?(handle: SessionHandle, ultracode: boolean): Promise<Receipt>;
-  /** Sets the read-only flag of the running turn for its later tool calls; a later turn takes it from its UserTurn. */
   setTurnReadOnly?(handle: SessionHandle, readOnly: boolean): void;
-  /** Applies the model and effort to the running native session and to every later one of the handle. */
   setModel?(
     handle: SessionHandle,
     model: string,
     effort: EffortLevel | undefined,
     fast?: boolean,
   ): Promise<Receipt>;
-  /** answers fill an AskUserQuestion request; reason explains a denial to the agent. */
   answerPermission(
     handle: SessionHandle,
     request_id: string,
@@ -1628,13 +1316,7 @@ export interface HarnessAdapter {
     answers?: Record<string, string>,
     reason?: string,
   ): Promise<Receipt>;
-  /**
-   * Resolves by the deadline, after the in-flight turn has emitted its turn.completed.
-   * stopped is true only with evidence that no member is alive, or when the handle never spawned a process;
-   * without whole-tree observation (Windows today) it is never true for a spawned process.
-   */
   cancel(handle: SessionHandle, deadline: number): Promise<CancelReceipt>;
-  /** Ends the session and interrupts a turn still in flight; receipt rules as for cancel. */
   close(handle: SessionHandle, deadline: number): Promise<CancelReceipt>;
 }
 
@@ -1644,7 +1326,6 @@ export interface McpServerStatus {
   reason?: string;
 }
 
-/** An MCP resources/read result; blob is base64. */
 export interface McpResourceContents {
   contents: {
     uri: string;
@@ -1655,7 +1336,6 @@ export interface McpResourceContents {
   }[];
 }
 
-/** An MCP tools/call result. */
 export interface McpToolResult {
   content: unknown[];
   structuredContent?: unknown;
@@ -1676,67 +1356,47 @@ export interface ProjectRead {
   project: Project;
   brief?: ProjectBrief;
   cursor: number;
-  /** The calling session; absent for the user. */
   you?: { session_id: string; role: Role };
-  /** For a main agent: the project's input token budget and its use; null without a budget. */
   budget?: { input_tokens: number; used_input_tokens: number; left: number } | null;
-  /** For a main agent: the project's own session defaults, else the global ones; null without either. */
   session_defaults?: SessionDefaults | null;
 }
 
-/** The commands whose change a main agent may propose. */
 export type ProposableSettingCommand =
   | 'project.gate.set'
   | 'workflow.policy.set'
   | 'project.sessionDefaults.set'
   | 'project.extensions.set';
 
-/** A settings change a main agent proposed; it runs as the user's own command once the user approves it. */
 export interface SettingProposal extends Entity {
   project_id: string;
-  /** The main agent that proposed it. */
   session_id: string;
   command: ProposableSettingCommand;
-  /** The command's parsed input, project_id included. */
   input: Record<string, unknown>;
   reason: string;
   state: 'pending' | 'approved' | 'rejected' | 'failed';
-  /** The current value of what the input changes, read when it was proposed. */
   before: Record<string, unknown>;
   created_at: number;
   decided_at?: number;
-  /** Why the approved command did not apply. */
   error?: string;
-  /** When the answer went to the main agent; an answer without it waits for the agent to take notices. */
   notified_at?: number;
 }
 
-/** The plan main agents write for a project, one per project; id is the project id. */
 export interface ProjectPlan extends Entity {
   project_id: string;
-  /** The main agent that wrote it last. */
   session_id: string;
   milestones: { id: string; title: string }[];
   items: PlanItem[];
   updated_at: string;
 }
 export interface PlanItem {
-  /** Stable across writes. */
   id: string;
   title: string;
-  /** A milestones[].id. */
   milestone?: string;
-  /** items[].id, without a cycle. */
   depends_on?: string[];
-  /** The main agent itself, another main agent, or a session a main agent spawned, of this project. */
   session_ids?: string[];
-  /** Session id to the ISO time it was first written into the item; the daemon fills it. */
   named_at?: Record<string, string>;
-  /** Absent reads the sessions' contract.acceptance. */
   acceptance?: string[];
-  /** The main agent gave it up. */
   dropped?: true;
-  /** Only the user's command writes it. */
   accepted?: { at: string };
 }
 

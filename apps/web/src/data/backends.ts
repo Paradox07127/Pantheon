@@ -5,7 +5,6 @@ import { readQuery } from './workbench-sessions';
 
 const NONE: readonly BackendSummary[] = [];
 
-/** The backends, or null when the read failed or its result is incomplete. */
 async function readBackends(): Promise<BackendSummary[] | null> {
   const result = await readQuery('backend.list', {});
   if (!result.ok) return null;
@@ -21,14 +20,11 @@ async function readBackends(): Promise<BackendSummary[] | null> {
 interface BackendsRead {
   list: readonly BackendSummary[];
   done: Promise<readonly BackendSummary[]>;
-  /** When the read succeeded; null while it runs. */
   at: number | null;
 }
 
-/** A successful read older than this is done again on the next mount; its result shows meanwhile. */
 const MAX_AGE_MS = 60_000;
 
-// One read shared across mounts; a failed read is tried again on the next mount.
 let shared: BackendsRead | null = null;
 
 function readOnce(): BackendsRead {
@@ -48,11 +44,9 @@ function readOnce(): BackendsRead {
   return read;
 }
 
-/** GET /v1/backend.list, kept across mounts for MAX_AGE_MS and asked again on reconnect; empty until read and when the read fails. */
 export function useBackends(): readonly BackendSummary[] {
   const [settled, setSettled] = useState<readonly BackendSummary[] | null>(null);
   const live = useBoard((s) => s.status.state === 'live');
-  // Counts the times the stream went live, so a disconnect alone reads nothing.
   const reconnects = useRef({ live, count: 0 });
   if (reconnects.current.live !== live)
     reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };

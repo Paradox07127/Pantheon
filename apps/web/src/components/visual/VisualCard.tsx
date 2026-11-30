@@ -43,11 +43,9 @@ import { VisualError } from './VisualError';
 import '../state-icon.css';
 import './visual.css';
 
-/** Picture heights in px. */
 const HEIGHT: Record<VisualSize, number> = { S: 160, M: 280, L: 420 };
 const ZOOM_HEIGHT = 640;
 
-// Getters, so each name is read in the language loaded by then.
 const KIND_NAME: Record<VisualContent['kind'], string> = {
   get kline() {
     return t({ id: 'visual.kind.kline', defaultMessage: 'Candlestick chart' });
@@ -88,7 +86,6 @@ const points = (count: number) =>
     { count },
   );
 
-/** Counts in the header: points of a chart, nodes and edges of a graph. */
 function facts(content: VisualContent): string[] {
   switch (content.kind) {
     case 'kline':
@@ -144,9 +141,7 @@ function facts(content: VisualContent): string[] {
   }
 }
 
-/** The spec as it was drawn: the source of a diagram or page, else its JSON. */
 function specText(content: VisualContent, invalid: boolean): string {
-  // A spec that failed its check may not have the shape of its kind.
   if (invalid) return JSON.stringify(content.spec, null, 2) ?? String(content.spec);
   switch (content.kind) {
     case 'mermaid':
@@ -158,7 +153,6 @@ function specText(content: VisualContent, invalid: boolean): string {
   }
 }
 
-/** The `title` of a mermaid diagram's front matter. */
 function diagramTitle(content: VisualContent): string | undefined {
   if (content.kind !== 'mermaid') return undefined;
   const front = /^\s*---\r?\n([\s\S]*?)\r?\n---/.exec(String(content.spec.source))?.[1];
@@ -168,11 +162,9 @@ function diagramTitle(content: VisualContent): string | undefined {
 
 type Issue = NonNullable<Visual['error']>[number];
 
-/** A field path as written in code, such as `series[0].data[41].high`. */
 const pathText = (path: Issue['path']): string =>
   path.map((key, i) => (typeof key === 'number' ? `[${key}]` : i === 0 ? key : `.${key}`)).join('');
 
-/** Shows what a renderer threw in place of its picture, so the other cards keep drawing. */
 export class VisualBoundary extends Component<
   {
     content: VisualContent;
@@ -207,13 +199,11 @@ export class VisualBoundary extends Component<
 function picture(
   content: VisualContent,
   height: number,
-  /** A graph taller than the height grows the card, as a conversation visual does. */
   grows: boolean,
   network: boolean,
   onBlocked: (url: string) => void,
   onViewSpec: () => void,
   onFix: ((error: string) => Promise<string | null>) | undefined,
-  /** Set in the Enlarge dialog: a graph draws at full size and reports the node picked. */
   onInspect?: (id: string | undefined) => void,
 ): ReactNode {
   switch (content.kind) {
@@ -257,11 +247,6 @@ function picture(
   }
 }
 
-/**
- * A titled picture with its counts and the zoom and spec actions, shown on hover; `facts` follow
- * the counts, `meta` adds facts and controls at the end of the header, `action` adds buttons before
- * the zoom.
- */
 export function VisualFrame({
   title,
   content,
@@ -277,7 +262,6 @@ export function VisualFrame({
   issues,
   onFix,
 }: {
-  /** Absent for a block in a message, which is named by its diagram's own title, else its kind. */
   title?: string;
   content: VisualContent;
   size: VisualSize;
@@ -285,17 +269,11 @@ export function VisualFrame({
   meta?: ReactNode;
   action?: ReactNode;
   footer?: ReactNode;
-  /** Shown instead of the picture, such as the source of a block in a message. */
   replace?: ReactNode;
-  /** Conversation visuals share the message surface. */
   inline?: boolean;
-  /** The picture is out of date, so it shows greyed. */
   stale?: boolean;
-  /** Where the data came from, as the drawing session named it. */
   source?: string | undefined;
-  /** Why the spec failed its kind check; the picture is not drawn. */
   issues?: Issue[] | undefined;
-  /** Asks the session that drew the picture to fix the error it failed with; absent when it cannot. */
   onFix?: ((error: string) => Promise<string | null>) | undefined;
 }) {
   const kind = KIND_NAME[content.kind];
@@ -317,7 +295,6 @@ export function VisualFrame({
               counts: new Intl.ListFormat(currentLocale(), { type: 'conjunction' }).format(counts),
             },
           );
-  // Network access holds for this card only while it stays open; nothing is saved.
   const [network, setNetwork] = useState(false);
   const [blocked, setBlocked] = useState<string[]>([]);
   const [offline, setOffline] = useState(false);
@@ -327,8 +304,6 @@ export function VisualFrame({
     const host = new URL(url).host;
     setBlocked((hosts) => (hosts.includes(host) ? hosts : [...hosts, host]));
   };
-  // The candlestick chart holds its range control, a table its rows, and a graph and a timeline
-  // their focusable items, which a picture would hide.
   const role =
     inline ||
     invalid ||
@@ -342,7 +317,6 @@ export function VisualFrame({
       : 'img';
   const viewSpecOpen = () => setSpecOpen(true);
   const spec = specText(content, invalid);
-  // The fix sends every issue, though the card shows the first.
   const issueText = issues?.map((issue) => `${pathText(issue.path)}: ${issue.message}`).join('\n');
   const drawn = (height: number, grows: boolean, onInspect?: (id: string | undefined) => void) =>
     first ? (
@@ -532,7 +506,6 @@ export function VisualFrame({
   );
 }
 
-/** Says the visual went onto its project's diagrams, with the way there and an undo. */
 function noticePinned(visual: Visual) {
   noticeResult({
     tone: 'done',
@@ -556,24 +529,18 @@ function noticePinned(visual: Visual) {
   });
 }
 
-/** Sends the session that drew the visual its title, kind and error; resolves to why that failed. */
 async function askToFix(session: Session, visual: Visual, error: string): Promise<string | null> {
   const result = await askFix(session.id, session.state, session.revision, [
     {
       id: `visual:${visual.id}:${visual.revision}`,
       kind: 'reference',
       label: visual.title,
-      // Sent to the model, so it stays in one language.
       text: `The visual "${visual.title}" (${visual.kind}) failed to draw:\n\n${error}\n\nFix its spec and draw it again.`,
     },
   ]);
   return result.ok ? null : failureText(result.error);
 }
 
-/**
- * A drawn visual with its update time and the pin action; `size` is the picture height and the
- * size it pins at. Off the conversation it names its source session.
- */
 export function VisualCard({
   visual,
   size,
@@ -589,14 +556,10 @@ export function VisualCard({
   size: VisualSize;
   footer?: ReactNode;
   inline?: boolean;
-  /** Asks the source session to draw this visual again; absent where a visual is not redrawn. */
   onRefresh?: () => void;
-  /** False once the source session is deleted: the redraw stays, turned off. */
   redrawable?: boolean;
   refreshing?: boolean;
-  /** When the turn asking the running redraw was sent. */
   redrawSince?: number | null;
-  /** The last redraw asked ended without drawing it again. */
   failed?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
@@ -730,10 +693,6 @@ export function VisualCard({
   );
 }
 
-/**
- * The visual with this id as a card at the size it was drawn for, read and kept current; a line
- * says so once it is deleted.
- */
 export function VisualById({ visualId }: { visualId: string }) {
   const read = useVisual(visualId);
   if (read.data) return <VisualCard visual={read.data} size={read.data.size ?? 'M'} inline />;
@@ -758,10 +717,6 @@ export function VisualById({ visualId }: { visualId: string }) {
   );
 }
 
-/**
- * A placeholder for each visual the session's current turn is still drawing, with how much of its
- * spec has arrived; one goes once its draw call completes.
- */
 export function VisualsDrawing({ sessionId }: { sessionId: string }) {
   const events = useBoard((s) => s.events);
   const drawing = useMemo(() => {

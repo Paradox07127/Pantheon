@@ -1,5 +1,3 @@
-/* Gate tracker: command names, the cells of each run, then each command's pass rate */
-
 .ql-gt {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -29,7 +27,6 @@
   min-width: 0;
   overflow-x: auto;
 }
-/* As wide as its cells and pushed right, so a few runs end at the newest and many scroll. */
 .ql-gtg {
   width: max-content;
   margin-left: auto;
@@ -58,7 +55,6 @@
 .ql-tc-bad {
   background: var(--bad);
 }
-/* A command the run skipped or did not have leaves its cell empty. */
 .ql-tc-none {
   border-color: var(--bd);
 }

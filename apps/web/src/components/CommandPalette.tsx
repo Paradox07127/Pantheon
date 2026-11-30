@@ -41,13 +41,9 @@ interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   items: PaletteItem[];
-  /** Item ids of the recently opened sessions, newest first; they lead an empty search. */
   recent?: readonly string[];
-  /** The current project, whose first folder a search looks for files in, and that folder. */
   fileSearch?: { projectId: string; root?: string };
-  /** Opens the new-session page with the text in its composer; offered when nothing matches. */
   onNewSession?: (text: string) => void;
-  /** Whether this window shows the place a found project or message opens; a session window does not. */
   navigable?: boolean;
 }
 
@@ -63,7 +59,6 @@ const NO_PROJECTS: readonly never[] = [];
 const START_ID = 'new-session-with-text';
 const boardProjects = () => useBoard.getState().board?.projects ?? NO_PROJECTS;
 
-// The project is chosen before the one navigation, which would drop a navigation still owed.
 function openSessions(projectId: string) {
   useCurrentProject.getState().choose(projectId);
   useShell.getState().followFirstSession();
@@ -108,7 +103,6 @@ const leadIcon = (lead: 'user' | 'agent' | 'branch') =>
     />
   );
 
-/** ⌘K: find a session, project, command or file by its name and run or open it. */
 export function CommandPalette({
   open,
   onOpenChange,
@@ -118,7 +112,6 @@ export function CommandPalette({
   onNewSession,
   navigable = true,
 }: CommandPaletteProps) {
-  // Opened by a shortcut there is no trigger, so focus goes back to what had it before.
   const before = useRef<HTMLElement | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -150,7 +143,6 @@ export function CommandPalette({
             onSplit={(item, sessionId) => {
               onOpenChange(false);
               useShell.getState().openSplit(sessionId);
-              // With no session to sit beside, the split does not open: the session opens alone.
               if (useShell.getState().splitId !== sessionId) item.run();
             }}
             onNewSession={
@@ -183,21 +175,15 @@ function PaletteBody({
   fileSearch?: { projectId: string; root?: string };
   navigable: boolean;
   onRun: (item: PaletteItem) => void;
-  /** Opens the item's session beside the one shown. */
   onSplit: (item: PaletteItem, sessionId: string) => void;
   onNewSession?: (text: string) => void;
 }) {
   const id = useId();
   const [query, setQuery] = useState('');
-  // An item id, so a refresh that reorders the results keeps the selection; the first item stands in.
   const [active, setActive] = useState<string | null>(null);
-  // The paths found last and the search they answer; a new search shows them until its own arrive.
   const [found, setFound] = useState(NO_PATHS);
-  // The same for the messages found across sessions.
   const [said, setSaid] = useState(NO_HITS);
-  // The project Tab locked the search to.
   const [locked, setLocked] = useState<string | null>(null);
-  // The body stays mounted until the dialog unmounts, so a reopening then starts a new search here.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -209,7 +195,6 @@ function PaletteBody({
       setLocked(null);
     }
   }
-  // The caller builds the items only while open; the closing dialog keeps the last ones.
   const [held, setHeld] = useState({ items, recent });
   if (open && (held.items !== items || held.recent !== recent)) setHeld({ items, recent });
 
@@ -217,7 +202,6 @@ function PaletteBody({
   const projects = useMemo(() => visibleProjects(allProjects), [allProjects]);
   const scoped = projects.find((p) => p.id === locked) ?? null;
   const currentId = fileSearch?.projectId ?? null;
-  // The caller's sessions are the current project's.
   const elsewhere = scoped !== null && scoped.id !== currentId;
   const pool = useMemo(
     () => (elsewhere ? held.items.filter((i) => i.group !== 'session') : held.items),
@@ -330,7 +314,6 @@ function PaletteBody({
     messages,
     indexing,
   ]);
-  // A new session starts in the current project, so a search locked elsewhere offers none.
   const canStart = onNewSession && !elsewhere;
   const sentence = canStart && intent?.sentence ? text.trim() : null;
   const sections: PaletteSection[] =
@@ -357,14 +340,12 @@ function PaletteBody({
           ...matched,
         ];
   const shown = sections.flatMap((s) => s.items);
-  // Nothing matched, and no file or message search is still on its way.
   const none =
     query !== '' &&
     shown.length === 0 &&
     (search === null || found.for === search) &&
     (messageQuery === null || said.for === messageSearch);
   const startText = canStart && none && text.trim() !== '' ? text.trim() : null;
-  // The new-session row closes the palette itself.
   const choose = (item: PaletteItem) => (item.id === START_ID ? item.run() : onRun(item));
   const indexOf = (item: PaletteItem) => shown.indexOf(item);
   const pos = shown.findIndex((item) => item.id === active);

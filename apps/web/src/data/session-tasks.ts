@@ -3,7 +3,6 @@ import { useBoard } from './board';
 import { STREAM_KINDS, type DaemonEvent } from './sync';
 import { useQuery, useRefetchTick, type QueryState } from './workbench-sessions';
 
-// The events the daemon folds into a session's tasks.
 const TASK_KINDS: ReadonlySet<string> = new Set([
   'agent.task.started',
   'agent.task.progress',
@@ -29,7 +28,6 @@ const acceptTasks = (value: unknown): SessionTasks | null => {
     : null;
 };
 
-/** The session's agent and background tasks as the daemon folds them; read again after its task events. */
 export function useSessionTasks(sessionId: string | null): QueryState<SessionTasks> {
   const last = (events: readonly DaemonEvent[]) =>
     sessionId === null ? undefined : newest(events, sessionId);

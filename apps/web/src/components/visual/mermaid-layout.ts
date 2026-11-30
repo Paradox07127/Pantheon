@@ -29,27 +29,20 @@ export interface Box extends Point {
   height: number;
 }
 
-/** Room around the drawing inside its box. */
 export const PAD = 16;
-/** A label line's height at 12px. */
 const LINE = 16;
 
-/** Estimated advance of a run of text: wide (CJK) characters take a full em. */
 export const textWidth = (text: string, size: number, narrow: number): number =>
   [...text].reduce((width, c) => width + (c.charCodeAt(0) > 0x2e7f ? size : narrow), 0);
-/** 12px text, regular; 12px mono; 13px regular; 13px semibold. */
 const xs = (text: string) => textWidth(text, 12, 6.8);
 const mono = (text: string) => textWidth(text, 12, 7.2);
 const sm = (text: string) => textWidth(text, 13, 7.2);
 const title = (text: string) => textWidth(text, 13, 7.6);
 
-/** The width of a label pill or chip around 12px text. */
 export const pillWidth = (text: string) => Math.ceil(xs(text) + 14);
 
-/** The legend row's height under the drawing. */
 export const LEGEND = 28;
 
-/** What a legend lists: what the drawing uses, each kind once. */
 export type LegendEntry =
   | { item: 'kind'; kind: NodeKind; count: number }
   | { item: 'message'; kind: MessageKind }
@@ -57,9 +50,7 @@ export type LegendEntry =
   | { item: 'end'; cardinality: Cardinality }
   | { item: 'relation'; kind: RelationKind };
 
-/** A legend of fewer than two entries is not shown. */
 const legendOf = (entries: LegendEntry[]) => (entries.length >= 2 ? entries : []);
-/** The room a drawing has above its legend. */
 const above = (room: Point, legend: LegendEntry[]) => ({
   x: room.x,
   y: room.y - (legend.length ? LEGEND : 0),
@@ -80,17 +71,14 @@ function erLegend(model: ErModel): LegendEntry[] {
   ]);
 }
 
-// ER tables: a header band, then a row per attribute.
 export const TABLE = { head: 32, row: 24, min: 208, side: 12, badge: 18 } as const;
 
 export interface ErTable extends Box {
   entity: ErEntity;
-  /** Where attribute names start; key badges sit before it. */
   nameAt: number;
 }
 export interface ErLine {
   relationship: ErRelationship;
-  /** The orthogonal route from the `from` table's border to the `to` table's. */
   points: Point[];
   label_box?: Box;
 }
@@ -128,7 +116,6 @@ const ER_OPTIONS: Record<string, string> = {
   'elk.spacing.edgeEdge': '12',
   'elk.layered.spacing.edgeEdgeBetweenLayers': '12',
   'elk.spacing.edgeNode': '16',
-  // A route leaves a table straight for at least this long, which holds its cardinality marks.
   'elk.layered.spacing.edgeNodeBetweenLayers': '32',
   'elk.edgeLabels.inline': 'false',
   'elk.edgeLabels.placement': 'CENTER',
@@ -138,14 +125,9 @@ const ER_OPTIONS: Record<string, string> = {
   'org.eclipse.elk.json.edgeCoords': 'ROOT',
 };
 
-/** The largest zoom, at most 1, that shows the whole drawing inside the room. */
 export const fitZoom = (size: { width: number; height: number }, room: Point): number =>
   Math.min(1, room.x / size.width, room.y / size.height);
 
-/**
- * Lays the tables out with ELK's layered algorithm across and down, and keeps the one that fits
- * `room` above its legend at the larger zoom. Coordinates include `PAD` on every side.
- */
 export async function layoutEr(model: ErModel, room: Point): Promise<ErLayout> {
   const { default: ELK } = await import('elkjs/lib/elk.bundled.js');
   const elk = new ELK();
@@ -209,10 +191,6 @@ export async function layoutEr(model: ErModel, room: Point): Promise<ErLayout> {
   return fitZoom(down, plot) > fitZoom(across, plot) + 1e-3 ? down : across;
 }
 
-/**
- * Crow's-foot marks for the end of a line at `end`, coming from `from`: a bar for one, a circle
- * for zero, three prongs for many, the nearest mark at the table.
- */
 export function cardinalityMarks(
   end: Point,
   from: Point,
@@ -239,19 +217,15 @@ export function cardinalityMarks(
   }
 }
 
-// Sequences.
-
 export const CARD = { min: 96, one: 32, two: 44, gap: 48, icon: 28, plain: 12 } as const;
 const SEGMENT_HEAD = 28;
 const NOTE_PAD = 8;
 const BAR = 8;
 const SELF = 32;
-/** A diagram drawn taller than this repeats its participants under the lifelines. */
 const REPEAT_BELOW = 600;
 
 export interface SeqParticipant {
   participant: Participant;
-  /** The lifeline's x. */
   x: number;
   width: number;
 }
@@ -259,7 +233,6 @@ export interface SeqMessage {
   kind: MessageKind;
   lines: string[];
   number?: number;
-  /** Where the line starts and where its head points; equal for a message to itself. */
   x1: number;
   x2: number;
   y: number;
@@ -268,21 +241,18 @@ export interface SeqMessage {
 export interface SeqSegment extends Box {
   kind: SegmentKind;
   label: string;
-  /** The `else`, `and` or `option` branches, each with the y of its divider. */
   branches: { label: string; y: number }[];
 }
 interface SeqNote extends Box {
   lines: string[];
 }
 export interface SeqLayout {
-  /** The viewBox: the drawing's extent with `PAD` around it. */
   x: number;
   y: number;
   width: number;
   height: number;
   participants: SeqParticipant[];
   cardHeight: number;
-  /** The tops of the participant rows: the top one, and a bottom one in a tall diagram. */
   rows: number[];
   lifeline: { y1: number; y2: number };
   boxes: (Box & { label: string })[];
@@ -293,7 +263,6 @@ export interface SeqLayout {
   legend: LegendEntry[];
 }
 
-/** The graph node kind whose colour and icon a participant type takes. */
 export const PARTICIPANT_KIND: Record<ParticipantType, NodeKind> = {
   actor: 'client',
   boundary: 'service',
@@ -339,18 +308,14 @@ const cardWidth = (p: Participant) =>
   );
 const linesWidth = (lines: string[]) => Math.max(0, ...lines.map(xs));
 const noteWidth = (lines: string[]) => Math.ceil(linesWidth(lines) + NOTE_PAD * 3);
-/** The keyword that starts a segment's later branches. */
 const BRANCH_WORD: Partial<Record<SegmentKind, string>> = { par: 'and', critical: 'option' };
-/** A segment's keyword, or the one of its `index`th branch. */
 export const segmentWord = (kind: SegmentKind, index: number) =>
   index === 0 ? kind : (BRANCH_WORD[kind] ?? 'else');
-/** The width of a segment's label chip: its keyword, then its text. */
 export const chipWidth = (word: string, label: string) =>
   Math.ceil(title(word) + (label ? 6 + xs(label) : 0) + 16);
 
 const CORNER = 6;
 
-/** An orthogonal route with each bend rounded. */
 export function roundedPath(points: Point[]): string {
   if (points.length < 2) return '';
   let d = `M${points[0]!.x} ${points[0]!.y}`;
@@ -377,12 +342,10 @@ export function roundedPath(points: Point[]): string {
   return `${d}L${last.x} ${last.y}`;
 }
 
-/** Lays a sequence out: columns wide enough for their labels, rows as tall as their content. */
 export function layoutSequence(model: SequenceModel): SeqLayout {
   const order = new Map(model.participants.map((p, i) => [p.id, i]));
   const widths = model.participants.map(cardWidth);
   const n = widths.length;
-  // gaps[i] is the distance from lifeline i to lifeline i + 1; the margins hold the outer cards.
   const gaps = widths.slice(1).map((w, i) => widths[i]! / 2 + CARD.gap + w / 2);
   const margin = { left: (widths[0] ?? 0) / 2, right: (widths[n - 1] ?? 0) / 2 };
   const needs: { lo: number; hi: number; room: number }[] = [];
@@ -408,7 +371,6 @@ export function layoutSequence(model: SequenceModel): SeqLayout {
     }
   };
   collect(model.items);
-  // Narrow spans first, so a wide one only adds what its inner columns still lack.
   for (const { lo, hi, room } of needs.sort((a, b) => a.hi - a.lo - (b.hi - b.lo))) {
     if (lo < 0) margin.left = Math.max(margin.left, room);
     else if (hi >= n) margin.right = Math.max(margin.right, room);
@@ -433,7 +395,6 @@ export function layoutSequence(model: SequenceModel): SeqLayout {
   const open = new Map<string, number[]>();
   let last: { y: number; to: string } | undefined;
   const depth = (id: string) => open.get(id)?.length ?? 0;
-  // A line ends at the outer edge of the activation bars on its side; nested bars step right.
   const edge = (id: string, toward: number) => {
     const d = depth(id);
     if (d === 0) return x(id);
@@ -595,28 +556,21 @@ export function layoutSequence(model: SequenceModel): SeqLayout {
   };
 }
 
-// Class diagrams: the ER table card with a header, then a section of attributes and of methods.
-
 export const CLASS = { head: 32, row: 20, pad: 4, side: 12, min: 120, visibility: 14 } as const;
-/** Room above a namespace's members for its label. */
 const NAMESPACE_HEAD = 32;
 
 export interface ClassCard extends Box {
   uml: UmlClass;
-  /** The annotations in guillemets, a tag in the header. */
   tag: string;
-  /** Where member names start; visibility glyphs sit before it. */
   nameAt: number;
 }
 export interface ClassLine {
   relation: UmlRelation;
-  /** The orthogonal route from the `from` class's border to the `to` class's. */
   points: Point[];
   label_box?: Box;
 }
 interface ClassNamespace extends Box {
   label: string;
-  /** 0 for a top-level namespace. */
   depth: number;
 }
 export interface ClassLayout {
@@ -624,7 +578,6 @@ export interface ClassLayout {
   height: number;
   classes: ClassCard[];
   notes: SeqNote[];
-  /** The routes from notes to the classes they are for. */
   attachments: Point[][];
   lines: ClassLine[];
   namespaces: ClassNamespace[];
@@ -665,11 +618,6 @@ const RELATION_KINDS: readonly RelationKind[] = [
   'link',
 ];
 
-/**
- * Lays the classes out with ELK's layered algorithm, namespaces as nested boxes, in the source's
- * direction; without one, across and down, keeping the one that fits `room` above its legend at
- * the larger zoom. Coordinates include `PAD` on every side.
- */
 export async function layoutClass(model: ClassModel, room: Point): Promise<ClassLayout> {
   const { default: ELK } = await import('elkjs/lib/elk.bundled.js');
   const elk = new ELK();
@@ -798,7 +746,6 @@ export async function layoutClass(model: ClassModel, room: Point): Promise<Class
   return fitZoom(down, plot) > fitZoom(across, plot) + 1e-3 ? down : across;
 }
 
-/** A point `d` back from `end` toward `from`, and `side` across the line. */
 const backFrom = (end: Point, from: Point) => {
   const length = Math.hypot(from.x - end.x, from.y - end.y) || 1;
   const [ux, uy] = [(from.x - end.x) / length, (from.y - end.y) / length];
@@ -808,10 +755,6 @@ const backFrom = (end: Point, from: Point) => {
   });
 };
 
-/**
- * The UML mark for the end of a line at `end`, coming from `from`: a triangle for inheritance, a
- * diamond for composition and aggregation, an open arrow for association and dependency.
- */
 export function relationMark(end: Point, from: Point, mark: RelationEnd): string {
   const along = backFrom(end, from);
   const at = (d: number, side: number) => {
@@ -829,5 +772,4 @@ export function relationMark(end: Point, from: Point, mark: RelationEnd): string
   }
 }
 
-/** Where a cardinality reads at the end of a line at `end`: past the mark, beside the line. */
 export const cardinalityAt = (end: Point, from: Point): Point => backFrom(end, from)(26, 12);

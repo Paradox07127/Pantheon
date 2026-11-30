@@ -29,7 +29,6 @@ const startsWithQueuedTurn = (session: Session) =>
 
 function recoverArtifacts(ctx: ControlContext): void {
   const referenced = new Set<string>();
-  // Every table with a data column is read, so a file any row names is kept.
   const rowTables = ctx.store.db
     .prepare(
       "SELECT m.name AS name FROM sqlite_schema m JOIN pragma_table_info(m.name) c ON c.name='data' WHERE m.type='table'",
@@ -51,10 +50,6 @@ function recoverArtifacts(ctx: ControlContext): void {
     });
 }
 
-/**
- * Restores the checkpoint of each rollback the daemon left unfinished again and writes its record.
- * A checkpoint that cannot be restored drops the intent and reconciles the session.
- */
 async function recoverRollbacks(ctx: ControlContext): Promise<void> {
   for (const pending of ctx.store.list<Session>('sessions').filter((s) => s.rollback_pending)) {
     const workspace = ctx.store.must<Workspace>('workspaces', pending.workspace_id!);
@@ -79,7 +74,6 @@ async function recoverRollbacks(ctx: ControlContext): Promise<void> {
   }
 }
 
-/** An in-place session has the user's native id from the start; it is unstarted while none of its turns ran. */
 function inPlaceUnstarted(ctx: ControlContext, session: Session): boolean {
   return (
     ctx.store.must<Workspace>('workspaces', session.workspace_id!).kind === 'in_place' &&
@@ -93,7 +87,6 @@ function inPlaceUnstarted(ctx: ControlContext, session: Session): boolean {
   );
 }
 
-/** Reviewer sessions settleReview may close as reconciled; one without a status baseline reads no git. */
 function closableReviewers(ctx: ControlContext): string[] {
   return ctx.store
     .list<Review>('reviews')
@@ -104,7 +97,6 @@ function closableReviewers(ctx: ControlContext): string[] {
     });
 }
 
-/** Ends what an older version left in flight that nothing runs now: range story sessions and turns from a lead or a continuation. */
 function retireLegacyRows(ctx: ControlContext): void {
   const error = 'Retired by an upgrade';
   for (const turn of ctx.store.list<SessionTurn>('session_turns')) {
@@ -155,7 +147,6 @@ export async function recover(ctx: ControlContext): Promise<void> {
     recoverArtifacts(ctx);
     recoverApprovals(ctx);
     retireLegacyRows(ctx);
-    // A stop whose old process may still run finishes in reconcile, once its termination is confirmed.
     for (const session of ctx.store
       .list<Session>('sessions')
       .filter(
@@ -196,14 +187,11 @@ export async function recover(ctx: ControlContext): Promise<void> {
           if (turn.state === 'running')
             ctx.store.update('session_turns', { ...turn, state: 'queued' as const }, turn.revision);
           unstartedTurns.add(turn.id);
-          // A not-yet-ready worktree enqueues its turns when it becomes ready.
           if (ready && !pendingTurns.has(turn.id))
             ctx.store.enqueue('session.turn', { turn_id: turn.id });
         }
         continue;
       }
-      // Input never handed to a start left the session as it was when open without an identity,
-      // which recovery keeps: its last process had exited.
       if (!s.process_identity && s.native_id) {
         const active = ctx.store
           .list<SessionTurn>('session_turns')
@@ -214,7 +202,6 @@ export async function recover(ctx: ControlContext): Promise<void> {
             (turn, index) =>
               turn.state === 'queued' &&
               turn.delivery === 'pending' &&
-              // Notices behind the first turn run after it, as the turn queue drains.
               (pendingTurns.has(turn.id) || (index > 0 && waitingNotice(turn))),
           )
         ) {
@@ -222,7 +209,6 @@ export async function recover(ctx: ControlContext): Promise<void> {
           continue;
         }
       }
-      // Review, baseline and change-story sessions open running with only a queued first turn.
       if (startsWithQueuedTurn(s) && !s.process_identity && !s.native_id) {
         const turns = ctx.store
           .list<SessionTurn>('session_turns')
@@ -301,7 +287,6 @@ export async function recover(ctx: ControlContext): Promise<void> {
     for (const o of ctx.store.pending().filter((o) => o.kind === 'session.turn'))
       if (!unstartedTurns.has((JSON.parse(o.payload) as { turn_id: string }).turn_id))
         ctx.store.mark(o.id, 'sent');
-    // A lost resume handshake may already have spawned a session. Never replay it on restart.
     ctx.store.db
       .prepare(
         "UPDATE outbox SET state='done' WHERE kind='session.turn' AND json_extract(payload,'$.resume')=1 AND state IN ('pending','sent')",
@@ -327,7 +312,6 @@ export async function reconcile(ctx: ControlContext): Promise<void> {
   if (ctx.busy || ctx.closing) return;
   ctx.busy = true;
   try {
-    // Restoring files runs git asynchronously, so unfinished rollbacks finish here, not in recover.
     await recoverRollbacks(ctx);
     for (const session of ctx.store
       .list<Session>('sessions')
@@ -335,7 +319,6 @@ export async function reconcile(ctx: ControlContext): Promise<void> {
       try {
         confirmTermination(ctx, session);
       } catch (error) {
-        // An unconfirmed stop keeps the session reconciling for session.resolve.
         if (error instanceof DomainError && error.code === 'termination_unconfirmed') continue;
         throw error;
       }
@@ -348,7 +331,6 @@ export async function reconcile(ctx: ControlContext): Promise<void> {
             (turn) => turn.session_id === session.id && ['queued', 'running'].includes(turn.state),
           );
         if (recoverQueuedHandoff(ctx, current, interrupted)) return;
-        // A notice that never reached the session runs once the session takes input again.
         const kept = current.stop_requested ? [] : interrupted.filter(waitingNotice);
         for (const turn of interrupted) {
           if (kept.includes(turn)) continue;
@@ -372,7 +354,6 @@ export async function reconcile(ctx: ControlContext): Promise<void> {
           },
           current.revision,
         );
-        // A stop the restart interrupted ends in the discard it asked for.
         if (next.stop_requested) {
           discardStopped(ctx, next.id, '');
           return;

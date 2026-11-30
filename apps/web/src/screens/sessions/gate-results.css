@@ -35,7 +35,6 @@
 }
 .gres-row {
   display: grid;
-  /* The name keeps room beside long test counts, which cut instead. */
   grid-template-columns: 16px minmax(8ch, 1fr) minmax(0, auto) 64px minmax(44px, auto);
   align-items: center;
   gap: var(--sp-2);
@@ -107,7 +106,6 @@ button.gres-row:hover,
 .gres-tf {
   color: var(--bad);
 }
-/* A row without a count cell keeps the meter and the time in their columns. */
 .gres-row > .meter {
   grid-column: 4;
 }

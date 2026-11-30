@@ -1,4 +1,3 @@
-// The rules match apps/web/src/i18n, which the main process cannot import.
 import type { UiLocale, UiLocaleChoice } from '@pantheon/protocol';
 
 export type Locale = UiLocale;
@@ -12,7 +11,6 @@ const matchLocale = (tag: string): Locale | null => {
   return null;
 };
 
-/** The language a choice shows; 'system' takes the first preferred language there is a catalog for. */
 export function resolveLocale(choice: LocaleChoice, preferred: readonly string[]): Locale {
   if (choice !== 'system') return choice;
   for (const tag of preferred) {
@@ -66,7 +64,6 @@ interface MenuText {
   actualSize: string;
   zoomIn: string;
   zoomOut: string;
-  /** macOS swaps it for Exit Full Screen while the window is in full screen. */
   enterFullScreen: string;
   fullScreen: string;
   window: string;
@@ -234,7 +231,6 @@ const MENU_TEXT: Record<Locale, MenuText> = {
 
 let current: Locale = 'en';
 
-/** Sets the language the menus are built in. */
 export function setMenuLocale(locale: Locale): void {
   current = locale;
 }

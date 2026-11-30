@@ -2,7 +2,6 @@ import type { CommandType } from '@pantheon/protocol';
 import type { ProjectBrief } from '../../data/project-read';
 import { t } from '../../i18n';
 
-/** A command ready to send, or the reasons it cannot be sent yet. */
 export type Request =
   | {
       ok: true;
@@ -17,7 +16,6 @@ export interface Availability {
   reason: string | null;
 }
 
-/** One entry per non-empty line, trimmed. */
 export function lines(text: string): string[] {
   return text
     .split(/\r?\n/)
@@ -31,7 +29,6 @@ interface BriefDraft {
   non_goals: string;
 }
 
-/** project.brief.set against the brief the page shows; null revision creates the first one. */
 export function briefRequest(
   project_id: string,
   brief: ProjectBrief | undefined,

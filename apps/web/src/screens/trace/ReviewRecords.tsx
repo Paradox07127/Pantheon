@@ -44,7 +44,6 @@ const outcomeText = (outcome: Outcome) =>
     { outcome },
   );
 
-/** The window's start, then its end without the day when it ends on the day it starts. */
 function windowText(from: number, to: number, now: number): string {
   const sameDay = new Date(from).toDateString() === new Date(to).toDateString();
   return t(
@@ -56,7 +55,6 @@ function windowText(from: number, to: number, now: number): string {
   );
 }
 
-/** Opens the memory entries with the draft selected, where it waits for confirmation. */
 function openMemory(memoryId: string) {
   const shell = useShell.getState();
   shell.setMemoryTab('entries');
@@ -64,7 +62,6 @@ function openMemory(memoryId: string) {
   shell.setScreen('memory');
 }
 
-/** Runs one command. Resolves to why it failed, or to what it returned once it went through. */
 async function send(
   type: CommandType,
   input: Record<string, unknown>,
@@ -75,7 +72,6 @@ async function send(
 
 interface ReviewRecordsProps {
   reviews: RuntimeReviewHistory[];
-  /** The findings of the shown window; a cited finding outside it is left out. */
   findings: RuntimeFinding[];
   stale: boolean;
   titleOf: (lane: string) => string;

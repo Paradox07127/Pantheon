@@ -104,16 +104,10 @@ type EndedTurnState = Exclude<SessionTurn['state'], 'queued' | 'running'>;
 
 const queues = new WeakMap<SessionHandle, ReturnType<typeof createTurnQueue>>();
 const stopRetryAfter = new WeakMap<SessionHandle, number>();
-/**
- * Running turns the user interrupted, with the user's turns queued behind them at that moment. An
- * interrupted end of such a turn is a cancel, not a failure, and cancels those queued turns.
- */
 const interrupts = new Map<string, { queued: string[]; cause: string }>();
-/** Sessions whose native process is starting and has no handle yet. */
 const launching = new Set<string>();
 const conversationIdleLimitMs = 10 * 60 * 1000;
 
-/** The latest context an MCP interface gave each session, until a user turn carries it. */
 const appContexts = new WeakMap<ControlContext, Map<string, { server: string; content: string }>>();
 
 function takeAppContext(ctx: ControlContext, sessionId: string): string | undefined {
@@ -141,7 +135,6 @@ const queuedInputs = (ctx: ControlContext, sessionId: string) =>
         (turn.delivery === 'pending' || turn.delivery === 'queued'),
     );
 
-/** The caller owns the transaction. The original queue remains the source of message order. */
 function holdQueuedHandoff(ctx: ControlContext, session: Session, first: SessionTurn): Session {
   if (session.queued_handoff) return session;
   const next = ctx.store.update(
@@ -153,7 +146,6 @@ function holdQueuedHandoff(ctx: ControlContext, session: Session, first: Session
   return next;
 }
 
-/** Queues the oldest held input after the old process has confirmed its stop. */
 export function advanceQueuedHandoffs(ctx: ControlContext): void {
   for (const session of ctx.store.list<Session>('sessions')) {
     const held = session.queued_handoff;
@@ -188,13 +180,11 @@ export function advanceQueuedHandoffs(ctx: ControlContext): void {
   }
 }
 
-/** Recovery calls this after confirming the previous process ended, inside its transaction. */
 export function recoverQueuedHandoff(
   ctx: ControlContext,
   session: Session,
   interrupted: SessionTurn[],
 ): boolean {
-  // An explicit discard owns recovery even when input delivery was unknown.
   if (session.stop_requested) return false;
   const first = session.queued_handoff
     ? ctx.store.get<SessionTurn>('session_turns', session.queued_handoff.first_turn_id)
@@ -248,13 +238,11 @@ export function recoverQueuedHandoff(
     held.revision,
   );
   ctx.store.event('session.recovered', next, next.project_id, { queued_handoff: true });
-  // Every interrupted turn outside the held queue failed above.
   if (interrupted.length > pending.length) unsnooze(ctx, session.id, 'turn_ended');
   advanceQueuedHandoffs(ctx);
   return true;
 }
 
-/** A known rejection is safe to retry; an exception from send leaves delivery unknown. */
 function retryQueuedHandoff(ctx: ControlContext, sessionId: string, reason: string): boolean {
   const session = ctx.store.must<Session>('sessions', sessionId);
   const held = session.queued_handoff;
@@ -282,15 +270,10 @@ function retryQueuedHandoff(ctx: ControlContext, sessionId: string, reason: stri
   return true;
 }
 
-/** A conversation the user talks to directly, outside any review or managed flow. */
 function directConversation(session: Session): boolean {
   return !(session.review_id || session.baseline || session.change_story || session.intro);
 }
 
-/**
- * The reviews folder of every project folder: each project's folders, the one its next review goes
- * to, and every other folder in the managed roots, which may hold reviews of project rows now gone.
- */
 export function reviewsRoots(ctx: ControlContext): string[] {
   if (!ctx.workspaceRoot) return [];
   const folders = new Set(
@@ -333,7 +316,6 @@ function endReconciledTurns(ctx: ControlContext, sessionId: string): void {
     );
     ctx.store.event('turn.failed', ended, ended.project_id, { error: reason });
   }
-  // The caller's transaction commits first.
   queueMicrotask(() => afterSpawnedTurn(ctx, sessionId));
 }
 
@@ -352,7 +334,6 @@ function discardSessionHandle(ctx: ControlContext, sessionId: string): void {
   }
 }
 
-/** Brings a snoozed session back to the inbox; the caller owns the transaction. */
 export function unsnooze(ctx: ControlContext, sessionId: string, reason: string, cause = ''): void {
   const session = ctx.store.get<Session>('sessions', sessionId);
   if (!session?.snoozed_at) return;
@@ -361,7 +342,6 @@ export function unsnooze(ctx: ControlContext, sessionId: string, reason: string,
   ctx.store.event('session.unsnoozed', next, next.project_id, { reason }, cause);
 }
 
-/** The caller owns the transaction, has confirmed termination and read the audited state before it. */
 export function closeReconciledSession(
   ctx: ControlContext,
   session: Session,
@@ -420,14 +400,12 @@ function userTurn(turn: SessionTurn): UserTurn {
 
 const preparingMerges = new WeakMap<ControlContext, Set<string>>();
 
-/** Sessions whose session.merge commits their uncommitted files before the transaction admits it. */
 export function mergesPreparing(ctx: ControlContext): Set<string> {
   let preparing = preparingMerges.get(ctx);
   if (!preparing) preparingMerges.set(ctx, (preparing = new Set()));
   return preparing;
 }
 
-/** Throws unless the session can take input of this kind now. */
 export function acceptInput(
   ctx: ControlContext,
   session: Session,
@@ -454,7 +432,6 @@ export function acceptInput(
   requireThat(!handle || !queues.get(handle)?.settled, 'resource_busy', 'Session is closing');
 }
 
-/** session.send and session.steer; origin 'agent' marks input another session wrote, not the user. */
 export const queueInput = (
   ctx: ControlContext,
   p: Principal,
@@ -465,7 +442,6 @@ export const queueInput = (
     kind = c.type === 'session.steer' ? 'steer' : 'send',
     input = inputSchemas['session.send'].parse(c.input),
     session = ctx.store.must<Session>('sessions', input.session_id);
-  // A personal principal reaches a session only through request.send.
   projectAccess(ctx, p, session.project_id, p.role === 'personal' ? 'request.send' : c.type);
   requireThat(!session.review_id, 'permission_denied', 'Reviewer input is fixed by its artifact');
   if (session.runtime_review) {
@@ -542,10 +518,6 @@ const interruptTurn: Handler = (ctx, p, c) => {
   return interruptSession(ctx, session, cause);
 };
 
-/**
- * Asks the runtime to end the session's running turn and keep the session. The interrupt also
- * cancels the user's own turns queued behind it; other queued turns run after it.
- */
 export function interruptSession(ctx: ControlContext, session: Session, cause: string): Session {
   const handle = sessionHandle(ctx, session);
   requireThat(
@@ -588,7 +560,6 @@ export function interruptSession(ctx: ControlContext, session: Session, cause: s
   return session;
 }
 
-/** Asks the runtime to stop one background task of the session; its next background list shows the stop. */
 export function stopBackground(
   ctx: ControlContext,
   session: Session,
@@ -636,7 +607,6 @@ export function stopBackground(
   return { session_id: session.id, background_id: backgroundId };
 }
 
-/** session.resolve; a close reads the tracked files its write audit compares before the transaction. */
 export function prepareResolve(
   ctx: ControlContext,
   p: Principal,
@@ -690,7 +660,6 @@ export const sessionHandlers: Handlers = {
     const { queued_handoff, ...rest } = session;
     const resolved = queued_handoff?.blocked ? rest : session;
     const next = ctx.store.update('sessions', resolved, session.revision);
-    // The direct-session dispatcher owns both the resume handshake and its idle turn queue.
     ctx.store.enqueue('session.turn', {
       turn_id: turn.id,
       session_id,
@@ -773,7 +742,6 @@ export const sessionHandlers: Handlers = {
   },
 };
 
-/** One live handle drains the persisted inputs before its owner may close it. */
 export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resumed = false) {
   const eventKey = resumed ? id() : initial.id;
   const connectors = JSON.stringify(
@@ -852,7 +820,6 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
         (event.turn_id && event.turn_id !== current.id))
     )
       return;
-    // A closing process's handle is stale: a rollback may have cleared its conversation.
     if (handle && !stopped && !settled) saveSessionHandle(ctx, handle);
     if (
       !agentEvent(ctx, initial.session_id, {
@@ -945,12 +912,10 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
           ctx.store.event('turn.prepare_started', turn, turn.project_id, {
             session_id: turn.session_id,
           });
-          // The checkpoint holds what the device changed since the last pull, and the device gets that checkpoint.
           if (device) await pullRemoteWorkspace(ctx, turn.session_id);
           await captureCheckpoint(ctx, turn.session_id, turn.id);
           if (device) await pushRemoteWorkspace(ctx, turn.session_id, turn.id);
         }
-        // Before the turn is marked as running: a copy that fails leaves nothing delivered.
         const copied = await deviceTurn(ctx, turn.session_id, userTurn(turn));
         requireThat(!interrupted(), 'invalid_state', 'Session interrupted before input delivery');
         const beforeDelivery = ctx.store.must<Session>('sessions', turn.session_id);
@@ -968,7 +933,6 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
               state: 'running' as const,
               ...(readOnly && { read_only: true }),
               model: s.reported_model ?? s.requested_model ?? null,
-              // Codex reports the model once per process, not on each turn.
               ...(s.reported_model && !t.reported_model && { reported_model: s.reported_model }),
             },
             t.revision,
@@ -1062,7 +1026,6 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
     })();
     return { ready, completed };
   };
-  /** Settles `done` when the handle should close; an idle direct conversation leaves it open. */
   const drain = async (sent: ReturnType<typeof send>): Promise<void> => {
     let result: EndedTurnState = 'completed';
     for (;;) {
@@ -1112,7 +1075,6 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
             ctx.store.update('sessions', { ...session, state: 'open' as const }, session.revision);
           loseSessionApprovals(ctx, session.id);
         });
-        // A turn of this queue may have failed before this one ran.
         dropReadyAfterEndedTurn(ctx, initial.session_id);
         if (state === 'completed' && current.origin !== 'compaction')
           autoMergeAfterTurn(ctx, initial.session_id);
@@ -1149,7 +1111,6 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
     get lastState() {
       return lastState;
     },
-    /** Stops an idle handle before its held queued input can be sent to the old runtime. */
     handoff(turn: SessionTurn): boolean {
       if (settled || inProgress || !waitingForInput) return false;
       ctx.store.transaction(() => {
@@ -1169,7 +1130,6 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
       else resolveDone('failed');
       return failure;
     },
-    /** Lets the owner close an idle conversation's process. */
     release() {
       if (settled || !ctx.idleConversations.has(initial.session_id)) return;
       settled = true;
@@ -1205,7 +1165,6 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
         await sent.ready;
         return;
       }
-      // A compaction turn runs without the read-only and checkpoint preparation of a user turn.
       if (!inProgress || !adapter.steer || current.origin === 'compaction') {
         if (inProgress) record(turn, 'queued');
         return;
@@ -1218,7 +1177,6 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
               ? ctx.store.transaction(() => prepareMemoryDelivery(ctx, steered, turn.id))
               : undefined;
           const input = await deviceTurn(ctx, turn.session_id, userTurn(turn));
-          // Only a delivered steer carries the context; a queued one is sent later as its own turn.
           const found = turn.origin ? undefined : appContexts.get(ctx)?.get(turn.session_id);
           const appContext = found && appContextText(found);
           const text = appContext ? appContext + '\n\n' + input.input : input.input;
@@ -1228,7 +1186,6 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
               ? text + '\n\n[Pantheon current project memory]\n' + JSON.stringify(memory)
               : text,
           });
-          // A context the interface replaced while the steer awaited stays for the next turn.
           if (
             found &&
             receipt.status === 'delivered' &&
@@ -1243,7 +1200,6 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
               memory,
               receipt.status === 'delivered',
             );
-          // An interrupt may have cancelled the turn while the steer awaited.
           if (stillQueued(turn))
             record(
               turn,
@@ -1270,10 +1226,6 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
   return queue;
 }
 
-/**
- * Fails the turn when a process outside Pantheon holds the native session of an in-place session
- * whose live process would take the turn.
- */
 function heldElsewhere(ctx: ControlContext, session: Session, turn: SessionTurn): boolean {
   if (
     !session.workspace_id ||
@@ -1432,7 +1384,6 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
             : reviewerPath
               ? { workspace: { id: session.id, path: reviewerPath } }
               : {
-                  // git is filled in once this start holds the session.
                   project_roots: project.roots.map((root) => ({ path: root, git: false })),
                 }),
           ...((session.review_id || analysisPath) && ctx.protectionPaths
@@ -1469,7 +1420,6 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
                     protected_entries: plannerProtectionList({
                       ...ctx.protectionPaths,
                       workspaceRoot: ctx.workspaceRoot ? projectFolder(ctx, project.id) : undefined,
-                      // A workspace that is or holds the project root would hide the project itself.
                       otherWorkspaces: [
                         ...ctx.store
                           .list<Workspace>('workspaces')
@@ -1507,7 +1457,6 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
                   : STORY_WALL_TIME_MS,
           },
         });
-    // Only a session with memory tools hears about memory, and only one that can write about writing.
     const tools = purposeSessionTools(session);
     const memoryText =
       session.conductor || !usesPantheonTools(ctx, session)
@@ -1530,7 +1479,6 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
         'unsupported_capability',
         'Runtime cannot resume this native session',
       );
-      // A lost handshake must not leave the old identity as evidence for a new process.
       ctx.store.update(
         'sessions',
         { ...session, process_identity: undefined, reported_model: undefined },
@@ -1538,7 +1486,6 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
       );
     }
     const remote = onDevice(session);
-    // Set before the device is prepared, so a discard meanwhile waits for this start.
     launching.add(session.id);
     let chosen: Session;
     try {
@@ -1557,7 +1504,6 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
       );
       bindSessionAdapter(ctx, session, adapter);
       closeToolRelay(ctx, session.id);
-      // Session tools run here; the device runtime reaches them through a socket SSH forwards.
       const toolsSocket =
         remote && spec.pantheon_mcp
           ? path.join(os.tmpdir(), `pantheon-${session.id.slice(0, 12)}.sock`)
@@ -1567,7 +1513,6 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
           session.id,
           (await serveSessionTools(spec.pantheon_mcp!, toolsSocket)).close,
         );
-      // The device runs in its own worktree; the write audit and the queue keep the local spec.
       const launchSpec = remote ? remoteSessionSpec(ctx, session, spec, toolsSocket) : spec,
         sink = remote ? pullingSink(ctx, session.id, queue.sink) : queue.sink;
       try {
@@ -1588,7 +1533,6 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
     } finally {
       launching.delete(session.id);
     }
-    // The model changed while the process started, and saving the handle wrote back the spec's model.
     if (
       session.workspace_id &&
       adapter.setModel &&
@@ -1623,7 +1567,6 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
     if (session.workspace_id && adapter.setUltracode && ultracode !== (spec.ultracode === true))
       await applyUltracode(ctx, adapter, handle, spec.ultracode === true, ultracode);
     const mode = ctx.store.must<Session>('sessions', session.id).permission_mode ?? 'ask';
-    // The mode changed while the process started; without a setter the change was refused.
     if (session.workspace_id && adapter.setPermissionMode && mode !== spec.permission_mode)
       await applyPermissionMode(ctx, adapter, handle, spec.permission_mode ?? 'ask', mode);
     if (resumed)
@@ -1664,7 +1607,6 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
           ctx.endTurns.delete(turn.id);
         }
         ctx.completions.delete(completion);
-        // Without the closing handle, the session takes the notice as a turn of its own.
         dropReadyAfterEndedTurn(ctx, session.id);
       });
     ctx.completions.add(completion);
@@ -1714,7 +1656,6 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
   }
 }
 
-/** The process a stop could not confirm ended, with its start time read while it may still run. */
 function unconfirmedProcess(
   ctx: ControlContext,
   receipt: CancelReceipt | undefined,
@@ -1753,7 +1694,6 @@ async function finishTurn(
       .filter((turn) => turn.session_id === s.id && ['queued', 'running'].includes(turn.state));
     const stopPending = stop ? stop.receipt?.stopped !== true : s.stop_pending;
     const held = !s.stop_requested ? s.queued_handoff : undefined;
-    // The daemon's shutdown keeps a notice that never reached the session for the next start.
     const kept =
       ctx.closing &&
       !held &&
@@ -1763,7 +1703,6 @@ async function finishTurn(
       s.state !== 'closed'
         ? turns.filter(waitingNotice)
         : [];
-    // A confirmed close ends the process even when the adapter no longer reports its identity.
     if (
       turns.length === 0 &&
       (!s.stop_pending || stopPending === s.stop_pending) &&
@@ -1806,7 +1745,6 @@ async function finishTurn(
                 ? ('running' as const)
                 : ('open' as const),
         stop_pending: stopPending,
-        // A start that failed without a handle leaves only the stop's evidence to reconcile with.
         process_identity:
           stop?.receipt?.stopped === true && !held
             ? undefined
@@ -1824,7 +1762,6 @@ async function finishTurn(
         s.project_id,
         stop,
       );
-    // An idle conversation closes with no turn event, and clients refresh only on events.
     else if (turns.length === 0) ctx.store.event('session.process_closed', next, s.project_id, {});
     loseSessionApprovals(ctx, s.id);
     ctx.revokeSessionCredential?.(s.id);
@@ -1856,14 +1793,12 @@ export async function stopTurn(
       ctx.handles.delete(key);
       ctx.endTurns.delete(key);
     }
-    // Completion awakened by cancellation must not race a close against its receipt.
     await Promise.resolve();
   })().finally(() => ctx.cancelling.delete(key));
   ctx.cancelling.set(key, stopping);
   return stopping;
 }
 
-/** Closes the idle conversation processes of a project; their next input resumes them. */
 export function releaseIdleConversations(ctx: ControlContext, projectId: string): void {
   for (const handle of ctx.handles.values())
     if (
@@ -1873,7 +1808,6 @@ export function releaseIdleConversations(ctx: ControlContext, projectId: string)
       queues.get(handle)?.release();
 }
 
-/** Whether the session's native process is starting or running a turn. */
 export function nativeTurnActive(ctx: ControlContext, session: Session): boolean {
   return (
     launching.has(session.id) ||
@@ -1881,7 +1815,6 @@ export function nativeTurnActive(ctx: ControlContext, session: Session): boolean
   );
 }
 
-/** The session without its native conversation; a fresh native start sets these fields again. */
 export function withoutNativeConversation(ctx: ControlContext, session: Session): Session {
   requireThat(
     !session.workspace_id ||
@@ -1901,7 +1834,6 @@ export function withoutNativeConversation(ctx: ControlContext, session: Session)
   };
 }
 
-/** Closes the session's idle conversation process; its next input resumes it. */
 export function releaseIdleConversation(ctx: ControlContext, session: Session): void {
   const handle = sessionHandle(ctx, session);
   if (handle && ctx.store.must<Session>('sessions', session.id).state === 'open')
@@ -1915,7 +1847,6 @@ export async function stopConversations(ctx: ControlContext): Promise<void> {
     const session = ctx.store.must<Session>('sessions', handle.platform_session_id);
     if (session.stop_pending) {
       if (ctx.cancelling.has(key) || ctx.store.now() < (stopRetryAfter.get(handle) ?? 0)) continue;
-      // Retry off the tick path, but keep shutdown waiting for the whole stop lifecycle.
       const completion = stopTurn(ctx, key, undefined, 'close').finally(() => {
         stopRetryAfter.set(handle, ctx.store.now() + 1000);
         ctx.completions.delete(completion);
@@ -1929,15 +1860,12 @@ export async function stopConversations(ctx: ControlContext): Promise<void> {
     if (!entry) continue;
     const [key, handle] = entry,
       session = ctx.store.must<Session>('sessions', sessionId);
-    // A running session has an input on its way to this process.
     if (ctx.cancelling.has(key) || session.stop_pending || session.state !== 'open') continue;
     if (ctx.store.now() - since >= conversationIdleLimitMs) queues.get(handle)?.release();
   }
-  // Let ready receipts free their slots before dispatch, without waiting for a pending stop.
   if (retried) await new Promise<void>((resolve) => setImmediate(resolve));
 }
 
-/** A project without roots runs in an empty folder of its own, made on first use. */
 export function personalAgentFolder(ctx: ControlContext): string {
   const folder = path.join(ctx.workspaceRoot ?? os.tmpdir(), 'personal-agent');
   mkdirSync(folder, { recursive: true, mode: 0o700 });

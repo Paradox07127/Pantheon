@@ -1,4 +1,3 @@
-/* The runs tab: the figures, filters and call table, the call detail beside them. */
 .rpg {
   position: absolute;
   inset: 0;
@@ -27,7 +26,6 @@
   height: 160px;
 }
 
-/* Figures strip: five cells, each a caption over a figure with what qualifies it. */
 .panel.rpg-figs {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
@@ -41,7 +39,6 @@
   gap: var(--sp-2);
   min-height: var(--lh-lg);
 }
-/* The figure stays one line in a narrow cell; what qualifies it gives way first. */
 .rpg-fig-v > .kpi {
   white-space: nowrap;
 }
@@ -82,7 +79,6 @@
   }
 }
 
-/* Filter row: scope, text filter and, in the now view, following the newest call. */
 .rpg-filter {
   display: flex;
   align-items: center;
@@ -104,7 +100,6 @@
   font-size: var(--fs-xs);
 }
 
-/* Just ended: one row per session on the call table's columns, with a way into history. */
 .rpg-ended {
   display: flex;
   flex-direction: column;
@@ -174,7 +169,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The spark appears drawn already. */
 .pt[data-motion='reduced'] .rpg-spark path {
   transition-duration: 0s;
 }

@@ -10,7 +10,6 @@ const isPlanView = (value: unknown): boolean => {
   );
 };
 
-/** Events that change the plan, a change row's stage or status, or the newest landing. */
 const PLAN_KINDS: ReadonlySet<string> = new Set([
   'project.plan_updated',
   'project.plan_accepted',
@@ -40,7 +39,6 @@ const PLAN_KINDS: ReadonlySet<string> = new Set([
   ...REPOSITORY_KINDS,
 ]);
 
-/** GET /v1/project.plan: the main agent's plan, the changes outside it and the newest landing. */
 export function useProjectPlan(projectId: string | null) {
   return useProjectQuery<ProjectPlanView>('project.plan', projectId, isPlanView, undefined, {
     kinds: PLAN_KINDS,

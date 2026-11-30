@@ -1,4 +1,3 @@
-/* The sheet that shows a panel over the thread when a column would leave the thread too narrow. */
 .ss-panel {
   position: relative;
   display: flex;
@@ -58,14 +57,12 @@
   overflow-y: auto;
   padding: 12px 14px calc(12px + var(--toast-reserve));
 }
-/* A panel with a footer leaves the toasts' room below the footer instead. */
 .ss-pbody:has(+ .ss-pf) {
   padding-bottom: 12px;
 }
 .ss-col > .ss-pf {
   padding-bottom: calc(8px + var(--toast-reserve));
 }
-/* Sits on the panel body's top edge; the diff below pulls up by the same 12px. */
 .ss-chd {
   display: flex;
   align-items: center;
@@ -206,7 +203,6 @@
   color: var(--tx2);
   overflow-wrap: anywhere;
 }
-/* Panel dock: one column per open panel, side by side, each sized by its own width. */
 .ss-dock {
   display: flex;
   min-width: 0;
@@ -283,7 +279,6 @@
 .ss-cola .ib:hover {
   background: var(--sel);
 }
-/* The changes panel's explain and review switches. */
 .ss-colh .btn[aria-pressed='true'],
 .ss-chd .btn[aria-pressed='true'] {
   background: var(--sel);
@@ -303,7 +298,6 @@
   min-width: 64px;
   justify-content: flex-end;
 }
-/* The head row of the checks and plan panels: a bar of the share done, then the count. */
 .ss-ptop {
   display: flex;
   align-items: center;
@@ -333,7 +327,6 @@
 .ss-pseg > i[data-tone='run'] {
   background: var(--run);
 }
-/* Darker than --idle so it stays apart from the not-run track. */
 .ss-pseg > i[data-tone='idle'] {
   background: var(--tx2);
 }
@@ -383,7 +376,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A step's state: a tick when done, a ringed dot for the current one, a dashed ring before it starts. */
 .ss-st {
   position: relative;
   display: grid;
@@ -430,7 +422,6 @@
   border: 1.5px solid currentColor;
   border-radius: 50%;
 }
-/* The overview's plan section, which opens the plan panel; the overview's header always sits above it. */
 .ov-fs {
   border: 0;
   border-top: var(--hair) solid var(--bd2);
@@ -485,7 +476,6 @@
 .ss-ck.skipped {
   color: var(--mu);
 }
-/* The external review row after the gate steps opens the review. */
 button.ss-ckr {
   transition: background-color var(--dur-1) var(--ease-std);
 }
@@ -631,7 +621,6 @@ button.ss-ckr:hover {
 .ss-fd + .ss-fd {
   border-top: var(--hair) solid var(--bd);
 }
-/* The panel body pads 12px; the header sticks to its top edge. */
 .ss-fdh {
   position: sticky;
   top: -12px;
@@ -738,7 +727,6 @@ button.ss-nums:focus-visible {
   font-size: var(--fs-xs);
   outline: none;
 }
-/* The borderless textarea shows its focus on the comment card. */
 .ss-cmt:has(textarea:focus-visible) {
   outline: 2px solid var(--focus-ring);
   outline-offset: -1px;

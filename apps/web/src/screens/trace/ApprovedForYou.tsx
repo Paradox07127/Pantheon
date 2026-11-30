@@ -55,16 +55,11 @@ const RANGES: { range: DecisionRange; label: string }[] = [
   },
 ];
 
-/** The delivery rules by decision, as the notifications settings page has them. */
 function DeliveryRules() {
   const { settings, save } = useAppSettings();
   return decisionDeliveryRows(settings, save);
 }
 
-/**
- * What a stored rule or a main agent decided without the user in the project, over a range of
- * days, with the delivery rules beside it on demand; `tabs` are the trace's own.
- */
 export function ApprovedForYou({
   projectId,
   tabs,
@@ -72,7 +67,6 @@ export function ApprovedForYou({
 }: {
   projectId: string | null;
   tabs: ReactNode;
-  /** The trace's own bar controls, after this view's. */
   end?: ReactNode;
 }) {
   const [range, setRange] = useState<DecisionRange>('today');

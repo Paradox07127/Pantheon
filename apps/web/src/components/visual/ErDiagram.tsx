@@ -10,14 +10,11 @@ import {
 } from './mermaid-layout';
 import './native-diagram.css';
 
-/** The table card's corner, `--r-md`. */
 export const RADIUS = 10;
 const BADGE = { inset: 8, height: TABLE.badge } as const;
 
-/** Hover focus: the hovered table's relationships stand out, tables off them dim. */
 type Focus = 'on' | 'dim' | undefined;
 
-/** A band `height` high at `y` with its top or bottom corners rounded to the card's. */
 export function band(x: number, y: number, width: number, height: number, round: 'top' | 'bottom') {
   const r = RADIUS;
   return round === 'top'
@@ -133,7 +130,6 @@ function Relationship({ line, focus }: { line: ErLine; focus: Focus }) {
   );
 }
 
-/** An ER diagram drawn from mermaid's parse: table cards joined by crow's-foot lines. */
 export function ErDiagram({ id, layout, scale }: { id: string; layout: ErLayout; scale: number }) {
   const [hover, setHover] = useState<string | null>(null);
   const touches = (line: ErLine) =>

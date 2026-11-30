@@ -2,9 +2,7 @@ import { ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent
 import type { BridgeResult } from '@pantheon/protocol';
 import type { WindowContext } from './window.js';
 
-/** The sender guards over the open windows; every pantheon: handler registers through them. */
 export const createIpc = (windows: Map<BrowserWindow, WindowContext>) => {
-  /** The open window whose page sent the call; none for another sender or a frame in the page. */
   const senderWindow = (event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | undefined =>
     [...windows.keys()].find(
       (window) =>
@@ -16,7 +14,6 @@ export const createIpc = (windows: Map<BrowserWindow, WindowContext>) => {
     ok: false,
     error: { code: 'forbidden_sender', message: 'Only a Pantheon window may use this channel' },
   };
-  /** Like handle, with the window that sent the call as the handler's first argument. */
   const handleFrom = (
     channel: string,
     handler: (from: BrowserWindow, ...args: any[]) => Promise<BridgeResult<unknown>>,

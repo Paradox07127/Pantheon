@@ -1,4 +1,3 @@
-/* Project introduction: a head row, then one panel of cells split by hairlines */
 .in-pg {
   container-type: inline-size;
   display: flex;
@@ -103,12 +102,10 @@
 .in-ref:hover {
   background: var(--st-hov);
 }
-/* `button.chip` resets the font, which drops `.mono`. */
 .chip.in-ref {
   font-family: var(--font-mono);
 }
 
-/* Features beside the goals and the non-goals, columns split by hairlines. */
 .in-fg {
   display: grid;
   grid-auto-flow: column;
@@ -155,7 +152,6 @@
   text-wrap: pretty;
 }
 
-/* Commands in two columns, each with the file it was found in. */
 .in-cmds {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -187,7 +183,6 @@
   overflow-x: auto;
 }
 
-/* Module treemap: grey steps of the text colour; a cell picks its module. */
 .in-tm {
   position: relative;
   height: 192px;
@@ -225,7 +220,6 @@
   background: color-mix(in srgb, var(--tx) calc(var(--v, 0) * 1%), var(--sel));
 }
 
-/* The picked module, in the treemap's place. */
 .in-mod {
   display: flex;
   flex-direction: column;

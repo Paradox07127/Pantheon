@@ -1,4 +1,3 @@
-/* The terminal: a row under the conversation and the panels, across both. */
 .ss.ss-tm {
   --ss-th: 240px;
   grid-template-rows: minmax(0, 1fr) var(--ss-th);
@@ -42,7 +41,6 @@
   background: var(--term);
   user-select: text;
 }
-/* The splitter on the terminal's top edge drags its height. */
 .split[data-edge='top'] {
   top: -3px;
   bottom: auto;

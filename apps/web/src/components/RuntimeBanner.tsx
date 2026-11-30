@@ -9,11 +9,9 @@ import { compareRuntimes, runtimeName } from './RuntimeGlyph';
 import { StateGlyph } from './SessionStateIcon';
 import './runtime-banner.css';
 
-/** An uninstalled runtime is not connected either, but only a failed check sets the time. */
 const disconnected = (status: RuntimeStatus) =>
   status.connection?.connected === false && status.connection.disconnected_since !== undefined;
 
-/** The daemon prefixes the startup reason with the runtime. */
 const reconnectFailure = (runtime: string, error: { code: string; message: string }) =>
   error.code === 'runtime_reconnect_failed'
     ? error.message.replace(`${runtime}: `, '')
@@ -22,11 +20,9 @@ const reconnectFailure = (runtime: string, error: { code: string; message: strin
 type Attempt = { busy: boolean; error: string | null };
 const IDLE: Attempt = { busy: false, error: null };
 
-/** One banner per disconnected runtime, stacked over the top of the main area, each with a reconnect. */
 export function RuntimeBanner() {
   const status = useRuntimeStatus();
   const [attempts, setAttempts] = useState<Readonly<Record<string, Attempt>>>({});
-  // Every installed runtime keeps its root, so a reconnected one folds away instead of vanishing.
   const installed =
     status.read.state === 'ready'
       ? status.read.statuses

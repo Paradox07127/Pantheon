@@ -150,7 +150,6 @@ function Relation({ line }: { line: ClassLine }) {
   );
 }
 
-/** A class diagram drawn from mermaid's parse: class cards joined by lines with UML ends. */
 export function ClassDiagram({
   id,
   layout,

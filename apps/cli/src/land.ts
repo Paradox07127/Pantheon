@@ -20,19 +20,16 @@ export const landUsage = 'land [BRANCH] [--message TEXT] [--allow-gate-change] [
 const gateState = (gate: NonNullable<Landing['gate_results']>[number]) =>
   gate.state ?? (gate.exit_code === 0 ? 'passed' : 'failed');
 
-/** The line that starts a gate search of the project, ready to run. */
 const findGate = (projectId: string) =>
   `Find gate commands: pantheon command --json '${JSON.stringify(
     command(USER_PRINCIPAL_ID, 'project.baseline.start', { project_id: projectId }),
   )}'`;
 
-/** The line that lands the branch again, letting it change the files that protect the gate or drop tests. */
 const allowGateChange = (what: string, branch: string, message: string | undefined) =>
   `Land with ${what}: pantheon land ${quote(branch)}${
     message === undefined ? '' : ` --message=${quote(message)}`
   } --allow-gate-change`;
 
-/** Stops the queued or running landing of the branch at the root. */
 const cancel = async (daemon: Daemon, root: string, branch: string) => {
   const url = new URL('/v1/project.landing.find', daemon.url);
   url.searchParams.set('root', root);

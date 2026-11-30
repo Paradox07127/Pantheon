@@ -1,7 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-/** The second line of the launcher; a `pantheon` file without it is someone else's. */
 export const CLI_MARKER = '# Pantheon Desktop command line launcher';
 
 type CliInstall =
@@ -9,13 +8,11 @@ type CliInstall =
 
 const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 
-/** Whether the menu offers the launcher; an AppImage's resources move on every launch, so the launcher would break. */
 export const cliInstallOffered = (
   platform: NodeJS.Platform,
   env: Record<string, string | undefined>,
 ): boolean => platform !== 'win32' && !env.APPIMAGE;
 
-/** Writes ~/.local/bin/pantheon, which runs the packaged app's CLI with the node it bundles. */
 export function installCli(resources: string, home: string, PATH: string | undefined): CliInstall {
   const bin = path.join(home, '.local/bin');
   const file = path.join(bin, 'pantheon');

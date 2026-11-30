@@ -25,13 +25,11 @@ import {
 } from '../../data/transcript';
 import { t } from '../../i18n';
 
-/** The failed turn's error: the text of its code, else the runtime's own words. */
 export const turnErrorText = (s: WorkbenchSession): string | undefined =>
   s.last_turn?.error_code ? reasonText(s.last_turn.error_code) : s.last_turn?.error;
 
 const LOGIN_FIXES = new Set(['billing_channel_mismatch', 'account_check_timeout']);
 
-/** The runtime whose own login fixes the last failed turn; null when logging in would not. */
 export function turnLogin(s: WorkbenchSession): 'claude' | 'codex' | null {
   const code = s.last_turn?.state === 'failed' ? s.last_turn.error_code : undefined;
   if (code === undefined || !LOGIN_FIXES.has(code)) return null;
@@ -74,7 +72,6 @@ const PERMISSION_MODES: readonly {
   },
 ];
 
-/** The name of a permission mode on the runtime. */
 export const permissionModeLabel = (
   runtime: string,
   mode: WorkbenchSession['permission_mode'],
@@ -83,11 +80,9 @@ export const permissionModeLabel = (
   PERMISSION_MODES.find((m) => m.value === mode)?.label ??
   mode;
 
-/** The modes the runtime can switch between, in this order. */
 export const permissionModes = (runtime: string): typeof PERMISSION_MODES =>
   PERMISSION_MODES.filter((m) => runtimeTraits(runtime).modes.includes(m.value));
 
-/** The modes the model menu offers: the model's own, else the runtime's when the model lists none. */
 export const modelPermissionModes = (
   runtime: string,
   model: RuntimeModel | null,
@@ -96,10 +91,6 @@ export const modelPermissionModes = (
     ? model.permission_modes
     : permissionModes(runtime).map((m) => m.value);
 
-/**
- * The mode a new session on the runtime starts in: the preferred one when offered, else the first;
- * ask, the protocol's default, on a runtime without modes.
- */
 export function defaultPermissionMode(
   runtime: string,
   preferred?: WorkbenchSession['permission_mode'],
@@ -108,10 +99,6 @@ export function defaultPermissionMode(
   return modes.find((m) => m.value === preferred)?.value ?? modes[0]?.value ?? 'ask';
 }
 
-/**
- * The runtime a new session starts on: the preferred one when offered or none are known yet, else the table's first, else the first offered one.
- * Unavailable runtimes count as not offered unless every offered one is unavailable.
- */
 export function defaultRuntime(
   runtimes: readonly string[],
   preferred = KNOWN_RUNTIMES[0]!,
@@ -150,11 +137,9 @@ export const EFFORT_LABEL: Record<EffortLevel, string> = {
   },
 };
 
-/** The model marked default, else the first one; null for an empty list. */
 export const defaultModel = (models: readonly RuntimeModel[]): RuntimeModel | null =>
   models.find((m) => m.default) ?? models[0] ?? null;
 
-/** The preferred model by id or resolved id, else the default model. */
 export const defaultModelFor = (
   models: readonly RuntimeModel[],
   preferred: string | undefined,
@@ -162,14 +147,9 @@ export const defaultModelFor = (
   (preferred !== undefined && models.find((m) => m.id === preferred || m.resolved === preferred)) ||
   defaultModel(models);
 
-/** The label of the listed model an id or resolved id names, past the `default` row; else the id. */
 const listedName = (models: readonly RuntimeModel[], id: string): string =>
   models.find((m) => m.id !== 'default' && (m.id === id || m.resolved === id))?.label ?? id;
 
-/**
- * A model's name; the runtime's own default entry, whose id is `default`, in the interface
- * language with the model it resolves to.
- */
 export function modelLabel(model: RuntimeModel, models: readonly RuntimeModel[] = []): string {
   if (model.id !== 'default') return model.label;
   return model.resolved
@@ -180,18 +160,12 @@ export function modelLabel(model: RuntimeModel, models: readonly RuntimeModel[] 
     : t({ id: 'sessions.composer.defaultModel', defaultMessage: 'Default' });
 }
 
-/**
- * The model and effort a session on `model` and `effort` runs. A null or `default` model runs the
- * model the runtime reported, else the one the default row resolves to; "Default" only when neither
- * is known. A null effort runs the row's default effort.
- */
 export function runningModel(
   models: readonly RuntimeModel[],
   model: string | null,
   effort: EffortLevel | null,
   reported: string | null = null,
 ): { name: string; effort: EffortLevel | null } {
-  // A full model id names its own row before the default row that resolves to it.
   const row =
     model === null
       ? defaultModel(models)
@@ -211,7 +185,6 @@ export function runningModel(
   return { name, effort: effort ?? row?.default_effort ?? null };
 }
 
-/** `runtime, model, effort, backend` of the model menu, naming what a null model or effort runs. */
 export function modelText(
   runtime: string,
   models: readonly RuntimeModel[],
@@ -224,7 +197,6 @@ export function modelText(
   return listText(runtime, running.name, running.effort && EFFORT_LABEL[running.effort], backend);
 }
 
-/** The session.create input. */
 export function newSessionInput(input: {
   projectId: string;
   runtime: string;
@@ -250,24 +222,18 @@ export function newSessionInput(input: {
 export interface PendingPermission {
   id: string;
   tool: string;
-  /** The approval's revision as of its newest event. */
   revision: number;
-  /** The agent's request id, which names the request item of the transcript. */
   request?: string;
-  /** An AskUserQuestion request's questions, from the approval event payload. */
   questions?: ApprovalQuestion[];
-  /** The rule an allow for the session adds. */
   rule?: string;
 }
 
 const field = (payload: unknown, key: string): unknown =>
   payload && typeof payload === 'object' ? (payload as Record<string, unknown>)[key] : undefined;
 
-/** Whether an approval event belongs to the session. */
 export const isSessionApproval = (event: DaemonEvent, sessionId: string): boolean =>
   event.kind.startsWith('approval.') && field(event.payload, 'session_id') === sessionId;
 
-/** The session's permission requests whose newest approval event still leaves them pending. */
 export function pendingPermissions(
   events: readonly DaemonEvent[],
   sessionId: string,
@@ -299,7 +265,6 @@ export function pendingPermissions(
     });
 }
 
-/** The waiting requests whose request item is not in the transcript; the others show in place. */
 export function unplacedPermissions(
   pending: readonly PendingPermission[],
   transcript: Transcript,
@@ -329,25 +294,16 @@ type RetryReason = 'rate_limit' | 'overloaded' | 'network';
 
 export interface TurnStatus {
   kind: TurnStatusKind;
-  /** The running tool's title. */
   tool: string | null;
-  /** created_at the clock counts from; null shows no clock. */
   since: number | null;
-  /** The subagents of the turn that finished, and all it dispatched, while it waits for them. */
   agents?: { done: number; total: number };
-  /** The turn's own tool calls that finished, while it thinks, writes or runs a tool. */
   steps?: number;
-  /** The newest sentence of the reply being written. */
   line?: string;
-  /** The tool and target of the approval the turn waits for. */
   ask?: { tool: string; detail: string };
-  /** The API call the runtime tries again; at is when, in epoch ms, when it said. */
   retry?: { attempt: number; reason: RetryReason; at: number | null };
-  /** What started the compaction under way. */
   compacting?: 'auto' | 'manual';
 }
 
-/** The last sentence of the text's last line, which may still be growing. */
 function newestSentence(text: string): string {
   const line =
     text
@@ -358,10 +314,6 @@ function newestSentence(text: string): string {
   return (sentences.at(-1) ?? '').trim();
 }
 
-/**
- * What the status line under a turn says; `view` is null while the history loads, `waiting` names
- * what a request of the session waits for.
- */
 export function turnStatus(
   view: TurnView | null,
   waiting: 'approval' | 'question' | null,
@@ -389,7 +341,6 @@ export function turnStatus(
   }
   if (waiting) return status(waiting);
   if (state === 'queued') return status('queued');
-  // A retry or compaction holds until the turn's next output or event.
   const latest = view.items.findLast((item) => item.kind !== 'event' || !isQuietEvent(item.event));
   if (latest?.kind === 'event' && latest.event.kind === 'agent.turn.retrying') {
     const p = latest.event.payload as { attempt: number; retry_at?: number; reason: RetryReason };
@@ -462,14 +413,11 @@ const SPOKEN: Record<TurnStatusKind, string> = {
   ended: '',
 };
 
-/** The status kind for screen readers; it changes only when the kind does. */
 export const turnStatusSpoken = (status: TurnStatus): string => SPOKEN[status.kind];
 
-/** Whether the status line counts the seconds. */
 export const statusTicks = (kind: TurnStatusKind): boolean =>
   kind === 'thinking' || kind === 'writing' || kind === 'tool' || kind === 'agents';
 
-/** The status line at `now`; empty when there is none. */
 export function turnStatusText(status: TurnStatus, now: number): string {
   const label = turnStatusLabel(status);
   if (!label || status.since === null || !statusTicks(status.kind)) return label;
@@ -479,7 +427,6 @@ export function turnStatusText(status: TurnStatus, now: number): string {
   );
 }
 
-/** The status line without its clock. */
 export function turnStatusLabel(status: TurnStatus): string {
   return status.kind === 'tool'
     ? t(
@@ -529,7 +476,6 @@ export function turnStatusLabel(status: TurnStatus): string {
                   : SPOKEN[status.kind];
 }
 
-/** The turn's input as the thread shows it: without the tag Pantheon or the lead writes before it. */
 export const shownInput = (turn: Pick<SessionTurn, 'input' | 'origin'>): string =>
   turn.origin === 'lead'
     ? turn.input.replace(/^\[Lead\]\s*/, '')
@@ -537,17 +483,12 @@ export const shownInput = (turn: Pick<SessionTurn, 'input' | 'origin'>): string 
       ? turn.input.replace(/^\[Pantheon\]\s*/, '')
       : turn.input;
 
-/**
- * One match of a search in the thread: its turn, the text block holding it ('input', or the index of
- * a text item among the turn's items) and its place among that block's matches.
- */
 export interface FindMatch {
   turn: string;
   block: string;
   nth: number;
 }
 
-// A fenced block the thread draws as a chart in place of its source.
 const CHART_CODE = /\blanguage-(mermaid|vega-lite|kline)\b/;
 
 function elementText(node: ReactNode): string {
@@ -558,14 +499,9 @@ function elementText(node: ReactNode): string {
   return elementText(node.props.children);
 }
 
-/** Drawn texts by Markdown source, least recently read first. */
 const drawn = new Map<string, string>();
 const DRAWN_MAX = 300;
 
-/**
- * The text a reply's Markdown draws: parsed as `components/Markdown.tsx` parses it, less the
- * highlighting, which only splits the text.
- */
 function drawnText(markdown: string): string {
   let text = drawn.get(markdown);
   if (text === undefined) {
@@ -583,10 +519,6 @@ function drawnText(markdown: string): string {
   return text;
 }
 
-/**
- * Every match of `query`, case aside, in the user's messages and the agent's replies, in order; a
- * reply is searched in the text it draws, as the thread marks it.
- */
 export function findMatches(turns: readonly TurnView[], query: string): FindMatch[] {
   const needle = query.toLowerCase();
   if (!needle.trim()) return [];
@@ -611,26 +543,17 @@ export function findMatches(turns: readonly TurnView[], query: string): FindMatc
 export interface TimelineNode {
   id: string;
   kind: 'goal' | 'wait' | 'turn';
-  /** Epoch milliseconds. */
   at: number;
-  /** The one line the rail shows. */
   label: string;
-  /** What the node is, with its kind: the tooltip and the accessible name. */
   name: string;
-  /** The turn a click scrolls to; null scrolls to the request cards below the thread. */
   turn: string | null;
 }
 
-/**
- * The thread's milestones in time order: goal, key points and waiting requests. A goal points to
- * the turn running by then.
- */
 export function timelineNodes(input: {
   sessionId: string;
   turns: readonly { id: string; at: number | null; summary?: string }[];
   waits: readonly { id: string; at: number; turn: string | null; question: boolean }[];
   goal?: { text: string; at: string } | null;
-  /** The session's title, shown for the goal when it says something else than the goal. */
   title?: string;
 }): TimelineNode[] {
   const turnAt = (at: number) =>
@@ -694,20 +617,14 @@ export function timelineNodes(input: {
   return nodes.sort((a, b) => a.at - b.at);
 }
 
-/** Characters of the goal its tooltip shows. */
 const GOAL_SHOWN = 200;
 
-/** The text up to its first full stop, question or exclamation mark, or line break. */
 const firstSentence = (text: string) =>
   text
     .split(/[。！？\n]|[.!?](?=\s|$)/)
     .find((part) => part.trim())
     ?.trim() ?? text;
 
-/**
- * A transcript item's id. Text grows in place and never follows other text, so a text block is
- * named by the item before it.
- */
 export function itemId(owner: string, items: readonly TranscriptItem[], index: number): string {
   const item = items[index]!;
   if (item.kind === 'tool') return `tool:${item.id}`;
@@ -717,14 +634,12 @@ export function itemId(owner: string, items: readonly TranscriptItem[], index: n
   return `${item.kind}:${index === 0 ? owner : itemId(owner, items, index - 1)}`;
 }
 
-/** A tell_user call as the text it told the user, which reads as the agent's reply; any other item as it is. */
 export function toldItem(item: TranscriptItem): TranscriptItem {
   if (item.kind !== 'tool' || pantheonTool(item.name) !== 'tell_user') return item;
   const told = (item.input as { text?: unknown } | null)?.text;
   return typeof told === 'string' ? { kind: 'text', text: told } : item;
 }
 
-/** The ids of everything the thread shows: turns, their items, loose items and waiting cards. */
 export function threadIds(transcript: Transcript, pending: readonly PendingPermission[]): string[] {
   const own = (owner: string, items: readonly TranscriptItem[]) =>
     items.map((_, i) => itemId(owner, items, i));
@@ -739,15 +654,12 @@ export function threadIds(transcript: Transcript, pending: readonly PendingPermi
 }
 
 export interface Arrivals {
-  /** The ids at the first history load; null until it completes. */
   baseline: ReadonlySet<string> | null;
-  /** Ids seen since, in order of arrival. */
   fresh: ReadonlySet<string>;
 }
 
 export const NO_ARRIVALS: Arrivals = { baseline: null, fresh: new Set() };
 
-/** The arrivals after the thread shows `ids`; null while the history loads. Unchanged is the same object. */
 export function arrivals(before: Arrivals, ids: readonly string[] | null): Arrivals {
   if (!ids) return before;
   if (!before.baseline) return { baseline: new Set(ids), fresh: before.fresh };
@@ -756,11 +668,9 @@ export function arrivals(before: Arrivals, ids: readonly string[] | null): Arriv
   return added.length ? { baseline, fresh: new Set([...fresh, ...added]) } : before;
 }
 
-/** A running session takes a message into its current turn; any other state starts a turn. */
 export const messageCommand = (state: string | undefined): 'session.steer' | 'session.send' =>
   state === 'running' ? 'session.steer' : 'session.send';
 
-/** Whether session.send or session.steer, whichever the session's state takes, can go to it now. */
 export const canMessage = (session: Session): boolean =>
   composeState(session)[messageCommand(session.state) === 'session.steer' ? 'steer' : 'send']
     .enabled;

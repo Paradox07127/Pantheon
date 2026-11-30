@@ -5,16 +5,11 @@ import { runCommand } from './commands';
 import { failureText, reasonText } from './needs-you';
 import { readQuery } from './workbench-sessions';
 
-/** The settings a save sends: some delivery rules, and null quiet hours to clear them. */
 export type AppSettingsPatch = Partial<Omit<AppSettings, 'attention_delivery' | 'quiet_hours'>> & {
   attention_delivery?: Partial<AppSettings['attention_delivery']>;
   quiet_hours?: AppSettings['quiet_hours'] | null;
 };
 
-/**
- * The user's settings across projects, read again after a change from any window, a resync or a
- * failed save, and a write that sends only the fields given.
- */
 export function useAppSettings() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +42,6 @@ export function useAppSettings() {
     sending.current = false;
     setSaving(false);
     setError(result.ok ? null : failureText(result.error));
-    // The daemon merges the delivery rules kind by kind, and null clears the quiet hours.
     const { attention_delivery, quiet_hours, ...rest } = patch;
     if (result.ok)
       setSettings(

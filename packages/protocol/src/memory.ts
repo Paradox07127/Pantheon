@@ -33,7 +33,6 @@ const memoryFilterShape = {
     .describe('Words or a phrase to search for, at most 200 characters.'),
 };
 const ignored = z.unknown().optional().describe('Ignored; an older client may still send it.');
-/** Task and plan filters an older client may still send; accepted and dropped. */
 const retiredQueryFilters = {
   task_id: ignored,
   lead_session_id: ignored,
@@ -41,7 +40,6 @@ const retiredQueryFilters = {
   origin: ignored,
   milestone_id: ignored,
 };
-// Dropped before the handler sees them: the next-page cursor hashes the parsed input.
 const dropRetired = <T extends Record<string, unknown>>({
   task_id: _t,
   lead_session_id: _l,
@@ -66,9 +64,7 @@ export const memoryGraphSchema = z
     memory_id: id.optional(),
     ...memoryFilterShape,
     ...retiredQueryFilters,
-    /** The memory and source kinds to draw, applied before the node cap. */
     kind: z.union([graphKind, z.array(graphKind)]).optional(),
-    /** A memory that stays in the graph ahead of the cap when it passes the filters. */
     keep: id.optional(),
     depth: z.coerce.number().int().min(1).max(2).default(1),
     max_nodes: z.coerce.number().int().min(1).max(200).optional(),
@@ -81,7 +77,6 @@ export const memoryGraphSchema = z
     max_nodes: input.max_nodes ?? (input.memory_id ? 40 : 80),
   }));
 export const memoryInputSchemas = {
-  // The session tools omit bound fields from a command schema, which a refinement forbids.
   'memory.related': z.strictObject({
     project_id: id,
     memory_id: id.describe('The id of the current entry to start from.'),

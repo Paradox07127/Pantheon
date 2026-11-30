@@ -9,55 +9,39 @@ import { DiffCounts } from './DiffCounts';
 import './toast.css';
 import './notice-card.css';
 
-/** The app's one toast queue; `Toasts` shows it. */
 export const toastManager = Toast.createToastManager();
 
-/** A result of what the user did, a failure, or something only the user can settle. */
 type ToastKind = 'result' | 'failure' | 'needs';
 
-// Zero keeps the toast until it is handled.
 const TIMEOUTS: Record<ToastKind, number> = { result: 5000, failure: 10_000, needs: 0 };
 
 interface ToastOptions {
   title: string;
-  /** One button, such as undo; pressing it also closes the toast. */
   action?: { label: string; run: () => void };
   kind?: ToastKind;
-  /** Runs once the toast is gone, however it went. */
   onClose?: () => void;
 }
 
-/** A button on a notice card; pressing it also closes the card. */
 interface NoticeAction {
   label: string;
   run: () => void;
-  /** The step the card asks for, drawn in ink. */
   primary?: boolean;
 }
 
 interface NoticeCardOptions {
-  /** Names the card for `closeNotice`; a card shown again under the same id replaces it. */
   id?: string;
-  /** In bold: the session's name, or a heading for several sessions. */
   heading: string;
-  /** What happened, after the heading, such as "waiting for approval". */
   event?: string;
-  /** A command, drawn as code. */
   command?: string;
-  /** One line of text, such as the question asked or how many checks failed. */
   summary?: string;
   actions?: NoticeAction[];
-  /** Where the card leads: an open button on a card that needs the user, the whole card on a result. */
   open?: () => void;
 }
 
-/** Something only the user can settle; it stays until the user acts or the caller closes it. */
 export interface NeedsNoticeOptions extends NoticeCardOptions {
-  /** When the wait began, in milliseconds since the epoch. */
   since?: number;
 }
 
-/** How a turn, a review or a merge came out; a failure stays twice as long. */
 export interface ResultNoticeOptions extends NoticeCardOptions {
   tone: 'done' | 'review' | 'failed';
   diff?: { additions: number; deletions: number };
@@ -68,14 +52,11 @@ type NoticeCard =
 
 type ToastItem = Toast.Root.ToastObject<{ count: number; card?: NoticeCard }>;
 
-// The newest toast without an action, which the same notice coming again joins.
 let last: { key: string; id: string; count: number } | null = null;
 
-/** Shows a short notice, held while the pointer or focus is on it. */
 export function toast({ title, action, kind = 'result', onClose }: ToastOptions): string {
   const key = `${kind}:${title}`;
   const count = !action && last?.key === key ? last.count + 1 : 1;
-  // The button stays pressable while the toast fades out.
   let ran = false;
   const id: string = toastManager.add({
     ...(count > 1 ? { id: last!.id } : {}),
@@ -106,7 +87,6 @@ export function toast({ title, action, kind = 'result', onClose }: ToastOptions)
   return id;
 }
 
-/** Turns a toast's action off while `held`, such as an undo while another write runs. */
 export function holdToastAction(id: string, held: boolean): void {
   toastManager.update(id, (shown) => ({ actionProps: { ...shown.actionProps, disabled: held } }));
 }
@@ -122,17 +102,14 @@ function addCard(card: NoticeCard, kind: ToastKind): string {
   });
 }
 
-/** Shows a card that needs the user and returns its id. */
 export function noticeNeeds(options: NeedsNoticeOptions): string {
   return addCard({ tier: 'needs', ...options }, 'needs');
 }
 
-/** Shows a result card and returns its id. */
 export function noticeResult(options: ResultNoticeOptions): string {
   return addCard({ tier: 'result', ...options }, options.tone === 'failed' ? 'failure' : 'result');
 }
 
-/** Takes a card away, as when the user settled it somewhere else. */
 export function closeNotice(id: string): void {
   toastManager.close(id);
 }
@@ -160,10 +137,8 @@ const closeButton = () => (
   </Toast.Close>
 );
 
-// A plain function rather than a component, so the card's parts render with the list.
 function noticeCard(item: ToastItem, card: NoticeCard, life: ReactNode) {
   const closing = (go: () => void) => () => {
-    // The card stays pressable while it fades out.
     if (item.transitionStatus === 'ending') return;
     toastManager.close(item.id);
     go();
@@ -262,7 +237,6 @@ function noticeCard(item: ToastItem, card: NoticeCard, life: ReactNode) {
   );
 }
 
-/** The toasts, newest first, after a button for the older ones waiting behind the shown three. */
 export function ToastItems({ toasts }: { toasts: ToastItem[] }) {
   const waiting = toasts.filter((item) => item.limited && item.transitionStatus !== 'ending');
   return (
@@ -322,7 +296,6 @@ function ToastList() {
   return <ToastItems toasts={Toast.useToastManager().toasts as ToastItem[]} />;
 }
 
-/** Sets `--toast-reserve` to the stack's height, which the surfaces under it leave free at their end. */
 function reserve(viewport: HTMLDivElement | null) {
   if (!viewport) return;
   const root = document.documentElement.style;
@@ -336,7 +309,6 @@ function reserve(viewport: HTMLDivElement | null) {
   };
 }
 
-/** The toast stack in the window's corner, at most three deep. */
 export function Toasts() {
   return (
     <Toast.Provider toastManager={toastManager} limit={3} timeout={TIMEOUTS.result}>

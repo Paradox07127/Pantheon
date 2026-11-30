@@ -4,7 +4,6 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* The number of lines comes inline from `lines`. */
 .clip-n {
   display: -webkit-box;
   min-width: 0;

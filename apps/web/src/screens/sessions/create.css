@@ -1,5 +1,3 @@
-/* The new-session composer: the message box, then the sessions in progress under it */
-
 .cr-box {
   display: flex;
   flex: none;
@@ -17,9 +15,7 @@
   color: var(--tx);
   outline: none;
 }
-/* A new session: the composer in the page, under the empty state of a project without sessions. */
 .ss-home {
-  /* Its own stack, so the glyph temple at z-index -1 sits above its background and under its content. */
   position: relative;
   isolation: isolate;
   display: flex;
@@ -30,7 +26,6 @@
   padding: var(--sp-6);
   overflow-y: auto;
 }
-/* Less room above than below puts the composer at about 40% of the height. */
 .ss-home::before,
 .ss-home::after {
   content: '';
@@ -39,7 +34,6 @@
 .ss-home::after {
   flex-grow: 3;
 }
-/* The question above the composer */
 .cr-hero {
   flex: none;
   display: flex;
@@ -65,7 +59,6 @@
   text-align: center;
   text-wrap: balance;
 }
-/* A short window keeps its height for the composer. */
 @media (max-height: 599px) {
   .ss-home {
     gap: var(--sp-4);
@@ -80,7 +73,6 @@
 .cr-dlg .btn[aria-disabled='true'] {
   opacity: 0.4;
 }
-/* The add and model buttons carry their key hints on their corners, as icon buttons do. */
 .cp-add:has(> .hk),
 .cp-mdl:has(> .hk) {
   position: relative;
@@ -93,8 +85,6 @@
   z-index: 1;
   line-height: 16px;
 }
-
-/* The message: task card, attachments, text, then the row of add, where it starts, model and start */
 
 .cr-in {
   position: relative;
@@ -151,8 +141,6 @@
   white-space: nowrap;
 }
 
-/* A referenced session: runtime with its state, title, state, diff size and remove */
-
 .cr-av {
   position: relative;
   flex: none;
@@ -193,8 +181,6 @@
   height: 22px;
 }
 
-/* Sessions in progress, offered under the box while the message is empty */
-
 .cr-sug {
   display: flex;
   flex-direction: column;
@@ -205,7 +191,6 @@
   display: flex;
   flex-direction: column;
 }
-/* GitHub not connected, and the way to connect it */
 .cr-sgx {
   display: flex;
   align-items: center;
@@ -267,7 +252,6 @@
   text-align: left;
   transition: color var(--dur-1) var(--ease-std);
 }
-/* The row's key hint takes the place of its time while ⌘ is held. */
 .cr-sgm > .hk {
   position: absolute;
   top: 6px;
@@ -345,8 +329,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Where the session starts: a chip in the message row, opening the project, folder and start point */
-
 .cr-wp {
   display: inline-flex;
   align-items: center;
@@ -374,7 +356,6 @@
 .cr-wp .cr-dn {
   color: var(--mu);
 }
-/* A narrow row cuts the start point's name before the project's. */
 .cr-wpn {
   flex-shrink: 0;
   max-width: 14em;
@@ -452,7 +433,6 @@
   z-index: 1;
   line-height: 16px;
 }
-/* The start menu: the checkout, the branches, then the referenced sessions */
 
 .cr-stm {
   max-width: 400px;
@@ -535,8 +515,6 @@
   color: var(--mu);
 }
 
-/* A main agent's resident part under the message: the switch, the instructions and the routines */
-
 .cr-res {
   display: flex;
   flex-direction: column;
@@ -555,7 +533,6 @@
   gap: var(--sp-2);
   min-width: 0;
 }
-/* The instructions grow with their text instead of keeping the one-line control height. */
 .cr-res-ins > textarea {
   height: auto;
 }

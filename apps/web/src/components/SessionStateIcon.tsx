@@ -5,7 +5,6 @@ import { reasonText } from '../data/needs-you';
 import { t } from '../i18n';
 import './state-icon.css';
 
-// Pieces drawn on a 14 × 14 grid with currentColor; strokes come from the <svg>.
 const shield = <path d="M7 1.5 12 3.5V7c0 3-2.2 4.8-5 5.75C4.2 11.8 2 10 2 7V3.5Z" />;
 const ring = <circle cx="7" cy="7" r="5" />;
 const diamond = <path d="M7 1.5 12.5 7 7 12.5 1.5 7Z" />;
@@ -18,7 +17,6 @@ const mergePath = (
 const stopSquare = (
   <rect x="5" y="5" width="4" height="4" rx=".5" fill="currentColor" stroke="none" />
 );
-// A spinning arc around (cx, cy); pathLength makes the dash pattern independent of the radius.
 const arc = (cx: number, cy: number, r: number) => (
   <circle className="si-spin" cx={cx} cy={cy} r={r} pathLength={4} strokeDasharray="3 1" />
 );
@@ -222,7 +220,6 @@ function Svg({ glyph, place }: { glyph: Glyph; place?: string }) {
   );
 }
 
-/** One state glyph by name; the board draws its tasks with these. */
 export function StateGlyph({
   name,
   place,
@@ -230,13 +227,11 @@ export function StateGlyph({
 }: {
   name: GlyphName;
   place?: string;
-  /** A colour token to draw it in instead of the state's own. */
   tone?: string;
 }) {
   return <Svg glyph={tone ? { ...GLYPHS[name], tone } : GLYPHS[name]} place={place} />;
 }
 
-/** The name of the glyph SessionStateIcon draws for the session. */
 export function sessionGlyphName(session: WorkbenchSession): GlyphName {
   if (session.stopping) return 'stopping';
   if (session.reconciling) return 'reconciling';
@@ -246,7 +241,6 @@ export function sessionGlyphName(session: WorkbenchSession): GlyphName {
 
 const SETTLED: readonly GlyphName[] = ['done', 'failed', 'merged'];
 
-/** The one state a listed session shows, by priority stopping > reconciling > state. */
 export function SessionStateIcon({
   session,
   place,
@@ -254,7 +248,6 @@ export function SessionStateIcon({
 }: {
   session: WorkbenchSession;
   place: 'list' | 'header' | 'card';
-  /** In the list, a finished state the user has seen is drawn in the idle tone. */
   seen?: boolean;
 }) {
   const name = sessionGlyphName(session);
@@ -263,15 +256,12 @@ export function SessionStateIcon({
   return <StateGlyph name={name} place={place} />;
 }
 
-/** The name of the state SessionStateIcon draws. */
 export const sessionStateLabel = (session: WorkbenchSession): string =>
   GLYPHS[sessionGlyphName(session)].label;
 
-/** The colour token SessionStateIcon draws the state in. */
 export const sessionStateTone = (session: WorkbenchSession): string =>
   GLYPHS[sessionGlyphName(session)].tone;
 
-/** A recoverable turn result beside the lifecycle; it never changes whether input is accepted. */
 export function lastTurnLabel(session: WorkbenchSession): string | null {
   if (session.stopping || session.reconciling || !['idle', 'ready'].includes(session.state))
     return null;
@@ -285,7 +275,6 @@ export function lastTurnLabel(session: WorkbenchSession): string | null {
   return null;
 }
 
-/** Why the last turn failed, and whether the main agent or the user has it; also when the session failed. */
 export function lastTurnFailure(session: WorkbenchSession): string | null {
   const turn = session.last_turn;
   if (
@@ -296,7 +285,6 @@ export function lastTurnFailure(session: WorkbenchSession): string | null {
   )
     return null;
   const reason = turn.error_code ? reasonText(turn.error_code) : turn.error?.split('\n')[0];
-  // The same words a plan item's failure uses.
   const handler =
     session.spawned_by && turn.told_main_agent
       ? t({ id: 'project.plan.mainAgentKnows', defaultMessage: 'Main agent knows' })
@@ -318,7 +306,6 @@ export function lastTurnFailure(session: WorkbenchSession): string | null {
       );
 }
 
-/** The one recap text a session row, header or board card shows: what it needs while it waits. */
 export function recapLine(recap: SessionRecap | undefined, waiting: boolean): string | null {
   if (!recap) return null;
   return (waiting && recap.needs_you) || recap.headline;
@@ -430,7 +417,6 @@ const GATES: Record<GateState | 'none', Glyph> = {
   },
 };
 
-/** The session's newest gate run, beside its state glyph, or a gate state given alone; nothing without either. */
 export function GateMark({
   gate,
   state,
@@ -457,13 +443,11 @@ const MERGE_BLOCKED: Glyph = {
   ),
 };
 
-/** A merge that cannot go ahead, beside the gate mark; nothing otherwise. */
 export function MergeBlockedMark({ merge }: { merge: WorkbenchSession['merge'] }) {
   if (merge?.state !== 'blocked') return null;
   return <MergeBlockedGlyph />;
 }
 
-/** The blocked-merge glyph on its own, where a list names the blocked merge in words. */
 export function MergeBlockedGlyph() {
   return <Svg glyph={MERGE_BLOCKED} />;
 }

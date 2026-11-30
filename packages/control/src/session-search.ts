@@ -11,8 +11,6 @@ type Document = {
   speaker: 'user' | 'agent' | null;
   body: string;
   at: number;
-  /** Message order within a session at equal `at`: the turn's rowid for user input, the
-   * sequence of the reply's first delta for an agent reply; 0 for titles and branches. */
   position: number;
 };
 type IndexedEvent = {
@@ -22,38 +20,25 @@ type IndexedEvent = {
   sequence: number;
   payload: string;
 };
-/** What a session's documents were built from, so the next update reads only newer events. */
 type IndexState = {
-  /** Largest event sequence when the session was indexed. */
   sequence: number;
-  /** Event retention horizon then; pruning changes it and forces a rebuild. */
   horizon: number;
-  /** Latest event time over the session and its turns. */
   activity: number;
-  /** Number of turns then and a hash of their rowids and ids in rowid order. */
   turns: number;
   fingerprint: string;
-  /** JSON array of turn ids that deltas named without the turn belonging to the session. */
   orphans: string;
 };
 
-/** Match count up to which a search sorts its matches instead of walking display order. */
 const sortedMatches = 1000;
 
-/** A derived index; source changes and the pending queue commit in the same SQLite transaction. */
 export class SessionSearch {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> = Promise.resolve();
   private closed = false;
   private failure: unknown;
   private initialized = false;
-  /** Session id to the ms time it was last indexed; entries older than the gap are dropped. */
   private readonly indexedAt = new Map<string, number>();
 
-  /**
-   * @param reindexGapMs ms a session waits after indexing before it is indexed again. Indexing
-   * reads all of the session's turns, and a streaming reply queues its session on every delta.
-   */
   constructor(
     private readonly store: Pick<Store, 'db' | 'transaction'>,
     private readonly reindexGapMs = 2000,
@@ -66,7 +51,6 @@ export class SessionSearch {
         pairs TEXT NOT NULL, at INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0
       ) STRICT;
     `);
-    // An index written before positions existed keeps serving until each session is rebuilt.
     if (
       !(db.prepare('PRAGMA table_info(session_search_documents)').all() as { name: string }[]).some(
         (column) => column.name === 'position',
@@ -134,7 +118,6 @@ export class SessionSearch {
   private schedule(delay = 10): void {
     this.timer = setTimeout(() => {
       this.running = this.update().catch((error: unknown) => {
-        // Startup continues; a query reports the indexing failure to the caller.
         this.failure = error;
       });
     }, delay);
@@ -180,10 +163,7 @@ export class SessionSearch {
             ['symbolic-ref', '--quiet', '--short', 'HEAD'],
             undefined,
             true,
-          ).then((result) =>
-            // Detached HEAD and removed worktrees have no searchable branch.
-            result.exit_code === 0 ? result.stdout.toString().trim() : '',
-          );
+          ).then((result) => (result.exit_code === 0 ? result.stdout.toString().trim() : ''));
         if (this.closed) return;
         this.store.transaction(() => {
           const current = db.prepare('SELECT data FROM sessions WHERE id=?').get(session.id) as
@@ -216,8 +196,6 @@ export class SessionSearch {
             .get(session.id) as IndexState | undefined;
           const orphans = new Set(saved ? (JSON.parse(saved.orphans) as string[]) : []);
           const earlier = db.prepare('SELECT 1 FROM events WHERE aggregate_id=? AND sequence<=?');
-          // Appending new events and turns is exact only while every event the saved documents
-          // were built from still exists and no new turn already has older events.
           const incremental =
             saved !== undefined &&
             saved.horizon === horizon &&
@@ -305,7 +283,6 @@ export class SessionSearch {
             },
             ...turns.map(({ position, turn }, index): Document => {
               const indexed = previous.get(`message:user:${turn.id}`);
-              // A known turn without a document has its queue time only in older events.
               const at =
                 times.get(turn.id) ??
                 indexed?.at ??
@@ -340,7 +317,6 @@ export class SessionSearch {
             if (!document.body) continue;
             const folded = document.body.toLowerCase();
             const characters = [...folded];
-            // Padding lets the trigram tokenizer index a two-character substring.
             const pairs = [...new Set(characters.slice(1).map((c, i) => `^${characters[i]}${c}$`))];
             insert.run(
               session.id,
@@ -394,8 +370,6 @@ export class SessionSearch {
         .prepare('SELECT rowid FROM session_search_fts WHERE session_search_fts MATCH ? LIMIT ?')
         .all(match, sortedMatches + 1) as { rowid: number }[]
     ).map((row) => row.rowid);
-    // Few matches are sorted directly; for more, walk display order and stop before loading
-    // text beyond the result limit, since the walk visits every document until hits fill it.
     const candidates = (
       matches.length <= sortedMatches
         ? db

@@ -183,8 +183,6 @@ export const migrations: readonly Migration[] = [
     },
   },
   {
-    // A template's role prompt lives in code; instructions now hold only the user's own, which only
-    // a custom agent had. No profile chooses the app_debug group any more.
     version: 6,
     up(db) {
       type Fields = { template?: string; instructions?: string; tools?: string[] };
@@ -260,7 +258,6 @@ export const migrations: readonly Migration[] = [
     },
   },
   {
-    // A query uses an expression index only when it writes the expression the same way.
     version: 11,
     up(db) {
       db.exec(`
@@ -313,7 +310,6 @@ export const migrations: readonly Migration[] = [
     },
   },
   {
-    // A finding's outcome splits into fixed, intentional, not_worth_it and wrong.
     version: 17,
     up(db) {
       const outcomes: Record<string, string> = { adopted: 'fixed', dismissed: 'wrong' };
@@ -338,7 +334,6 @@ export const migrations: readonly Migration[] = [
     },
   },
   {
-    // setting_proposals keeps the rows of an earlier proposal shape.
     version: 18,
     up(db) {
       db.exec(`
@@ -348,7 +343,6 @@ export const migrations: readonly Migration[] = [
     },
   },
   {
-    // The id is the project id, so the table needs no project index.
     version: 19,
     up(db) {
       db.exec(
@@ -433,9 +427,6 @@ function integrityCheck(db: DatabaseSync): void {
 
 export class Store {
   readonly db: DatabaseSync;
-  // Parsed rows of each listed table, shared by every list() caller and so frozen. A write through
-  // this Store drops its table; a rollback, another connection's commit or a write made on db
-  // directly (total_changes differs from the count after the last write here) drops them all.
   private readonly lists = new Map<Table, readonly Entity[]>();
   private listed = { version: -1, changes: -1 };
   private readonly statements = new Map<string, StatementSync>();
@@ -506,8 +497,6 @@ export class Store {
             saved = path.join(directory, `control-v${version}-${timestamp++}.sqlite`);
           } while (existsSync(saved));
           closeSync(openSync(saved, 'wx', 0o600));
-          // VACUUM INTO cannot run inside this connection's transaction; the write lock it holds
-          // keeps a second connection's online snapshot, including committed WAL pages, current.
           const reader = new DatabaseSync(file, { readOnly: true });
           try {
             reader.prepare('VACUUM INTO ?').run(saved);
@@ -587,7 +576,6 @@ export class Store {
       try {
         this.db.close();
       } catch {}
-      // A read-only WAL connection can create empty sidecars while inspecting the schema.
       if (!writable)
         for (const suffix of absentSidecars)
           if (existsSync(file + suffix)) unlinkSync(file + suffix);
@@ -607,7 +595,6 @@ export class Store {
       throw error;
     }
   }
-  /** sql prepared once on this connection; shared, so not for a read iterated while it runs again. */
   statement(sql: string): StatementSync {
     let statement = this.statements.get(sql);
     if (!statement) {
@@ -619,7 +606,6 @@ export class Store {
   private changes(): number {
     return Number(this.statement('SELECT total_changes() AS n').get()!.n);
   }
-  /** Runs a write of this Store, which changes only table among the listed tables. */
   private write<R>(table: Table | undefined, run: () => R): R {
     const synced = this.changes() === this.listed.changes;
     const result = run();
@@ -637,7 +623,6 @@ export class Store {
     if (!value) throw new DomainError('not_found', `${table}/${key}`);
     return value;
   }
-  /** Every row of the table in insertion order; the rows are frozen, the array is the caller's. */
   list<T extends Entity>(table: Table): T[] {
     const version = Number(this.statement('PRAGMA data_version').get()!.data_version);
     const changes = this.changes();
@@ -685,7 +670,6 @@ export class Store {
     if (Number(result.changes) !== 1)
       throw new DomainError('revision_conflict', `Stale ${table}/${key}`);
   }
-  // Visual revisions count redraws; board metadata and session detachment keep that revision.
   saveVisual(value: Visual): Visual {
     this.write('visuals', () =>
       this.statement('UPDATE visuals SET revision=?,data=? WHERE id=?').run(
@@ -754,7 +738,6 @@ export class Store {
     );
     return { ...event, sequence: Number(result.lastInsertRowid) };
   }
-  /** session_id keeps the session's own events, its turns' events and its approval events. */
   events(
     after = 0,
     project_id?: string,
@@ -779,14 +762,12 @@ export class Store {
     ) as unknown as (Omit<Event, 'payload'> & { payload: string })[];
     return rows.map((r) => ({ ...r, payload: JSON.parse(r.payload) }));
   }
-  /** The project's events of these kinds in order, read through the project and kind index. */
   kindEvents(project_id: string, kinds: string[]): Event[] {
     const rows = this.statement(
       `SELECT * FROM events INDEXED BY events_project_kind WHERE project_id=? AND kind IN (${kinds.map(() => '?').join(',')}) ORDER BY sequence`,
     ).all(project_id, ...kinds) as unknown as (Omit<Event, 'payload'> & { payload: string })[];
     return rows.map((r) => ({ ...r, payload: JSON.parse(r.payload) }));
   }
-  /** kindEvents from `since` on, read through the project, kind and time index. */
   kindEventsSince(project_id: string, kinds: string[], since: number): Event[] {
     const rows = this.statement(
       `SELECT * FROM events INDEXED BY events_diagnostic_window WHERE project_id=? AND kind IN (${kinds.map(() => '?').join(',')}) AND created_at>=? ORDER BY sequence`,
@@ -795,7 +776,6 @@ export class Store {
     })[];
     return rows.map((r) => ({ ...r, payload: JSON.parse(r.payload) }));
   }
-  /** Bounded diagnostic reads, indexed by project, event kind and time. */
   windowEvents(
     projectId: string,
     kinds: readonly string[],
@@ -850,7 +830,6 @@ export class Store {
       .reverse()
       .map((row) => ({ ...row, payload: JSON.parse(row.payload) }));
   }
-  /** Times of the aggregate's first and last event, read through the aggregate index; null without events. */
   eventSpan(aggregate_id: string): { first: number; last: number } | null {
     const row = this.statement(
       'SELECT min(created_at) AS first, max(created_at) AS last FROM events WHERE aggregate_id=?',

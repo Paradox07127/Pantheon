@@ -9,7 +9,6 @@ import { useShell } from '../../store';
 import { kindIcon, kindText } from '../memory/memory-kind';
 import './memory-used.css';
 
-/** Opens the memory entries, with `memoryId` selected when given. */
 export function openMemory(memoryId: string | null) {
   const shell = useShell.getState();
   shell.setMemoryTab('entries');
@@ -17,9 +16,7 @@ export function openMemory(memoryId: string | null) {
   shell.setScreen('memory');
 }
 
-/** The memory entries one finished turn was given, folded to their count; read once first opened. */
 export function MemoryUsed(props: { sessionId: string; turnId: string; count: number }) {
-  // Kept once opened, so the list stays while the panel closes.
   const [opened, setOpened] = useState(false);
   const items = useMemoryTurn(props.sessionId, opened ? props.turnId : null).data?.items ?? [];
   return (
@@ -71,7 +68,6 @@ export function MemoryUsed(props: { sessionId: string; turnId: string; count: nu
   );
 }
 
-/** Whether the session has the project's current memory; nothing for a project without memory. */
 export function MemoryDelivery(props: { projectId: string; sessionId: string }) {
   const directory = useMemoryQuery<MemoryDirectory>('memory.read', props.projectId, {
     limit: 1,

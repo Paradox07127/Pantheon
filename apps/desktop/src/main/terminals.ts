@@ -26,9 +26,7 @@ export function scanTerminals(roots: string[]): Terminal[] {
       try {
         if (statSync(bundle, { throwIfNoEntry: false })?.isDirectory())
           return [{ id, name: id, path: bundle }];
-      } catch {
-        // An unreadable bundle (EACCES, ELOOP) is not installed in this root.
-      }
+      } catch {}
     }
     return [];
   });
@@ -51,14 +49,12 @@ export function openWithTerminal(
   return open(terminal?.path ?? 'Terminal');
 }
 
-/** Terminals found on PATH on Linux, in default order, with the arguments that open a folder. */
 const LINUX_TERMINALS: [id: string, command: string, directory: (dir: string) => string[]][] = [
   ['GNOME Terminal', 'gnome-terminal', (dir) => [`--working-directory=${dir}`]],
   ['Konsole', 'konsole', (dir) => ['--workdir', dir]],
   ['kitty', 'kitty', (dir) => ['--directory', dir]],
   ['Alacritty', 'alacritty', (dir) => ['--working-directory', dir]],
   ['WezTerm', 'wezterm', (dir) => ['start', '--cwd', dir]],
-  // It takes no working directory, so a shell changes into it.
   [
     'x-terminal-emulator',
     'x-terminal-emulator',
@@ -75,22 +71,18 @@ export function commandTerminals(platform: 'win32' | 'linux', lookup: Lookup): T
   });
 }
 
-/** Runs wsl.exe with wslArgs in Windows Terminal, or in a console cmd.exe starts when there is none. */
 const windowsLaunch = (terminal: Terminal | undefined, wslArgs: string[]): Launch =>
   terminal
     ? {
         command: terminal.path,
-        // wt.exe splits commands at any unescaped ';', even inside one argument.
         args: ['-w', 'new', 'wsl.exe', ...wslArgs.map((arg) => arg.replaceAll(';', '\\;'))],
       }
     : {
         command: 'cmd.exe',
-        // start and its empty title stay unquoted, or cmd.exe does not see its built-in command.
         args: ['/d', '/v:off', '/s', '/c', `"start "" ${cmdQuoted(['wsl.exe', ...wslArgs])}"`],
         verbatim: true,
       };
 
-/** Opens dir, a Linux path in distro on Windows; null when Linux has no known terminal. */
 export function terminalCommand(
   platform: 'win32' | 'linux',
   terminal: Terminal | undefined,
@@ -135,7 +127,6 @@ export function chooseTerminal(
   return { ok: true, value: null };
 }
 
-/** The login each runtime runs; the renderer names only the runtime. */
 const LOGINS: Record<'claude' | 'codex', string> = { claude: 'auth login', codex: 'login' };
 
 export const terminalUnavailable = {
@@ -143,7 +134,6 @@ export const terminalUnavailable = {
   message: 'No known terminal is on PATH',
 };
 
-/** Runs the runtime's login in an interactive login shell; null when Linux has no known terminal. */
 export function loginCommand(
   platform: 'win32' | 'linux',
   terminal: Terminal | undefined,
@@ -158,7 +148,6 @@ export function loginCommand(
   return { command: terminal.path, args: [run, 'bash', '-lic', login] };
 }
 
-/** Opens the runtime's login in the selected terminal on Windows and Linux. */
 export async function commandRuntimeLogin(
   runtime: unknown,
   platform: 'win32' | 'linux',
@@ -183,11 +172,9 @@ export async function commandRuntimeLogin(
   return opened.ok ? { ok: true, value: undefined } : opened;
 }
 
-/** A shell script that runs binary, single-quoted, with args. */
 export const loginScript = (binary: string, args: string): string =>
   `exec '${binary.replaceAll("'", "'\\''")}' ${args}\n`;
 
-/** Writes the runtime's login script into directory and opens it in the selected terminal. */
 export async function runtimeLogin(
   runtime: unknown,
   directory: string,
@@ -203,7 +190,6 @@ export async function runtimeLogin(
   const script = path.join(directory, `${runtime}-login.command`);
   try {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
-    // The runtime status names no binary, so the login shell's PATH finds it.
     writeFileSync(script, loginScript(runtime, LOGINS[runtime]));
     chmodSync(script, 0o700);
   } catch (error) {

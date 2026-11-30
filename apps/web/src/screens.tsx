@@ -1,7 +1,6 @@
 import { t } from './i18n';
 import type { Screen } from './store';
 
-// Getters, so each name is read in the language loaded by then; the settings are a dialog.
 export const SCREEN_NAMES: Record<Screen | 'settings', string> = {
   get sessions() {
     return t({ id: 'app.screenName.sessions', defaultMessage: 'Sessions' });

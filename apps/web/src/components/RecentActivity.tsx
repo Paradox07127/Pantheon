@@ -15,7 +15,6 @@ import './recent-activity.css';
 const NO_SESSIONS: readonly WorkbenchSession[] = [];
 const NO_TURNS: readonly SessionTurn[] = [];
 
-// Merges are drawn with the session list's own glyphs, the rest with lucide icons; labels are getters.
 const KINDS: Record<ActivityKind, { icon: LucideIcon | ReactElement; label: string }> = {
   completed: {
     icon: CircleCheck,
@@ -51,11 +50,9 @@ const KINDS: Record<ActivityKind, { icon: LucideIcon | ReactElement; label: stri
 
 interface RecentActivityProps {
   projectId: string | null;
-  /** null while the session list is not read. */
   sessions: readonly WorkbenchSession[] | null;
 }
 
-/** What happened in the project's sessions lately, newest first; a row opens its session. */
 export function RecentActivity({
   projectId,
   sessions,
@@ -63,7 +60,6 @@ export function RecentActivity({
 }: RecentActivityProps & { onOpen: (sessionId: string) => void }) {
   const live = useBoard((s) => s.events);
   const turns = useBoard((s) => s.board?.session_turns) ?? NO_TURNS;
-  // The live stream holds only events since it connected; earlier merges and turns come from here.
   const history = useEventHistory({
     key: projectId && `activity:${projectId}`,
     project_id: projectId,

@@ -38,11 +38,9 @@ import { storyContext } from './change-story-evidence.js';
 
 const BRIEF_BOUND = 400000;
 
-// A path or message with spaces or quotes must reach git as one argument when pasted into a shell.
 const quote = (value: string) =>
   /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 
-/** The project, range and brief of what change_story.start explains. */
 async function storyTarget(
   ctx: ControlContext,
   p: Principal,
@@ -63,7 +61,6 @@ async function storyTarget(
   };
 }
 
-/** The running or ready story of the same session, range and context as target. */
 function existingStory(ctx: ControlContext, target: Awaited<ReturnType<typeof storyTarget>>) {
   return ctx.store
     .list<ChangeStory>('change_stories')
@@ -79,7 +76,6 @@ function existingStory(ctx: ControlContext, target: Awaited<ReturnType<typeof st
     );
 }
 
-/** The files the submission's diagrams anchor quotes in. */
 function anchoredFiles(submission: StorySubmission): string[] {
   const files = submission.cards.flatMap(({ diagram }) =>
     !diagram
@@ -95,13 +91,11 @@ function anchoredFiles(submission: StorySubmission): string[] {
   return [...new Set(files.filter((file) => file !== undefined))];
 }
 
-/** Each file's text at each commit, read in one cat-file run; absent where it is no file there. */
 async function shownFiles(
   source: string,
   shas: string[],
   files: string[],
 ): Promise<Map<string, string>> {
-  // Batch input ends each name at a newline, so a path containing one is never found.
   const names = files
     .filter((file) => !file.includes('\n'))
     .flatMap((file) => shas.map((sha) => [sha, file] as const));
@@ -119,7 +113,6 @@ async function shownFiles(
     const end = read.stdout.indexOf('\n', at);
     const header = read.stdout.toString('utf8', at, end);
     at = end + 1;
-    // A missing or ambiguous name has no contents; a found one is `<oid> <type> <size>`.
     if (/ (missing|ambiguous)$/.test(header)) continue;
     const [, type, size] = header.split(' ');
     if (type === 'blob')
@@ -129,7 +122,6 @@ async function shownFiles(
   return shown;
 }
 
-/** Reads exactly the commits the interpreter saw, including after the worktree changes or is removed. */
 export function changeStoryDiff(
   ctx: ControlContext,
   p: Principal,
@@ -203,10 +195,6 @@ export const isPreparedChangeStory = (type: string): boolean =>
   type === 'change_story.submit' ||
   type === 'change_story.revert_patch';
 
-/**
- * Reads the git a change_story.start or change_story.submit needs before its transaction; the
- * returned handler records the command.
- */
 export async function prepareChangeStory(
   ctx: ControlContext,
   p: Principal,
@@ -286,7 +274,6 @@ async function prepareSubmit(ctx: ControlContext, p: Principal, c: Command): Pro
   const { story_id, ...submission } = inputSchemas['change_story.submit'].parse(c.input);
   revision(ctx, c);
   const { story } = boundStory(ctx, p, story_id, c.type);
-  // The session may not read workspaces; the diff is read as the user who started the story.
   const owner: Principal = { id: USER_PRINCIPAL_ID, role: 'user' };
   const diff = await rangeDiffWithSyncBounds(ctx, owner, story.project_id, story);
   const source = checkedSource(ctx, owner, story.project_id, story.source);
@@ -332,7 +319,6 @@ async function prepareRevertPatch(ctx: ControlContext, p: Principal, c: Command)
 }
 
 export const changeStoryHandlers: Handlers = {
-  // Its diff is read before the transaction, by prepareRevertPatch.
   'change_story.revert_patch': (ctx, p, c, diff?: LandingDiff) => {
     userOnly(p);
     const input = inputSchemas['change_story.revert_patch'].parse(c.input);
@@ -358,7 +344,6 @@ export const changeStoryHandlers: Handlers = {
     const file = path.join(directory, `${story.id}-card${number}.patch`);
     writeFileSync(file, cardPatch(diff!, card.hunks));
     const q = quote(story.source);
-    // One chained line: pasted lines run on after a failure. apply --3way stages only the patch.
     return {
       path: file,
       commands: [
@@ -373,7 +358,6 @@ export const changeStoryHandlers: Handlers = {
   },
 };
 
-/** The session has no live process, queued or running turn, or pending stop left. */
 function sessionEnded(ctx: ControlContext, sessionId: string): boolean {
   const session = ctx.store.must<Session>('sessions', sessionId);
   return (

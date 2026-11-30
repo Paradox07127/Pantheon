@@ -1,7 +1,6 @@
 import { requireThat, type Principal, type Entity } from '@pantheon/domain';
 import { projectAccess, type ControlContext } from './context.js';
 
-/** The check snapshot() makes before reading, without reading. */
 export function snapshotAccess(
   ctx: ControlContext,
   principal: Principal,

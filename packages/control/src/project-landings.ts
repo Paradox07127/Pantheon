@@ -22,7 +22,6 @@ import { BOUND } from './source-git.js';
 export const gateRunPassed = (results: NonNullable<LandingItem['gate_results']>) =>
   !results.some(gateFailed);
 
-// The event cursor at the record's end separates attempts that end and start in one millisecond.
 export const recordEndSequence = "r.data->>'$.end_sequence'";
 
 export async function listLandedCommits(root: string, from: string, to: string): Promise<string[]> {
@@ -63,7 +62,6 @@ export function insertLandingRecord(
       );
 }
 
-/** Called in the receipt transaction, before session.merged starts the next interval. */
 export function recordSessionLanding(
   ctx: ControlContext,
   session: Session,

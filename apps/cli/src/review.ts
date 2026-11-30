@@ -14,16 +14,13 @@ import { daemonRequest } from './mcp.js';
 export interface Daemon {
   url: string;
   token: string;
-  /** The data directory review and land found the daemon in. */
   dataDir?: string;
 }
 
 export const reviewUsage =
   'review [--base REF] [RANGE] [--runtime NAME]... [--fallback NAME]... [--focus TEXT] [--paths A,B]';
-/** The most diff one review part carries; a larger file goes alone in its part. */
 const PART_BYTES = 150 * 1024;
 const MAX_PARTS = 8;
-/** The most paths one review.range takes. */
 const PART_PATHS = 500;
 const outcomes = ['fixed', 'intentional', 'not_worth_it', 'wrong'];
 export const resolveUsage = `review resolve REVIEW_ID FINDING_ID ${outcomes.join('|')} [--note TEXT]`;
@@ -33,10 +30,8 @@ export const usageError = (message: string): never => {
   process.exit(64);
 };
 
-/** The value as one shell word. */
 export const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 
-/** Exits 2 saying no daemon runs for the data directory. */
 export const notRunning = (directory: string): never => {
   console.error(
     `Pantheon daemon is not running (data dir ${directory}). Open the app, or run pnpm relaunch in the Pantheon repo.`,
@@ -46,17 +41,12 @@ export const notRunning = (directory: string): never => {
 
 const git = (...args: string[]) => spawnSync('git', args, { encoding: 'utf8' });
 
-/** The main checkout of the repository around the current directory, also from a linked worktree. */
 export const projectRoot = () => {
   const result = git('rev-parse', '--path-format=absolute', '--git-common-dir');
   if (result.status !== 0) return usageError('Not inside a git repository.');
   return realpathSync(path.dirname(result.stdout.trim()));
 };
 
-/**
- * The ref as the main checkout reads it. A linked worktree has its own HEAD, ORIG_HEAD and other
- * pseudo-refs, so a ref outside the branches, tags and remotes goes as its commit.
- */
 export const sharedRef = (ref: string) => {
   const full = git('rev-parse', '--symbolic-full-name', '--verify', '-q', '--end-of-options', ref);
   if (/^refs\/(heads|tags|remotes)\//.test(full.stdout.trim()))
@@ -72,7 +62,6 @@ export const sharedRef = (ref: string) => {
   return commit.status === 0 ? commit.stdout.trim() : ref;
 };
 
-// The settings the daemon's runGit runs git with, so planning runs none of the repository's programs.
 const hardened = [
   '-c',
   'core.fsmonitor=false',
@@ -92,14 +81,12 @@ const hardened = [
   'gpg.x509.program=/usr/bin/false',
   '-c',
   'gpg.ssh.program=/usr/bin/false',
-  // Patch headers then name a non-ASCII path as the name status does.
   '-c',
   'core.quotePath=false',
 ];
 const noDrivers = ['--no-ext-diff', '--no-textconv'];
 
 const escapes: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
-/** The patch header with each path git C-quoted written out as the name status writes it. */
 const unquoted = (header: string) =>
   header.replace(/"((?:[^"\\]|\\.)*)"/g, (_, quoted: string) => {
     const bytes: number[] = [];
@@ -119,7 +106,6 @@ const unquoted = (header: string) =>
     return Buffer.from(bytes).toString('utf8');
   });
 
-/** Git's output in the root; a failure prints the message given, or git's, and exits 2. */
 const inRoot = (root: string, args: string[], failure?: string) => {
   const result = spawnSync('git', ['-C', root, ...hardened, ...args], {
     encoding: 'utf8',
@@ -139,10 +125,6 @@ const inRoot = (root: string, args: string[], failure?: string) => {
   return result.stdout;
 };
 
-/**
- * The paths of each review part of a range, packed in diff order, and the deleted files the parts
- * are reviewed without; a range within PART_BYTES goes as one part without paths.
- */
 const rangeParts = (
   root: string,
   from: string,
@@ -170,7 +152,6 @@ const rangeParts = (
   ]);
   if (Buffer.byteLength(patch) <= PART_BYTES && (entries.length || !deleted.length))
     return { parts: [undefined], deleted };
-  // A type change has two sections under one header.
   const sizes = new Map<string, number>();
   for (const section of patch.split(/^(?=diff --git )/m)) {
     const header = unquoted(section.slice(0, section.indexOf('\n')));
@@ -196,7 +177,6 @@ const rangeParts = (
   return { parts: parts.map((part) => part.paths), deleted };
 };
 
-/** The branch checked out in the current directory; undefined on a detached HEAD. */
 export const currentBranch = () => {
   const result = git('symbolic-ref', '--short', '-q', 'HEAD');
   return result.status === 0 ? result.stdout.trim() : undefined;
@@ -228,10 +208,6 @@ export const sendCommand = async (
   }
 };
 
-/**
- * Reads the query once a second until done; Ctrl-C only stops the wait. A read that fails while no
- * daemon answers /health exits 2.
- */
 export const poll = async <T>(
   daemon: Daemon,
   method: string,
@@ -259,7 +235,6 @@ export const poll = async <T>(
   }
 };
 
-/** The /health of the daemon at the url; undefined when no Pantheon daemon answers it. */
 export const readHealth = async (url: string) => {
   try {
     const response = await daemonRequest<{
@@ -279,20 +254,14 @@ export const readHealth = async (url: string) => {
   }
 };
 
-/** Exits 2 when the daemon has to restart first. */
 export const stopForRestart = (health: { restart_required?: string } | undefined) => {
   if (!health?.restart_required) return;
   console.error(`${health.restart_required} Restart the daemon: pnpm relaunch`);
   process.exit(2);
 };
 
-/** How often a wait reads whether the daemon has to restart and its runtimes are connected. */
 export const STATUS_MS = 15_000;
 
-/**
- * Says once when a runtime the review waits for disconnects, and once when it connects again, also
- * after the review stopped waiting for it; a status read that fails is tried again at the next read.
- */
 export const watchRuntimes = (daemon: Daemon) => {
   const down = new Set<string>();
   let readAt = -Infinity;
@@ -313,10 +282,8 @@ export const watchRuntimes = (daemon: Daemon) => {
       .filter((execution) => execution.state === 'queued' || execution.state === 'running')
       .map((execution) => execution.runtime);
     for (const { runtime, connection, enabled } of statuses ?? []) {
-      // A disabled runtime has no adapter, so it reads as disconnected while its turn still runs.
       if ((!waiting.includes(runtime) && !down.has(runtime)) || enabled === false) continue;
       if (connection?.connected === false && !down.has(runtime)) {
-        // Only an outage the daemon recorded has a time and a retry; a missing executable has neither.
         down.add(runtime);
         console.error(
           `${runtime} is disconnected${connection.disconnected_since ? ` since ${connection.disconnected_since}` : ''}${connection.reason ? ` (${connection.reason})` : ''}; the review waits ${connection.disconnected_since ? 'while the daemon retries it' : 'for it'}.`,
@@ -339,7 +306,6 @@ const printFinding = (finding: ReviewFinding) => {
   console.log(`  evidence: ${finding.evidence}`);
 };
 
-/** Records the user's outcome on one finding, at the review's current revision. */
 const resolve = async (
   connect: () => Daemon | Promise<Daemon>,
   positionals: string[],
@@ -413,7 +379,6 @@ export const review = async (
   const here = process.cwd();
   if (defaulted && inRoot(here, ['status', '--porcelain']).trim())
     console.error('Uncommitted changes are not reviewed; only committed content is.');
-  // Every part reviews the same commits, whatever the refs point at meanwhile, as this worktree reads them.
   const commitOf = (ref: string) =>
     inRoot(
       here,
@@ -436,7 +401,6 @@ export const review = async (
     console.error('Only deleted files changed; no part is left to review.');
     return 2;
   }
-  // A part without a blocking count ended in an error.
   const settled: { label: string; id?: string; code: number; blocking?: number }[] = [];
   for (const [index, paths] of parts.entries()) {
     const label = `PART ${index + 1}/${parts.length}`;
@@ -479,7 +443,6 @@ export const review = async (
       const blocking = result.findings.filter(unresolvedBlocking).length;
       settled.push({ label, id: result.id, code: printReview(result, started.runtimes), blocking });
     } catch (error) {
-      // Exit 1 means the review blocks; one that never finished or reads back malformed is exit 2.
       console.error(String(error));
       settled.push({ label, id, code: 2 });
     }
@@ -498,7 +461,6 @@ export const review = async (
 const unresolvedBlocking = (finding: ReviewFinding) =>
   finding.status === 'open' && finding.blocking && !finding.resolution;
 
-/** Prints a settled review's open findings and verdicts; returns its exit code. `asked` is the start receipt's runtimes. */
 const printReview = (result: Review, asked: string[]) => {
   const open = result.findings.filter((finding) => finding.status === 'open');
   const located = open

@@ -9,22 +9,16 @@ type TraceSpan = SessionTrace['spans'][number];
 
 export type StepKind = 'read' | 'search' | 'edit' | 'run' | 'other';
 
-/** One tool call of a session, in the order it started. */
 interface ReplayStep {
   span: TraceSpan & { start: number };
   kind: StepKind;
-  /** The path, command or query the call acted on; the tool's name without one. */
   subject: string;
-  /** Ms from the session's first recorded time. */
   at: number;
 }
 
-/** What the session had reached when a step started. */
 export interface StepMoment {
   context: { used_tokens: number; window_tokens: number } | null;
-  /** Input and output tokens spent before the step. */
   tokens: number;
-  /** Distinct files the edit steps up to and including this one named. */
   files: number;
   tests: NonNullable<TraceSpan['gate_state']>;
 }
@@ -39,7 +33,6 @@ function stepKind(name: string): StepKind {
   return 'other';
 }
 
-/** The session's timed tool calls by start, ties by id, and its length from first start to last end. */
 export function replaySteps(spans: readonly TraceSpan[]): { steps: ReplayStep[]; total: number } {
   const timed = spans.filter((span): span is ReplayStep['span'] => span.start !== null);
   if (timed.length === 0) return { steps: [], total: 0 };
@@ -63,7 +56,6 @@ export function replaySteps(spans: readonly TraceSpan[]): { steps: ReplayStep[];
 
 const spent = (tokens: TraceSpan['tokens']) => (tokens ? tokens.input + tokens.output : 0);
 
-/** The session at the start of steps[index]; a turn counts its own total once it has ended, its model calls before. */
 export function stepMoment(
   spans: readonly TraceSpan[],
   steps: readonly ReplayStep[],
@@ -102,7 +94,6 @@ export function stepMoment(
   };
 }
 
-/** m:ss, or h:mm:ss from an hour. */
 export function replayClock(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -122,7 +113,6 @@ const acceptStepDiff = (value: unknown): SessionStepDiff | null =>
     ? (value as SessionStepDiff)
     : null;
 
-/** A step diff in the shape the diff view reads; each recorded patch is one file section. */
 export function stepDiffFiles(diff: SessionStepDiff): NonNullable<DiffRead['data']> {
   return {
     files: diff.files.map((f) => {
@@ -139,12 +129,10 @@ export function stepDiffFiles(diff: SessionStepDiff): NonNullable<DiffRead['data
   };
 }
 
-/** What one step's recorded tool input changed; nothing read while step is null. */
 export function useStepDiff(
   sessionId: string,
   step: { turn: string; id: string } | null,
 ): DiffRead {
-  // A recorded tool input never changes, so the read is not repeated on board events.
   const read = useQuery(
     'session.step_diff',
     step && `${sessionId}\n${step.turn}\n${step.id}`,

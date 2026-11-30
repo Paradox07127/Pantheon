@@ -32,7 +32,6 @@ function openWaiting(projectId: string) {
   useShell.getState().openSessionGroup('inbox');
 }
 
-/** The session a rule came from: a link while it is open, muted once it ended or is gone. */
 function ruleSource(project: Project, entry: ProjectPermissionRule, board: BoardSnapshot | null) {
   const session = board?.sessions.find((s) => s.id === entry.session_id);
   const title = session
@@ -60,7 +59,6 @@ function ruleSource(project: Project, entry: ProjectPermissionRule, board: Board
   );
 }
 
-/** The rules that allow matching requests in every project, and a look at each project's own. */
 export function GlobalPermissions() {
   const defaults = useProjectDefaults();
   const board = useBoard((s) => s.board);
@@ -210,13 +208,10 @@ export function GlobalPermissions() {
   );
 }
 
-/** The rules the project always allows, each chosen on an approval card, with a delete per rule unless read only. */
 export function PermissionsPage({ project, readOnly }: { project: Project; readOnly?: boolean }) {
   const rules = usePermissionRules(project);
   const board = useBoard((s) => s.board);
-  // The rule waiting for the delete to be confirmed.
   const [asked, setAsked] = useState<string | null>(null);
-  // The closing dialog keeps naming the rule it asked about.
   const named = useRef('');
   if (asked !== null) named.current = asked;
   const [busy, setBusy] = useState(false);

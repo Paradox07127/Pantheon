@@ -29,7 +29,6 @@ import { UnplannedList } from './UnplannedList';
 import { UsagePanel } from './UsagePanel';
 import './project.css';
 
-/** The project introduction's first paragraph, or all of it in place once expanded. */
 function IntroCard({ projectId }: { projectId: string }) {
   const [open, setOpen] = useState(false);
   const summary = useIntroRead(projectId).read?.intro?.summary;
@@ -55,7 +54,6 @@ function IntroCard({ projectId }: { projectId: string }) {
   );
 }
 
-/** Starts the new-session composer with the main agent switch on. */
 function startMainAgent(projectId: string) {
   useDrafts.getState().update(draftKey(projectId, null), () => ({ conductor: true }));
   useShell.getState().startNewSession();
@@ -74,7 +72,6 @@ function loadPlanView(projectId: string | null): PlanView {
   }
 }
 
-/** The plan's list, graph or history, chosen per project. */
 function usePlanView(projectId: string | null) {
   const [stored, setStored] = useState(() => ({ projectId, view: loadPlanView(projectId) }));
   if (stored.projectId !== projectId) setStored({ projectId, view: loadPlanView(projectId) });
@@ -82,17 +79,11 @@ function usePlanView(projectId: string | null) {
     setStored({ projectId, view });
     try {
       if (projectId) localStorage.setItem(VIEW_KEY + projectId, view);
-    } catch {
-      // The choice holds in this window only.
-    }
+    } catch {}
   };
   return [stored.view, choose] as const;
 }
 
-/**
- * The project at a glance: its state, the changes outside the plan, the agents at work and the
- * introduction; a message box talks to the main agent.
- */
 export function ProjectScreen({
   projectId,
   sessions,
@@ -102,15 +93,12 @@ export function ProjectScreen({
 }) {
   const plan = useProjectPlan(projectId);
   const overlap = useProjectOverlap(projectId);
-  // A failed read shows no overlap rather than an older one.
   const shared = overlap.error ? null : overlap.read;
   const summaries = useProjectsSummary();
   const summary = summaries.data?.find((s) => s.project_id === projectId);
   const resident = useProjectResident(projectId);
-  // Until the resident is read, the main agent is unknown: a fallback would take the composer.
   const mainKnown = !!resident.read || !!resident.error;
   const main = mainKnown ? mainAgent(sessions, resident.read?.session_id) : null;
-  // The screen stays mounted across projects, so a selection belongs to the project it was made in.
   const [selection, setSelection] = useState<{ projectId: string; itemId: string } | null>(null);
   const selected = selection?.projectId === projectId ? selection.itemId : null;
   const setSelected = (itemId: string | null) =>

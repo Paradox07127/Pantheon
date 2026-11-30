@@ -3,8 +3,6 @@ import type { ProjectGateRun } from '@pantheon/protocol';
 import { compareRuntimes } from '../../components/RuntimeGlyph';
 import { GATE_RUNS, gateState } from '../../lib/gate-model';
 
-/* Gate quality */
-
 const failing = (r: ProjectGateRun['results'][number]) => {
   const state = gateState(r);
   return state === 'failed' || state === 'timed_out';
@@ -13,21 +11,9 @@ const failing = (r: ProjectGateRun['results'][number]) => {
 interface FlakyStep {
   key: string;
   name: string;
-  /** Commits on which the step both passed and failed. */
   commits: number;
 }
 
-/**
- * Gate quality over project runs, newest first.
- *
- * First pass: each session or landing counts once, by its run the daemon marks `first`, its first
- * over all recorded history; it passed when no step of that run failed or timed out. An owner whose
- * first run is not among the runs given does not count. A landing keeps only one run, marked first.
- *
- * Flaky: a step, by name and command, that both passed and failed (or timed out) on the same
- * commit within the newest `GATE_RUNS` runs, in any order and in any session or landing; a skipped
- * step and a run without a commit count for neither.
- */
 export function gateQuality(runs: readonly ProjectGateRun[]): {
   firstPass: { passed: number; total: number };
   flaky: FlakyStep[];
@@ -62,8 +48,6 @@ export function gateQuality(runs: readonly ProjectGateRun[]): {
   };
 }
 
-/* Review matrix */
-
 type MatrixKey = 'unresolved' | 'adopted' | 'dismissed' | 'invalid';
 
 const MATRIX_COUNT: Record<MatrixKey, (r: ReviewMetrics) => number> = {
@@ -83,15 +67,10 @@ const MATRIX_COLUMNS: readonly { key: MatrixKey; color: string }[] = [
 interface MatrixRow {
   runtime: string;
   findings: number;
-  /** Adopted findings as a share of all this runtime recorded; null without findings. */
   adoption: number | null;
   cells: { key: MatrixKey; color: string; count: number; share: number }[];
 }
 
-/**
- * One row per reviewer runtime; each outcome as a share of that runtime's findings, rejected ones
- * included. Adopted is fixed; dismissed is intentional, not worth it and wrong.
- */
 export function reviewMatrix(rows: readonly ReviewMetrics[]): MatrixRow[] {
   return rows
     .slice()

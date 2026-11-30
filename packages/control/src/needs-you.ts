@@ -12,7 +12,6 @@ import { sessionItems } from './needs-you-sessions.js';
 import { settingProposalItems } from './needs-you-settings.js';
 import { projectBudgetItems } from './needs-you-workflow.js';
 
-// Kept until workbench-session.ts and folder-changes.ts import latestEvent from needs-you-item.js.
 export { latestEvent } from './needs-you-item.js';
 
 export function needsYou(
@@ -61,7 +60,6 @@ export function needsYou(
       ...settingProposalItems(ctx, scope),
     );
   }
-  // Tool input can hold secrets, and a rule or a background command can be a whole command line.
   const shown =
     principal.role === 'personal'
       ? items.map(({ binding, background, ...item }) => {
@@ -74,7 +72,6 @@ export function needsYou(
           return { ...item, binding: kept };
         })
       : items;
-  // The longest waiting first.
   return {
     items: shown.sort(
       (a, b) => a.created_at - b.created_at || a.source.id.localeCompare(b.source.id),

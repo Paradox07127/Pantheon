@@ -1,11 +1,9 @@
 import { sessionTools } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { listText } from '../lib/list-text';
-/** A tool call as one short line: a readable tool name and its key argument. */
 export interface ToolLabel {
   title: string;
   detail: string;
-  /** The detail is a title in words, not code, a path or an id. */
   prose?: true;
 }
 
@@ -21,7 +19,6 @@ function flat(value: string, max = 300): string {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
-// Labels are getters, so each is read in the language loaded by then.
 const TITLES: Record<string, string> = {
   get commandExecution() {
     return t({ id: 'data.toolCalls.title.commandExecution', defaultMessage: 'Command' });
@@ -55,7 +52,6 @@ const TITLES: Record<string, string> = {
   },
 };
 
-/** The path relative to the longest base that contains it; else the path itself. */
 function relative(path: string, bases: readonly string[]): string {
   let best: string | null = null;
   for (const base of bases) {
@@ -67,7 +63,6 @@ function relative(path: string, bases: readonly string[]): string {
   return path === best ? '.' : path.slice(best.length + 1);
 }
 
-// Shell argv as `bash -lc <script>` shows only the script.
 function command(value: unknown): string {
   if (typeof value === 'string') return flat(value);
   if (!Array.isArray(value) || !value.every((part) => typeof part === 'string')) return '';
@@ -104,10 +99,6 @@ const PANTHEON_TOOLS: ReadonlySet<string> = new Set(
   Object.values(sessionTools).flatMap((tools) => Object.keys(tools)),
 );
 
-/**
- * The Pantheon tool a call names, from Claude's `mcp__pantheon__<tool>`, Codex's
- * `pantheon.<tool>` or the fixture adapter's bare `<tool>`; null for any other tool.
- */
 export function pantheonTool(name: string): string | null {
   const tool = name.startsWith('mcp__pantheon__')
     ? name.slice('mcp__pantheon__'.length)
@@ -117,7 +108,6 @@ export function pantheonTool(name: string): string | null {
   return PANTHEON_TOOLS.has(tool) ? tool : null;
 }
 
-// Codex wraps an MCP call's arguments as {server, tool, arguments}.
 function callArgs(input: unknown): Record<string, unknown> {
   const outer = record(input) ?? {};
   return record(outer.arguments) ?? outer;
@@ -126,7 +116,6 @@ function callArgs(input: unknown): Record<string, unknown> {
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => text(v) !== null) : [];
 
-/** The receipt of a Pantheon command in a call's output text, `{"receipt": …}`; else null. */
 export function receiptOf(output: unknown): Record<string, unknown> | null {
   try {
     return record(record(JSON.parse(outputText(output)))?.receipt);
@@ -135,7 +124,6 @@ export function receiptOf(output: unknown): Record<string, unknown> | null {
   }
 }
 
-/** The orchestration row of a Pantheon call; null for reads and any other tool. */
 export function orchestrationLabel(name: string, input: unknown): ToolLabel | null {
   const args = callArgs(input);
   switch (pantheonTool(name)) {
@@ -164,7 +152,6 @@ export function orchestrationLabel(name: string, input: unknown): ToolLabel | nu
   }
 }
 
-// Labels are getters, so each is read in the language loaded by then.
 const REVIEW_STATE: Record<string, string> = {
   get running() {
     return t({ id: 'data.toolCalls.review.running', defaultMessage: 'Reviewing' });
@@ -176,7 +163,6 @@ const REVIEW_STATE: Record<string, string> = {
     return t({ id: 'data.toolCalls.review.failed', defaultMessage: 'Review failed' });
   },
 };
-// The MCP server's refusal: `Refused <command>: <code>` with ` — <message>` when there is one.
 const REFUSED = /^Refused [^:]+: (\S+)(?: — ([\s\S]+))?$/;
 
 const firstSentence = (value: string): string =>
@@ -188,7 +174,6 @@ const firstSentence = (value: string): string =>
     120,
   );
 
-/** A few words on how an orchestration call ended, from its receipt or its error. */
 export function orchestrationResult(name: string, output: unknown, ok: boolean): string {
   if (!ok) {
     const said = outputText(output).trim();
@@ -234,15 +219,12 @@ export function orchestrationResult(name: string, output: unknown, ok: boolean):
   }
 }
 
-/** One line of an orchestration call's folded-out detail: a word and code. */
 interface OrchestrationEntry {
   name: string;
   code: string;
-  /** Text in words, shown over a few lines instead of as one line of code. */
   prose?: true;
 }
 
-/** The folded-out lines of an orchestration call, from its input and receipt; null for any other tool. */
 export function orchestrationDetail(
   name: string,
   input: unknown,
@@ -334,7 +316,6 @@ export const READS = ['Read', 'Glob', 'Grep', 'read', 'glob', 'grep'];
 interface Kind {
   key: string;
   rank: number;
-  /** What the call touched; a kind counts its distinct entries. */
   touched: string[];
   text: (n: number) => string;
 }
@@ -438,7 +419,6 @@ function kindOf(name: string, input: unknown, own: string): Kind {
   return single('other', 6, () => '');
 }
 
-/** A group of calls by its two highest kinds, e.g. 4 commands run, 3 files edited, 2 more. */
 export function toolGroupLabel(calls: { name: string; input: unknown }[]): string {
   const kinds = new Map<string, Omit<Kind, 'touched'> & { calls: number; touched: Set<string> }>();
   calls.forEach((call, at) => {
@@ -449,7 +429,6 @@ export function toolGroupLabel(calls: { name: string; input: unknown }[]): strin
       for (const t of kind.touched) seen.touched.add(t);
     } else kinds.set(kind.key, { ...kind, calls: 1, touched: new Set(kind.touched) });
   });
-  // Map order keeps first appearance among kinds of one rank.
   const ranked = [...kinds.values()].sort((a, b) => a.rank - b.rank);
   const named = ranked.filter((k) => k.key !== 'other').slice(0, 2);
   if (!named.length)
@@ -469,10 +448,6 @@ export function toolGroupLabel(calls: { name: string; input: unknown }[]): strin
   );
 }
 
-/**
- * A call that dispatches a subagent: Claude's Task or Agent, or a Codex collab spawn; null for any
- * other call. Codex reports no agent type.
- */
 export function subagentCall(
   name: string,
   input: unknown,
@@ -489,7 +464,6 @@ export function subagentCall(
   return null;
 }
 
-/** The name of the kind a draw call asks for, as the card names it; null for an unknown kind. */
 function drawnKind(kind: unknown): string | null {
   switch (kind) {
     case 'kline':
@@ -505,12 +479,10 @@ function drawnKind(kind: unknown): string | null {
   }
 }
 
-/** The data source a draw call names; null for any other call or a draw without one. */
 export function drawSource(name: string, input: unknown): string | null {
   return pantheonTool(name) === 'draw' ? text(callArgs(input).source) : null;
 }
 
-/** Title and key argument of a Claude or Codex tool call; paths are shown relative to `bases`. */
 export function toolLabel(name: string, input: unknown, bases: readonly string[] = []): ToolLabel {
   const i = record(input) ?? {};
   const path = (value: unknown) => {
@@ -605,7 +577,6 @@ export function toolLabel(name: string, input: unknown, bases: readonly string[]
   };
 }
 
-/** The decoded path of a file URL on this machine; null for another host or a malformed URL. */
 function localFilePath(url: string): string | null {
   try {
     const parsed = new URL(url);
@@ -617,10 +588,6 @@ function localFilePath(url: string): string | null {
   }
 }
 
-/**
- * The path of a file in the folder the files panel shows, `bases[0]`, from a path or file URL; null
- * for one outside it.
- */
 export function workspaceFile(path: string, bases: readonly string[]): string | null {
   const root = bases[0]?.replace(/\/+$/, '');
   if (!root) return null;
@@ -634,7 +601,6 @@ export function workspaceFile(path: string, bases: readonly string[]): string | 
   return inside && !inside.split('/').includes('..') ? inside : null;
 }
 
-/** The files a call wrote, changed, viewed or generated, as the files panel names them. */
 export function toolFiles(
   name: string,
   input: unknown,
@@ -656,7 +622,6 @@ export function toolFiles(
   return [...new Set(files.filter((path) => path !== null))];
 }
 
-/** Whether the files panel shows the file as a picture. */
 export const isImageFile = (path: string): boolean => /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
 
 function outputText(value: unknown): string {
@@ -675,10 +640,8 @@ function outputText(value: unknown): string {
   return '';
 }
 
-/** The text a tool call returned: Claude content, Codex text, MCP result or error; else ''. */
 export const toolOutputText = (output: unknown): string => outputText(output);
 
-/** One line about a finished call: exit code, then its only line or its line count. */
 export function toolOutcome(output: unknown, ok: boolean): string {
   const exitCode = record(output)?.exitCode;
   const exit =
@@ -689,7 +652,6 @@ export function toolOutcome(output: unknown, ok: boolean): string {
   const first = flat(lines.find((line) => line.trim() !== '') ?? '', 120);
   if (!ok)
     return listText(t({ id: 'data.toolCalls.failed', defaultMessage: 'Failed' }), exit, first);
-  // A Pantheon command's receipt holds ids, not words; what it made shows under the row.
   if (receiptOf(output)) return '';
   return listText(
     exit,
@@ -705,5 +667,4 @@ export function toolOutcome(output: unknown, ok: boolean): string {
   );
 }
 
-/** Whether tracePayload cut the payload short. */
 export const isTruncated = (payload: unknown): boolean => record(payload)?.truncated === true;

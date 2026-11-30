@@ -4,7 +4,6 @@ import { messageCommand } from '../screens/sessions/thread-model';
 import { runCommand } from './commands';
 import { readQuery } from './workbench-sessions';
 
-/** GET /v1/mcp.app.resource: the HTML and sandbox settings of a ui:// interface, read through the live session. */
 export async function readAppResource(
   session_id: string,
   server: string,
@@ -21,7 +20,6 @@ export async function readAppResource(
   return { ok: true, value: value as McpAppResource };
 }
 
-/** What an interface of server says to the session: a message from the user, or context for the model. */
 export function appSender(
   session_id: string,
   state: string | undefined,
@@ -40,7 +38,6 @@ export function appSender(
   };
 }
 
-/** Calls a tool of server for its interface through the live session; use only when mcp.app.resource said tool_calls. */
 export function appToolCaller(session_id: string, server: string) {
   return async (tool: string, args: Record<string, unknown> | undefined) => {
     const result = await runCommand(

@@ -11,12 +11,10 @@ import { sessionRow } from './model';
 import { readFailed } from './shared';
 import './run-map.css';
 
-/** The widest the run map's column in the panel dock gets, in px. */
 export const RUN_MAP_WIDTH = 400;
 
 const NO_SESSIONS: readonly WorkbenchSession[] = [];
 
-/** The listed sessions a main agent spawned; none for any other session. */
 export function spawnedOf(
   conductor: WorkbenchSession | null,
   sessions: readonly WorkbenchSession[] | null,
@@ -99,7 +97,6 @@ function reviewOf(review: ChangeRow['review']): { text: string; tone: Tone } | n
       text: t({ id: 'sessions.runMap.reviewIncomplete', defaultMessage: 'Review incomplete' }),
       tone: 'idle',
     };
-  // A review that ended without verdicts never reached one.
   if (review.verdicts.length === 0) return null;
   return {
     text: t({ id: 'sessions.runMap.reviewPassed', defaultMessage: 'Review passed' }),
@@ -109,14 +106,12 @@ function reviewOf(review: ChangeRow['review']): { text: string; tone: Tone } | n
 
 let focusOnOpen: string | null = null;
 
-/** Whether a run map row just opened this session, so its pane takes the focus; true once. */
 export function takeOpenedFocus(sessionId: string): boolean {
   if (focusOnOpen !== sessionId) return false;
   focusOnOpen = null;
   return true;
 }
 
-/** A main agent's spawned sessions: counts, then one row each that opens it. */
 export function RunMap(props: {
   projectId: string;
   spawned: readonly WorkbenchSession[];
@@ -129,7 +124,6 @@ export function RunMap(props: {
   const usage = spawned.map((s) => known?.find((k) => k.id === s.id));
   const tokensOf = (i: number) =>
     (usage[i]?.usage?.input_tokens ?? 0) + (usage[i]?.usage?.output_tokens ?? 0);
-  // A session the board does not list yet, or one that ran turns without any usage, reported none.
   const unreported = (i: number) =>
     !usage[i] ||
     usage[i]!.usage?.tokens_unreported === true ||
@@ -195,7 +189,6 @@ export function RunMap(props: {
       <ul className="rmap-list" aria-busy={changes.loading || undefined}>
         {spawned.map((s, i) => {
           const change = changeOf.get(`session:${s.id}`);
-          // A session with changes the gate has not looked at yet.
           const gate =
             gateOf(s.gate) ??
             (change

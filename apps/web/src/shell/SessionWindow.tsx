@@ -22,7 +22,6 @@ const NO_PANELS: readonly never[] = [];
 const nothing = () => {};
 const noEvents = () => false;
 
-/** A window of one session at a time: its bar, its conversation and its composer. */
 export function SessionWindow({
   project_id,
   session_id: opened,
@@ -30,7 +29,6 @@ export function SessionWindow({
   project_id: string;
   session_id: string;
 }) {
-  // The session this window's back and forward are on; it opens on the one it was opened for.
   const session_id = useShell((s) => s.history[s.historyIndex]?.sessionId || opened);
   const board = useBoard((s) => s.board);
   const list = useSessionList(project_id);
@@ -38,7 +36,6 @@ export function SessionWindow({
   const [onTop, setOnTop] = useState(false);
   const [whole, setWhole] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  // Fills the history cache the thread starts from; the thread reads on by itself after that.
   const history = useEventHistory({
     key: whole ? null : session_id,
     project_id,
@@ -54,7 +51,6 @@ export function SessionWindow({
   )
     setWhole(true);
   useEffect(() => (whole ? readyAfterPaint() : undefined), [whole]);
-  // Tells the main window the session this one shows while it has focus, so it gives that no cards.
   useEffect(() => {
     const channel = new BroadcastChannel(WATCH_CHANNEL);
     const id = crypto.randomUUID();
@@ -85,7 +81,6 @@ export function SessionWindow({
   const parent = listed
     ? (list.data?.find((s) => s.id === parentOf(listed) && s.id !== listed.id) ?? null)
     : null;
-  // Changes nothing until the desktop app answers; a refusal shows beside the buttons.
   const act = async (call: Promise<BridgeResult<null>> | undefined, done = nothing) => {
     setFailure(null);
     const result = await call;

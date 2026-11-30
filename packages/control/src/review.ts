@@ -46,19 +46,14 @@ import { assertManagedLocation } from './protection.js';
 import { notifySession } from './session-wake.js';
 
 export const REVIEW_WALL_TIME_MS = 2 * 60 * 60 * 1000;
-/** The most code review rounds a reviewed session gets. */
 const REVIEW_MAX_ROUNDS = 3;
 const reviewInstruction = `Review these changes against the task goal. Record each problem with review_finding; quote the diff exactly; record one only for a problem in the change. The project's gate runs the commands the goal lists under "Done when" once the change lands, so judge from the code and tests whether the change meets each item; do not fail or block for lack of run results. End the review with one review_verdict call, pass or fail, with a summary of what you checked.`;
 const rangeInstruction = `${reviewInstruction} Write each finding's location as path:line in the changed file. The checkout in your working directory may not be the reviewed head; changes.diff is the reviewed code.`;
-/** The reviewer's input part naming what to look at closely, after the goal; empty without a focus. */
 const focusPart = (focus: string | undefined) =>
   focus === undefined ? '' : `Review focus:\n${focus}\n\n`;
-/** The file each reviewer reads the reviewed changes from, in its directory. */
 const ARTIFACT = 'changes.diff';
-/** A finding location naming a file and a line or line range. */
 const FINDING_PLACE = /^(.+?):(\d+)(?:-(\d+))?$/;
 
-/** The session and goal of a review.request, once its permissions are checked. */
 function reviewTarget(ctx: ControlContext, principal: Principal, command: Command) {
   const input = inputSchemas['review.request'].parse(command.input);
   const session = ctx.store.must<Session>('sessions', input.session_id);
@@ -68,7 +63,6 @@ function reviewTarget(ctx: ControlContext, principal: Principal, command: Comman
   return { input, session, goal: sessionGoal(ctx, session) };
 }
 
-/** The text the agent wrote after its last tool call in the turn. */
 function finalOutput(ctx: ControlContext, sessionId: string, turnId: string): string {
   const rows = ctx.store.db
     .prepare(
@@ -89,7 +83,6 @@ function admittedReviewer(ctx: ControlContext, name: string): boolean {
   }
 }
 
-/** Explains which requested runtimes cannot review this session and which ones can. */
 export function requireCrossReview(
   ctx: ControlContext,
   session: Session,
@@ -104,7 +97,6 @@ export function requireCrossReview(
       return status.auth.reason || status.auth.state.replace('_', ' ');
     if (status.connection?.connected === false || status.handshake === false)
       return status.connection?.reason || 'disconnected';
-    // Model-specific weekly windows are left out: the reviewer's model is not chosen here.
     if (
       status.quota?.windows.some(
         (window) =>
@@ -117,7 +109,6 @@ export function requireCrossReview(
       return 'over quota';
     if (!admittedReviewer(ctx, status.runtime)) return 'cannot run as a reviewer';
   };
-  // The writer reviews its own work when the project picks it or no other runtime can run.
   const writerMayReview =
     reviewerRuntime(ctx, session.project_id, session.runtime) === session.runtime ||
     statuses.every((status) => status.runtime === session.runtime || unavailable(status));
@@ -138,7 +129,6 @@ export function requireCrossReview(
   );
 }
 
-/** A session's committed range and its diff; the caller has checked its access to the session. */
 export async function sessionChanges(ctx: ControlContext, session: Session) {
   const range = await sessionRangeAsync(ctx, session);
   requireThat(
@@ -146,7 +136,6 @@ export async function sessionChanges(ctx: ControlContext, session: Session) {
     'invalid_state',
     'No committed changes to review; commit the changes first',
   );
-  // Reading this one artifact does not grant the caller the general workspace.read capability.
   const source = checkedPath(
     ctx,
     ctx.store.must<Project>('projects', session.project_id),
@@ -175,7 +164,6 @@ async function reviewPatches(
   return Buffer.concat(patches);
 }
 
-/** Refuses a requested reviewer already reviewing the session. */
 export function requireNoRunningReviewer(
   ctx: ControlContext,
   session: Session,
@@ -192,13 +180,11 @@ export function requireNoRunningReviewer(
   requireThat(!duplicate, 'resource_busy', 'A requested reviewer is already reviewing this worker');
 }
 
-/** A blocking finding nobody resolved; going stale says nothing of whether it was fixed. */
 const blockingUnresolved = (finding: ReviewFinding) =>
   finding.blocking &&
   (finding.status === 'open' || finding.status === 'stale') &&
   !finding.resolution;
 
-/** The session's reviews, oldest first, less those requested before it last landed. */
 function reviewsSinceLanding(ctx: ControlContext, sessionId: string): Review[] {
   const landed = ctx.store
     .statement(
@@ -217,7 +203,6 @@ function reviewsSinceLanding(ctx: ControlContext, sessionId: string): Review[] {
     );
 }
 
-/** What a failed review leaves the conductor; round is the failed review's round. */
 function failedReviewNotice(round: number): string {
   return round >= REVIEW_MAX_ROUNDS
     ? 'report_ready is refused and the review round limit is reached; tell the user.'
@@ -232,7 +217,6 @@ export function openBlockingFinding(ctx: ControlContext, sessionId: string) {
   return firstBlockingFinding(reviewsSinceLanding(ctx, sessionId));
 }
 
-/** The first unresolved blocking finding of the reviews since the newest complete one. */
 function firstBlockingFinding(
   reviews: Review[],
 ): { review: Review; finding: ReviewFinding } | undefined {
@@ -263,7 +247,6 @@ export function requireNoBlockingReview(ctx: ControlContext, sessionId: string):
   );
 }
 
-/** Starts the next review round of a session's committed changes, within the round limit. */
 export function startSessionReview(
   ctx: ControlContext,
   session: Session,
@@ -277,7 +260,6 @@ export function startSessionReview(
     focus?: string;
   },
 ): Review {
-  // A conductor stays open after it lands; its next change gets rounds of its own.
   const round = reviewsSinceLanding(ctx, session.id).length + 1;
   requireThat(
     round <= REVIEW_MAX_ROUNDS,
@@ -297,7 +279,6 @@ export function startSessionReview(
   });
 }
 
-/** review.request; the session's range and its diff are read before the transaction. */
 export function prepareReviewRequest(
   ctx: ControlContext,
   principal: Principal,
@@ -319,7 +300,6 @@ export function prepareReviewRequest(
   })();
 }
 
-/** The real path of a root the caller named and the project that lists it, once the principal may act there. */
 export function projectAtRoot(
   ctx: ControlContext,
   principal: Principal,
@@ -329,9 +309,7 @@ export function projectAtRoot(
   let root = '';
   try {
     root = realpathSync(named);
-  } catch {
-    // A missing root is reported below like any root of no project.
-  }
+  } catch {}
   const project = ctx.store
     .list<Project>('projects')
     .find((candidate) => candidate.removed_at === undefined && candidate.roots.includes(root));
@@ -340,7 +318,6 @@ export function projectAtRoot(
   return { root, project };
 }
 
-/** The input, real root and project of a review.range, once its permissions are checked. */
 function rangeTarget(ctx: ControlContext, principal: Principal, command: Command) {
   userOnly(principal);
   const input = inputSchemas['review.range'].parse(command.input);
@@ -349,7 +326,6 @@ function rangeTarget(ctx: ControlContext, principal: Principal, command: Command
   return { input, root, project };
 }
 
-/** review.range; the refs, their merge base, the diff and the commit messages are read before the transaction. */
 export function prepareRangeReview(
   ctx: ControlContext,
   principal: Principal,
@@ -366,7 +342,6 @@ export function prepareRangeReview(
       'invalid_input',
       `No committed changes to review between ${input.base} and ${head}`,
     );
-    // Literal: a file name with * or ? names that file, not a pattern.
     const paths = input.paths ? ['--', ...input.paths.map((p) => `:(literal)${p}`)] : [];
     const filter = input.exclude_deleted ? ['--diff-filter=d'] : [];
     let ranges = [{ from_sha, to_sha }];
@@ -385,7 +360,6 @@ export function prepareRangeReview(
       ranges = [];
       const segments: CommitRange[] = owned.segments ?? [owned];
       for (const segment of segments) {
-        // A legacy session owns side branches too. Walk the requested branch for its patch.
         const line = segment.include_merged ? { from_sha, to_sha } : segment;
         const eligible = segment.include_merged
           ? new Set(
@@ -571,7 +545,6 @@ export const reviewHandlers: Handlers = {
   },
 };
 
-/** Review timing comes from its own events, independently of the worker's lifetime. */
 export function reviewTimeReader(ctx: ControlContext, projectId: string) {
   const times = new Map<string, Pick<Review, 'started_at' | 'ended_at'>>();
   for (const event of ctx.store.kindEvents(projectId, [
@@ -587,7 +560,6 @@ export function reviewTimeReader(ctx: ControlContext, projectId: string) {
   return (review: Review) => times.get(review.id) ?? {};
 }
 
-/** Read live execution coverage independently of the aggregate review state. */
 export function reviewExecutionReader(ctx: ControlContext, projectId: string) {
   const sessions = new Map(
     ctx.store
@@ -608,8 +580,6 @@ export function reviewExecutionReader(ctx: ControlContext, projectId: string) {
     if (event.kind === 'turn.failed' && typeof error_code === 'string')
       failureCodes.set(event.aggregate_id, error_code);
   }
-  // The runtime's own code comes on the session's completion event of the turn; a turn that failed
-  // to launch has only the code of its failure.
   const codeOf = (turn: SessionTurn) =>
     (
       ctx.store
@@ -699,7 +669,6 @@ function boundedInput(input: string): string {
   }
 }
 
-/** The directory a reviewer session reads the reviewed changes from, in the project folder holding its review. */
 export function reviewerDirectory(
   ctx: ControlContext,
   projectId: string,
@@ -715,11 +684,6 @@ export function reviewerDirectory(
   return resolvedPath(path.join(folder, 'reviews', reviewId, sessionId));
 }
 
-/**
- * The role's choice, else the project's single model, with its fallback on admission failure;
- * otherwise the first admitted reviewer runtime other than the writer's, then the writer's own.
- * A review on the writer's runtime still runs in its own read-only session.
- */
 export function reviewerRuntime(
   ctx: ControlContext,
   projectId: string,
@@ -737,7 +701,6 @@ export function reviewerRuntime(
   );
 }
 
-/** The verdict a reviewer session handed in last. */
 function reviewerVerdict(
   review: Review,
   sessionId: string,
@@ -750,7 +713,6 @@ function reviewerVerdict(
   );
 }
 
-/** Reviews the artifact in read-only reviewer sessions; the caller commits the database work. */
 function startReview(
   ctx: ControlContext,
   projectId: string,
@@ -759,14 +721,12 @@ function startReview(
     round: number;
     cause: string;
     prompt: string;
-    /** The reviewed changes, which each reviewer reads from its directory. */
     artifact: Buffer;
     session_id?: string;
     notify_session_id?: string;
     range?: NonNullable<Review['range']>;
     refs?: Review['refs'];
     fallback?: string[];
-    /** Overrides the session defaults' model and effort of every reviewer session. */
     choice?: { model?: string; effort?: EffortLevel };
   },
 ): Review {
@@ -789,7 +749,6 @@ function startReview(
       session_ids: [],
     };
   for (const name of [...runtimes, ...(options.fallback ?? [])]) runtime(ctx, name, 'reviewer');
-  // Findings are checked against the stored input.
   const prompt = boundedInput(options.prompt);
   review.input_hash = ctx.files.put(Buffer.from(prompt)).hash;
   const directories: string[] = [];
@@ -803,7 +762,6 @@ function startReview(
   return review;
 }
 
-/** Opens one reviewer session with its queued turn; the normal outbox starts the turn. */
 function openReviewer(
   ctx: ControlContext,
   project: Project,
@@ -817,7 +775,6 @@ function openReviewer(
   const defaults = [settings?.reviewer, settings?.fallbacks?.reviewer, settings].find(
     (candidate) => candidate?.runtime === name,
   );
-  // A default effort may not fit a chosen model, so a chosen model takes only the chosen effort.
   const model = choice?.model ?? defaults?.model,
     effort = choice?.model !== undefined ? choice.effort : (choice?.effort ?? defaults?.effort);
   const reviewer: Session = {
@@ -862,16 +819,11 @@ function writeArtifact(directory: string, artifact: Buffer) {
   writeFileSync(path.join(directory, ARTIFACT), artifact, { flag: 'wx', mode: 0o600 });
 }
 
-/** The review's reviewer sessions that no fallback runtime took over from. */
 const reviewing = (review: Review) =>
   review.session_ids.filter(
     (sessionId) => !review.replacements?.some((replaced) => replaced.session_id === sessionId),
   );
 
-/**
- * For each reviewer whose turn ended on its usage limit, opens a reviewer session on the first
- * fallback runtime that is neither in the review nor the writer's; true when it opened one.
- */
 function replaceLimitedReviewers(
   ctx: ControlContext,
   review: Review,
@@ -920,7 +872,6 @@ function replaceLimitedReviewers(
   return next !== review;
 }
 
-/** The caller owns the transaction and command or native event deduplication. */
 export function recordFinding(
   ctx: ControlContext,
   session: Session,
@@ -980,7 +931,6 @@ export function recordFinding(
     review.revision,
   );
   ctx.store.event('review.finding_recorded', next, review.project_id, finding);
-  // The reviewed session may have committed past the reviewed range before this finding arrived.
   const reviewed =
     finding.status === 'open' && review.session_id
       ? ctx.store.get<Session>('sessions', review.session_id)
@@ -991,10 +941,6 @@ export function recordFinding(
     .findings.find((item) => item.id === finding.id);
 }
 
-/**
- * A `path:N` or `path:N-M` location moved to the new-file line of the added or context line of
- * the reviewed diff, nearest N, that holds the quote's first line; otherwise the location as given.
- */
 function quotedLocation(diff: string, location: string, quote: string): string {
   const place = FINDING_PLACE.exec(location),
     first = quote.split('\n')[0]!;
@@ -1048,11 +994,6 @@ const reviewsWithOpenFindings = (ctx: ControlContext, sessionId: string) =>
         review.session_id === sessionId && review.range && review.findings.some(openFinding),
     );
 
-/**
- * Marks stale the open, unresolved findings on the session's reviews whose quote is no longer in
- * the diff of its current range, once its head moved past the reviewed range. Git runs in the
- * background, so the marks come later, in a transaction of their own.
- */
 export function markStaleFindings(ctx: ControlContext, session: Session): void {
   if (session.review_id || !reviewsWithOpenFindings(ctx, session.id).length) return;
   const work: Promise<void> = staleFindings(ctx, session).finally(() =>
@@ -1061,7 +1002,6 @@ export function markStaleFindings(ctx: ControlContext, session: Session): void {
   ctx.completions.add(work);
 }
 
-/** The files open findings name as `path:line`; undefined when one names none, so all are read. */
 function findingFiles(reviews: Review[]): string[] | undefined {
   const files = new Set<string>();
   for (const finding of reviews.flatMap((review) => review.findings.filter(openFinding))) {
@@ -1082,7 +1022,6 @@ async function staleFindings(ctx: ControlContext, session: Session): Promise<voi
       range.source,
     );
   } catch (error) {
-    // With no range to read, the findings stay as they are.
     if (error instanceof DomainError) return;
     throw error;
   }
@@ -1090,7 +1029,6 @@ async function staleFindings(ctx: ControlContext, session: Session): Promise<voi
     (review) => review.range!.to_sha !== range.to_sha,
   );
   if (!moved.length) return;
-  // A finding recorded meanwhile may name a file this diff leaves out; its own recording checks it.
   const checked = new Set(
     moved.flatMap((review) => review.findings.filter(openFinding).map((finding) => finding.id)),
   );
@@ -1143,7 +1081,6 @@ async function staleFindings(ctx: ControlContext, session: Session): Promise<voi
   ctx.changed();
 }
 
-/** `reconciled` holds the tracked state of the review's reconciling sessions, read before the transaction. */
 export function settleReview(
   ctx: ControlContext,
   reviewId: string,
@@ -1172,7 +1109,6 @@ export function settleReview(
     const turn = turns.find((t) => t.session_id === sessionId);
     return session && turn ? turn.state : 'failed';
   });
-  // A failed reviewer fails only itself; the review settles once every reviewer has ended.
   const state = recovering
     ? states.every((s) => s === 'completed')
       ? 'completed'
@@ -1199,7 +1135,6 @@ export function settleReview(
   notifyRequestingSession(ctx, next, turns);
 }
 
-/** Why a reviewer gave no full result: its turn did not complete, it could not read the input, or it left no verdict, finding or reply. */
 function incompleteReason(
   ctx: ControlContext,
   review: Review,
@@ -1223,7 +1158,6 @@ function incompleteReason(
   return reasons.length ? reasons.join('; ') : undefined;
 }
 
-/** Each reviewer's outcome and verdict, then the open findings with their locations. */
 function reviewResults(ctx: ControlContext, review: Review, turns: SessionTurn[]): string[] {
   const executions = reviewExecutionReader(ctx, review.project_id)(review);
   return [
@@ -1254,7 +1188,6 @@ function reviewResults(ctx: ControlContext, review: Review, turns: SessionTurn[]
   ];
 }
 
-/** A review a session asked for returns to that session as a message, not through a lead's inbox. */
 function notifyRequestingSession(ctx: ControlContext, review: Review, turns: SessionTurn[]): void {
   if (!review.notify_session_id) return;
   const blocking = review.findings.some(blockingUnresolved);

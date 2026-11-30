@@ -3,7 +3,6 @@ import { projectAccess, type ControlContext } from './context.js';
 import { projectBudgetUse, workflowPolicy } from './workflow-policy.js';
 import { action, type NeedsYouDraft, type NeedsYouScope } from './needs-you-item.js';
 
-/** Projects over their budget. */
 export function projectBudgetItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouDraft[] {
   const { principal, projectId, removed } = scope;
   const items: NeedsYouDraft[] = [];

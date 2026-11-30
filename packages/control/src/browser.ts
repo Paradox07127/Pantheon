@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { DomainError, requireThat, type Principal } from '@pantheon/domain';
 import type { BrowserPage, BrowserRequest, inputSchemas } from '@pantheon/protocol';
 
-/** How long a browser tool call waits for the desktop window's answer. */
 const BROWSER_ANSWER_MS = 30_000;
 
 type BrowserHost = (request: BrowserRequest) => void;
@@ -15,12 +14,10 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
-/** Hands session browser tool calls to a connected desktop window and waits for its answer. */
 export class BrowserRelay {
   private readonly hosts: BrowserHost[] = [];
   private readonly pending = new Map<string, Pending>();
 
-  /** Adds a desktop window that answers browser requests; the last one added answers them. */
   attach(host: BrowserHost): () => void {
     this.hosts.push(host);
     return () => {
@@ -66,7 +63,6 @@ export class BrowserRelay {
     const call = this.settle(result.request_id);
     requireThat(call, 'not_found', `No browser request ${result.request_id} is waiting`);
     if (result.error) call.reject(new DomainError(result.error.code, result.error.message));
-    // browser.result carries exactly one of page and error.
     else call.resolve(result.page!);
     return { request_id: result.request_id };
   }

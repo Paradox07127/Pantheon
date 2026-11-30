@@ -32,7 +32,6 @@ import './call-detail.css';
 
 type TraceSpan = SessionTrace['spans'][number];
 
-// Labels are getters, so each is read in the language loaded by then.
 const CALL_STATUS: Record<RunCall['status'], string> = {
   get running() {
     return t({ id: 'runtime.callStatus.running', defaultMessage: 'Running' });
@@ -55,7 +54,6 @@ const STATUS_GLYPH: Record<RunCall['status'], GlyphName> = {
   unknown: 'idle',
 };
 
-// Names are getters, so each is read in the language loaded by then; without one a tool keeps its readable name.
 const KIND: Record<CallVerb, { Icon: LucideIcon; name?: string }> = {
   think: {
     Icon: Brain,
@@ -102,7 +100,6 @@ const KIND: Record<CallVerb, { Icon: LucideIcon; name?: string }> = {
   tool: { Icon: Wrench },
 };
 
-/** The kind of a call as the call table names it. */
 function callKind(call: RunCall): { Icon: LucideIcon; name: string } {
   const kind = KIND[callVerb(call.kind, call.name)];
   return { Icon: kind.Icon, name: kind.name ?? toolLabel(call.name, undefined).title };
@@ -116,7 +113,6 @@ const clock = (at: number) =>
     hourCycle: 'h23',
   }).format(at);
 
-// The cross a test runner prints before a failure; only it takes the error colour.
 const CROSS = String.fromCodePoint(0x2717);
 const crossed = (text: string) =>
   text.split(CROSS).flatMap((part, i) =>
@@ -138,7 +134,6 @@ async function copy(text: string) {
     });
 }
 
-/** The payload fields of agent.tool.started and agent.tool.completed. */
 interface ToolPayload {
   tool_call_id?: unknown;
   input?: unknown;
@@ -151,10 +146,8 @@ const isToolEvent = (event: DaemonEvent) =>
 
 const NONE = '—';
 
-// The trace cuts an input summary to this many characters.
 const SUMMARY_CAP = 200;
 
-/** The whole shell command a tool input holds, the script of a `sh -c` argv; null without one. */
 function fullCommand(input: unknown): string | null {
   const i = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const value = i.command ?? i.cmd;
@@ -163,10 +156,6 @@ function fullCommand(input: unknown): string | null {
   return value.length === 3 && /^-l?c$/.test(value[1]!) ? value[2]! : value.join(' ');
 }
 
-/**
- * The side panel of the selected call: what the trace knows of it, its input excerpt included, and
- * for a Pantheon session its input and output, read from the session's events while the panel is open.
- */
 export function CallDetail({
   call,
   span,
@@ -181,22 +170,15 @@ export function CallDetail({
   onShowInTimeline,
 }: {
   call: RunCall;
-  /** The call's trace span, for what the run tree leaves out. */
   span?: TraceSpan;
-  /** USD; the cost of the turn the call ran in. */
   turnCost?: number;
   session: string;
-  /** The session's title. */
   title: string;
-  /** The session's turn the call ran in, from 1. */
   turn: number | null;
   projectId: string | null;
-  /** Whether the session records its tool events, so input and output can be read. */
   events: boolean;
-  /** What a running call is timed up to. */
   now: number;
   onClose: () => void;
-  /** Absent while there is no timeline to show the call in. */
   onShowInTimeline?: () => void;
 }) {
   const history = useEventHistory({

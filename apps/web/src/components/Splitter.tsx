@@ -11,27 +11,19 @@ const BIG_STEP = 32;
 
 export interface SplitterProps {
   label: string;
-  /** The pane's width in px. */
   value: number;
   min: number;
   max: number;
-  /** The pane's edge the splitter sits on; a right edge widens the pane as it moves right, a top edge sizes its height. */
   edge: 'left' | 'right' | 'top';
-  /** The width asked for: unclamped while dragging, clamped from the keyboard. */
   onSize: (width: number) => void;
-  /** The drag ended or a key moved the splitter; the time to store the width. */
   onCommit: () => void;
-  /** Enter folds the pane or brings it back. */
   onToggle?: () => void;
-  /** A double click goes back to the default width. */
   onReset: () => void;
 }
 
-/** The draggable, focusable edge of a pane (APG window splitter). */
 export function Splitter(props: SplitterProps) {
   const latest = useRef(props);
   latest.current = props;
-  // A pane that folds mid-drag unmounts its splitter; the rest of that drag is ignored.
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -47,7 +39,6 @@ export function Splitter(props: SplitterProps) {
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    // Preventing the default also keeps the press from focusing the separator.
     e.currentTarget.focus();
     const from = along(e);
     const start = props.value;

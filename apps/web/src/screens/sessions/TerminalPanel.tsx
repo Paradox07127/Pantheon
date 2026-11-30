@@ -15,12 +15,9 @@ import { t } from '../../i18n';
 import { fail } from './shared';
 import './terminal-panel.css';
 
-/** The terminal of each project and session, kept while its process runs so the panel can show it again. */
 const opened = new Map<string, string>();
-/** The open still in flight for each project and session; the close button drops it, and its terminal is closed when it lands. */
 const opening = new Map<string, Promise<BridgeResult<unknown>>>();
 
-// The daemon's bounds of a terminal's size.
 const size = (term: Xterm) => ({
   cols: Math.min(500, Math.max(20, term.cols)),
   rows: Math.min(200, Math.max(5, term.rows)),
@@ -32,11 +29,9 @@ const colors = (at: Element) => ({
   cursor: token(at, '--term-tx'),
 });
 
-// Terminal commands leave the board alone, so they skip runCommand's refresh.
 const send = (type: CommandType, input: Record<string, unknown>): Promise<BridgeResult<unknown>> =>
   window.pantheon!.command(command(USER_PRINCIPAL_ID, type, input)).catch(fail);
 
-// terminal.write takes at most 64 KiB of UTF-8; a split never falls inside a surrogate pair.
 const pieces = (data: string) => {
   const out: string[] = [];
   let from = 0,
@@ -58,19 +53,13 @@ const pieces = (data: string) => {
 
 interface TerminalPanelProps {
   projectId: string;
-  /** The session whose worktree the shell starts in; null starts it in the project. */
   sessionId: string | null;
-  /** False while the session's worktree is being made; the shell opens once it is ready. */
   ready?: boolean;
-  /** True on output, false once the terminal has been quiet for a second. */
   onBusy?: (busy: boolean) => void;
-  /** The close button closed the terminal. */
   onClose: () => void;
-  /** The splitter on the panel's top edge. */
   grip?: ReactNode;
 }
 
-/** A shell of the project or session's worktree, run by the daemon and drawn with xterm. */
 export function TerminalPanel({
   projectId,
   sessionId,
@@ -88,17 +77,14 @@ export function TerminalPanel({
   const [exit, setExit] = useState<number | null>(null);
   const [lost, setLost] = useState(false);
   const [refused, setRefused] = useState(false);
-  // Counts the reopens; each one starts a new terminal.
   const [attempt, setAttempt] = useState(0);
   const key = `${projectId}:${sessionId ?? ''}`;
   const fontSize = useLook().code_font;
   const font = useRef(fontSize);
   font.current = fontSize;
-  // Fits the grid to the box again and sends the new size; set while a terminal is open.
   const refit = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    // What the panel says is of one terminal; another place or a reopen starts without it.
     setError(null);
     setExit(null);
     setLost(false);
@@ -108,7 +94,6 @@ export function TerminalPanel({
     const bridge = window.pantheon;
     let stop: (() => void) | undefined,
       gone = false;
-    // xterm loads with the first terminal, by which time the panel may be gone.
     void Promise.all([import('@xterm/xterm'), import('@xterm/addon-fit')]).then(
       ([{ Terminal }, { FitAddon }]) => {
         if (gone) return;
@@ -139,14 +124,12 @@ export function TerminalPanel({
         };
         const start = async () => {
           let id = opened.get(key) ?? null;
-          // A kept terminal the daemon has since reaped refuses the resize.
           if (id && !(await send('terminal.resize', { terminal_id: id, ...sent })).ok) {
             opened.delete(key);
             id = null;
           }
           if (!id) {
             let pending = opening.get(key);
-            // Another mount's open set the size; ours is sent once it lands.
             if (pending) sent = { cols: 0, rows: 0 };
             else {
               const open = send('terminal.open', {
@@ -180,7 +163,6 @@ export function TerminalPanel({
           setRefused(false);
           end = bridge.terminalSubscribe(id, (frame) => {
             if ('data' in frame) output(frame.data);
-            // The daemon may still have the terminal; reopening attaches to it again.
             else if ('closed' in frame) setLost(true);
             else {
               opened.delete(key);

@@ -1,4 +1,3 @@
-/* Memory entries: the list column, and the details column while an entry is selected */
 .mep {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -19,7 +18,6 @@
   min-height: 0;
 }
 
-/* Filter row */
 .mep-bar {
   flex: none;
   display: flex;
@@ -65,7 +63,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Top bar search */
 .mep-find {
   width: 240px;
   box-sizing: border-box;
@@ -90,7 +87,6 @@
   height: 14px;
 }
 
-/* Tag menu: a filter field over rows of tag and count */
 .mep-tagf {
   margin-bottom: var(--sp-1);
 }
@@ -110,14 +106,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The first ticked tag on the menu button */
 .mep-tgsel {
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Details column */
 .mep-side {
   min-height: 0;
   padding: var(--sp-4);

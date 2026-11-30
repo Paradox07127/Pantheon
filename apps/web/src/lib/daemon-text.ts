@@ -2,7 +2,6 @@ import type { WorkbenchSession } from '@pantheon/protocol';
 import type { NeedsYouItem } from '../data/needs-you';
 import { currentLocale, t } from '../i18n';
 
-// Getters, so each is read in the language loaded by then.
 const NEXT_STEP: Partial<Record<NeedsYouItem['reason'], () => string>> = {
   merge_stuck: () =>
     t({
@@ -39,13 +38,11 @@ const NEXT_STEP: Partial<Record<NeedsYouItem['reason'], () => string>> = {
     }),
 };
 
-/** Who acts next on a needs-you item, by its reason; the daemon's English for a reason not known here. */
 export function nextStepText(item: Pick<NeedsYouItem, 'reason' | 'next_step'>): string | undefined {
   if (!item.next_step) return undefined;
   return NEXT_STEP[item.reason]?.() ?? item.next_step;
 }
 
-/** A listed session's title; a baseline session without one is named by its start time. */
 export function listedTitle(row: Pick<WorkbenchSession, 'title' | 'baseline_started_at'>): string {
   if (row.title || row.baseline_started_at === undefined) return row.title;
   const time = new Intl.DateTimeFormat(currentLocale(), {
@@ -58,7 +55,6 @@ export function listedTitle(row: Pick<WorkbenchSession, 'title' | 'baseline_star
   return t({ id: 'daemon.session.baselineTitle', defaultMessage: 'Baseline {time}' }, { time });
 }
 
-/** Why fast mode runs at another speed than chosen; null while the runtime is still checking. */
 export function fastModeText(state: 'off' | 'cooldown', reason?: string): string | null {
   if (state === 'cooldown')
     return t({

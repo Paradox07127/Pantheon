@@ -5,15 +5,11 @@ import { toolOutputOutcome } from './codex.js';
 import { reportedToolTokens, toolInputSummary } from './trace.js';
 
 export interface TraceReducer {
-  /** One raw line without its trailing newline. */
   push(line: string): void;
   spans(): TraceSpan[];
-  /** JSON-serializable; restore() on a fresh reducer continues from here. */
   state(): unknown;
   restore(state: unknown): void;
-  /** Lines skipped, by native type or invalid_json. */
   unknown(): Record<string, number>;
-  /** The session's custom title, else the first line of its first typed prompt. */
   title(): string | undefined;
 }
 
@@ -51,7 +47,6 @@ const CODEX_TYPES = new Set([
   'token_usage_record',
   'compacted',
 ]);
-// A session worktree is on a detached HEAD, where git prints "[detached HEAD <sha>]".
 const COMMIT_LINE = /^\[(?:detached HEAD|[^\]\s]+)(?: \([^)]*\))? ([0-9a-f]{7,40})\]/m;
 
 function parse(line: string, known: Set<string>, unknown: Record<string, number>): Row | null {
@@ -109,7 +104,6 @@ const find = (state: Spans, id: unknown): TraceSpan | undefined => {
 
 const TITLE_CHARS = 80;
 
-/** The first non-empty line of text, cut to TITLE_CHARS characters. */
 function titleOf(text: string): string | undefined {
   const line = text
     .split('\n')
@@ -120,7 +114,6 @@ function titleOf(text: string): string | undefined {
   return chars.length > TITLE_CHARS ? `${chars.slice(0, TITLE_CHARS - 1).join('')}…` : line;
 }
 
-/** The tags Codex and Claude Code wrap around the text they inject as a user message. */
 const INJECTED_TAGS = new Set([
   'environment_context',
   'user_instructions',
@@ -152,7 +145,6 @@ const INJECTED_TAGS = new Set([
   'user-prompt-submit-hook',
 ]);
 
-/** A prompt the user typed, not text the runtime injected inside one of its tags. */
 const promptTitle = (text: unknown): string | undefined =>
   typeof text === 'string' &&
   !INJECTED_TAGS.has(/^<([\w-]+)[\s>]/.exec(text.trimStart())?.[1] ?? '')
@@ -176,7 +168,6 @@ function reducer<S extends Spans>(initial: () => S, push: (state: S, line: strin
 interface ClaudeState extends Spans {
   turn: string | null;
   turn_index: number | null;
-  /** Row uuids read so far; a resumed session replays its history under the same uuids. */
   seen: Record<string, true>;
 }
 
@@ -201,7 +192,6 @@ export function createClaudeReducer(lane: {
     state.turn_index = index;
     return id;
   };
-  // A file without turnPosition rows, such as a subagent's, is one turn.
   const turnOf = (state: ClaudeState, at: number | null): string =>
     state.turn ?? openTurn(state, 1, at);
 
@@ -289,7 +279,6 @@ export function createClaudeReducer(lane: {
           llm.end = at;
           llm.name = String(row.message?.model ?? '');
           llm.status = 'ok';
-          // Input counts the whole prompt, cached or not, as Codex usage does.
           llm.tokens = {
             input:
               (usage.input_tokens ?? 0) +
@@ -338,7 +327,6 @@ export function createClaudeReducer(lane: {
           timing: 'native',
         });
       }
-      // Queued prompts, titles, compaction and its summary can be written long after the turn's work.
       const work =
         (row.type === 'user' && row.isCompactSummary !== true) ||
         row.type === 'assistant' ||
@@ -359,17 +347,11 @@ interface CodexState extends Spans {
   turn: string | null;
   turns: number;
   open: boolean;
-  /** Model-initiated call ids of the current turn, in start order. */
   calls: string[];
-  /** Cumulative usage before the current turn started. */
   base: Tokens;
-  /** Latest cumulative usage. */
   total: Tokens | null;
-  /** True while a spawned agent's rollout repeats its parent's history; null before session_meta. */
   inherited: boolean | null;
-  /** The parent's spawn_agent call that started this agent; null in a rollout nobody spawned. */
   spawn: string | null;
-  /** The parent's running turn, which Codex aborts at the end of the repeated history. */
   aborted: string | null;
 }
 
@@ -407,7 +389,6 @@ export function createCodexReducer(lane: { native_id: string }): TraceReducer {
       const at = timeOf(row);
       const payload: Row = row.payload ?? {};
       if (row.type === 'session_meta') {
-        // The first record is this rollout's own; a spawned agent's repeats its parent's next.
         state.inherited ??= payload.source?.subagent?.thread_spawn !== undefined;
         return;
       }
@@ -416,7 +397,6 @@ export function createCodexReducer(lane: { native_id: string }): TraceReducer {
           state.spawn = payload.call_id;
         else if (row.type === 'event_msg' && payload.type === 'turn_aborted')
           state.aborted = payload.turn_id;
-        // The agent's own first turn names the parent turn the repeated history ended in.
         if (!(
           row.type === 'event_msg' &&
           payload.type === 'task_started' &&
@@ -426,7 +406,6 @@ export function createCodexReducer(lane: { native_id: string }): TraceReducer {
           return;
         state.inherited = false;
       }
-      // An open turn lasts at least until the last line read.
       const current = state.open ? find(state, state.turn) : undefined;
       if (current && at !== null) current.end = at;
       if (
@@ -467,7 +446,6 @@ export function createCodexReducer(lane: { native_id: string }): TraceReducer {
         state.base = { ...(state.total ?? ZERO) };
         return;
       }
-      // An interrupted turn ends where it was aborted, as a cancelled Pantheon turn ends ok.
       if (
         row.type === 'event_msg' &&
         (payload.type === 'task_complete' || payload.type === 'turn_aborted')
@@ -512,9 +490,7 @@ export function createCodexReducer(lane: { native_id: string }): TraceReducer {
         if (typeof input === 'string') {
           try {
             input = JSON.parse(input);
-          } catch {
-            // Custom tools can carry plain text.
-          }
+          } catch {}
         }
         const text = typeof input === 'string' ? titleOf(input) : undefined;
         addTool(
@@ -591,7 +567,6 @@ export function createCodexReducer(lane: { native_id: string }): TraceReducer {
         item.type === 'FileChange' && item.changes && typeof item.changes === 'object'
           ? Object.keys(item.changes)
           : undefined;
-      // Paginated rollouts give a command item its call's id; the call keeps its name and input.
       const call = find(state, item.id);
       if (call) {
         if (recorded !== null) call.start = recorded;
@@ -603,7 +578,6 @@ export function createCodexReducer(lane: { native_id: string }): TraceReducer {
         if (files) call.files = files;
         return;
       }
-      // A call started after the step began cannot have run it, even if it overlaps the step's end.
       const parent = state.calls.findLast((id) => {
         const call = find(state, id);
         return (
@@ -613,7 +587,6 @@ export function createCodexReducer(lane: { native_id: string }): TraceReducer {
           (call.end === null || began <= call.end)
         );
       });
-      // A rollout records a shell command as [shell, '-lc', script].
       const command =
         Array.isArray(item.command) && item.command.length === 3 && /^-l?c$/.test(item.command[1])
           ? item.command[2]
@@ -642,25 +615,18 @@ export function createCodexReducer(lane: { native_id: string }): TraceReducer {
 }
 
 const PROBE_BYTES = 256 * 1024;
-// A longer row is skipped unparsed, so a probe never holds more than this.
 const ROW_LIMIT = 64 * 1024 * 1024;
 
 type MetaRecord = { codex: Row } | { claude: Row };
 
-/**
- * Reads rows from the start until the one that names the session: a Codex session_meta payload or a
- * Claude row with a session id. The first row tells which runtime wrote the file.
- */
 async function metaRecord(handle: FileHandle): Promise<MetaRecord | undefined> {
   let first: Row | undefined;
   let record: MetaRecord | undefined;
-  // True once the scan can stop.
   const take = (text: string): boolean => {
     let row: unknown;
     try {
       row = JSON.parse(text);
     } catch {
-      // A line cut off at the end of the file is not a record yet.
       return false;
     }
     if (!row || typeof row !== 'object' || Array.isArray(row)) return false;

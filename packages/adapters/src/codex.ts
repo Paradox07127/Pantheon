@@ -78,20 +78,17 @@ type RateLimitWindow =
   | null
   | undefined;
 type RateLimitSnapshot = { primary?: RateLimitWindow; secondary?: RateLimitWindow };
-/** Unix epoch milliseconds when the later used-up window resets. */
 function usedUpReset(snapshot: RateLimitSnapshot | undefined): number | undefined {
   const resets = [snapshot?.primary, snapshot?.secondary].flatMap((window) =>
     window && (window.usedPercent ?? 0) >= 100 && typeof window.resetsAt === 'number'
       ? [window.resetsAt]
       : [],
   );
-  // Codex reports resetsAt in Unix epoch seconds.
   return resets.length ? Math.max(...resets) * 1000 : undefined;
 }
 type ServerReply = (
   response: { result: unknown } | { error: { code: number; message: string } },
 ) => void;
-/** A question of an item/tool/requestUserInput server request. */
 type UserInputQuestion = {
   id: string;
   header?: string;
@@ -101,7 +98,6 @@ type UserInputQuestion = {
   options?: { label: string; description?: string }[] | null;
 };
 
-// Identical bytes for every session so the provider can cache the prefix.
 const PLANNER_PERSONA = `You are a read-only planning agent run by Pantheon.
 Use only the tools you are given.
 Do the work of the role described in the developer instructions.
@@ -110,7 +106,6 @@ Do not change files.
 `;
 const CODEX_PLAN_MODE_INSTRUCTION =
   'Plan mode is on: read and plan only, do not change files, and write the plan in your reply.';
-// Frames whose body no reader uses; the log keeps only their type.
 const TYPE_ONLY_FRAMES = new Set([
   'rawResponseItem/completed',
   'rawResponse/completed',
@@ -132,10 +127,7 @@ function writerFilesystem(sandbox: NonNullable<SessionSpec['sandbox']>, onDevice
   for (const root of sandbox.writable_roots) {
     const absolute = path.resolve(root);
     entries.set(absolute, 'write');
-    // A device worktree's .git is a file; Codex's Linux sandbox does not start with an entry under it.
     if (onDevice) continue;
-    // A linked worktree's .git is a file. Codex on Linux fails to start for an entry below a
-    // file, and its read-only mount cannot be removed, renamed or rewritten.
     if (lstatSync(path.join(absolute, '.git'), { throwIfNoEntry: false })?.isFile()) {
       entries.set(path.join(absolute, '.git'), 'read');
       continue;
@@ -147,7 +139,6 @@ function writerFilesystem(sandbox: NonNullable<SessionSpec['sandbox']>, onDevice
     );
   }
   for (const entry of protectedEntries) entries.set(entry.path, 'read');
-  // A nested writable root or a weaker protection must never reopen a protected path.
   for (const [target, access] of entries) {
     if (target === ':root') continue;
     let effective = access;
@@ -163,14 +154,12 @@ function writerFilesystem(sandbox: NonNullable<SessionSpec['sandbox']>, onDevice
     }
     entries.set(target, effective);
   }
-  // Codex on Linux fails to start when it mounts an entry inside a path it has already hidden.
   const denied = [...entries].filter(([, access]) => access === 'deny').map(([target]) => target);
   for (const target of entries.keys())
     if (denied.some((dir) => target.startsWith(`${dir}${path.sep}`))) entries.delete(target);
   return Object.fromEntries(entries);
 }
 
-/** The writer profile with every writable path, the worktree included, reduced to read. */
 function readOnlyFilesystem(sandbox: NonNullable<SessionSpec['sandbox']>, onDevice: boolean) {
   return Object.fromEntries(
     Object.entries(writerFilesystem(sandbox, onDevice)).map(([target, access]) => [
@@ -182,7 +171,6 @@ function readOnlyFilesystem(sandbox: NonNullable<SessionSpec['sandbox']>, onDevi
 
 type PatchChange = { path?: unknown; kind?: { type?: unknown; move_path?: unknown } };
 
-/** The unresolved paths a patch check compares; undefined for a patch refused as written. */
 function patchPaths(
   spec: SessionSpec,
   changes: PatchChange[],
@@ -198,7 +186,6 @@ function patchPaths(
     targets.some((target) => typeof target !== 'string' || !target || target.includes('\0'))
   )
     return undefined;
-  // The user approves a user-opened session's writes anywhere but in a hidden path.
   if (spec.user_session)
     return {
       protectedPaths: sandbox.protected_entries
@@ -209,7 +196,6 @@ function patchPaths(
   return {
     protectedPaths: [
       ...sandbox.protected_entries.map((entry) => entry.path),
-      // As in writerFilesystem: a linked worktree's .git is a file, and no path exists below it.
       ...sandbox.writable_roots.flatMap((root) =>
         gitFile(root)
           ? [path.join(root, '.git')]
@@ -221,7 +207,6 @@ function patchPaths(
   };
 }
 
-/** Whether a resolved target sits outside every writable root or inside a protected path. */
 function pathsDenied(
   paths: NonNullable<ReturnType<typeof patchPaths>>,
   resolve: (target: string) => string,
@@ -241,10 +226,6 @@ function pathsDenied(
   });
 }
 
-/**
- * Approving a patch lets Codex write each target's directory, so every target, a move's
- * destination included, must sit in a writable root and outside every protected path.
- */
 function patchDenied(spec: SessionSpec, changes: PatchChange[]): boolean {
   try {
     const paths = patchPaths(
@@ -260,7 +241,6 @@ function patchDenied(spec: SessionSpec, changes: PatchChange[]): boolean {
 
 const DEVICE_PATH_MS = 10_000;
 
-/** patchDenied for a session on a device, whose files only the device can resolve. */
 async function devicePatchDenied(spec: SessionSpec, changes: PatchChange[]): Promise<boolean> {
   const remote = spec.remote!;
   const roots = spec.sandbox!.writable_roots;
@@ -281,15 +261,10 @@ async function devicePatchDenied(spec: SessionSpec, changes: PatchChange[]): Pro
   return pathsDenied(paths, (target) => real[asked.indexOf(target)]!);
 }
 
-/** The provider a session runs on: the backend's when it has one, else OpenAI on the subscription. */
 function modelProvider(spec: Pick<SessionSpec, 'backend'>): string {
   return spec.backend ? `pantheon-${spec.backend.id}` : 'openai';
 }
 
-/**
- * Returns undefined for a backend session, which bills the backend's key instead of a login.
- * loggedOut is set when the runtime reports no account, before the refusal.
- */
 async function checkBillingChannel(
   rpc: JsonRpcProcess,
   spec: Pick<SessionSpec, 'cwd' | 'backend'>,
@@ -331,7 +306,6 @@ async function checkBillingChannel(
       'billing_channel_mismatch',
       config.forced_login_method === 'api' ? 'API key login' : 'Unverified login method',
     );
-  // An omitted provider uses OpenAI. A user-defined entry under that name is not built-in.
   if (
     (config.model_provider ?? 'openai') !== 'openai' ||
     Object.hasOwn(config.model_providers ?? {}, 'openai')
@@ -367,7 +341,6 @@ async function readExtensions(rpc: JsonRpcProcess, cwd: string, discoverPluginTo
         features?: { apps?: boolean; hooks?: boolean };
         skills?: { config?: { path: string; enabled?: boolean }[] };
       };
-      /** The layer each dotted config key comes from. */
       origins?: Record<string, { name: { type: string } }>;
     }>('config/read', { cwd }),
     rpc.request<{
@@ -389,14 +362,12 @@ async function readExtensions(rpc: JsonRpcProcess, cwd: string, discoverPluginTo
       }[];
     }>('skills/list', { cwds: [cwd] }),
   ]);
-  // A server is user-level when every key declaring it comes from $CODEX_HOME/config.toml.
   const userServer = (name: string) => {
     const layers = Object.entries(config.origins ?? {})
       .filter(([key]) => key.startsWith(`mcp_servers.${name}.`))
       .map(([, origin]) => origin.name.type);
     return layers.length > 0 && layers.every((type) => type === 'user');
   };
-  // Project only identifiers; configuration values must not reach events or inventory results.
   const mcpServers: {
     name: string;
     enabled: boolean;
@@ -431,14 +402,12 @@ async function readExtensions(rpc: JsonRpcProcess, cwd: string, discoverPluginTo
               );
               return { plugin: id, servers: detail.plugin.mcpServers };
             } catch {
-              // Its servers are unknown, so no prompting policy can cover them; the session disables it.
               return { plugin: id, servers: [], unreadable: true };
             }
           }),
       ),
     );
     for (const plugin of declared) if (plugin.unreadable) unreadablePlugins.push(plugin.plugin);
-    // An unscoped list carries every user server's full tool catalog, which can be megabytes.
     const names = [...new Set(declared.flatMap((plugin) => plugin.servers))].filter(
       (name) => !Object.hasOwn(config.config.mcp_servers ?? {}, name),
     );
@@ -455,7 +424,6 @@ async function readExtensions(rpc: JsonRpcProcess, cwd: string, discoverPluginTo
           const page = await rpc.request<{ data: typeof entries; nextCursor?: string | null }>(
             'mcpServerStatus/list',
             { detail: 'toolsAndAuthOnly', serverName: name, ...(cursor ? { cursor } : {}) },
-            // Codex starts each MCP server to list its tools; one server may take its whole startup timeout (10 s by default).
             60_000,
           );
           entries.push(...page.data.filter((server) => server.name === name));
@@ -473,15 +441,12 @@ async function readExtensions(rpc: JsonRpcProcess, cwd: string, discoverPluginTo
         enabled: policy?.enabled !== false,
         plugin: server.pluginId,
         tool_names: [...new Set([...tools, ...Object.keys(policy?.tools ?? {})])],
-        // An undiscovered tool can carry a manifest-level approval override.
         enabled_tools: tools.filter(
           (name) => !policy?.enabled_tools || policy.enabled_tools.includes(name),
         ),
-        // A null catalog means the tools are unknown, which a prompting policy cannot cover.
         tools_error: server.toolsError != null || server.tools === null,
       });
     }
-    // Threadless MCP status omits project settings; never inherit an unseen server's tool policy.
     for (const plugin of declared)
       for (const name of plugin.servers)
         if (!mcpServers.some((server) => server.name === name))
@@ -498,7 +463,6 @@ async function readExtensions(rpc: JsonRpcProcess, cwd: string, discoverPluginTo
     unreadable_plugins: unreadablePlugins,
     app_policies: Object.entries(config.config.apps ?? {}).map(([name, app]) => ({
       name,
-      // An app entry without the key is enabled.
       enabled: app?.enabled !== false,
       tools: Object.keys(app?.tools ?? {}),
       links: Object.keys(app?.links ?? {}),
@@ -535,12 +499,9 @@ type ToolEvent =
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** A listed MCP tool: its ui:// interface and its declared visibility, each when present. */
 type McpToolInfo = { resource_uri?: string; visibility?: string[] };
-/** Listed MCP tools by server, then by tool name. */
 type McpTools = Map<string, Map<string, McpToolInfo>>;
 
-/** The tools of one mcpServerStatus/list entry; the _meta.ui key wins over the flat one. */
 function listedTools(tools: unknown): Map<string, McpToolInfo> {
   const listed = new Map<string, McpToolInfo>();
   for (const tool of isObject(tools) ? Object.values(tools) : []) {
@@ -558,7 +519,6 @@ function listedTools(tools: unknown): Map<string, McpToolInfo> {
   return listed;
 }
 
-/** The ui:// interface of an mcpToolCall item: its own fields first, then the listed tools. */
 function itemApp(
   item: Record<string, unknown>,
   tools: McpTools | undefined,
@@ -575,10 +535,8 @@ function itemApp(
 }
 
 const APP_RESULT_LIMIT = 1_048_576;
-// One MCP status reply holds whole tool catalogs, whose output schemas can run to megabytes.
 const CODEX_MAX_LINE = 64 * 1024 * 1024;
 
-/** The MCP CallToolResult an interface receives; absent when even its content is too long. */
 function appResult(
   item: Record<string, unknown>,
 ): NonNullable<Extract<AgentEvent, { kind: 'tool.completed' }>['app_result']> | undefined {
@@ -627,9 +585,7 @@ function rawToolEvent(frame: Notification, started: ToolEvent[]): ToolEvent | un
       if (typeof input === 'string') {
         try {
           input = JSON.parse(input);
-        } catch {
-          // Custom tools and invalid calls can carry plain text.
-        }
+        } catch {}
       }
       return { kind: 'tool.started', tool_call_id: item.call_id, name, input: tracePayload(input) };
     }
@@ -652,7 +608,6 @@ function rawToolEvent(frame: Notification, started: ToolEvent[]): ToolEvent | un
   }
 }
 
-// `ok` is undefined when the output neither reports an exit code nor a sandbox refusal.
 export function toolOutputOutcome(output: unknown): { text: string; ok?: boolean } {
   const text =
     typeof output === 'string'
@@ -666,16 +621,13 @@ export function toolOutputOutcome(output: unknown): { text: string; ok?: boolean
   let structured: unknown;
   try {
     structured = JSON.parse(text);
-  } catch {
-    // Most outputs are text.
-  }
+  } catch {}
   if (
     isObject(structured) &&
     isObject(structured.metadata) &&
     typeof structured.metadata.exit_code === 'number'
   )
     return { text, ok: structured.metadata.exit_code === 0 };
-  // Codex's own lines come before its `Output:` line; what follows is the tool's output.
   const wrapper = text.split(/^Output:$/m)[0]!.split('\n');
   const codes = wrapper.flatMap((line) => {
     const code = /^(?:Process exited with code|Exit code:) (-?\d+)$/.exec(line)?.[1];
@@ -798,7 +750,6 @@ function toolEvent(frame: Notification, tools?: McpTools): ToolEvent | undefined
       };
 }
 
-/** The summary text of a completed reasoning item, when it has any. */
 function reasoningSummary(frame: Notification): string | undefined {
   if (frame.method !== 'item/completed') return;
   const item = frame.params?.item as { type?: unknown; summary?: unknown } | undefined;
@@ -841,7 +792,6 @@ async function fastTier(rpc: JsonRpcProcess, model: string | undefined): Promise
   return tier.id;
 }
 
-/** Runs a model or speed change after the ones called before it. */
 function inOrder<T>(session: CodexSession, change: () => Promise<T>): Promise<T> {
   const run = (session.tierChange ?? Promise.resolve()).then(change);
   session.tierChange = run.catch(() => {});
@@ -856,59 +806,40 @@ interface CodexSession {
   state: NativeStatus['state'];
   error?: Error;
   stopping?: boolean;
-  /** A turn/start carried an effort, which stays in force until another one replaces it. */
   effortSent?: boolean;
   serviceTier?: string;
-  /** The last model or speed change; the next waits for it, so the later call wins. */
   tierChange?: Promise<unknown>;
-  /** The thread's permission profiles; a turn/start selection stays in force for later turns. */
   profiles?: { writer: string; readOnly: string };
-  /** The profile the last turn/start selected; undefined means the thread's default writer profile. */
   profileSent?: string;
-  /** The sandbox the user's Codex config gave a user-opened session, selected again after a read-only turn. */
   userSandbox?: { permissions: string } | { sandboxPolicy: unknown };
-  /** Who answers approvals in a user-opened session, as its thread reported; a read-only turn overrides it. */
   userReviewer?: string;
-  /** The last turn/start narrowed a user-opened session to read-only. */
   readOnlySent?: boolean;
-  /** Running commandExecution items by item id; background once the turn that started them ended. */
   commands: Map<string, BackgroundTask & { background?: true }>;
-  /** The MCP tools of the latest status read on this process; empty until one succeeds. */
   mcpTools: McpTools;
-  /** The latest call that showed each interface, by JSON [server, resource_uri]. */
   appCalls: Map<string, string>;
-  /** Subagent threads by thread id: the collab call that spawned each and whether it ended. */
   subagents: Map<string, { call: string; ended?: true }>;
   turn?: {
     id: string;
-    /** The user turn runs on the read-only profile. */
     readOnly: boolean;
     native_id?: string;
     usage?: CodexTokens;
-    /** Thread totals before the turn's first model request. */
     usageBase?: CodexTokens;
     contextTokens?: number;
     contextWindow?: number;
-    /** Compactions this turn announced by thread/compacted and by a completed contextCompaction item. */
     compactions?: { notices: number; items: number };
     compact?: true;
     pending: Notification[];
     pendingRequests: (() => void)[];
     rawTools: ToolEvent[];
     v2ToolIds: Set<string>;
-    /** Ids of the commandExecution items this turn started. */
     commands: Set<string>;
-    /** Target paths of each announced patch item, since its approval request carries none. */
     patches: Map<string, PatchChange[]>;
     permissions: Map<
       string,
       (decision: PermissionDecision, cancelled?: boolean, answers?: Record<string, string>) => void
     >;
-    /** Stops the wall clock while a permission request waits; restarting it keeps the time left. */
     pauseClock: (paused: boolean) => void;
-    /** The user interrupted this turn; turn/interrupt goes out once native_id is known. */
     interrupted?: boolean;
-    /** codexErrorInfo of an error notification of this turn. */
     errorInfo?: unknown;
     finish: (
       status: 'completed' | 'interrupted' | 'failed',
@@ -918,14 +849,11 @@ interface CodexSession {
       resets_at?: number,
     ) => void;
   };
-  /** Pantheon names this new thread; input is its first message until the name is asked for. */
   autoTitle?: { input?: string };
-  /** The hidden thread that generates the name; its frames never reach the session. */
   titleThread?: { id: string; frame: (frame: Notification) => void };
   notification: (frame: Notification) => void;
 }
 
-/** Reports the commands that outlived the turn that started them. */
 function emitBackground(session: CodexSession): void {
   session.emit({
     kind: 'background.changed',
@@ -935,7 +863,6 @@ function emitBackground(session: CodexSession): void {
   });
 }
 
-/** Keeps the target paths of a patch item that starts, since its approval request carries none. */
 function rememberPatch(turn: CodexSession['turn'], frame: Notification): void {
   const item = frame.params?.item as
     { type?: unknown; id?: unknown; changes?: unknown } | undefined;
@@ -954,7 +881,6 @@ function rememberPatch(turn: CodexSession['turn'], frame: Notification): void {
     );
 }
 
-/** Starts a task for each thread a spawn dispatches and ends one once a call marks its thread done. */
 function emitSubagentEdges(
   session: CodexSession,
   frame: Notification,
@@ -1001,7 +927,6 @@ function emitSubagentEdges(
   }
 }
 
-/** Asks the app-server to end one native turn and the commands it started; the process and thread stay open. */
 async function interruptNativeTurn(
   session: CodexSession,
   threadId: string,
@@ -1015,7 +940,6 @@ async function interruptNativeTurn(
     return { ok: false, reason: message(error) };
   }
   if (!commands.size) return { ok: true };
-  // Codex keeps an interrupted turn's commands running as background terminals; earlier turns' ones stay.
   const terminals: { itemId?: unknown; processId?: unknown }[] = [];
   const failures: string[] = [];
   try {
@@ -1047,7 +971,6 @@ async function interruptNativeTurn(
     : { ok: true };
 }
 
-/** Codex reports efforts as free strings; only the ones Pantheon knows are kept. */
 const EFFORT_LEVELS: Record<EffortLevel, true> = {
   none: true,
   minimal: true,
@@ -1063,7 +986,6 @@ const isEffortLevel = (effort: string): effort is EffortLevel =>
 
 const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
-/** The text with file paths appended, then one entry per image and per skill. */
 function nativeInput(turn: Pick<UserTurn, 'input' | 'attachments' | 'skills'>) {
   const attachments = turn.attachments ?? [];
   const files = attachments.filter((attachment) => !IMAGE_MIMES.has(attachment.mime));
@@ -1095,7 +1017,6 @@ function bindNativeTurn(
   for (const request of current.pendingRequests.splice(0)) request();
 }
 
-/** Starts a native turn for the current user turn; frames that arrived before its id are replayed. */
 async function startNativeTurn(
   session: CodexSession,
   threadId: string,
@@ -1109,17 +1030,14 @@ async function startNativeTurn(
     }
     const effort = session.spec.effort ?? (session.effortSent ? null : undefined);
     if (session.spec.effort) session.effortSent = true;
-    // Codex 0.164 failed turns whose profile came from a `permissions` field, so only a change sends one.
     const wanted =
       session.profiles && (current.readOnly ? session.profiles.readOnly : session.profiles.writer);
     const profile =
       wanted !== (session.profileSent ?? session.profiles?.writer) ? wanted : undefined;
     if (profile !== undefined) session.profileSent = profile;
-    // A turn/start sandbox stays in force for later turns, so the turn after a read-only one restores it.
     const userSandbox = session.spec.user_session
       ? current.readOnly
-        ? // The user's auto reviewer would approve an escalation past the read-only sandbox.
-          { sandboxPolicy: { type: 'readOnly', networkAccess: false }, approvalsReviewer: 'user' }
+        ? { sandboxPolicy: { type: 'readOnly', networkAccess: false }, approvalsReviewer: 'user' }
         : session.readOnlySent
           ? {
               ...(session.spec.permission_mode !== 'full_access' ? session.userSandbox : {}),
@@ -1169,7 +1087,6 @@ async function startNativeTurn(
   }
 }
 
-// Copied from codex-rs rust-v0.166.0 tui/src/app/thread_title.rs.
 const THREAD_TITLE_MAX_CHARS = 36;
 const THREAD_TITLE_MODEL = 'gpt-5.6-luna';
 const THREAD_TITLE_PROMPT_MAX_BYTES = 960;
@@ -1183,8 +1100,6 @@ const THREAD_TITLE_SCHEMA = {
   additionalProperties: false,
 };
 const THREAD_TITLE_SOURCE = 'thread_title';
-// The hidden thread runs without tools, extensions or environment access, as in
-// codex-rs rust-v0.166.0 tui/src/temporary_structured_request.rs.
 const TITLE_THREAD_CONFIG = {
   'features.apps': false,
   'features.code_mode': false,
@@ -1217,7 +1132,6 @@ const TITLE_THREAD_CONFIG = {
 };
 const TITLE_TURN_TIMEOUT_MS = 30000;
 
-/** The title request for a message, cut to 960 bytes without splitting a character. */
 function threadTitlePrompt(message: string): string {
   const prefix = `${THREAD_TITLE_INSTRUCTIONS}\n\nUser prompt:\n`;
   let left = THREAD_TITLE_PROMPT_MAX_BYTES - Buffer.byteLength(prefix);
@@ -1230,7 +1144,6 @@ function threadTitlePrompt(message: string): string {
   return prefix + text;
 }
 
-/** The title in a structured answer, without quotes or end punctuation, at most 36 characters. */
 function parseThreadTitle(response: string): string | undefined {
   let answer: unknown;
   try {
@@ -1267,7 +1180,6 @@ async function within<T>(work: Promise<T>, ms: number, message: string): Promise
   }
 }
 
-/** Runs the title request on a hidden ephemeral thread of the session's app-server. */
 async function generateThreadTitle(
   session: CodexSession,
   model: string | undefined,
@@ -1330,7 +1242,6 @@ async function generateThreadTitle(
         },
       };
     });
-    // A close before turn/start answers fails that request instead; this rejection then goes unread.
     answer.catch(() => {});
     const { status, text } = await within(
       rpc
@@ -1355,7 +1266,6 @@ async function generateThreadTitle(
   }
 }
 
-/** Names a new thread as the Codex TUI does, only while the thread still has no name. */
 async function nameThread(
   session: CodexSession,
   handle: SessionHandle,
@@ -1388,7 +1298,6 @@ async function nameThread(
   }
 }
 
-/** Config overrides that send the app-server to the backend; the key stays in the environment. */
 function backendConfig(backend: NonNullable<SessionSpec['backend']>): string[] {
   const provider = `pantheon-${backend.id}`;
   return [
@@ -1400,7 +1309,6 @@ function backendConfig(backend: NonNullable<SessionSpec['backend']>): string[] {
   ].flatMap(([key, value]) => ['-c', `${key}=${JSON.stringify(value)}`]);
 }
 
-// Each of these replaces the sandbox or approval policy Pantheon sets for a session.
 const REFUSED_ARGS = new Set([
   '--dangerously-bypass-approvals-and-sandbox',
   '--full-auto',
@@ -1408,7 +1316,6 @@ const REFUSED_ARGS = new Set([
   '--sandbox',
   '-a',
   '--ask-for-approval',
-  // A profile can carry its own sandbox and approval settings.
   '-p',
   '--profile',
 ]);
@@ -1417,7 +1324,6 @@ const REFUSED_CONFIG = /^\s*(sandbox|approval_policy)/;
 function refuseArgs(args: readonly string[]): void {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
-    // `--flag=value` and `-xvalue` carry their value in the same word.
     const [flag, inline] = arg.startsWith('--')
       ? (arg.split(/=(.*)/s) as [string, string | undefined])
       : arg.startsWith('-') && arg.length > 2
@@ -1483,7 +1389,6 @@ export class CodexAdapter implements HarnessAdapter {
     const rpc = new JsonRpcProcess(this.binary, [...this.args, 'app-server']);
     try {
       await rpc.initialize();
-      // Preflight marks Codex down when these reads fail; a refused account or provider is not an outage.
       await checkBillingChannel(rpc, { cwd: os.tmpdir() }).catch((error: unknown) => {
         if (!(error instanceof DomainError && error.code === 'billing_channel_mismatch'))
           throw error;
@@ -1596,7 +1501,6 @@ export class CodexAdapter implements HarnessAdapter {
         tool,
         ...(args ? { arguments: args } : {}),
       },
-      // No client deadline: the tool runs as long as the runtime lets it.
       null,
     );
     if (!isObject(raw) || !Array.isArray(raw.content))
@@ -1608,7 +1512,6 @@ export class CodexAdapter implements HarnessAdapter {
       ...(isObject(raw._meta) ? { _meta: raw._meta } : {}),
     };
   }
-  /** Rereads the server's tools on the thread's own MCP connection. */
   async findMcpTool(
     handle: SessionHandle,
     server: string,
@@ -1692,7 +1595,6 @@ export class CodexAdapter implements HarnessAdapter {
   async inventory(cwd: string): Promise<ExtensionInventory> {
     const rpc = new JsonRpcProcess(this.binary, [...this.args, 'app-server'], cwd);
     try {
-      // app/list is an experimental method.
       await rpc.initialize({
         clientInfo: CLIENT_INFO,
         capabilities: { experimentalApi: true },
@@ -1719,7 +1621,6 @@ export class CodexAdapter implements HarnessAdapter {
           cursor = page.nextCursor;
         } while (cursor);
       } catch {
-        // The rest of the inventory stands without the account apps.
         connectors.length = 0;
       }
       return {
@@ -1789,23 +1690,19 @@ export class CodexAdapter implements HarnessAdapter {
     emit: AgentEventSink,
   ): Promise<SessionHandle> {
     validateSessionSpec(spec, this.report.version);
-    // Native state lives on this machine, so a session on another device runs without it.
     const state = spec.remote ? { args: [], env: {} } : prepareNativeState('codex', spec);
     const planning = spec.role === 'planner' || spec.role === 'reviewer';
     const rpc = new JsonRpcProcess(
       spec.remote?.binary ?? this.binary,
       [
-        // The user's arguments come first so Pantheon's own settings follow them.
         ...this.args,
         ...state.args,
-        // Codex reads the plugins feature once per app-server process, not per thread.
         ...(planning ? ['-c', 'features.plugins=false'] : []),
         ...(spec.backend ? backendConfig(spec.backend) : []),
         'app-server',
       ],
       spec.cwd,
       spec.env_allowlist,
-      // Project variables sit under the allowlisted and native state variables, except TMPDIR.
       spec.remote
         ? spec.env
         : {
@@ -1858,14 +1755,12 @@ export class CodexAdapter implements HarnessAdapter {
           session.titleThread.frame(frame);
           return;
         }
-        // The hidden title thread announces itself before its id is known.
         if (
           frame.method === 'thread/started' &&
           (p.thread as { threadSource?: unknown } | undefined)?.threadSource === THREAD_TITLE_SOURCE
         )
           return;
         if (p.threadId && p.threadId !== handle.native_session_id) {
-          // Only a known subagent's tool calls show, under the spawn that dispatched it.
           const subagent = session.subagents.get(String(p.threadId));
           const type = (p.item as { type?: unknown } | undefined)?.type;
           const tool =
@@ -1889,7 +1784,6 @@ export class CodexAdapter implements HarnessAdapter {
             });
           return;
         }
-        // A command's end arrives with the turn that started it, which may have ended long before.
         const command = p.item as
           { type?: unknown; id?: unknown; processId?: unknown; command?: unknown } | undefined;
         if (command?.type === 'commandExecution' && typeof command.id === 'string') {
@@ -1936,7 +1830,6 @@ export class CodexAdapter implements HarnessAdapter {
           current &&
           p.turnId === current.native_id
         ) {
-          // `last` covers one model request and `total` the whole thread, so a turn is total minus the total before it.
           const { last, total, modelContextWindow } = (p.tokenUsage ?? {}) as {
             last?: CodexTokens;
             total?: CodexTokens;
@@ -1958,7 +1851,6 @@ export class CodexAdapter implements HarnessAdapter {
               : undefined;
         let compacted = compaction !== undefined;
         if (compaction && current) {
-          // Codex announces one compaction both ways; the second announcement adds no event.
           const seen = (current.compactions ??= { notices: 0, items: 0 });
           seen[compaction] += 1;
           compacted = seen[compaction] > seen[compaction === 'items' ? 'notices' : 'items'];
@@ -2094,7 +1986,6 @@ export class CodexAdapter implements HarnessAdapter {
       if (session.stopping) session.turn?.finish('interrupted');
       else if (session.state !== 'exited')
         fail(new Error('Codex transport closed before turn completion'));
-      // Background terminals end with the app-server.
       if (session.commands.size) {
         session.commands.clear();
         emitBackground(session);
@@ -2112,7 +2003,6 @@ export class CodexAdapter implements HarnessAdapter {
             ? { action: decision }
             : questions
               ? {
-                  // The model reads an empty map as no answer from the user.
                   answers:
                     decision === 'accept'
                       ? Object.fromEntries(
@@ -2127,14 +2017,11 @@ export class CodexAdapter implements HarnessAdapter {
               : { decision },
         });
       let tool: string;
-      // Only a named MCP tool is narrow enough for a session-wide rule.
       let rule: string | undefined;
       let denied = false;
       switch (frame.method) {
         case 'item/commandExecution/requestApproval':
           tool = 'commandExecution';
-          // A require_escalated command carries no marker here, and approving it widens the profile.
-          // A user-opened session asks the user, as bare Codex does, unless it may not write.
           denied =
             !session.spec.user_session ||
             session.turn?.readOnly === true ||
@@ -2142,7 +2029,6 @@ export class CodexAdapter implements HarnessAdapter {
           break;
         case 'item/fileChange/requestApproval':
           tool = 'fileChange';
-          // Approving a patch would write past the read-only profile.
           denied =
             (p.grantRoot != null && !session.spec.user_session) ||
             session.turn?.readOnly === true ||
@@ -2158,7 +2044,6 @@ export class CodexAdapter implements HarnessAdapter {
             typeof meta?.tool_name === 'string'
               ? `${p.serverName}.${meta.tool_name}`
               : String(p.serverName ?? 'mcpToolCall');
-          // Server and tool names may both contain dots, so the rule keeps them apart.
           if (typeof meta?.tool_name === 'string')
             rule = `mcp:${JSON.stringify([String(p.serverName), meta.tool_name])}`;
           break;
@@ -2172,7 +2057,6 @@ export class CodexAdapter implements HarnessAdapter {
           return;
       }
       const current = session.turn;
-      // A subagent's request carries its own thread's turn.
       const subagent =
         p.threadId !== handle.native_session_id && session.subagents.has(String(p.threadId));
       if (
@@ -2190,7 +2074,6 @@ export class CodexAdapter implements HarnessAdapter {
         current.pendingRequests.push(() => handleRequest(frame, reply));
         return;
       }
-      // MCP elicitations may omit turn correlation; built-in approvals must match exactly.
       if (!subagent && p.turnId !== current.native_id && !(mcp && p.turnId == null)) {
         respond('decline');
         return;
@@ -2198,7 +2081,6 @@ export class CodexAdapter implements HarnessAdapter {
       let input = p;
       if (tool === 'fileChange') {
         const changes = typeof p.itemId === 'string' ? current.patches.get(p.itemId) : undefined;
-        // The root a user-opened session's patch asks to keep writing is checked as a target.
         const checked =
           changes && p.grantRoot != null ? [...changes, { path: p.grantRoot }] : changes;
         if (
@@ -2213,10 +2095,8 @@ export class CodexAdapter implements HarnessAdapter {
           respond('decline');
           return;
         }
-        // First, so the approval summary leads with the target paths.
         input = { changes, ...p };
       }
-      // Saved rules stay dormant in plan mode, as in the Claude adapter, and in read-only turns.
       if (
         rule &&
         session.spec.permission_mode !== 'plan' &&
@@ -2230,7 +2110,6 @@ export class CodexAdapter implements HarnessAdapter {
       current.permissions.set(request_id, (decision, cancelled, answers) => {
         if (!current.permissions.delete(request_id)) return;
         if (!current.permissions.size) current.pauseClock(false);
-        // A turn made read-only while the approval waited refuses the patch it would write.
         const refused = decision === 'deny' || (tool === 'fileChange' && current.readOnly);
         session.emit({
           turn_id: current.id,
@@ -2239,7 +2118,6 @@ export class CodexAdapter implements HarnessAdapter {
           decision: refused ? 'deny' : decision,
           ...(cancelled ? { cancelled: true } : {}),
         });
-        // Without a rule, allow_session answers this request only.
         if (!refused && decision === 'allow_session' && rule)
           session.spec = {
             ...session.spec,
@@ -2277,7 +2155,6 @@ export class CodexAdapter implements HarnessAdapter {
         },
       });
     };
-    // The handler awaits device lookups; a failure inside it declines instead of going unhandled.
     const handleRequest = (frame: Notification, reply: ServerReply): void =>
       void requestPermission(frame, reply).catch((error: unknown) => {
         reply({
@@ -2295,7 +2172,6 @@ export class CodexAdapter implements HarnessAdapter {
       } else await rpc.initialize();
       const auth = await checkBillingChannel(rpc, spec);
       if (auth) {
-        // The email stays out of session events.
         const { email: _email, ...summary } = auth;
         session.emit({
           kind: 'auth.checked',
@@ -2304,7 +2180,6 @@ export class CodexAdapter implements HarnessAdapter {
       }
       const mode = spec.extensions?.mode;
       const inherited = spec.extensions?.mode === 'inherit' ? spec.extensions.overrides : undefined;
-      // Like a plain `codex exec`, a user session that closes nothing starts without the inventory.
       const inventoryOptional =
         spec.user_session &&
         mode !== 'none' &&
@@ -2393,8 +2268,6 @@ export class CodexAdapter implements HarnessAdapter {
           ]),
         ];
       if (disabled) disabled.mcp_servers = deniedMcpServers(spec, disabled.mcp_servers);
-      // skills.config replaces an array. Keep existing disables so an override cannot
-      // turn a skill back on that the user disabled in the harness.
       const disabledSkills = [
         ...new Set([
           ...(disabled?.skills ?? []),
@@ -2402,7 +2275,6 @@ export class CodexAdapter implements HarnessAdapter {
           ...(extensions?.skills.filter((skill) => !skill.enabled).map((skill) => skill.id) ?? []),
         ]),
       ];
-      // Apps are on by default, so only the opened ones are turned back on.
       const openedApps = disabled?.apps ? undefined : overrides?.enabled_user_connectors;
       const config: Record<string, unknown> = disabled
         ? {
@@ -2448,8 +2320,6 @@ export class CodexAdapter implements HarnessAdapter {
               : {}),
           }
         : {};
-      // Use a fresh name so merging config cannot retain a user's broader profile entries.
-      // A user-opened session runs on the sandbox and approvals of the user's own Codex config.
       const permissions = spec.sandbox && !spec.user_session ? `pantheon_${id()}` : undefined;
       const promptTools = (names: string[]) =>
         Object.fromEntries(names.map((name) => [name, { approval_mode: 'prompt' }]));
@@ -2467,11 +2337,9 @@ export class CodexAdapter implements HarnessAdapter {
             filesystem: readOnlyFilesystem(spec.sandbox, spec.remote !== undefined),
           };
           session.profiles = { writer: permissions, readOnly: `${permissions}_read` };
-          // Codex 0.164 fails every turn's account check when the profile comes from the `permissions` field.
           config.default_permissions = permissions;
         }
       }
-      // Without the inventory nothing below has anything to close, as with an empty one.
       if (spec.sandbox && extensions && disabled) {
         const serverPolicy = (server: NonNullable<typeof extensions>['mcp_servers'][number]) =>
           disabled!.mcp_servers.includes(server.name)
@@ -2505,7 +2373,6 @@ export class CodexAdapter implements HarnessAdapter {
         const appPolicy = spec.user_session
           ? {}
           : { default_tools_approval_mode: 'prompt', approvals_reviewer: 'user' };
-        // An entry here replaces the user's, whose enabled key defaults to true, so each one names it.
         const policies = extensions!.app_policies;
         if (!disabled!.apps && (!spec.user_session || openedApps))
           config.apps = {
@@ -2545,13 +2412,11 @@ export class CodexAdapter implements HarnessAdapter {
           ...Object.fromEntries(
             sessionServers.map(({ name, ask_tools, ...server }, index) => [
               name,
-              // The Pantheon channel is the first entry, when the session has one.
               index === 0 && spec.pantheon_mcp
                 ? {
                     ...server,
                     enabled: true,
                     default_tools_approval_mode: 'approve',
-                    // Codex otherwise gives up on a tool call after 60 s, while a landing command commits through the user's hooks first.
                     tool_timeout_sec: 250,
                     ...(ask_tools?.length ? { tools: promptTools(ask_tools) } : {}),
                   }
@@ -2575,7 +2440,6 @@ export class CodexAdapter implements HarnessAdapter {
           config.model_instructions_file = persona;
         }
       }
-      // Codex otherwise allows request_user_input only in Plan collaboration mode.
       if (spec.sandbox && spec.role === 'writer' && !spec.user_session)
         config.features = {
           ...(config.features as Record<string, unknown> | undefined),
@@ -2597,18 +2461,15 @@ export class CodexAdapter implements HarnessAdapter {
         serviceTier: session.serviceTier ?? 'default',
         ...(spec.permission_mode === 'full_access' ? { sandbox: 'danger-full-access' } : {}),
         model: spec.model,
-        // Keep resumed threads on the provider that passed the billing check.
         modelProvider: modelProvider(spec),
         ...(spec.sandbox
           ? {
               ...(spec.user_session
-                ? // Plan mode declines escalations in this adapter; the user's auto reviewer would approve them.
-                  spec.permission_mode === 'plan'
+                ? spec.permission_mode === 'plan'
                   ? { approvalsReviewer: 'user' }
                   : {}
                 : {
                     approvalPolicy: spec.role === 'planner' ? 'never' : 'on-request',
-                    // The user's auto_review setting would let a Codex agent approve escalations and MCP calls.
                     approvalsReviewer: 'user',
                   }),
               developerInstructions: withControlInstructions(
@@ -2677,13 +2538,9 @@ export class CodexAdapter implements HarnessAdapter {
             : undefined;
       if (session.error) throw session.error;
       handle.native_session_id = result.thread.id;
-      // Thread start/resume returns the server's resolved model. Never manufacture
-      // a report from the request when an older server omits this field.
       handle.reported_model =
         typeof result.model === 'string' && result.model.trim() ? result.model : undefined;
       this.sessions.set(handle, session);
-      // No requested_model: this runs before start returns, so the spec's model would
-      // overwrite one the user picked during startup.
       session.emit({
         kind: 'session.started',
         native_session_id: handle.native_session_id,
@@ -2806,7 +2663,6 @@ export class CodexAdapter implements HarnessAdapter {
         for (const answer of current.permissions.values()) answer('deny', true);
         for (const request of current.pendingRequests.splice(0)) request();
         if (session.state === 'running') session.state = 'idle';
-        // A turn ended by cancel, a lost transport or the deadline gets no turn/completed.
         session.emit({
           turn_id: turn.turn_id,
           kind: 'usage.updated',
@@ -2820,7 +2676,6 @@ export class CodexAdapter implements HarnessAdapter {
           cost_source: 'unknown',
           native_type: frame?.method,
         });
-        // A v2 item may arrive after both raw items; prefer it for the entire call.
         for (const tool of current.rawTools) {
           if (current.v2ToolIds.has(tool.tool_call_id)) continue;
           session.emit({
@@ -2845,7 +2700,6 @@ export class CodexAdapter implements HarnessAdapter {
           session.autoTitle = undefined;
           void nameThread(session, handle, input);
         }
-        // Codex ends a turn without waiting for its commands; those still running go on in the background.
         const outlived = [...session.commands.values()].filter((command) => !command.background);
         for (const command of outlived) command.background = true;
         if (outlived.length) emitBackground(session);
@@ -2853,15 +2707,12 @@ export class CodexAdapter implements HarnessAdapter {
     };
     session.turn = current;
     timer = setTimeout(expire, left);
-    // A model or speed change called before this turn sets the values its turn/start carries.
     if (session.tierChange) await session.tierChange;
-    // A cancel or deadline while the change was applied already ended this turn.
     if (session.turn !== current || session.stopping)
       return { turn_id: turn.turn_id, status: 'delivered' };
     await startNativeTurn(session, handle.native_session_id, current, turn);
     return { turn_id: turn.turn_id, status: 'delivered' };
   }
-  /** The next turn/start carries the new values; a running turn keeps its own. */
   async setModel(
     handle: SessionHandle,
     model: string,
@@ -2879,7 +2730,6 @@ export class CodexAdapter implements HarnessAdapter {
         effort,
         ...(fast !== undefined ? { fast: fast ? (true as const) : undefined } : {}),
       };
-      // Control stores the handle's models back into the session on every event.
       handle.requested_model = model;
       handle.requested_effort = effort;
       delete handle.reported_model;
@@ -2895,7 +2745,6 @@ export class CodexAdapter implements HarnessAdapter {
       return { ok: true };
     });
   }
-  // Only later fileChange approvals see this; writes the turn's sandbox profile already allows go through.
   setTurnReadOnly(handle: SessionHandle, readOnly: boolean): void {
     const turn = this.sessions.get(handle)?.turn;
     if (turn) turn.readOnly = readOnly;
@@ -2903,7 +2752,6 @@ export class CodexAdapter implements HarnessAdapter {
   async steer(handle: SessionHandle, turn: UserTurn): Promise<DeliveryReceipt> {
     const session = this.sessions.get(handle);
     const current = session?.turn;
-    // Queued input is sent by the control layer once the running turn ends.
     if (!session || !current?.native_id)
       return { turn_id: turn.turn_id, status: 'queued', reason: 'No native turn to steer yet' };
     if (current.interrupted)
@@ -2915,7 +2763,6 @@ export class CodexAdapter implements HarnessAdapter {
         input: nativeInput(turn),
       });
     } catch (error) {
-      // RPC errors carry the server's JSON error; keep only its code.
       let code: unknown;
       try {
         code = (JSON.parse((error as Error).message) as { code?: unknown }).code;
@@ -2954,7 +2801,6 @@ export class CodexAdapter implements HarnessAdapter {
       )
     )
       throw new Error('No Codex background terminal with this id is running');
-    // The exit watcher's item/completed takes the terminal off the list.
     await session!.rpc.request('thread/backgroundTerminals/terminate', {
       threadId: handle.native_session_id,
       processId: taskId,
@@ -2984,7 +2830,6 @@ export class CodexAdapter implements HarnessAdapter {
       return { ok: false, reason: 'Unknown permission request', unknown_request: true };
     answer(decision, undefined, answers);
     if (decision !== 'deny' || !reason) return { ok: true };
-    // A Codex decline carries no message, so the reason follows as user input to the same turn.
     try {
       const steered = await this.steer(handle, {
         turn_id: current.id,

@@ -26,10 +26,8 @@ import './local-changes.css';
 
 const SIGN = { add: '+', del: '−', ctx: '' } as const;
 const NONE: ReadonlySet<string> = new Set();
-/** A renamed file goes to git by its new and its old path, so the old one leaves too. */
 const pathsOf = (file: RepoWorkingFile) =>
   file.status === 'renamed' && file.old_path ? [file.path, file.old_path] : [file.path];
-/** The rows git takes as one: a rename, and a new file at its old path that the rename's paths carry too. */
 const together = (file: RepoWorkingFile, files: readonly RepoWorkingFile[]) =>
   files.filter(
     (f) =>
@@ -38,13 +36,10 @@ const together = (file: RepoWorkingFile, files: readonly RepoWorkingFile[]) =>
       (f.status === 'renamed' && f.old_path === file.path),
   );
 const pathsOfAll = (rows: readonly RepoWorkingFile[]) => [...new Set(rows.flatMap(pathsOf))];
-/** How long the daemon keeps a discard's backup. */
 const UNDO_MS = 10 * 60_000;
 
-/** The last discard, which the panel offers to undo until it is undone, expires or another replaces it. */
 type Discarded = ShellState['lastDiscard'][string];
 
-/** The diff lines picked for discarding, valid only for the file and the patch they were picked in. */
 interface Marked {
   path: string;
   patch: string;
@@ -53,23 +48,16 @@ interface Marked {
 
 type Write = 'commit' | 'push' | 'discard' | 'undo';
 
-/**
- * The project folder's uncommitted files: tick some to commit them, discard a file or picked lines
- * with an undo, and push the branch.
- */
 export function LocalChanges({ projectId }: { projectId: string | null }) {
   const diff = useRepoWorkingDiff(projectId);
   const [selected, setSelected] = useState<ReadonlySet<string>>(NONE);
   const [picked, setPicked] = useState<string | null>(null);
   const [marked, setMarked] = useState<Marked | null>(null);
   const [message, setMessage] = useState('');
-  // One write to the folder at a time; the others stay off while it runs.
   const [writing, setWriting] = useState<Write | null>(null);
-  // The file, or the picked lines, waiting for the user to confirm the discard, and the read it was asked in.
   const [asking, setAsking] = useState<{ what: RepoWorkingFile | 'lines'; seen: string } | null>(
     null,
   );
-  // Kept outside the tab, which unmounts on every switch, while the backup lasts.
   const stored = useShell((s) => (projectId ? s.lastDiscard[projectId] : undefined));
   useNow(30_000);
   const discarded = stored && Date.now() - stored.at < UNDO_MS ? stored : null;
@@ -79,13 +67,11 @@ export function LocalChanges({ projectId }: { projectId: string | null }) {
     const next = change(now);
     useShell.setState({ lastDiscard: next ? { ...rest, [projectId]: next } : rest });
   };
-  // The toast offering to undo the last discard, whose undo is a write too.
   const undoToast = useRef<string | null>(null);
   useEffect(() => {
     if (undoToast.current) holdToastAction(undoToast.current, writing !== null);
   }, [writing]);
   const seen = useMemo(() => JSON.stringify(diff.read), [diff.read]);
-  // A confirmation asked over another read may name what is no longer on disk.
   const asked = asking?.seen === seen ? asking.what : null;
   useEffect(() => {
     if (asking && asking.seen !== seen) setAsking(null);
@@ -96,14 +82,11 @@ export function LocalChanges({ projectId }: { projectId: string | null }) {
 
   const files = diff.read?.files ?? [];
   const shown = files.find((f) => f.path === picked) ?? files[0];
-  // A path whose type changed (a symlink become a file) comes as a deletion and an addition.
   const fragments = parsed.filter((f) => f.path === shown?.path);
   const hunks = fragments.flatMap((f) => f.hunks);
   const keys =
     marked && marked.path === shown?.path && marked.patch === patchText ? marked.keys : NONE;
-  // Only a modified file's lines go back through git apply -R without undoing a rename or an add.
   const pickable = shown?.status === 'modified' && fragments.length === 1;
-  // Writes wait for a read that landed now: what is listed may no longer be what is on disk.
   const outdated = diff.stale || diff.error !== null;
   const busy = writing !== null || outdated;
   const checked = files.filter((f) => selected.has(f.path));
@@ -126,7 +109,6 @@ export function LocalChanges({ projectId }: { projectId: string | null }) {
     const sentFiles = checked.map((f) => f.path);
     const done = await write('commit', (id) => commitFiles(id, pathsOfAll(checked), sent.trim()));
     if (!done?.ok) return;
-    // Text typed and files ticked while the commit ran are for the next one.
     setMessage((now) => (now === sent ? '' : now));
     setSelected((now) => new Set([...now].filter((path) => !sentFiles.includes(path))));
     toast({
@@ -140,7 +122,6 @@ export function LocalChanges({ projectId }: { projectId: string | null }) {
     const done = await write('undo', (id) => undoDiscard(id, last.undoId));
     if (!done) return;
     if (done.ok) toast({ title: t({ id: 'changes.local.undone', defaultMessage: 'Put back' }) });
-    // Any other failure leaves the backup in place, so the undo can be tried again.
     if (done.ok || done.code === 'undo_expired') {
       setDiscarded((now) => (now?.undoId === last.undoId ? undefined : now));
       closeNotice(last.toast);

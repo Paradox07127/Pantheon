@@ -1,5 +1,3 @@
-/* The voice input row in place of the composer's tools */
-
 .vc-bar {
   display: flex;
   align-items: center;
@@ -60,8 +58,6 @@
   background: var(--bad);
 }
 
-/* Level bars, newest on the right; a level line instead under reduced motion */
-
 .vc-vu {
   display: inline-flex;
   flex: none;
@@ -102,8 +98,6 @@
   display: block;
 }
 
-/* Dots of a step that is under way */
-
 .vc-ell {
   display: inline-flex;
   align-items: center;
@@ -130,8 +124,6 @@
 .pt[data-motion='reduced'] .vc-ell > i {
   animation: none;
 }
-
-/* The microphone in the tools and the finish key */
 
 .vc-mic {
   flex: none;

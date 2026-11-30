@@ -4,7 +4,6 @@ import path from 'node:path';
 import type { BridgeResult } from '@pantheon/protocol';
 import { readSettings, saveChoice } from './settings.js';
 
-/** In default order; each id is its .app name without `.app`. */
 const KNOWN_EDITORS = [
   'Visual Studio Code',
   'Cursor',
@@ -32,14 +31,11 @@ export const applicationRoots = (): string[] => [
 export interface Editor {
   id: string;
   name: string;
-  /** macOS: full path of the .app bundle. Windows and Linux: full path of its command line tool. */
   path: string;
 }
 
-/** The full path of a command, or undefined when it is not found. */
 export type Lookup = (command: string) => string | undefined;
 
-/** Finds a command with `where.exe`, skipping matches cmd.exe cannot run such as VS Code's shell script. */
 export const whereLookup =
   (exec: (file: string, args: string[]) => string): Lookup =>
   (command) => {
@@ -53,7 +49,6 @@ export const whereLookup =
     }
   };
 
-/** Finds the first executable file named command in the directories of PATH. */
 export const pathLookup =
   (PATH: string | undefined): Lookup =>
   (command) =>
@@ -70,7 +65,6 @@ export const pathLookup =
         }
       });
 
-/** Editors found by command line tool, in KNOWN_EDITORS order; Windows lists only those that open WSL folders. */
 const COMMAND_EDITORS: [id: string, commands: string[], windows: boolean][] = [
   ['Visual Studio Code', ['code'], true],
   ['Cursor', ['cursor'], true],
@@ -98,7 +92,6 @@ export function commandEditors(platform: 'win32' | 'linux', lookup: Lookup): Edi
 const unavailable = (message: string) =>
   ({ ok: false, error: { code: 'editor_unavailable', message } }) as const;
 
-/** An earlier root wins when an editor is installed in several. */
 export function scanEditors(roots: string[]): Editor[] {
   return KNOWN_EDITORS.flatMap((id) => {
     for (const root of roots) {
@@ -111,13 +104,11 @@ export function scanEditors(roots: string[]): Editor[] {
   });
 }
 
-/** The saved editor if it is still installed, else the first installed one in table order. */
 export function selectedEditor(installed: Editor[], settingsFile: string): Editor | undefined {
   const saved = readSettings(settingsFile).editor;
   return installed.find((e) => e.id === saved) ?? installed[0];
 }
 
-/** Opens with the selected editor, or fails without launching when none is installed. */
 export function openWithEditor(
   roots: string[],
   settingsFile: string,

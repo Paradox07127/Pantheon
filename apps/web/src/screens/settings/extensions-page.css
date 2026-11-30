@@ -1,4 +1,3 @@
-/* The extensions page: runtime tabs, one switch per item, the save bar pinned under the list. */
 .ex-pg {
   display: flex;
   flex-direction: column;
@@ -38,7 +37,6 @@
   min-width: 0;
 }
 
-/* The page scroller pads 24px on the sides and bottom; the bar spans and covers that padding. */
 .ex-ft {
   position: sticky;
   bottom: 0;
@@ -87,7 +85,6 @@
   gap: 8px;
 }
 
-/* An MCP server's connection state sits by its switch; a failure's reason spans the row under it. */
 .ex-pg .ps-row-ct .hp-st {
   font-size: var(--fs-xs);
   color: var(--tx2);

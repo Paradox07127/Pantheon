@@ -106,14 +106,11 @@ const descriptions: Record<ToolCommand, string> = {
     "Write the project's plan: at most 8 milestones and 40 items, each with an id that stays the same across writes. Each call replaces the whole plan, so read the current one with read_state first and change that. An item the user accepted must stay; mark it dropped: true to give it up. session_ids name the sessions working on an item, and each must be you, another main agent of this project, or a session a main agent spawned. Refused invalid_input with the id at fault when ids repeat, an item names a session twice, a milestone or depends_on names a missing id, depends_on forms a cycle, a session is not one you may name, or an accepted item is missing. Returns the new revision.",
 };
 
-/** The session supplies this tool's baseline and revision; the model never sees them. */
 const baselineBound = (type: CommandType) => type === 'project.baseline.submit';
-/** The session supplies these tools' story and revision; the model never sees them. */
 const storyBound = (type: CommandType) => type === 'change_story.submit';
 
 const browserTool = (type: CommandType) =>
   type === 'browser.open' || type === 'browser.read' || type === 'browser.screenshot';
-// The daemon waits 30 s for the desktop window and answers before this.
 const BROWSER_WAIT_MS = 35_000;
 
 function browserContent(type: CommandType, answer: unknown) {
@@ -129,16 +126,13 @@ function browserContent(type: CommandType, answer: unknown) {
   return [{ type: 'text' as const, text: `${heading}\n\n${page.text ?? ''}${cut}` }];
 }
 
-/** Input fields the session identity fills in when it has them; the model never sees them. */
 const boundFields = ['project_id'] as const;
 
-/** Leaves out of a tool's input schema the retired keys the tool accepts and ignores. */
 function hideRetired({ jsonSchema }: { jsonSchema: { properties?: Record<string, unknown> } }) {
   for (const [key, field] of Object.entries(jsonSchema.properties ?? {}))
     if ((field as { retired?: boolean }).retired) delete jsonSchema.properties![key];
 }
 
-/** The expected revision a session sends for a tool, when the session rather than the model decides it. */
 const boundRevision = (type: CommandType) =>
   type.startsWith('memory.') ||
   baselineBound(type) ||
@@ -151,7 +145,6 @@ const boundRevision = (type: CommandType) =>
   type.startsWith('conductor.') ||
   browserTool(type);
 
-// Submits after which the session ends its turn; other write receipts carry ids the next call needs.
 const terminalSubmits = new Set<CommandType>(['project.baseline.submit', 'change_story.submit']);
 
 const accepted = (type: CommandType, receipt: unknown) => {
@@ -166,20 +159,15 @@ const accepted = (type: CommandType, receipt: unknown) => {
 export const refused = (type: string, code: string, message?: string) =>
   `Refused ${type}: ${code}${message === undefined ? '' : ` — ${message}`}`;
 
-/** The runtime's id of one tool call: Claude Code sends claudecode/toolUseId, Codex callId. */
 const toolCallId = (meta: Record<string, unknown> | undefined) => {
   const id = meta?.['claudecode/toolUseId'] ?? meta?.callId;
   return typeof id === 'string' && id ? id : undefined;
 };
 
-// Pauses before each resend of a daemon request whose reply did not arrive.
 const RESEND_DELAYS = [100, 300, 900];
-// These first commit the work through the user's git hooks; a resend while that runs is refused.
 const LANDING_COMMANDS = new Set<string>(['conductor.ready', 'conductor.review']);
-// As long as the desktop app waits for session.merge.
 const LANDING_WAIT_MS = 250_000;
 
-/** One request to the daemon at base, GET without a body and POST with one; throws daemon_unavailable when no reply arrives. */
 export async function daemonRequest<T = Record<string, unknown>>(
   base: string | URL,
   route: string | URL,
@@ -196,14 +184,12 @@ export async function daemonRequest<T = Record<string, unknown>>(
       redirect: 'error',
       signal: AbortSignal.timeout(timeout),
     });
-    // The timeout also covers reading the body, which can break off like the request.
     return { ok: response.ok, body: (await response.json()) as T };
   } catch {
     throw new CommandError('daemon_unavailable');
   }
 }
 
-/** Requests to the local daemon with token, resending those whose reply did not arrive. */
 export function daemonClient(daemonUrl: string, token: string) {
   const address = new URL(daemonUrl);
   if (
@@ -243,7 +229,6 @@ export function daemonClient(daemonUrl: string, token: string) {
     }
     return call();
   };
-  // The daemon answers a resent command with the receipt it kept for the command's idempotency key.
   const send = (sent: Command) =>
     retried(() =>
       request('/v1/commands', sent, LANDING_COMMANDS.has(sent.type) ? LANDING_WAIT_MS : undefined),
@@ -301,8 +286,6 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
               .describe('Leave it out; this tool changes nothing that has a revision.'),
           }),
         ];
-      // Shapes differ per command, so their omit signatures do not unify; the mask lists only own keys.
-      // A session's tool acts on the session itself, so it names no lead session and no session to merge.
       const hidden =
         'shape' in unbound && 'lead_session_id' in unbound.shape
           ? ['lead_session_id']
@@ -374,7 +357,6 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
       for (const field of boundInputs[params.name]!) input[field] = current.principal.project_id;
       const revision = revisions[params.name];
       const callId = toolCallId(params._meta);
-      // A resent browser call would open or capture the page again.
       if (browserTool(type)) {
         const answer = await request(
           '/v1/commands',

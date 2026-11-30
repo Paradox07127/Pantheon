@@ -35,14 +35,12 @@ const ROUTES_MAX = 12;
 const FALLBACKS_MAX = 3;
 
 const useSpawnPolicySave = create<{
-  /** The policy a command returned, shown until a read reaches its version. */
   saved: WorkflowPolicy | null;
   pending: boolean;
   failure: { project_id: string; group: Group; text: string } | null;
   saves: number;
 }>(() => ({ saved: null, pending: false, failure: null, saves: 0 }));
 
-/** True once the daemon took the patch. */
 async function saveSpawnPolicy(policy: WorkflowPolicy, patch: PolicyPatch, group: Group) {
   if (useSpawnPolicySave.getState().pending) return false;
   useSpawnPolicySave.setState({ pending: true, failure: null });
@@ -60,7 +58,6 @@ async function saveSpawnPolicy(policy: WorkflowPolicy, patch: PolicyPatch, group
   return result.ok;
 }
 
-/** A whole number in the range spawnLimit takes; null for anything else. */
 const limitOf = (text: string) => {
   const n = Number(text);
   return /^\d+$/.test(text) && n >= 1 && n <= LIMIT_MAX ? n : null;
@@ -130,10 +127,6 @@ const swap = <T,>(list: readonly T[], from: number, to: number): T[] => {
   return next;
 };
 
-/**
- * How many sessions the main agent keeps taking turns, in all and on each runtime, what it is told
- * about task size and checking, and which runtime and model each kind of task goes to.
- */
 export function SpawnPolicy({ project }: { project: Project }) {
   const read = useWorkflowPolicy(project.id);
   const status = useRuntimeStatus('writer');
@@ -141,12 +134,10 @@ export function SpawnPolicy({ project }: { project: Project }) {
   const pending = useSpawnPolicySave((s) => s.pending);
   const savedFailure = useSpawnPolicySave((s) => s.failure);
   const saves = useSpawnPolicySave((s) => s.saves);
-  // Text typed into a number field, until it is left.
   const [limitText, setLimitText] = useState<string | null>(null);
   const [parallelText, setParallelText] = useState<Record<string, string>>({});
   const [badNumbers, setBadNumbers] = useState<readonly string[]>([]);
   const [routes, setRoutes] = useState<RouteRow[] | null>(null);
-  // Routes whose kind field was left; only their problems show.
   const [shown, setShown] = useState<readonly number[]>([]);
 
   const saved = savedPolicy?.project_id === project.id ? savedPolicy : null;
@@ -160,7 +151,6 @@ export function SpawnPolicy({ project }: { project: Project }) {
 
   const draft = routes ?? rowsOf(policy?.kind_routes ?? []);
   const savedRoutes = canonical(routesOf(rowsOf(policy?.kind_routes ?? [])));
-  // The saved routes a draft was started from; a draft over routes changed since is not sent.
   const routesBase = useRef<string | null>(null);
   useEffect(() => {
     routesBase.current = routes === null ? null : (routesBase.current ?? savedRoutes);
@@ -227,7 +217,6 @@ export function SpawnPolicy({ project }: { project: Project }) {
     setBadNumbers((b) => b.filter((k) => k !== runtime));
     setParallelText(({ [runtime]: _, ...rest }) => rest);
     if (value === (ownParallel[runtime] ?? null)) return;
-    // Setting one runtime while following the global limits keeps the others as they were.
     const { [runtime]: _, ...others } = parallel;
     void save(
       { runtime_parallel: value === null ? others : { ...others, [runtime]: value } },
@@ -280,7 +269,6 @@ export function SpawnPolicy({ project }: { project: Project }) {
   });
   const routesLabel = t({ id: 'settings.spawn.routes', defaultMessage: 'Routes by kind' });
   const kindLabel = t({ id: 'settings.spawn.kind', defaultMessage: 'Kind' });
-  /** Drops the project's own value of field, so it follows the global one. */
   const backToGlobal = (field: Field, label: string, group: Group, drop?: () => void) =>
     own(field) ? (
       <button
@@ -465,7 +453,6 @@ export function SpawnPolicy({ project }: { project: Project }) {
             )}
             {backToGlobal('verify_timing', verifyTiming, 'spawn')}
           </Row>
-          {/* Only the project sets this; there is no global value to go back to. */}
           <Row label={commandsLabel} settingId="gates.mainAgentCommands">
             <input
               type="checkbox"
@@ -495,7 +482,6 @@ export function SpawnPolicy({ project }: { project: Project }) {
           {draft.map((route, i) => {
             const n = i + 1;
             const found = kindProblem(draft, i);
-            // A duplicate shows in every route that names the kind once one of them was left.
             const left =
               found === 'duplicate'
                 ? draft.some((r) => r.kind === route.kind && shown.includes(r.id))

@@ -3,13 +3,11 @@ import type { BoardActivity, WorkbenchSession } from '@pantheon/protocol';
 import type { ControlContext } from './context.js';
 import { longBackground, PROGRESS_KINDS, turnActivity, type TurnActivity } from './progress.js';
 
-/** How long a change story session may run before it fails. */
 export const STORY_WALL_TIME_MS = 30 * 60 * 1000;
 
 type Run = NonNullable<WorkbenchSession['run']>;
 type Wait = NonNullable<Run['wait']>;
 
-// Input fields that name what a tool call works on, in the order they are tried.
 const TOOL_TARGETS = [
   'command',
   'cmd',
@@ -21,7 +19,6 @@ const TOOL_TARGETS = [
   'description',
 ];
 
-/** The first command, path or the like of a tool input, on one line of at most 80 characters. */
 function toolTarget(input: unknown): string | undefined {
   if (!input || typeof input !== 'object') return;
   for (const field of TOOL_TARGETS) {
@@ -34,11 +31,8 @@ function toolTarget(input: unknown): string | undefined {
   }
 }
 
-/** When the session's phases began, epoch milliseconds; a phase without its time counts from the newest progress. */
 interface RunTimes {
-  /** The session's first event. */
   opened?: number;
-  /** The session's newest progress event. */
   progressed?: number;
   merge_started?: number;
   gate_started?: number;
@@ -48,11 +42,9 @@ interface RunPhase {
   phase: BoardActivity['phase'];
   since: number;
   tool?: BoardActivity['tool'];
-  /** The running turn's activity since it started. */
   activity?: TurnActivity;
 }
 
-/** What the session is doing now as the board's activity phase; `request` is its oldest pending permission request. */
 function runPhase(
   ctx: ControlContext,
   sessionId: string,
@@ -87,8 +79,7 @@ function runPhase(
                   activity ? Math.max(activity.started_at, activity.tool_ended_at ?? 0) : progress,
                 ]
               : listed.state === 'running'
-                ? // The turn is queued and has not started running yet; it may be a steer.
-                  [
+                ? [
                     'starting',
                     ctx.store.eventSpan(turns.find((turn) => turn.state === 'queued')?.id ?? '')
                       ?.first ?? progress,
@@ -104,7 +95,6 @@ function runPhase(
   };
 }
 
-/** Each session's run times from the project's events; `sessionOf` maps turn ids to their sessions. */
 export function runTimes(
   ctx: ControlContext,
   projectId: string,
@@ -134,7 +124,6 @@ export function runTimes(
   return times;
 }
 
-/** The newest event time of these kinds on the aggregate. */
 function newestAt(ctx: ControlContext, aggregateId: string, kinds: string[]): number | undefined {
   const row = ctx.store.db
     .prepare(
@@ -144,10 +133,6 @@ function newestAt(ctx: ControlContext, aggregateId: string, kinds: string[]): nu
   return row.at ?? undefined;
 }
 
-/**
- * compacting: the running turn's newest compaction has not ended; retrying: no tool call or text
- * followed the turn's newest retry.
- */
 function turnPause(
   ctx: ControlContext,
   sessionId: string,
@@ -172,7 +157,6 @@ function turnPause(
     return { phase: 'retrying', since: retrying.created_at };
 }
 
-/** A blocked merge, else a failed gate, whatever else the session waits on first. */
 export function blockedWait(
   ctx: ControlContext,
   sessionId: string,
@@ -195,11 +179,6 @@ export function blockedWait(
     };
 }
 
-/**
- * The first of what the session waits on: an answer to its pending permission requests (question
- * when every one is an AskUserQuestion), the review of its baseline, a blocked merge, a failed
- * gate, reconciliation, or a background task running for BACKGROUND_LONG_MS.
- */
 function runWait(
   ctx: ControlContext,
   session: Session,
@@ -243,7 +222,6 @@ function runWait(
     };
 }
 
-/** What the session is doing now and what it waits on; `requests` are its pending permission requests. */
 export function sessionRun(
   ctx: ControlContext,
   session: Session,

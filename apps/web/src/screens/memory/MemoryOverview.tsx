@@ -9,13 +9,11 @@ import { IntroView } from './IntroView';
 import { ProjectProfile } from './ProjectProfile';
 import './memory-overview.css';
 
-/** The memory overview: the project profile, then the memory panel, then the introduction. */
 export function MemoryOverview({
   projectId,
   memory,
 }: {
   projectId: string;
-  /** The memory panel; it calls `onHold(true)` while its first reads are out. */
   memory: (onHold: (held: boolean) => void) => ReactNode;
 }) {
   const project = useBoard((s) => s.board?.projects.find((p) => p.id === projectId) ?? null);
@@ -23,9 +21,7 @@ export function MemoryOverview({
   const assessedRead = useBaselineRead(projectId);
   const headRead = useProjectHead(projectId);
   const now = useNow(60_000);
-  // Held until the panel's layout effect reports, which is before the first paint.
   const [held, setHeld] = useState(true);
-  // The page draws once, when every block's first reads are in, so no block pushes another down.
   const [drawn, setDrawn] = useState(false);
   const ready =
     drawn || (!held && !introRead.loading && !assessedRead.loading && !headRead.loading);
@@ -39,7 +35,6 @@ export function MemoryOverview({
           <Skeleton />
         </div>
       )}
-      {/* Kept mounted while hidden, so the memory panel's reads run. */}
       <div className="mo-pg" hidden={!ready}>
         {ready && project && (
           <ProjectProfile

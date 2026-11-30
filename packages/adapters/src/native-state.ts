@@ -23,7 +23,6 @@ const homes: Record<NativeRuntime, string> = {
   agy: '.gemini',
   grok: '.grok',
 };
-/** The user-level skill folders agy reads without `--gemini-dir`. */
 export const agySkillDirs = (home: string) => [
   path.join(home, '.gemini', 'config', 'skills'),
   path.join(home, '.agents', 'skills'),
@@ -59,10 +58,6 @@ const inherited: Record<NativeRuntime, readonly string[]> = {
   ],
 };
 
-/** Deliberately excludes sessions, history, SQLite databases, and app activity state.
- * Configuration is privately snapshotted; native account credentials and installed
- * capabilities retain source references. Settings and credential values are never logged.
- */
 export function prepareNativeState(
   runtime: NativeRuntime,
   spec: Pick<SessionSpec, 'native_state_dir' | 'project_id' | 'user_config_dir' | 'extensions'> & {
@@ -70,7 +65,7 @@ export function prepareNativeState(
   },
   home = os.homedir(),
 ): { env: NodeJS.ProcessEnv; args: string[] } {
-  if (!spec.native_state_dir) return { env: {}, args: [] }; // Explicit legacy-store resume.
+  if (!spec.native_state_dir) return { env: {}, args: [] };
   const root = spec.native_state_dir;
   const source = path.join(home, homes[runtime]);
   if (
@@ -113,7 +108,6 @@ export function prepareNativeState(
     const to = path.join(root, name);
     const existing = lstatSync(to, { throwIfNoEntry: false });
     if (existing) {
-      // A native-populated marketplace cache stays; replacing it could discard local capability state.
       if (name === '.tmp/marketplaces' && existing.isDirectory() && !existing.isSymbolicLink())
         return;
       if (!existing.isSymbolicLink() || path.resolve(root, readlinkSync(to)) !== from)
@@ -142,19 +136,15 @@ export function prepareNativeState(
     const value = readFileSync(from, 'utf8');
     writeFileSync(to, transform ? transform(value) : value, { mode: 0o600 });
   };
-  // Sessions of one project and runtime share this directory, so a session without
-  // extension settings keeps what an earlier one projected.
   const overrides = spec.extensions?.mode === 'inherit' ? spec.extensions.overrides : undefined;
   const opened = (list: string[] | undefined, id: string, disabled: string[] = []) =>
     (!list || list.includes(id)) && !disabled.includes(id);
-  // Neither runtime has a plugin switch Pantheon can set for one session.
   const plugin = (runtime === 'agy' || runtime === 'grok') && overrides?.disabled_plugins[0];
   if (plugin)
     throw new DomainError(
       'invalid_user_config',
       `${runtime} cannot turn off the plugin ${plugin} the project disabled; turn it back on for ${runtime} in Settings > Extensions > Plugins`,
     );
-  // grok layers the user config.toml above managed_config.toml, so these keys would undo it.
   const userConfig = path.join(source, 'config.toml');
   if (runtime === 'grok' && existsSync(userConfig)) {
     let table = '';
@@ -183,7 +173,6 @@ export function prepareNativeState(
   const copied = ['config.toml', 'hooks.json', 'settings.json', 'settings.local.json'];
   for (const name of inherited[runtime])
     if (copied.includes(name) && !existsSync(path.join(source, name)))
-      // A deleted user file must take its hooks and settings out of the managed copy.
       rmSync(path.join(root, name), { force: true });
     else if (runtime === 'claude' && name === 'settings.json')
       config(name, undefined, (text) =>
@@ -195,7 +184,6 @@ export function prepareNativeState(
     writeFileSync(path.join(root, 'settings.json'), '{"syncClaudeAiSkills":false}', {
       mode: 0o600,
     });
-  // Earlier stores linked these entries straight to the provider home.
   for (const name of projected) {
     const to = path.join(root, name);
     if (!lstatSync(to, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
@@ -227,7 +215,6 @@ export function prepareNativeState(
   }
   const skills = path.join(root, runtime === 'agy' ? 'config/skills' : 'skills');
   mkdirSync(skills, { recursive: true, mode: 0o700 });
-  // Claude and agy name a skill by its directory, Codex by the real path of its SKILL.md.
   const skillId = (from: string) => {
     const file = path.join(from, 'SKILL.md');
     return runtime !== 'codex' ? path.basename(from) : existsSync(file) ? realpathSync(file) : file;
@@ -257,7 +244,6 @@ export function prepareNativeState(
         )
           wanted.set(name, from);
       }
-  // Only links are managed here; real entries such as Codex's own .system stay untouched.
   for (const entry of readdirSync(skills, { withFileTypes: true }))
     if (
       !entry.name.startsWith('.') &&
@@ -281,16 +267,12 @@ export function prepareNativeState(
               }
             ).mcpServers ?? {},
           );
-      } catch {
-        // Without a readable project MCP file only the opened user servers are allowed.
-      }
-      // grok also reads project servers from each .grok/config.toml up to the repository root.
+      } catch {}
       const chain: string[] = [];
       for (let dir = spec.cwd; dir && !chain.includes(dir); dir = path.dirname(dir)) {
         chain.push(dir);
         if (existsSync(path.join(dir, '.git'))) break;
       }
-      // Outside a repository only the working folder's file counts.
       const repo = existsSync(path.join(chain.at(-1) ?? '', '.git')) ? chain : chain.slice(0, 1);
       for (const dir of repo.filter((dir) => dir !== home)) {
         const file = path.join(dir, '.grok', 'config.toml');
@@ -301,8 +283,6 @@ export function prepareNativeState(
           }
       }
       const servers = overrides?.enabled_user_mcp_servers;
-      // grok reads ~/.agents/skills in place and cannot load a link into an ignored folder, so each
-      // unopened skill folder is ignored by its own path.
       const agents = path.join(home, '.agents', 'skills');
       const ignored = overrides
         ? (existsSync(agents) ? readdirSync(agents) : [])
@@ -313,12 +293,9 @@ export function prepareNativeState(
             )
             .map((name) => path.join(agents, name))
         : [agents];
-      // The allowlist also blocks project servers, so it names those too.
-      // A JSON string is a valid TOML basic string.
       const named = (names: string[]) =>
         names.map((name) => `{ server_name = ${JSON.stringify(name)} }`).join(', ');
       const lines = [
-        // Opening every user server leaves no allowlist, so the disabled ones are denied by name.
         ...(overrides && !servers
           ? overrides.disabled_mcp_servers.length
             ? [`denied_mcp_servers = [${named(overrides.disabled_mcp_servers)}]`]
@@ -408,8 +385,6 @@ export function prepareNativeState(
         ].flatMap((key) => (key in value ? [[key, value[key]]] : [])),
       );
       if ('mcpServers' in selected) selected.mcpServers = servers(selected.mcpServers);
-      // Project configuration contains last prompts, session IDs and metrics as well
-      // as settings. Inherit only configuration, never that activity/history payload.
       if (value.projects && typeof value.projects === 'object')
         selected.projects = Object.fromEntries(
           Object.entries(value.projects).map(([cwd, settings]) => [
@@ -434,8 +409,6 @@ export function prepareNativeState(
         );
       return JSON.stringify(selected);
     });
-    // Installed Claude 2.1.312 interprets empty secure-storage override as the
-    // original default keychain/file credential slot, independent of config home.
     return { env: { CLAUDE_CONFIG_DIR: root, CLAUDE_SECURESTORAGE_CONFIG_DIR: '' }, args: [] };
   }
   return {
@@ -447,8 +420,6 @@ export function prepareNativeState(
       `log_dir=${JSON.stringify(path.join(root, 'logs'))}`,
       '-c',
       'history.persistence="none"',
-      // Native bundled marketplace discovery requires a path rooted in CODEX_HOME.
-      // The managed path references the exact installed catalog, not another copy.
       ...(existsSync(path.join(source, '.tmp/bundled-marketplaces/openai-bundled'))
         ? [
             '-c',

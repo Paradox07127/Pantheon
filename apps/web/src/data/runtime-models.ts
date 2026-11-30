@@ -43,17 +43,13 @@ export async function readModels(
 interface ModelsRead {
   state: ModelsState;
   done: Promise<ModelsState>;
-  /** When the read succeeded; null while it runs. */
   at: number | null;
 }
 
-/** A successful read older than this is done again on the next mount; its result shows meanwhile. */
 const MAX_AGE_MS = 60_000;
 const fresh = (read: { at: number | null }) =>
   read.at === null || Date.now() - read.at < MAX_AGE_MS;
 
-// One read per project and runtime shared across mounts; a failed read is tried again on the next
-// mount or reconnect.
 const reads = new Map<string, ModelsRead>();
 const readKey = (project_id: string, runtime: string) => JSON.stringify([project_id, runtime]);
 
@@ -77,7 +73,6 @@ function readOnce(project_id: string, runtime: string): ModelsRead {
   return read;
 }
 
-/** Counts the times the stream went live, so a disconnect alone reads nothing. */
 function useReconnects(): number {
   const live = useBoard((s) => s.status.state === 'live');
   const reconnects = useRef({ live, count: 0 });
@@ -86,7 +81,6 @@ function useReconnects(): number {
   return reconnects.current.count;
 }
 
-/** GET /v1/runtime.models for each runtime of the project, kept across mounts for MAX_AGE_MS. */
 export function useRuntimeModels(
   project_id: string | null,
   runtimes: readonly string[],
@@ -115,7 +109,6 @@ export function useRuntimeModels(
   );
 }
 
-/** GET /v1/files.search: up to 50 paths best matching q, in the session's worktree when given. */
 export async function searchFiles(
   project_id: string,
   session_id: string | null,
@@ -142,11 +135,9 @@ type Connector = ExtensionInventory['connectors'][number];
 interface InventoryRead {
   inventory: ExtensionInventory | null;
   done: Promise<ExtensionInventory | null>;
-  /** When the read succeeded; null while it runs. */
   at: number | null;
 }
 
-// One inventory read per project and runtime, done again like the models; a failed read is tried again on the next mount or reconnect.
 const inventoryReads = new Map<string, InventoryRead>();
 const NO_SKILLS: Skill[] = [];
 const NO_CONNECTORS: Connector[] = [];
@@ -169,7 +160,6 @@ function readInventoryOnce(project_id: string, runtime: string): InventoryRead {
   return read;
 }
 
-/** The runtime's skills the project's sessions load; empty until read. */
 export function useSkills(project_id: string, runtime: string): Skill[] {
   const [settled, setSettled] = useState<Readonly<Record<string, ExtensionInventory>>>({});
   const key = readKey(project_id, runtime);
@@ -192,7 +182,6 @@ export function useSkills(project_id: string, runtime: string): Skill[] {
     : NO_SKILLS;
 }
 
-/** The runtime's connectors the project turned on; empty until read. */
 export function useConnectors(project_id: string, runtime: string): Connector[] {
   const [inventory, setInventory] = useState<ExtensionInventory | null>(null);
   const project = useBoard((s) => s.board?.projects.find((p) => p.id === project_id));
@@ -223,10 +212,6 @@ const isHead = (value: unknown): boolean => {
   );
 };
 
-/**
- * GET /v1/project.head: the branch and commit the project's first folder has checked out; read
- * again after repository events and on window focus.
- */
 export const useProjectHead = (project_id: string | null) =>
   useProjectQuery<ProjectHead>('project.head', project_id, isHead, undefined, {
     kinds: REPOSITORY_KINDS,

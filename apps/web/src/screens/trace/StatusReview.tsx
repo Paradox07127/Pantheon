@@ -21,7 +21,6 @@ import { useShell } from '../../store';
 import { ROLE_LABEL, roleBars, roleColor } from '../project/usage-model';
 import './status-review.css';
 
-/** The days the recap covers, today included, in the browser's time zone. */
 export type ReviewRange = 'today' | 'week' | 'month';
 
 const RANGE_DAYS: Record<ReviewRange, number> = { today: 1, week: 7, month: 30 };
@@ -47,10 +46,6 @@ const RANGES: { range: ReviewRange; label: string }[] = [
   },
 ];
 
-/**
- * [from, to) of the range: local midnight of its first day to the coming midnight. The daemon
- * reads nothing past now, so the window stays one query until the day turns.
- */
 export function reviewWindow(range: ReviewRange, now: number): { from: number; to: number } {
   const day = new Date(now);
   const at = (days: number) =>
@@ -64,11 +59,9 @@ const LANDING_KINDS = [
   'session.merge_cancelled',
   'session.merge_dropped',
   'workspace.repository_changed',
-  // A branch landing writes no event of its own; removing its worktree follows its end.
   'workspace.removed',
 ];
 
-/** Landings, the user's answers to approvals, gates and turns. */
 const STATUS_KINDS: ReadonlySet<string> = new Set([
   ...LANDING_KINDS,
   'session.gate_started',
@@ -102,7 +95,6 @@ const isStatus = (value: unknown): boolean => {
 const COMPARE_KINDS: ReadonlySet<string> = new Set(LANDING_KINDS);
 const PROPOSAL_KINDS: ReadonlySet<string> = new Set(['setting.proposal_decided']);
 
-/** How many landings on each side of an approval the comparison reads. */
 const COMPARE_COUNT = 10;
 
 const isProposals = (value: unknown): boolean =>
@@ -113,7 +105,6 @@ const isCompare = (value: unknown): boolean => {
   return typeof read?.before?.count === 'number' && typeof read.after?.count === 'number';
 };
 
-/** The short name of the setting a proposal changes; an unknown command shows as it is. */
 function settingName(command: SettingProposal['command']): string {
   switch (command) {
     case 'project.gate.set':
@@ -158,7 +149,6 @@ const firstPassText = (rate: number | null) =>
         { percent: Math.round(rate * 100) },
       );
 
-/** One side of the comparison: its landing count heads the numbers. */
 const compareSide = (heading: string, stats: LandingStatistics) => {
   const none = t({ id: 'trace.recap.setting.none', defaultMessage: 'None' });
   return (
@@ -196,10 +186,6 @@ const sessionRef = (id: string, title: string, exists: boolean) =>
     <Clip text={title} />
   );
 
-/**
- * How the project went over a range of days: what landed, how long it waited on the user, where
- * the turn and gate time went and the tokens by role.
- */
 export function StatusReview({
   projectId,
   titleOf,
@@ -210,13 +196,11 @@ export function StatusReview({
 }: {
   projectId: string;
   titleOf: (sessionId: string) => string;
-  /** False for a session that was deleted, which records and waits still name. */
   hasSession: (sessionId: string) => boolean;
   range: ReviewRange;
   onRange: (range: ReviewRange) => void;
   onClose: () => void;
 }) {
-  // A new day moves the window.
   useMidnights();
   const { from, to } = reviewWindow(range, Date.now());
   const status = useProjectQuery<ProjectStatusRead>(
@@ -227,7 +211,6 @@ export function StatusReview({
     { kinds: STATUS_KINDS },
   );
   const read = status.read;
-  // The daemon measures an open wait up to the time of the read, and no event comes while it waits.
   const waitOpen = read?.waiting.longest.some((wait) => wait.open) ?? false;
   const reload = status.reload;
   useEffect(() => {
@@ -295,7 +278,6 @@ export function StatusReview({
       ].sort((a, b) => b.ms - a.ms)
     : [];
   const longestMs = Math.max(0, ...timeRows.map((row) => row.ms));
-  // roleBars reads only the role and its token fields.
   const bars = read
     ? roleBars(read.usage as RoleUsage[]).filter((bar) => bar.input + bar.output > 0)
     : [];

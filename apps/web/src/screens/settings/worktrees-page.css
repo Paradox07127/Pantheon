@@ -1,4 +1,3 @@
-/* A refused save sits under its row, at the row's inset. */
 .wt-err {
   padding: 0 16px 8px;
 }
@@ -41,7 +40,6 @@
   cursor: not-allowed;
 }
 
-/* The reason a path is refused sits under the input that holds it. */
 .wt-add {
   display: inline-flex;
   flex-direction: column;

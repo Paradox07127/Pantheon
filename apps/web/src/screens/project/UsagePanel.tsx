@@ -23,7 +23,6 @@ import {
   type UsageMetric,
 } from './usage-model';
 
-/** How many days the daily chart covers, today included. */
 export const USAGE_DAYS = 14;
 
 const OPEN_KEY = 'pantheon.projectUsage.open.';
@@ -36,7 +35,6 @@ function loadOpen(projectId: string): boolean {
   }
 }
 
-/** Whether the usage section is open, kept per project. */
 function useUsageOpen(projectId: string) {
   const [stored, setStored] = useState(() => ({ projectId, open: loadOpen(projectId) }));
   if (stored.projectId !== projectId) setStored({ projectId, open: loadOpen(projectId) });
@@ -45,9 +43,7 @@ function useUsageOpen(projectId: string) {
     try {
       if (open) localStorage.setItem(OPEN_KEY + projectId, '1');
       else localStorage.removeItem(OPEN_KEY + projectId);
-    } catch {
-      // The choice holds in this window only.
-    }
+    } catch {}
   };
   return [stored.open, choose] as const;
 }
@@ -55,7 +51,6 @@ function useUsageOpen(projectId: string) {
 const valueText = (metric: UsageMetric, value: number) =>
   metric === 'tokens' ? tokenText(value) : String(value);
 
-/** An axis step: tokens keep one decimal in thousands so adjacent steps read apart. */
 const tickText = (metric: UsageMetric, value: number) =>
   metric === 'tokens' && value >= 1e3 && value < 1e6
     ? `${Number((value / 1e3).toFixed(1))}k`
@@ -65,7 +60,6 @@ const tokensText = (row: RoleUsage) => tokenText(row.input_tokens + row.output_t
 
 const pct = (share: number) => `${share * 100}%`;
 
-/** One bar per role: input with its cached part striped, then output, and the token total. */
 export function RoleBars({ rows }: { rows: readonly RoleUsage[] }) {
   const tip = useFloatTip();
   const bars = roleBars(rows);
@@ -170,7 +164,6 @@ export function RoleBars({ rows }: { rows: readonly RoleUsage[] }) {
 
 const MARGIN = { l: 48, r: 16, t: 8, b: 24 };
 
-/** Each day a bar of its roles' use stacked bottom up, with a y axis and every few days' date. */
 export function DailyChart({ days, metric }: { days: StackDay[]; metric: UsageMetric }) {
   const [setBox, size] = useSize();
   const [hover, setHover] = useState<number | null>(null);
@@ -284,7 +277,6 @@ export function DailyChart({ days, metric }: { days: StackDay[]; metric: UsageMe
                 {d.parts.map((p) => {
                   const h = (p.value / scale.max) * ph;
                   top -= h;
-                  // A one pixel seam of the surface separates stacked segments.
                   const seam = Math.min(1, h / 2);
                   return (
                     <rect
@@ -308,7 +300,6 @@ export function DailyChart({ days, metric }: { days: StackDay[]; metric: UsageMe
   );
 }
 
-/** The two blocks of the open usage section, read only while it is open. */
 export function UsageBody({ projectId }: { projectId: string }) {
   const roles = useRoleUsage(projectId);
   const daily = useDailyUsage(projectId, USAGE_DAYS);
@@ -387,7 +378,6 @@ export function UsageBody({ projectId }: { projectId: string }) {
   );
 }
 
-/** The project's usage by role and by day, folded until the user opens it. */
 export function UsagePanel({ projectId }: { projectId: string }) {
   const [open, setOpen] = useUsageOpen(projectId);
   const title = t({ id: 'project.usage.title', defaultMessage: 'Usage' });

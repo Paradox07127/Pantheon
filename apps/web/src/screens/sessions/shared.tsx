@@ -74,7 +74,6 @@ import './row-menu.css';
 
 export const fail: (reason: unknown) => BridgeResult<unknown> = ipcFailed;
 
-/** The newest session this screen created and opened; it may open before the list or board has it. */
 export let createdHere: string | null = null;
 
 export const setCreatedHere = (id: string) => {
@@ -90,7 +89,6 @@ export const setSplitRoom = (room: boolean) => {
   for (const read of splitRoomReaders) read();
 };
 
-/** Calls `read` whenever the room for two sessions changes; returns the call that stops it. */
 export const subscribeSplitRoom = (read: () => void) => {
   splitRoomReaders.add(read);
   return () => void splitRoomReaders.delete(read);
@@ -98,7 +96,6 @@ export const subscribeSplitRoom = (read: () => void) => {
 
 const splitRoomNow = () => splitRoom;
 
-/** Whether the sessions screen, as last measured, has room for two sessions side by side. */
 export const useSplitRoom = (): boolean =>
   useSyncExternalStore(subscribeSplitRoom, splitRoomNow, splitRoomNow);
 
@@ -108,15 +105,12 @@ export const noSplitRoom = () =>
     defaultMessage: 'The window is too narrow for two sessions side by side',
   });
 
-/** Why a read failed, with a button that reads it again; nothing while it has not failed. */
 export function readFailed(read: { error: string | null; reload: () => void }) {
   return read.error && <LoadError message={read.error} onRetry={read.reload} />;
 }
 
-/** The session menu stays within the room its positioner leaves, scrolling the rest. */
 export const FIT_MENU = { maxHeight: 'var(--available-height)', overflowY: 'auto' } as const;
 
-/** A disabled menu entry carries its reason as a tooltip and, given `reasonId`, as its description. */
 export function menuEntry(
   item: Pick<SessionMenuItem, 'label' | 'danger' | 'reason' | 'keys' | 'click'>,
   onClick: () => void,
@@ -125,7 +119,6 @@ export function menuEntry(
 ) {
   const describedBy = item.reason ? reasonId : undefined;
   const disabled = item.reason !== undefined;
-  // The shared item ends only in key caps; a modifier click ends in a key cap and a word.
   const entry = item.click ? (
     <Menu.Item
       key={item.label}
@@ -193,7 +186,6 @@ const ICONS: Record<SessionMenuItem['command'], LucideIcon> = {
   'session.delete': Trash,
 };
 
-// In the order sessionMenu lists the copy items: the path, the session id, the base commit.
 const COPY_ICONS: readonly LucideIcon[] = [FolderClosed, Hash, GitCommitHorizontal];
 
 function iconOf(item: SessionMenuItem, Icon: LucideIcon = ICONS[item.command]) {
@@ -201,7 +193,6 @@ function iconOf(item: SessionMenuItem, Icon: LucideIcon = ICONS[item.command]) {
   return <Shown aria-hidden="true" />;
 }
 
-/** What discarding the session removes: a baseline whose process is gone, or a live linked worktree; null when neither. */
 export function discardKind(
   session: Session | null,
   listed: WorkbenchSession | null,
@@ -233,7 +224,6 @@ const folderDiscard = () =>
     defaultMessage: 'Closes the session. Its files stay in the project folder.',
   });
 
-/** What the discard confirmation says beyond the default, by discardKind. */
 export const discardDescription = (kind: ReturnType<typeof discardKind>) =>
   kind === 'baseline'
     ? { description: baselineDiscard() }
@@ -243,7 +233,6 @@ export const discardDescription = (kind: ReturnType<typeof discardKind>) =>
 
 const done = (): BridgeResult<null> => ({ ok: true, value: null });
 
-/** Opens the worktree in another app, or copies the item's text. */
 async function sessionAction(
   command: 'open.editor' | 'open.terminal' | 'open.finder' | 'copy',
   input: Record<string, unknown>,
@@ -258,7 +247,6 @@ async function sessionAction(
   return bridge.revealPath(path);
 }
 
-/** The session as Markdown: from its thread while one shows it, else from its events read now. */
 async function sessionExport(session: WorkbenchSession): Promise<BridgeResult<string>> {
   const { board, events: live } = useBoard.getState();
   const known = board?.sessions.find((s) => s.id === session.id);
@@ -295,7 +283,6 @@ async function sessionExport(session: WorkbenchSession): Promise<BridgeResult<st
   };
 }
 
-/** Saves the text through a download link; the bridge has no save dialog. */
 function download(text: string, name: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
   const link = document.createElement('a');
@@ -305,10 +292,6 @@ function download(text: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url));
 }
 
-/**
- * The session's menu entries and the dialogs they open; `local` runs the thread header's rename and
- * discard instead. The merge preflight is read only while the menu or its merge confirmation is open.
- */
 export function useSessionMenu(
   session: WorkbenchSession,
   local: { rename?: () => void; discard?: () => void; discardable?: boolean } = {},
@@ -337,7 +320,6 @@ export function useSessionMenu(
   );
   const preflight = preflightRead.data;
   const discard = discardKind(known, session);
-  // Beside the shown session on the sessions screen, unless it is one of the two shown.
   const besides = useShell(
     (s) =>
       s.screen === 'sessions' &&
@@ -428,10 +410,6 @@ export function useSessionMenu(
       });
     }
   };
-  /**
-   * The menu as data for the page's menus and the native one. The header's menu leaves out opening
-   * the session here; the sheet's also leaves out opening the worktree, which its Open menu does.
-   */
   const menuData = (place: string) => {
     const kept = (one: SessionMenuEntry) =>
       'command' in one
@@ -476,7 +454,6 @@ export function useSessionMenu(
       list.flatMap((one, i) => {
         if ('separator' in one) return [<MenuSeparator key={`separator-${i}`} />];
         if (one.items) {
-          // A submenu starts with an item, never a separator.
           const first = one.items[0] as { id: string };
           const copies = chosen.get(first.id)?.item.command === 'copy';
           return [
@@ -501,7 +478,6 @@ export function useSessionMenu(
       });
     return shown(entries);
   };
-  // In the desktop app a right-click opens the same menu natively.
   const popupMenu = bridge
     ? async (place: string) => {
         const { entries, chosen } = menuData(place);
@@ -510,7 +486,6 @@ export function useSessionMenu(
         if (found) await choose(found.item);
       }
     : null;
-  // ⌘⌫ asks only when the menu's delete could be chosen.
   const askDelete = () => {
     const remove = menu.flat().find((one) => 'command' in one && one.command === 'session.delete');
     if (remove && !('reason' in remove)) setDialog('delete');
@@ -555,7 +530,6 @@ export function useSessionMenu(
     </>
   );
   const askRename = () => setDialog('rename');
-  // The row's preview archives as the menu would, only when the menu offers it.
   const archiving = menu
     .flat()
     .find((one): one is SessionMenuItem => 'command' in one && one.command === 'session.archive');
@@ -577,14 +551,9 @@ export function useSessionMenu(
 
 export const NO_FEEDBACK: readonly FeedbackItem[] = [];
 
-/** Pasted text longer than this, in characters or lines, becomes an attachment. */
 const PASTE_CHARS = 4000;
 const PASTE_LINES = 80;
 
-/**
- * Pasted and dropped files become attachments, and so does pasted text alone that is too long;
- * other pasted text stays with the textarea.
- */
 export function useFileInput(
   attachments: {
     addFiles: (files: File[]) => Promise<void>;

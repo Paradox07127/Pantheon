@@ -9,7 +9,6 @@ import { quotaUsed, quotaWindowName, quotaWindowText } from '../../lib/usage-quo
 import './runtime-events.css';
 import './overview.css';
 
-/** Segments of the bar before the smaller ones join as one. */
 const SEGMENTS = 5;
 
 interface Row {
@@ -19,14 +18,12 @@ interface Row {
   kind: Breakdown['categories'][number]['kind'];
 }
 
-/** A list the runtime itemised, which opens to its items. */
 interface Group {
   key: string;
   label: string;
   parts: { key: string; label: string; tokens: number }[];
 }
 
-// Labels are getters, so each is read in the language loaded by then.
 const CATEGORY: Record<string, string> = {
   get system_prompt() {
     return t({ id: 'sessions.compose.context.systemPrompt', defaultMessage: 'System prompt' });
@@ -88,7 +85,6 @@ const count = (usage: unknown, key: string): number | null => {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 };
 
-/** The breakdown's rows: those in use, the largest first, then the buffer, the free space and the out-of-window ones. */
 function breakdownRows(breakdown: Breakdown): Row[] {
   const rows = breakdown.categories.map((c): Row => ({
     key: c.id,
@@ -104,7 +100,6 @@ function breakdownRows(breakdown: Breakdown): Row[] {
   ];
 }
 
-/** The lists the breakdown itemises, those with items. */
 function breakdownGroups(breakdown: Breakdown): Group[] {
   const groups: Group[] = [
     {
@@ -140,10 +135,6 @@ function breakdownGroups(breakdown: Breakdown): Group[] {
   return groups.filter((group) => group.parts.length > 0);
 }
 
-/**
- * The token counts a runtime without a breakdown reported, summed over the turn's requests, so none
- * is a part of the window; cached and reasoning tokens apart.
- */
 function usageRows(usage: unknown): Row[] {
   if (field(usage, 'tokens_unreported') === true) return [];
   const input = count(usage, 'input_tokens');
@@ -182,7 +173,6 @@ function usageRows(usage: unknown): Row[] {
   return rows;
 }
 
-/** What fills the context window, by category, then the runtime's quota windows when reported. */
 export function ContextBreakdown({
   usage,
   runtime,
@@ -206,12 +196,10 @@ export function ContextBreakdown({
     maximumFractionDigits: 1,
   });
   const share = (tokens: number) => (window ? percent.format(tokens / window) : '');
-  // The largest rows in use get a segment each, the buffer a grey one; free space is the rest.
   const ranked = rows.filter((r) => r.kind === 'used');
   const own = ranked.length > SEGMENTS ? ranked.slice(0, SEGMENTS - 1) : ranked;
   const rest = ranked.slice(own.length);
   const restTokens = rest.reduce((sum, r) => sum + r.tokens, 0);
-  // Without a breakdown the latest request's context fills the bar, split as the turn's tokens are.
   const split = breakdown || used === null ? [] : rows.filter((r) => r.tokens > 0);
   const splitTokens = split.reduce((sum, r) => sum + r.tokens, 0);
   const whole = split.length
@@ -277,7 +265,6 @@ export function ContextBreakdown({
         : row.kind === 'deferred' && !split.includes(row)
           ? 'deferred'
           : step(row.key);
-  // Rows in use, then the buffer and free space, then those out of the window, each a block.
   const blocks = [
     rows.filter((r) => r.kind === 'used'),
     rows.filter((r) => r.kind === 'buffer' || r.kind === 'free'),

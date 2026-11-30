@@ -59,7 +59,6 @@ import {
   type Preparers,
 } from './context.js';
 
-/** The memory text of a session that can read project memory but not write it. */
 export const MEMORY_READ_INSTRUCTIONS = `Project memory keeps what the code and git history do not show: the user's decisions and preferences, project facts and constraints, and analyses. Pantheon adds it to your turn as "[Pantheon current project memory]" when it changed since you last saw it and after your context is compacted, so you need not fetch it first.
 
 Reading
@@ -110,7 +109,6 @@ function changed(ctx: ControlContext, project: string): void {
         revision: 1,
         epoch: 1,
       } satisfies MemoryState);
-  // This event is also the durable notification for the UI and running sessions.
   ctx.store.event('memory.changed', next, project, { epoch: (next as MemoryState).epoch });
   enqueue(ctx, project);
 }
@@ -131,13 +129,8 @@ function archive(
     },
     r.revision,
   );
-  // Historical text stays in the local index; every retrieval applies the lifecycle gate.
   return next;
 }
-/**
- * Materialize expiry and cascading invalidation. Read correctness never depends on this job running.
- * Returns the source signature and the current records it read, when it archived nothing.
- */
 function sweep(ctx: ControlContext, project: string): [string, MemoryRecord[]] | undefined {
   const stamp = sourceSignature(ctx, project),
     kept = current(ctx, project, stamp),
@@ -159,7 +152,6 @@ function decisionBytes(ctx: ControlContext, project: string) {
     .filter((record) => record.kind === 'decision')
     .map((record) => ({ record, bytes: memoryItemBytes(ctx, record) }));
 }
-/** Confirmed decisions must fit the default context budget; throwing rolls back the command. */
 function assertDecisionBudget(ctx: ControlContext, project: string): void {
   const decisions = decisionBytes(ctx, project);
   const used = decisions.reduce((total, item) => total + item.bytes, 0);
@@ -226,7 +218,6 @@ export function memoryContext(
   };
 }
 
-/** Makes a draft the current version of its key, archiving the version it replaces. */
 function activate(ctx: ControlContext, r: MemoryRecord, by: string, commandId: string): MemoryItem {
   const replacements = current(ctx, r.project_id).filter((old) => sameScope(old, r));
   requireThat(
@@ -253,7 +244,6 @@ function activate(ctx: ControlContext, r: MemoryRecord, by: string, commandId: s
   );
   indexMemory(ctx, next, body(ctx, next).text);
   sweep(ctx, r.project_id);
-  // A plan entry checked the budget before it chose its kind, and must not fail the plan write.
   if (!r.origin) assertDecisionBudget(ctx, r.project_id);
   changed(ctx, r.project_id);
   ctx.store.event('memory.committed', next, r.project_id, { memory_id: next.id, by }, commandId);
@@ -321,7 +311,6 @@ function propose(ctx: ControlContext, p: Principal, c: Command, verifiedCommit?:
     { memory_id: r.id, authority: r.authority, by: p.id },
     c.command_id,
   );
-  // An agent's report or note is current at once; only decisions wait for the user.
   if (r.authority === 'agent_reported' && r.kind !== 'decision')
     return activate(ctx, r, p.id, c.command_id);
   return body(ctx, r);
@@ -577,7 +566,6 @@ export const memoryHandlers: Handlers = {
   },
 };
 
-/** A session's proposal with a file reference reads HEAD of the first root before the transaction. */
 export const memoryPreparers: Preparers = {
   'memory.propose': (ctx, p, c) => {
     const i = inputSchemas['memory.propose'].parse(c.input);
@@ -598,13 +586,10 @@ export function prepareMemoryDelivery(
   session: Session,
   turnId: string,
 ): MemoryContext | undefined {
-  // A purpose-bound session without the memory tools, such as a baseline or trace diagnosis, gets no memory.
   if (!(purposeSessionTools(session)?.includes('memory.context') ?? true)) return;
-  // Skips the task-graph scan on every turn for a project without memory.
   if (!session.memory_delivery && !state(ctx, session.project_id)?.epoch) return;
   const packet = memoryContext(ctx, session.project_id, session);
   const fresh = ctx.store.must<Session>('sessions', session.id);
-  // The native session keeps a delivered packet in its context until it compacts.
   if (
     fresh.memory_delivery?.delivered_signature === packet.signature &&
     ctx.store
@@ -644,7 +629,6 @@ export function finishMemoryDelivery(
       (delivery.turn_id === turnId && delivery.prepared_signature !== packet.signature)
     )
       return;
-    // A later turn's packet was prepared meanwhile; it replaces this one only once acknowledged.
     if (delivery.turn_id === turnId || !acknowledgedAfter(ctx, sessionId, turnId))
       ctx.store.update<Session>(
         'sessions',
@@ -683,10 +667,8 @@ function acknowledgedAfter(ctx: ControlContext, sessionId: string, turnId: strin
     );
 }
 
-/** A project's local instruction files and Claude's native memory files for its folders. */
 function memoryFiles(ctx: ControlContext, project: Project) {
   const home = ctx.protectionPaths?.home ?? os.homedir();
-  // Claude Code names a folder's native memory directory after its path with every other character a dash.
   const slug = (folder: string) => folder.replace(/[^a-zA-Z0-9]/g, '-');
   const markdown = (folder: string) =>
     existsSync(folder)
@@ -713,7 +695,6 @@ function memoryFiles(ctx: ControlContext, project: Project) {
         tag: 'native-memory',
       });
   });
-  // Sessions outside the user's folder keep Claude's native memory in Pantheon's own native state.
   const managed = path.resolve(
     path.dirname(ctx.files.directory),
     'native-sessions',
@@ -732,7 +713,6 @@ function memoryFiles(ctx: ControlContext, project: Project) {
   return files;
 }
 
-/** Imports changed instruction and native memory files as current notes; a removed file's note is archived. */
 export function syncMemoryFiles(ctx: ControlContext, project: Project): void {
   const all = records(ctx, project.id);
   const files = memoryFiles(ctx, project);
@@ -742,7 +722,6 @@ export function syncMemoryFiles(ctx: ControlContext, project: Project): void {
       .filter((r) => r.key === source.key && !r.task)
       .sort((a, b) => a.created_at - b.created_at)
       .at(-1);
-    // An unchanged file is skipped, also when the user archived its note.
     if (latest?.body_hash === createHash('sha256').update(text).digest('hex')) continue;
     const meta = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? '';
     const field = (name: string) => new RegExp(`^${name}:\\s*(.+)$`, 'm').exec(meta)?.[1]?.trim();
@@ -777,7 +756,6 @@ export function syncMemoryFiles(ctx: ControlContext, project: Project): void {
 const FILE_SYNC_MS = 60_000;
 const fileSyncs = new WeakMap<ControlContext, Map<string, number>>();
 
-/** Durable, bounded local maintenance. No model runs, network, or external memory dependency. */
 export function tickMemory(ctx: ControlContext): void {
   ctx.store.transaction(() => backfillMemoryIndex(ctx));
   let synced = fileSyncs.get(ctx);
@@ -789,12 +767,10 @@ export function tickMemory(ctx: ControlContext): void {
         syncMemoryFiles(ctx, project);
       }
       if (!records(ctx, project.id).length) return;
-      // An archive in sweep changes the signature, so enqueue then computes it again.
       const kept = sweep(ctx, project.id);
       enqueue(ctx, project.id, kept && signature(ctx, project.id, ...kept));
     });
   const now = ctx.store.now();
-  // A single job per tick, with a reclaimable lease after a crash.
   const job = ctx.store
     .list<MemoryJob>('memory_jobs')
     .find(

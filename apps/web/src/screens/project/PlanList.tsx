@@ -31,7 +31,6 @@ import {
 
 const openSession = (sessionId: string) => useShell.getState().openSession(sessionId);
 
-/** A milestone's title, a bar of its items by state and how many of them landed. */
 export function MilestoneHead({ group }: { group: PlanGroup }) {
   const count = milestoneCount(group.items);
   return (
@@ -58,7 +57,6 @@ export function MilestoneHead({ group }: { group: PlanGroup }) {
   );
 }
 
-/** The line under an item's title; a wait on the user offers to open its session. */
 export function ReasonLine({ reason, now }: { reason: PlanReason; now: number }) {
   const stuckSince =
     reason.kind === 'failure' || reason.kind === 'stuck' ? reason.stuckSince : null;
@@ -96,7 +94,6 @@ export function ReasonLine({ reason, now }: { reason: PlanReason; now: number })
   );
 }
 
-/** One plan item: state, title and reason, stage, runtime, diff size, gate runs and evidence. */
 export function PlanRow({
   item,
   reason,
@@ -108,18 +105,14 @@ export function PlanRow({
 }: {
   item: ShownPlanItem;
   reason: PlanReason | null;
-  /** Which other open session changed a file of this item's session; left out under a failure. */
   shared?: string | null;
-  /** Edits sent to the main agent name the item and it has not written them yet. */
   pending?: boolean;
   now: number;
   selected: boolean;
-  /** Absent for a row that does not open. */
   onSelect?: () => void;
 }) {
   const stage = planStage(item);
   return (
-    // The title button is the keyboard path; a click elsewhere on the row selects the same item.
     <li className="pj-it" aria-current={selected ? 'true' : undefined} onClick={onSelect}>
       <StateGlyph name={planGlyph(item)} />
       <span className="pj-t">
@@ -178,7 +171,6 @@ const pendingMark = () => (
 
 const FLOW_HEIGHT = 440;
 
-/** The main agent's plan by milestone, as rows or as a graph of what waits for what; nothing while the project has no plan. */
 export function PlanList({
   plan,
   sessions,
@@ -191,25 +183,18 @@ export function PlanList({
 }: {
   plan: ProjectPlanView['plan'] | undefined;
   sessions: readonly WorkbenchSession[] | null;
-  /** The item whose details are open. */
   selected: string | null;
-  /** null once the graph lets the item go. */
   onSelect: (itemId: string | null) => void;
   view?: 'list' | 'flow';
-  /** null while the overlap is unread or its read failed. */
   overlap?: ProjectOverlap | null;
   projectId?: string | null;
-  /** The main agent the list's edits go to; none offers no edit. */
   main?: WorkbenchSession | null;
 }) {
   const now = useNow(60_000);
   const draft = useShell((s) => (projectId ? s.planDrafts[projectId] : undefined));
   const sent = useShell((s) => (projectId ? s.planPending[projectId] : undefined));
   const target = useBoard((s) => s.board?.sessions.find((x) => x.id === sent?.sessionId));
-  // The graph lays out again for a new spec, so it changes only with the plan.
   const flow = useMemo(() => (plan && view === 'flow' ? planFlow(plan) : null), [plan, view]);
-  // Once written, the sent edits are forgotten, so a later turn neither shows nor adds to them;
-  // watchPlanTurns forgets them once their turn ended.
   useEffect(() => {
     if (!projectId || !sent || !plan || planContent(plan) === sent.content) return;
     useShell.setState((s) => {
@@ -227,7 +212,6 @@ export function PlanList({
   const addedTo = (group: string | null) =>
     (live?.added ?? []).filter((add) => add.group === (group ?? ''));
   const groups = planGroups(plan, pending);
-  // A milestone with nothing shown but a new item sent to it.
   const shownGroups = [...plan.milestones, null].flatMap((m): PlanGroup[] => {
     const id = m?.id ?? null;
     const group = groups.find((g) => g.id === id);
@@ -274,7 +258,6 @@ export function PlanList({
                 <PlanRow
                   key={item.id}
                   item={item}
-                  // A dropped item shown only while its restore is pending has nothing to handle or open.
                   reason={item.dropped ? null : planReason(item, plan.items, sessions)}
                   shared={overlapText(overlapsOf(overlap, item.session_id), sessions)}
                   pending={pending.has(item.id)}

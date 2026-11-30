@@ -1,12 +1,10 @@
 import type { SignalIssue } from '../../data/signals';
 import { t } from '../../i18n';
 
-/** Resolved issues listed under the unresolved ones. */
 const SHOWN_RESOLVED = 5;
 
 const RANK: Record<SignalIssue['state'], number> = { escalated: 0, open: 1, resolved: 2 };
 
-/** Escalated, then open, then the latest resolved; each newest first. */
 export function orderSignals(
   issues: readonly SignalIssue[],
   shownResolved = SHOWN_RESOLVED,

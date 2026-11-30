@@ -20,11 +20,9 @@ const LEVELS = 8;
 const IDLE_MS = 500;
 const MOVE = 1;
 const PRESS = 4;
-// Cells the sampled temple shifts per unit of wave slope, and how much a crest adds to a cell.
 const BEND = 2.5;
 const LIFT = 0.5;
 
-/** A glyph temple behind the new-session page that ripples under the pointer; its parent holds the content. */
 export function PantheonField() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -68,8 +66,6 @@ export function PantheonField() {
           bottom: r.bottom - at.top,
         };
       });
-      // Under the title and the composer the temple fades to 45%: 0.22 × 0.45 in the dark theme and
-      // 0.09 × 0.45 in the light one keep secondary text above 4.5:1, and the building still reads whole.
       calm = quietMap(cols, rows, cellW, CELL_H, boxes, 8, 40, 0.45);
       density = templeDensity(cols, rows);
     };
@@ -86,7 +82,6 @@ export function PantheonField() {
       const fits = width >= 640 && height >= 480;
       cols = fits ? Math.floor(width / cellW) : 0;
       rows = fits ? Math.floor(height / CELL_H) : 0;
-      // Waves travel as far per step down as across, measured in pixels: cy = cx / (cell height / width)².
       cy = CX / (CELL_H / cellW) ** 2;
       const n = cols * rows;
       density = templeDensity(cols, rows);
@@ -121,7 +116,6 @@ export function PantheonField() {
       ctx.globalAlpha = 1;
     };
     const tick = (now: number) => {
-      // A frame late after a pause runs at most three steps, so the water does not jump.
       acc += Math.min(100, now - last);
       last = now;
       let stepped = false;

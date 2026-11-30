@@ -5,7 +5,6 @@ type FileDiff = SessionStepDiff['files'][number];
 const fileHeader = (file: string, added: boolean) =>
   `diff --git a/${file} b/${file}\n--- ${added ? '/dev/null' : `a/${file}`}\n+++ b/${file}\n`;
 
-/** Line positions are relative to the recorded fragment, not the unknown surrounding file. */
 function replacementHunk(before: string, after: string): string {
   const lines = (text: string) => (text === '' ? [] : text.replace(/\n$/, '').split('\n'));
   const oldLines = lines(before),
@@ -41,7 +40,6 @@ function unifiedPatch(file: string, patch: string, oldFile = file): string {
   );
 }
 
-/** Converts the patch tool's file sections and unnumbered hunks without consulting a checkout. */
 function patchFiles(patch: string, movedFrom?: (path: string) => void): FileDiff[] {
   const files: FileDiff[] = [];
   let file: { path: string; kind: string; moved?: string; hunks: string[][] } | undefined;
@@ -86,7 +84,6 @@ function patchFiles(patch: string, movedFrom?: (path: string) => void): FileDiff
   return files;
 }
 
-/** Validates each runtime tool's input at the replay boundary, before constructing diffs. */
 export function stepFiles(
   name: string,
   input: unknown,

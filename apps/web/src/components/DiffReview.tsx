@@ -12,7 +12,6 @@ import './diff-review.css';
 
 const PREFIX = { add: '+', del: '−', ctx: '' } as const;
 
-/** A read diff of an attempt or a session. */
 export interface DiffRead {
   data: {
     files: {
@@ -28,10 +27,8 @@ export interface DiffRead {
   reload: () => void;
 }
 
-/** One diff line a comment is about. */
 export interface CommentedLine {
   path: string;
-  /** The new side's number, or the old side's for a removed line. */
   line: number;
   kind: DiffLine['kind'];
   text: string;
@@ -42,7 +39,6 @@ interface NumberedLine extends DiffLine {
   new: number | null;
 }
 
-/** Numbers a hunk's lines on both sides from its `@@ -a,b +c,d @@` header. */
 export function numbered(hunk: DiffHunk): NumberedLine[] {
   const start = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(hunk.header);
   let old = Number(start?.[1] ?? 0),
@@ -60,20 +56,17 @@ const bare = (lines: DiffLine[], kind: DiffLine['kind']) =>
     .map((l) => l.text.replace(/\s+/g, ''))
     .filter((text) => text !== '');
 
-/** The hunk's removed and added lines are the same once whitespace and blank lines are dropped. */
 function onlyWhitespace(hunk: DiffHunk): boolean {
   const del = bare(hunk.lines, 'del'),
     add = bare(hunk.lines, 'add');
   return del.length === add.length && del.every((text, i) => text === add[i]);
 }
 
-/** Added when untracked or git's header says new file, deleted when it says deleted file. */
 function fileStatus(untracked: boolean, file: DiffFile | undefined): 'A' | 'M' | 'D' {
   if (untracked) return 'A';
   return file?.status ?? 'M';
 }
 
-/** Each directory once, where the diff first names it, with its files; a file at the root stands alone. */
 function byDirectory<F extends { path: string }>(files: F[]) {
   const groups: { dir: string; files: F[] }[] = [];
   const dirs = new Map<string, F[]>();
@@ -89,7 +82,6 @@ function byDirectory<F extends { path: string }>(files: F[]) {
   return groups;
 }
 
-/** Five cells shared between added and deleted lines, more of them filled the more lines changed. */
 export function DiffStat({ additions, deletions }: { additions: number; deletions: number }) {
   const total = additions + deletions;
   if (total === 0) return null;
@@ -115,7 +107,6 @@ export function DiffStat({ additions, deletions }: { additions: number; deletion
   );
 }
 
-/** Split view rows by line index: a run of removed lines beside the added run after it, context on both sides. */
 function sideBySide(lines: NumberedLine[]) {
   const rows: { old: number | null; new: number | null }[] = [];
   for (let i = 0; i < lines.length;) {
@@ -134,30 +125,23 @@ function sideBySide(lines: NumberedLine[]) {
   return rows;
 }
 
-/** A comment being written; it follows its line only while that line is unambiguous. */
 interface Draft {
   id: number;
   key: string;
   at: CommentedLine;
-  /** The file's hunks when the draft was opened. */
   hunks: string;
-  /** No other line of the file had the same kind and text when the draft was opened. */
   unique: boolean;
   draft: string;
-  /** Why the last try to comment failed. */
   error: string | null;
 }
 
-/** Something shown under a diff line, such as a review finding or a stored comment. */
 export interface DiffNote {
   id: string;
   path: string;
   side: 'new' | 'old';
   line: number;
-  /** The line's text when the note was made; the note follows it to another line. */
   line_text?: string;
   node: ReactNode;
-  /** Shown above the file list while the diff does not show the line; left out without it. */
   loose?: ReactNode;
 }
 
@@ -168,14 +152,9 @@ const lineAt = (path: string, l: NumberedLine): CommentedLine => ({
   text: l.text,
 });
 
-/** On a note's side: the new number of a line the new side has, the old one of a removed line. */
 const holds = (l: NumberedLine, at: { side: 'new' | 'old'; line: number }) =>
   (at.side === 'new' ? l.new : l.kind === 'del' ? l.old : null) === at.line;
 
-/**
- * The line of the files that a path, side and number name; null when no hunk shows it. When no line
- * there has line_text, the one line on the side with that text; null for none or several.
- */
 export function lineOf(
   files: Iterable<DiffFile>,
   at: { path: string; side: 'new' | 'old'; line: number; line_text?: string },
@@ -194,10 +173,6 @@ export function lineOf(
   return null;
 }
 
-/**
- * Every file's numbered diff, under a list by directory when there are several. With onComment each
- * line number opens a comment box; key it by what it shows. onComment rejects with the box's reason.
- */
 export function DiffFiles({
   diff,
   onComment,
@@ -209,11 +184,8 @@ export function DiffFiles({
   diff: DiffRead;
   onComment?: (at: CommentedLine, comment: string) => Promise<boolean>;
   notes?: DiffNote[];
-  /** Shown after a file's name in the list and in its header. */
   mark?: (path: string) => ReactNode;
-  /** A control at the end of a file's row in the list and of its header, outside their buttons. */
   action?: (path: string) => ReactNode;
-  /** The file to show first: picked in the list and scrolled to once its diff is read. */
   path?: string;
 }) {
   const [picked, setPicked] = useState<string | null>(path ?? null);
@@ -221,9 +193,7 @@ export function DiffFiles({
   const ids = useRef(0);
   const [sending, setSending] = useState(false);
   const prefs = useDiffPrefs();
-  // Files the reader folded or unfolded; the others follow the options.
   const [folded, setFolded] = useState(new Map<string, boolean>());
-  // Each viewed file's hunks when it was marked.
   const [viewed, setViewed] = useState(new Map<string, string>());
   const sections = useRef(new Map<string, HTMLElement>());
   const patch = diff.data?.patch ?? null;
@@ -274,7 +244,6 @@ export function DiffFiles({
   const isViewed = (path: string) => viewed.get(path) === hunksOf(path);
   const same = (l: NumberedLine, at: CommentedLine) => l.kind === at.kind && l.text === at.text;
   const shown = new Set(truncated ? [] : files.map((f) => f.path));
-  // The row a draft shows under: its own while the file is unchanged, else its line's only match.
   const placed = drafts.map((d) => {
     if (!shown.has(d.at.path)) return { d, key: null };
     const rows = keyed(d.at.path);
@@ -396,14 +365,12 @@ export function DiffFiles({
     (n) => n.loose !== undefined && !(shown.has(n.path) && noteAt.get(n)),
   );
 
-  // One side of a line in the split view, both numbers of it in the unified view.
   const cell = (path: string, l: NumberedLine, key: string, side?: 'old' | 'new') => {
     const at = lineAt(path, l);
     const open = () => {
       if (placed.some((p) => p.key === key)) return;
       const unique = keyed(path).filter((r) => same(r.l, at)).length === 1;
       const id = ++ids.current;
-      // An empty draft gives way to the newly opened one; written ones stay.
       setDrafts((now) => [
         ...now.filter((d) => d.draft.trim() !== ''),
         { id, key, at, hunks: hunksOf(path), unique, draft: '', error: null },
@@ -444,7 +411,6 @@ export function DiffFiles({
       </div>
     );
   };
-  // What shows under a line: the missing newline mark, its notes, its comment drafts.
   const below = (path: string, l: NumberedLine, key: string) => {
     const under = (notes ?? []).filter((n) => {
       const at = noteAt.get(n);
@@ -562,7 +528,6 @@ export function DiffFiles({
       {placed
         .filter((p) => p.key === null)
         .map(({ d }) => (
-          // A draft whose line cannot be placed stays here with the line it was opened on.
           <section key={d.id} className="ss-fd">
             <div className="ss-fdh mono">
               <span className="df-path" title={d.at.path}>
@@ -591,7 +556,6 @@ export function DiffFiles({
           ))}
         </div>
       )}
-      {/* A sole file's header already names it, unless the diff is too large to show. */}
       {(files.length > 1 || (truncated && files.length > 0)) && (
         <ul className="ss-files">
           {byDirectory(files).map((g) =>
@@ -623,7 +587,6 @@ export function DiffFiles({
           const blank = hunks.map(onlyWhitespace);
           const whitespace = prefs.ignore_whitespace && hunks.length > 0 && blank.every(Boolean);
           const open = !(folded.get(f.path) ?? (prefs.collapse || whitespace));
-          // A whitespace-only file unfolded by the reader shows those changes.
           const hidden = (i: number) => prefs.ignore_whitespace && !whitespace && blank[i];
           return (
             <section

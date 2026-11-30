@@ -79,14 +79,12 @@ import { fail } from './shared';
 import { CheckpointBack, ReplyActions, TurnActions } from './TurnMenu';
 import '../../components/state-icon.css';
 
-/** The session's worktree and its project's folders; tool call paths are shown relative to them. */
 function sessionFolders(board: BoardSnapshot, session: Session): string[] {
   const workspace = board.workspaces.find((w) => w.id === session.workspace_id);
   const roots = board.projects.find((p) => p.id === session.project_id)?.roots ?? [];
   return workspace ? [workspace.path, ...roots] : roots;
 }
 
-/** `next`, or the array of the last render while it holds the same events, so memos on it hold. */
 function useSameEvents(next: readonly DaemonEvent[] | null): readonly DaemonEvent[] | null {
   const held = useRef(next);
   const before = held.current;
@@ -103,36 +101,26 @@ export function Thread(props: {
   sessionId: string;
   listed: WorkbenchSession | null;
   needs: NeedsYouState;
-  /** The listed lead session this one was opened from. */
   parent: WorkbenchSession | null;
   panels: readonly Panel[];
-  /** The panel last opened or closed. */
   recent?: Panel;
   onPanel: (tab: Panel) => void;
   overview: boolean;
   onOverview?: () => void;
   onDiscarded: () => void;
-  /** The window draws its own bar over the thread, in place of the session header. */
   ownBar?: boolean;
-  /** The head of a pane beside another session, drawn in place of the session bar and timeline. */
   head?: ReactNode;
-  /** Whether the window's keys act on this thread; false in the pane that is not current. */
   active?: boolean;
-  /** The session bar's entry that picks a session to show beside this one. */
   split?: SplitEntry;
-  /** The project's open sessions, offered for a message to refer to. */
   sessions?: readonly WorkbenchSession[];
-  /** The session bar's terminal switch. */
   terminal?: TerminalToggle;
 }) {
   const { board, sessionId, listed, active = true } = props;
-  // Read when asked, so a new list read does not render every turn again.
   const sessionList = useRef(props.sessions);
   sessionList.current = props.sessions;
   const listedSessions = useCallback(() => sessionList.current ?? [], []);
   const live = useBoard((s) => s.events);
   const session = board.sessions.find((s) => s.id === sessionId) ?? null;
-  // Every board snapshot parses new turn objects; a turn that reads the same keeps its object.
   const heldTurns = useRef(new Map<string, SessionTurn>());
   const turns = useMemo(() => {
     const next = board.session_turns
@@ -153,12 +141,10 @@ export function Thread(props: {
     after: 0,
     keep,
   });
-  // Both lists are new arrays on every render, also when no event arrived.
   const past = useSameEvents(history.events);
   const recent = useSameEvents(live.filter(keep));
   const events = useMemo(() => (past ? mergeEvents(past, recent ?? []) : null), [past, recent]);
   const view = useMemo(() => (events ? buildTranscript(turns, events) : null), [turns, events]);
-  // The dock, full screen and palette find the session's interfaces here.
   useEffect(() => {
     if (view) appDisplay.getState().setCalls(sessionId, appCallsOf(view));
   }, [sessionId, view]);
@@ -166,7 +152,6 @@ export function Thread(props: {
     () => (events ? pendingPermissions(events, sessionId) : []),
     [events, sessionId],
   );
-  // Held by content: every board snapshot is new, and each turn row takes these folders.
   const joined = session ? sessionFolders(board, session).join('\0') : '';
   const folders = useMemo(() => (joined ? joined.split('\0') : []), [joined]);
   const arrived = useRef(NO_ARRIVALS);
@@ -186,13 +171,11 @@ export function Thread(props: {
     () => useThreadFind.getState().show(sessionId, document.activeElement as HTMLElement),
     active,
   );
-  // A new array after every event, so the map, and `request` with it, are held by its content.
   const waiting = JSON.stringify(pending);
   const byRequest = useMemo(
     () => new Map(pending.flatMap((p) => (p.request ? [[p.request, p] as const] : []))),
     [waiting],
   );
-  // Request cards read only the approval items and the error; every needs-you reread is a new object.
   const approvals = JSON.stringify(
     props.needs.items?.filter((i) => i.source.table === 'approvals') ?? null,
   );
@@ -216,7 +199,6 @@ export function Thread(props: {
     runtimeStatus.state === 'ready'
       ? runtimeStatus.statuses.find((s) => s.runtime === session?.runtime)
       : undefined;
-  // The daemon forks from before a step only off the current files of an idle session.
   const forkSteps =
     !!report &&
     supports(report, 'fork_within_turn') &&
@@ -235,9 +217,7 @@ export function Thread(props: {
       : undefined;
   const flow = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
-  // Where the thread was last scrolled to, by the user or by following the bottom.
   const top = useRef(0);
-  // A turn off screen holds a placeholder height until it is drawn, which moves the bottom with no render.
   const scroller = useCallback((el: HTMLDivElement) => {
     flow.current = el;
     const resized = new ResizeObserver(() => {
@@ -249,7 +229,6 @@ export function Thread(props: {
     return () => resized.disconnect();
   }, []);
 
-  // After every render: the cards, panel and look below the transcript change its height too.
   useLayoutEffect(() => {
     const el = flow.current;
     if (!el || !stuck.current) return;
@@ -265,7 +244,6 @@ export function Thread(props: {
   const below = view ? unplacedPermissions(pending, view) : pending;
   const runningTurn = view?.turns.findLast((t) => t.turn.state === 'running');
   const kept = view?.turns.filter((t) => !t.turn.rolled_back);
-  // The main agent's newest TodoWrite is the session's plan, as in the composer's todo line.
   const todoCall = kept
     ?.flatMap((t) => t.items)
     .findLast((i) => i.kind === 'tool' && i.name === 'TodoWrite' && !i.parent);
@@ -295,7 +273,6 @@ export function Thread(props: {
   const retryable = !!session && composeState(session).send.enabled;
   const memoryTurns = useMemorySessionTurns(sessionId).data?.turns;
   const memoryCounts = new Map(memoryTurns?.map((m) => [m.turn_id, m.count]));
-  // Held by content: `turnTimes` is new on every render, and each turn row takes its marks.
   const times = JSON.stringify(turnTimes);
   const marks = useMemo(() => {
     const byTurn = new Map<string | null, TimelineNode[]>();
@@ -304,11 +281,9 @@ export function Thread(props: {
       turns: JSON.parse(times),
       waits: [],
     }))
-      // A key point names its turn only on the timeline.
       if (node.kind !== 'turn') byTurn.set(node.turn, [...(byTurn.get(node.turn) ?? []), node]);
     return byTurn;
   }, [sessionId, times]);
-  // Each turn's next turn that is not a steer or compaction turn.
   const afters = useMemo(() => {
     const turns = view?.turns ?? [];
     const ids: (string | null)[] = [];
@@ -358,11 +333,9 @@ export function Thread(props: {
             className="ss-scroll"
             ref={scroller}
             onWheel={(e) => {
-              // A scroll up lands before its scroll event, and following the bottom would undo it.
               if (e.deltaY < 0 && e.currentTarget.scrollTop > 0) stuck.current = false;
             }}
             onKeyDown={(e) => {
-              // In a field these keys move the caret, and a widget that takes them prevents the scroll.
               if (
                 ['PageUp', 'ArrowUp', 'Home'].includes(e.key) &&
                 !e.defaultPrevented &&
@@ -374,7 +347,6 @@ export function Thread(props: {
             onScroll={(e) => {
               const el = e.currentTarget;
               const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
-              // Following the bottom only moves down, so a move up short of the bottom is the user's, as when dragging the scrollbar.
               stuck.current = gap < 1 || (gap < 24 && el.scrollTop >= top.current);
               top.current = el.scrollTop;
             }}
@@ -461,13 +433,11 @@ export function Thread(props: {
   );
 }
 
-/** The next turn's id when it starts from a checkpoint that was not rolled back; a steer or compaction turn has none. */
 const checkpointAfter = (next: TurnView | undefined) =>
   next && next.turn.kind !== 'steer' && next.turn.origin !== 'compaction' && !next.turn.rolled_back
     ? next.turn.id
     : null;
 
-/** foldTurn, with what tell_user calls told the user kept outside the folded work. */
 function foldTold(items: TranscriptItem[], told: ReadonlySet<TranscriptItem>) {
   const fold = foldTurn(items);
   if (!fold) return null;
@@ -492,21 +462,13 @@ export function ThreadTurn(props: {
   fresh: ReadonlySet<string>;
   request: (item: RequestItem, enter: string) => ReactNode;
   listed: WorkbenchSession | null;
-  /** The next turn that starts from a checkpoint; a fork after this turn starts from it. */
   after?: string | null;
-  /** The turn right after this one when it starts from a checkpoint that was not rolled back. */
   checkpoint?: string | null;
-  /** The turn failed and is the session's last, which can take it again. */
   retry?: boolean;
-  /** The marks of the timeline that fall in this turn. */
   marks?: readonly TimelineNode[];
-  /** How many memory entries the turn was given; none when it was given none. */
   memoryCount?: number;
-  /** The composer's status line already says what this turn does. */
   statusInCompose?: boolean;
-  /** The turn's tool calls offer a fork from before them. */
   forkSteps?: boolean;
-  /** The project's listed sessions, read when a rewrite puts the turn's references back. */
   sessions?: () => readonly WorkbenchSession[];
 }) {
   const { view, listed } = props;
@@ -524,25 +486,20 @@ export function ThreadTurn(props: {
     (s) => s.board?.sessions.find((k) => k.id === turn.session_id)?.runtime ?? '',
   );
   const told = new Set<TranscriptItem>();
-  // Items counts ids in `all`, which keeps view.items' places so the ids match threadIds.
   const all = view.items.map(toldItem);
   all.forEach((item, i) => item !== view.items[i] && told.add(item));
   const reply = all.flatMap((item) => (item.kind === 'text' ? [item.text] : []));
   const model = turn.reported_model ?? turn.model ?? null;
   const spoke = view.started_at ?? view.at;
-  // Kept after streaming stops so the caret can fade out.
   const [caret, setCaret] = useState(false);
   useEffect(() => {
     if (streaming) setCaret(true);
   }, [streaming]);
-  // A compaction is drawn as a mark, not as a message.
   const compaction = turn.origin === 'compaction';
-  // Every origin is Pantheon writing to the session.
   const from = turn.origin ? 'pantheon' : null;
   const sent = view.at === null ? null : clockText(view.at);
   const entering = props.fresh.has(`turn:${turn.id}`) ? ' tr-in' : '';
   const expanded = useLook().transcript === 'expanded';
-  // An expanded transcript shows the whole turn.
   const fold = working || expanded || compaction ? null : foldTold(all, told);
   const items = (shown: TranscriptItem[]) => (
     <Items
@@ -553,7 +510,6 @@ export function ThreadTurn(props: {
       folders={props.folders}
       sessionId={turn.session_id}
       owner={turn.id}
-      // Folding draws the items in new places; with `fresh` they would enter a second time.
       {...(!fold && { fresh: props.fresh })}
       request={props.request}
       {...(props.forkSteps && { forkSteps: true })}
@@ -731,7 +687,6 @@ export function ThreadTurn(props: {
   );
 }
 
-/** A failed turn: its error, and on the session's last turn a retry that sends its input again. */
 function FailedNotice(props: {
   error: string | null;
   retry: {
@@ -787,7 +742,6 @@ function FailedNotice(props: {
   );
 }
 
-/** The list row fields ThreadTurn reads; the row is a new object on every list read. */
 const sameListed = (a: WorkbenchSession | null, b: WorkbenchSession | null) =>
   a === b ||
   (!!a &&
@@ -797,8 +751,6 @@ const sameListed = (a: WorkbenchSession | null, b: WorkbenchSession | null) =>
     a.workspace_kind === b.workspace_kind &&
     a.state === b.state);
 
-/** ThreadTurn rendered again only when a prop changes; its status is a new object on every render. */
-// `fresh` is not compared: it gains the ids of a turn only together with a new `view` for that turn.
 const MemoThreadTurn = memo(ThreadTurn, (a, b) =>
   (Object.keys(b) as (keyof typeof b)[]).every(
     (key) =>
@@ -818,7 +770,6 @@ const MemoThreadTurn = memo(ThreadTurn, (a, b) =>
   ),
 );
 
-/** The status line of a working turn; only it re-renders as the seconds pass. */
 function TurnStatusLine({ status }: { status: TurnStatus }) {
   const ticking = statusTicks(status.kind);
   useNow(1000, ticking);
@@ -850,20 +801,14 @@ const TIMELINE_GLYPH: Record<TimelineNode['kind'], ReactNode> = {
   turn: <Minus className="ss-gturn" aria-hidden="true" />,
 };
 
-/** The element of the thread a node points at: its turn, or the waiting card. */
 const nodeTarget = (node: TimelineNode) =>
   node.turn !== null
     ? `[data-turn="${node.turn}"]`
     : `[data-approval="${node.id.slice('wait:'.length)}"]`;
 
-// px: the rail's top padding and the height of a mark.
 const RAIL_TOP = 24;
 const MARK = 20;
 
-/**
- * The thread's milestones along its left edge, spaced as in the thread; `slim` keeps only the marks.
- * Without nodes the rail still takes its column, so the first node moves neither thread nor composer.
- */
 export function RequestIndex({
   nodes: given,
   scroller,
@@ -873,9 +818,7 @@ export function RequestIndex({
   scroller: RefObject<HTMLDivElement | null>;
   slim?: boolean;
 }) {
-  // A lone mark has nothing to place it against, and slim it reads as a stray button.
   const nodes = given.length > 1 ? given : [];
-  // Where each node's target starts in the thread's content, and the part of it on screen.
   const [seen, setSeen] = useState<{ at: number[]; top: number; bottom: number } | null>(null);
   const targets = nodes.map(nodeTarget).join('\n');
   useEffect(() => {
@@ -894,7 +837,6 @@ export function RequestIndex({
     measure();
     const resized = new ResizeObserver(measure);
     resized.observe(el.firstElementChild!);
-    // The window or the terminal dock resizes the thread with no change to its content.
     resized.observe(el);
     el.addEventListener('scroll', measure, { passive: true });
     return () => {
@@ -906,7 +848,6 @@ export function RequestIndex({
     const el = scroller.current;
     const target = el?.querySelector(nodeTarget(node));
     if (!el || !target) return;
-    // The turns a smooth scroll passes are drawn on the way and grow, so a far target keeps moving.
     const far =
       Math.abs(target.getBoundingClientRect().top - el.getBoundingClientRect().top) >
       2 * el.clientHeight;
@@ -916,14 +857,12 @@ export function RequestIndex({
   const gaps = nodes.slice(1).map((_, i) => (at ? Math.max(0, at[i + 1]! - at[i]!) : 0));
   const widest = Math.max(1, ...gaps);
   const lines = gaps.map((gap) => 8 + Math.round((56 * gap) / widest));
-  // The top of each mark on the rail.
   let above = 0;
   const tops = nodes.map((_, i) => {
     const top = RAIL_TOP + i * MARK + above;
     above += lines[i] ?? 0;
     return top;
   });
-  /** A place in the thread as a place on the rail, between the marks around it. */
   const place = (y: number, from: readonly number[]) => {
     if (y <= from[0]!) return tops[0]!;
     const next = from.findIndex((a) => a > y);
@@ -931,7 +870,6 @@ export function RequestIndex({
     const span = from[next]! - from[next - 1]!;
     return tops[next - 1]! + ((y - from[next - 1]!) / span) * (tops[next]! - tops[next - 1]!);
   };
-  // Past the last node the block stays on its mark, so it never frames empty rail.
   const from = at && seen ? Math.min(Math.round(place(seen.top, at)), tops.at(-1)!) : 0;
   const block =
     at && seen
@@ -946,7 +884,6 @@ export function RequestIndex({
   useEffect(() => {
     const el = rail.current;
     if (!el || currentTop === null) return;
-    // A timeline taller than its column scrolls so the current mark stays on screen.
     if (currentTop - RAIL_TOP < el.scrollTop) el.scrollTop = currentTop - RAIL_TOP;
     else if (currentTop + MARK + RAIL_TOP > el.scrollTop + el.clientHeight)
       el.scrollTop = currentTop + MARK + RAIL_TOP - el.clientHeight;
@@ -1003,7 +940,6 @@ export function RequestIndex({
   );
 }
 
-/** The timeline of the session: its goal, its key points and its waits. */
 function SessionTimeline(props: {
   sessionId: string;
   turns: readonly { id: string; at: number | null }[];
@@ -1028,7 +964,6 @@ function SessionTimeline(props: {
   );
 }
 
-// `turns` and `waits` are new arrays on every thread render; the timeline reads only their content.
 const MemoSessionTimeline = memo(
   SessionTimeline,
   (a, b) =>

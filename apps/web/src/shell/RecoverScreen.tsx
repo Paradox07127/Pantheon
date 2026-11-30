@@ -13,7 +13,6 @@ import './recover.css';
 
 const RELOAD_KEYS = 'Meta+R';
 
-/** The whole window's surface with one centred message on it. */
 function RecoverPage({
   glyph,
   role,
@@ -37,7 +36,6 @@ function RecoverPage({
   );
 }
 
-/** Shows the folder of the daemon log; only the desktop app has one. */
 export function openLogs(): void {
   const bridge = window.pantheon;
   if (!bridge) return;
@@ -58,11 +56,9 @@ const logsButton = () =>
     </button>
   );
 
-/** What the crash page copies: the error's name and message, its stack and the component stack. */
 const crashText = (error: Error, componentStack: string | null): string =>
   [String(error), error.stack, componentStack?.trim()].filter(Boolean).join('\n\n');
 
-/** The page drawn in place of the interface after it threw while rendering. */
 export function CrashScreen({
   error,
   componentStack,
@@ -70,7 +66,6 @@ export function CrashScreen({
   error: Error;
   componentStack: string | null;
 }) {
-  // The interface that held these watches is gone.
   useEffect(holdModifier, []);
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -116,7 +111,6 @@ export function CrashScreen({
   );
 }
 
-/** The renderer crash the desktop app reloaded this page for, as an error with no name or stack. */
 function rendererCrash(): Error | null {
   const crash = window.pantheon?.crashPage;
   if (!crash) return null;
@@ -135,10 +129,6 @@ function rendererCrash(): Error | null {
   return error;
 }
 
-/**
- * Draws the crash page in place of its children once they throw while rendering, or from the start
- * when the desktop app reloaded the page after repeated renderer crashes.
- */
 export class RecoverBoundary extends Component<
   { children: ReactNode },
   { error: Error | null; componentStack: string | null }
@@ -160,7 +150,6 @@ export class RecoverBoundary extends Component<
   }
 }
 
-/** The page over the interface while the daemon cannot be reached; connecting counts the wait. */
 export function DaemonDown({ status }: { status: SyncStatus }) {
   const retrying = status.state === 'connecting';
   const [reason, setReason] = useState(status.state === 'offline' ? status.reason : '');
@@ -172,7 +161,6 @@ export function DaemonDown({ status }: { status: SyncStatus }) {
     setSince(start);
     setNow(start);
   }
-  // Whether the desktop app is starting the daemon, rather than connecting to a running one.
   const [starting, setStarting] = useState(false);
   if (!retrying && since !== null) {
     setSince(null);
@@ -242,10 +230,6 @@ export function DaemonDown({ status }: { status: SyncStatus }) {
   );
 }
 
-/**
- * Covers its children with the daemon page while no board has arrived and the daemon cannot be
- * reached; the children stay mounted underneath, since they run the connection.
- */
 export function ConnectionGate({ children }: { children: ReactNode }) {
   const loaded = useBoard((s) => s.board !== null);
   const status = useBoard((s) => s.status);

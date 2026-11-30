@@ -11,37 +11,26 @@ import './question-card.css';
 const KEYS = 'ABCDEFGHIJ';
 
 interface CommonProps {
-  /** Keys the unfinished answers in the drafts store. */
   draft: string;
   questions: readonly ApprovalQuestion[];
-  /** The card's accessible name. */
   label: string;
-  /** The row above the questions. */
   source?: ReactNode;
-  /** Shown under the questions. */
   note?: ReactNode;
 }
 
 interface QuestionCardProps extends CommonProps {
-  /** Why the card takes no answer now; null while it does. */
   reason: string | null;
   busy: boolean;
   error: string | null;
-  /** Question text to its answer. */
   onSend: (answers: Record<string, string>) => void;
-  /** Absent where the question cannot be refused. */
   onDeny?: () => void;
-  /** Buttons after Send and Deny. */
   actions?: ReactNode;
 }
 
-/** A runtime's or a lead's questions: options under letter keys, a free answer, then Send. */
 export function QuestionCard(props: QuestionCardProps) {
   const { draft, questions, label, source, note } = props;
   const blank: Answers = { picked: questions.map(() => []), typed: questions.map(() => '') };
-  // Unfinished answers outlive the card.
   const { picked, typed } = useDrafts((s) => s.answers[draft]) ?? blank;
-  // An option's description sits beside its button, so its "Show more" is no button in a button.
   const about = useId();
   const change = (next: (now: Answers) => Partial<Answers>) => {
     const now = useDrafts.getState().answers[draft] ?? blank;
@@ -55,7 +44,6 @@ export function QuestionCard(props: QuestionCardProps) {
       .filter((label) => chosen.includes(label))
       .join(', ');
   };
-  // A typed answer and picked options exclude each other, so what is shown is what is sent.
   const pick = (i: number, label: string, multi: boolean) =>
     change((now) => ({
       typed: now.typed.map((text, j) => (j === i ? '' : text)),
@@ -88,7 +76,6 @@ export function QuestionCard(props: QuestionCardProps) {
 
   const ask = (q: ApprovalQuestion, i: number) => {
     const multi = q.multiSelect;
-    // A multiple choice key is a box that shows a tick once picked; a single choice key is round.
     const key = (k: number, on = false) => (
       <span className="qc-k" data-multi={multi || undefined} aria-hidden="true">
         {multi && on ? <Check /> : KEYS[k]}

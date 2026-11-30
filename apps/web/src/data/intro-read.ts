@@ -22,7 +22,6 @@ const isIntroRead = (value: unknown): boolean => {
   );
 };
 
-/** Events that write the introduction, start or end a writing turn, or move a root's commits. */
 const INTRO_KINDS: ReadonlySet<string> = new Set([
   'project.intro.written',
   'session.opened',
@@ -34,7 +33,6 @@ const INTRO_KINDS: ReadonlySet<string> = new Set([
   ...REPOSITORY_KINDS,
 ]);
 
-/** GET /v1/project.intro.read: the saved introduction, read again after the events that change it. */
 export function useIntroRead(project_id: string | null) {
   return useProjectQuery<ProjectIntroRead>(
     'project.intro.read',
@@ -45,6 +43,5 @@ export function useIntroRead(project_id: string | null) {
   );
 }
 
-/** Starts an introduction session; its events move the board, so the read follows. */
 export const startIntro = (project_id: string) =>
   sendProjectCommand('project.intro.start', { project_id }, null);

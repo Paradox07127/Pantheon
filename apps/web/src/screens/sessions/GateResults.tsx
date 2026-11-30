@@ -14,21 +14,14 @@ type GateResult = NonNullable<SessionGates['last']>['results'][number];
 type StepState = 'passed' | 'failed' | 'timed_out' | 'skipped' | 'not_run';
 
 export interface GateResultsProps {
-  /** The newest gate result recorded for the session. */
   last: SessionGates['last'];
-  /** The recorded run of `last`: each command's argv and duration, and those skipped after a failure. */
   run?: SessionGateRun;
-  /** Names of the commands a run checks, listed as not run while there is no result. */
   planned?: string[];
-  /** A gate run is in progress. */
   running: boolean;
   readOnly: boolean;
-  /** A message to the session is on its way. */
   busy?: boolean;
-  /** Ids of the items the next message carries. */
   attached?: ReadonlySet<string>;
   onAttach?: (item: FeedbackItem) => void;
-  /** Sends the output of the failed commands to the agent. */
   onFix?: (items: FeedbackItem[]) => void;
 }
 
@@ -40,7 +33,6 @@ interface Step {
   command?: string[];
   took?: number;
   tests?: GateResult['tests'];
-  /** Not run this time; the result of the previous passing run stands. */
   carried?: boolean;
 }
 
@@ -54,7 +46,6 @@ const ICON: Record<StepState, ReactElement> = {
 
 const notRunLabel = () => t({ id: 'sessions.gateResults.group.notRun', defaultMessage: 'Not run' });
 
-// Labels are getters, so each is read in the language loaded by then.
 const GROUPS: { has: (step: Step) => boolean; readonly label: string }[] = [
   {
     has: (s) => s.state === 'failed' || s.state === 'timed_out',
@@ -69,7 +60,6 @@ const GROUPS: { has: (step: Step) => boolean; readonly label: string }[] = [
     },
   },
   {
-    // Ran and failed, but the command may be skipped.
     has: (s) => s.state === 'skipped',
     get label() {
       return t({ id: 'sessions.gateResults.group.skipped', defaultMessage: 'Skipped' });
@@ -83,7 +73,6 @@ const GROUPS: { has: (step: Step) => boolean; readonly label: string }[] = [
   },
 ];
 
-/** Why a command that failed was skipped: how it ended, or the last line it printed. */
 function skipReason(result: GateResult): string {
   if (result.timed_out || result.reason === 'timeout')
     return t({ id: 'sessions.gateResults.skip.timeout', defaultMessage: 'Timed out' });
@@ -97,11 +86,9 @@ function skipReason(result: GateResult): string {
   );
 }
 
-/** Lines of test, compiler and stack output that report a failure. */
 const FAILURE =
   /^\s*(?:[\u2717\u2718\u00d7]|FAIL\b|not ok\b|ERR!|\w*Error\b)|\berror(?:\[\w+\])?:|\berror TS\d|^\s+at\s|panicked/;
 
-/** The log as runs of lines, each run either reporting a failure or not. */
 function segments(log: string): { text: string; failed: boolean }[] {
   const runs: { lines: string[]; failed: boolean }[] = [];
   for (const line of log.split('\n')) {
@@ -113,10 +100,6 @@ function segments(log: string): { text: string; failed: boolean }[] {
   return runs.map((r) => ({ text: r.lines.join('\n'), failed: r.failed }));
 }
 
-/**
- * A gate result by outcome, failed commands first, each with its duration against the longest; a
- * command opens its log with the command line, exit code, the way to the other failures and a copy.
- */
 export function GateResults(props: GateResultsProps) {
   const [open, setOpen] = useState<number | null>(null);
   const { last, run } = props;
@@ -129,7 +112,6 @@ export function GateResults(props: GateResultsProps) {
       state: gateOutcome(result),
       result,
       command: at?.command,
-      // A carried step took its time in an earlier run.
       took: carried ? undefined : at?.duration_ms,
       tests: result.tests ?? at?.tests,
       carried,
@@ -314,7 +296,6 @@ function Log(props: {
   onAttach?: (item: FeedbackItem) => void;
   previous?: () => void;
   next?: () => void;
-  /** The step is one of two or more failures. */
   between: boolean;
 }) {
   const { step } = props;

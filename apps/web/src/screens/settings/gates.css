@@ -1,4 +1,3 @@
-/* A folder's steps, then the button that adds one under them. */
 .gt-folder {
   display: flex;
   flex-direction: column;
@@ -18,7 +17,6 @@
   user-select: text;
 }
 
-/* One step: handle, its switch, then name over command; the time it took, its timeout, whether it may be skipped and the removal at the end. */
 .gt-step {
   transition: opacity var(--dur-1) var(--ease-std);
 }
@@ -108,14 +106,12 @@
   grid-column: 1 / -1;
 }
 
-/* A protected path, copied as typed. */
 .gt-path {
   font-weight: 400;
   overflow-wrap: anywhere;
   user-select: text;
 }
 
-/* What a failed gate does. */
 .gt-fail {
   display: flex;
   align-items: center;

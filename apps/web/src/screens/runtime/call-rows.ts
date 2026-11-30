@@ -9,33 +9,23 @@ export type CallVerb =
 export type CallState = 'run' | 'wait' | 'ok' | 'bad' | 'ready' | 'idle';
 type BarTone = 'run' | 'wait' | 'bad' | 'idle' | `series-${1 | 2 | 3 | 4 | 5}`;
 
-/** One bar of a row's waterfall, in percent of the table's scale from the start of its turn. */
 interface WaterfallBar {
   left: number;
   width: number;
   tone: BarTone;
-  /** Drawn at a third of its strength: a session's own time between calls. */
   faded?: boolean;
-  /** Striped: time spent waiting for the user. */
   stripe?: boolean;
-  /** Still growing; its end blinks. */
   live?: boolean;
 }
 
-/** The permission request a session waits on. */
 interface SessionWaiting {
-  /** input: every unanswered request is a question. */
   kind: 'approval' | 'input';
-  /** The request input, at most 140 characters. */
   summary: string;
   approval_id: string;
-  /** The approval's revision, which approval.respond expects. */
   revision: number;
-  /** Epoch milliseconds. */
   since: number;
 }
 
-/** What is known of a session beyond its trace. */
 export interface SessionFacts {
   context?: { used_tokens: number; window_tokens: number };
   forked?: boolean;
@@ -43,15 +33,11 @@ export interface SessionFacts {
 }
 
 interface RowBase {
-  /** Unique in the table. */
   key: string;
   depth: number;
-  /** The session the row's calls belong to. */
   session: string;
   state: CallState;
-  /** null when none were reported. */
   tokens: number | null;
-  /** ms; null without a start. */
   duration: number | null;
   bars: WaterfallBar[];
 }
@@ -59,9 +45,7 @@ interface RowBase {
 export interface SessionRow extends RowBase {
   type: 'session';
   node: RunNode;
-  /** The newest turn's number; null without turns. */
   turn: number | null;
-  /** Percent of the context window used; null when unknown or in history. */
   context: number | null;
   forked: boolean;
   ended: boolean;
@@ -72,9 +56,7 @@ export interface CallLine extends RowBase {
   type: 'call';
   call: RunCall;
   verb: CallVerb;
-  /** The call's input summary, else a file it touched, else its tool name; null for model calls and compactions. */
   target: string | null;
-  /** Files touched beyond target. */
   more: number;
 }
 
@@ -87,7 +69,6 @@ interface SubagentRow extends RowBase {
 
 interface ApprovalRow extends RowBase {
   type: 'approval';
-  /** The request asks questions rather than leave to run a tool. */
   asks: boolean;
   approvalId: string;
   summary: string;
@@ -98,9 +79,7 @@ export type CallRow = SessionRow | CallLine | SubagentRow | ApprovalRow;
 
 export interface CallFilter {
   only: 'all' | 'failed' | 'slow';
-  /** Matched without case against tool names, input summaries, files and approval requests. */
   text: string;
-  /** From this long on a call counts as slow, ms. */
   slowMs: number;
 }
 
@@ -158,11 +137,9 @@ const VERB_TONE: Record<CallVerb, BarTone> = {
   tool: 'series-5',
 };
 
-// A bar this narrow still shows where the call sat.
 const MIN_WIDTH = 1.5;
 const SPAWN_TOOLS = new Set(['Task', 'Agent']);
 
-/** The verb a call is shown with, by kind and by tool name without its MCP server prefix. */
 export function callVerb(kind: RunCall['kind'], name: string): CallVerb {
   if (kind === 'llm') return 'think';
   if (kind === 'compact') return 'compact';
@@ -180,7 +157,6 @@ interface Window {
   end: number;
 }
 
-/** A bar from..to ms in its turn, kept as ms until the scale is known. */
 interface RawBar extends Omit<WaterfallBar, 'left' | 'width'> {
   from: number;
   to: number;
@@ -235,7 +211,6 @@ function callBar(
   ];
 }
 
-/** A subagent's rows: its own row, then its calls and subagents by start when open. */
 function subagentRows(
   node: RunNode,
   session: string,
@@ -444,10 +419,6 @@ function* sessionsOf(nodes: readonly RunNode[]): Generator<RunNode> {
 
 const clamp = (n: number) => Math.min(100, Math.max(0, n));
 
-/**
- * The table's rows: each session with the calls and subagents of its newest turn, by start, and
- * the approval it waits on; scale is the longest of those turns, ms, which every bar is drawn on.
- */
 export function callRows({
   forest,
   facts,
@@ -462,7 +433,6 @@ export function callRows({
   spans: ReadonlyMap<string, readonly TraceSpan[]>;
   view: CallView;
   now: number;
-  /** Rows whose fold differs from the default: sessions open in the now view or under a filter, folded in history; subagents open. */
   toggled: ReadonlySet<string>;
   filter?: CallFilter;
 }): { rows: CallRow[]; scale: number } {
@@ -474,7 +444,6 @@ export function callRows({
     for (const bar of rows[0]?.raw ?? []) scale = Math.max(scale, bar.to);
     drafts.push(...rows);
   }
-  // Without any time the scale stays one second, so no bar divides by zero.
   if (scale <= 0) scale = 1000;
   const rows = drafts.map(({ raw, ...row }): CallRow => ({
     ...row,
@@ -486,7 +455,6 @@ export function callRows({
   return { rows, scale };
 }
 
-/** The key one row up or down from selected, staying at either end; from nothing, the first or last. */
 export function stepRow(
   rows: readonly CallRow[],
   selected: string | null,

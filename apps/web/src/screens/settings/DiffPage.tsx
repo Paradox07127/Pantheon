@@ -11,7 +11,6 @@ import {
 import { t } from '../../i18n';
 import { Row, Section } from './parts';
 
-// Indented with a tab and long enough to wrap, so the preview shows both choices.
 const PREVIEW = [
   { kind: 'del', old: 12, new: null, sign: '−', text: '\treturn rows.filter((row) => row.done);' },
   {
@@ -23,7 +22,6 @@ const PREVIEW = [
   },
 ] as const;
 
-/** How every diff shows its lines and files; the diff toolbar changes the same choices. */
 export function DiffPage() {
   const prefs = useDiffPrefs();
   const viewTitle = t({ id: 'settings.diff.view', defaultMessage: 'Default view' });

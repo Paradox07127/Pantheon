@@ -19,7 +19,6 @@ export function trackChildProcess(
     try {
       if (child.pid) {
         const current = recordedIdentity && ctx.readProcess(recordedIdentity.pid);
-        // A reused pid belongs to somebody else, including reuse within the same second.
         if (
           current &&
           (current.pid !== recordedIdentity?.pid ||
@@ -72,7 +71,6 @@ export function trackChildProcess(
   return stop;
 }
 
-// Records written before start times carried microseconds hold whole seconds.
 const sameSecond = (current: number | undefined, recorded: number) =>
   current !== undefined && Math.floor(current / 1_000_000) === Math.floor(recorded / 1_000_000);
 
@@ -85,7 +83,6 @@ export function recoverChildProcesses(ctx: ControlContext): void {
   for (const record of records) {
     const [kind, id, index] = record.source_key.split(':'),
       gate = kind === 'gate-process',
-      // A workbench session's merge gate runs under the landing owner key session-<session id>.
       session =
         gate && id!.startsWith('session-')
           ? ctx.store.get<Session>('sessions', id!.slice('session-'.length))

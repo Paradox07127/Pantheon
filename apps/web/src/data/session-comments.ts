@@ -20,10 +20,6 @@ const sessionParams = (session_id: string) => ({ session_id });
 const acceptComments = (value: unknown): SessionComment[] | null =>
   Array.isArray(value) ? (value as SessionComment[]) : null;
 
-/**
- * The session's diff comments by path, line and age; read again after the session's events, which
- * every comment change records.
- */
 export function useSessionComments(sessionId: string | null): QueryState<SessionComment[]> {
   const keep = (e: DaemonEvent) => sessionId !== null && touchesSession(e, sessionId);
   const sequence = useBoard((s) => newest(s.events, keep)?.sequence ?? 0);
@@ -56,7 +52,6 @@ export const resolveComment = (
 ): Promise<BridgeResult<unknown>> =>
   runCommand('session.comment.resolve', { comment_id: comment.id, state }, comment.revision);
 
-/** Adds a deleted comment back, sent or kept again as it was; the result is the comment added. */
 export async function restoreComment(
   sessionId: string,
   comment: SessionComment,
@@ -75,10 +70,6 @@ export const deleteComment = (comment: {
 }): Promise<BridgeResult<unknown>> =>
   runCommand('session.comment.delete', { comment_id: comment.id }, comment.revision);
 
-/**
- * Marks sent the stored comments among the items a sent message carried; a refusal shows as a
- * failure toast.
- */
 export function markCommentsSent(items: readonly FeedbackItem[]): void {
   for (const item of items)
     if (item.comment)

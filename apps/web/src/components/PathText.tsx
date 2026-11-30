@@ -1,6 +1,5 @@
 import { splitPath } from '../data/format';
 
-/** Gives the last two path segments space first, with the full path available in the title. */
 export function PathText({ path, className }: { path: string; className?: string }) {
   const [head, tail] = splitPath(path);
   return (

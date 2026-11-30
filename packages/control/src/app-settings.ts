@@ -15,7 +15,6 @@ export const appSettingsHandlers: Handlers = {
     const { quiet_hours, ...rest } = input;
     writeUserConfig(dir, {
       ...rest,
-      // Null clears the quiet hours.
       ...(quiet_hours !== undefined && { quiet_hours: quiet_hours ?? undefined }),
       ...(input.attention_delivery && {
         attention_delivery: {

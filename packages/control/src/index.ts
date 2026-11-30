@@ -201,7 +201,6 @@ export { RUNTIME_EVENT_KINDS } from './runtime-findings.js';
 export { runtimeConfig } from './user-config.js';
 export { startEnvironmentCheck } from './environment-check.js';
 
-/** Each item once; an item is enabled when any folder enables it. */
 function unionInventory(a: ExtensionInventory, b: ExtensionInventory): ExtensionInventory {
   const merge = <T extends { enabled: boolean }>(items: T[], key: (item: T) => string): T[] => {
     const byKey = new Map<string, T>();
@@ -214,7 +213,6 @@ function unionInventory(a: ExtensionInventory, b: ExtensionInventory): Extension
   const hooks = new Map(
     [...a.hooks, ...b.hooks].map((hook) => [`${hook.event}\0${hook.plugin ?? ''}`, hook]),
   );
-  // An absent switch is unreported and counts as on.
   const reported = [a.hooks_enabled, b.hooks_enabled];
   return {
     runtime: a.runtime,
@@ -235,7 +233,6 @@ function unionInventory(a: ExtensionInventory, b: ExtensionInventory): Extension
 export interface ControlOptions {
   terminalSpawn?: TerminalSpawn;
   workspaceRoot?: string;
-  /** Earlier managed roots whose worktrees and reviews are still removed and protected; none are created there. */
   formerWorkspaceRoots?: string[];
   protectionPaths?: Omit<ProtectionPaths, 'workspacePath' | 'sourceRepo' | 'otherWorkspaces'>;
   readProcess?: (pid: number) => ProcessIdentity | undefined;
@@ -246,36 +243,23 @@ export interface ControlOptions {
   revokeSessionCredential?: (sessionId: string) => void;
   issuePersonalKey?: (keyId: string) => { token_file: string; digest: string };
   revokePersonalKey?: (keyId: string) => void;
-  /** Undoes revokePersonalKey: the token file and its principal come back. */
   restorePersonalKey?: (keyId: string, digest: string) => void;
-  /** Removes for good a key whose row never committed. */
   discardPersonalKey?: (keyId: string) => void;
-  /** The token file of a live personal key and the daemon address a personal MCP server uses. */
   personalKeyFile?: (keyId: string) => { token_file: string; daemon_url: string };
-  /** Native transcript index the trace queries merge with the event log. */
   trace?: TraceIndex;
-  /** Directory holding the user's config.json; absent means no user configuration. */
   userConfigDir?: string;
-  /** Adapter construction supplied by the daemon, shared with startup. */
   createRuntimeAdapter?: (
     runtime: string,
     config: NonNullable<UserConfig['runtimes']>[string],
   ) => Promise<HarnessAdapter | undefined>;
-  /** Wall clock of a worktree session's turn; absent means six hours. */
   turnWallTimeMs?: number;
-  /** Absolute path of the CLI entry a session's Pantheon MCP server runs; absent means the one built in this repository. */
   mcpEntry?: string;
-  /** The source checkout the running app is built from; absent means the one this package is built in. */
   appRoot?: string;
-  /** Runs local connection and GitHub commands; absent means execFile. */
   localCommand?: LocalCommand;
-  /** Writes each session's recap after its turns and requests; absent means sessions get none. */
   turnSummarizer?: TurnSummarizer;
-  /** How commands and git reach a device's SSH target; absent means SSH itself. */
   deviceLink?: (ssh: string) => {
     transport: string[];
     gitUrl: (path: string) => string;
-    /** The transport with the device socket reaching the local one, and the socket the device uses. */
     withSocket: (
       localSocket: string,
       deviceSocket: string,
@@ -286,7 +270,6 @@ export interface ControlOptions {
 export class Control extends EventEmitter {
   readonly adapters: Map<string, HarnessAdapter>;
   readonly handles = new Map<string, SessionHandle>();
-  /** The desktop windows that answer the sessions' browser tools. */
   readonly browser = new BrowserRelay();
   private announcedTrace = 0;
   private readonly repoWrites = new Map<string, Promise<unknown>>();
@@ -314,8 +297,6 @@ export class Control extends EventEmitter {
               ...(options.formerWorkspaceRoots ?? []).map((root) => resolvedPath(root)),
             ]),
           ];
-    // The temporary-directory rule is checked per workspace in registerWorkspace, so a daemon
-    // whose data directory is temporary (tests, development) still starts.
     for (const root of managedWorkspaceRoots) {
       requireThat(
         !inside(resolvedPath(path.dirname(files.directory)), root) &&
@@ -394,7 +375,6 @@ export class Control extends EventEmitter {
       'permission_denied',
       'Actor must match authenticated principal',
     );
-    // A personal principal sends only its listed commands; nothing below runs for any other.
     personalCommand(principal, command);
     requireThat(
       Object.hasOwn(inputSchemas, command.type),
@@ -422,12 +402,10 @@ export class Control extends EventEmitter {
       );
     }
     if (principal.session_id && sessionChoice) sessionAction(this.ctx, principal, command.type);
-    // Looked up on arrival: the command itself may delete that session.
     const origin =
       command.from_session_id && principal.role === 'user' && !principal.session_id
         ? this.store.get<Session>('sessions', command.from_session_id)
         : undefined;
-    // A browser page is live and a screenshot large, so these keep no receipt.
     if (command.type === 'browser.open')
       return this.browser.call(principal, 'open', { url: (input as { url: string }).url });
     if (command.type === 'browser.read' || command.type === 'browser.screenshot')
@@ -440,7 +418,6 @@ export class Control extends EventEmitter {
     }
     const key = `${principal.id}:key:${command.idempotency_key}`,
       commandKey = `${principal.id}:command:${command.command_id}`;
-    // A session credential's expiry moves on every call, so a retry must not see it.
     const { expires_at, ...holder } = principal;
     const digest = hash({
       principal: holder,
@@ -448,7 +425,6 @@ export class Control extends EventEmitter {
       input,
       expected_revision: command.expected_revision,
     });
-    // Current-memory reads must never replay an obsolete idempotency receipt.
     const liveMemoryRead = [
       'memory.get',
       'memory.context',
@@ -456,7 +432,6 @@ export class Control extends EventEmitter {
       'memory.related',
       'project.read',
     ].includes(command.type);
-    // A live read keeps no receipt, so a retry could not be told apart from a second command.
     const recordAsUser = () => {
       if (origin && !liveMemoryRead)
         this.store.event(
@@ -470,10 +445,8 @@ export class Control extends EventEmitter {
     const receiptError = (result: unknown) => {
       if (command.type === 'visual.draw') {
         const receipt = result as VisualDrawReceipt;
-        // The failed visual and its event must commit before the agent receives the error.
         if (receipt.issues) return new ZodError(receipt.issues);
       }
-      // Invalidating an approval or failing a setting proposal must commit even when the response itself is refused.
       if (
         (command.type === 'approval.respond' || command.type === 'setting.proposal.respond') &&
         result &&
@@ -518,9 +491,7 @@ export class Control extends EventEmitter {
         for (const undo of this.ctx.rollback.reverse()) {
           try {
             undo();
-          } catch {
-            /* Preserve the command failure. */
-          }
+          } catch {}
         }
         throw error;
       } finally {
@@ -531,7 +502,6 @@ export class Control extends EventEmitter {
       if (failure) throw failure;
       return result;
     };
-    // Their git runs before the transaction, once references and models are read.
     const applyPrepared = (): unknown =>
       isPreparedSessionCommand(command.type) &&
       ![key, commandKey].some((k) => this.store.receipt(k))
@@ -581,7 +551,6 @@ export class Control extends EventEmitter {
         input as ReturnType<(typeof inputSchemas)['github.pr.create']['parse']>,
       ).then(apply);
     }
-    // Their git runs outside the command's transaction.
     if (command.type === 'session.rollback' || command.type === 'workspace.prune_stale') {
       if ([key, commandKey].some((k) => this.store.receipt(k))) return apply();
       const prepared = (command.type === 'session.rollback' ? prepareRollback : prepareStalePrune)(
@@ -600,7 +569,6 @@ export class Control extends EventEmitter {
         revision(this.ctx, command);
         return apply(await prepareRepoWrite(this.ctx, principal, command));
       };
-      // The next Git operation sees the index and receipt left by this one.
       const next = (this.repoWrites.get(project_id) ?? Promise.resolve()).then(write, write);
       this.repoWrites.set(project_id, next);
       return next.finally(() => {
@@ -687,7 +655,6 @@ export class Control extends EventEmitter {
       refs?.some((ref) => ref.kind !== 'session') &&
       ![key, commandKey].some((k) => this.store.receipt(k))
     ) {
-      // Pull requests and issues are read with gh before the turn is built from them.
       const projectId =
         'project_id' in input
           ? (input.project_id as string)
@@ -798,10 +765,6 @@ export class Control extends EventEmitter {
   sessionList(principal: Principal, projectId: string, readChanges: true | 'cached' = true) {
     return sessionList(this.ctx, principal, projectId, readChanges);
   }
-  /**
-   * Reads ahead asynchronously the worktrees the session list and the needs-you merge actions read,
-   * of the project or of every summary project.
-   */
   async prefetchWorktreeReads(principal: Principal, projectId?: string) {
     const projects = projectId
       ? [projectId]
@@ -896,14 +859,12 @@ export class Control extends EventEmitter {
     projectAccess(this.ctx, principal, review.project_id, 'project.read');
     return this.reviewView(review.project_id)(review);
   }
-  /** A review with its start and end times and the execution of each reviewer. */
   private reviewView(projectId: string) {
     const executions = reviewExecutionReader(this.ctx, projectId),
       times = reviewTimeReader(this.ctx, projectId);
     return (review: Review) => ({ ...review, ...times(review), executions: executions(review) });
   }
   sessionPrincipal(principal: Principal) {
-    // MCP initializes during resume, before the runtime returns its new handle.
     const session = sessionPrincipal(this.ctx, principal, true);
     return {
       principal,
@@ -1075,7 +1036,6 @@ export class Control extends EventEmitter {
   connectionsStatus(principal: Principal, refresh = false) {
     return connectionsStatus(this.ctx, principal, refresh);
   }
-  /** Checks every runtime again; a check still running is shared. */
   refreshRuntimeStatus(): Promise<void> {
     return refreshRuntimeStatus(this.ctx);
   }
@@ -1087,9 +1047,7 @@ export class Control extends EventEmitter {
       opened = this.store.statement(
         "SELECT created_at FROM events WHERE aggregate_id=? AND project_id=? AND kind='session.opened' ORDER BY sequence DESC LIMIT 1",
       );
-    // The open sessions session.list lists, in its order: by project, then as stored.
     const sessions = this.store.list<Project>('projects').flatMap((project) => {
-      // session.list makes this check for each project; it refuses an expired principal.
       projectAccess(this.ctx, principal, project.id, 'project.read');
       return all
         .filter(
@@ -1122,11 +1080,9 @@ export class Control extends EventEmitter {
       };
     });
   }
-  /** Probes every configured device again; a probe still running is shared. */
   refreshDevices(): Promise<void> {
     return refreshDevices(this.ctx);
   }
-  /** Probes the one device again and answers with it as device.list lists it. */
   async reprobeDevice(principal: Principal, id: string): Promise<DeviceListItem> {
     userOnly(principal);
     await reprobeDevice(this.ctx, id);
@@ -1184,7 +1140,6 @@ export class Control extends EventEmitter {
     recoverDiscardBackups(this.ctx);
     recoverWorkspaceProvisioning(this.ctx);
     await recover(this.ctx);
-    // The first list after a start then finds the worktrees read or being read.
     this.prefetchWorktreeReads({ id: USER_PRINCIPAL_ID, role: 'user' }).catch(this.ctx.diagnostic);
   }
   reconcile(): Promise<void> {
@@ -1201,14 +1156,12 @@ export class Control extends EventEmitter {
     userOnly(principal);
     return this.terminals.subscribe(terminalId, subscriber);
   }
-  /** Scans the native transcripts for at most budgetMs and emits 'trace' with the revision when the index changed; the index's progress, undefined without one. */
   async traceScan(
     budgetMs: number,
   ): Promise<{ done_files: number; total_files: number } | undefined> {
     const trace = this.ctx.trace;
     if (!trace) return;
     const progress = await trace.scan(traceProjects(this.ctx), budgetMs);
-    // A query's own scan may have read the change in first; compare with what was announced.
     if (trace.revision !== this.announcedTrace) {
       this.announcedTrace = trace.revision;
       this.emit('trace', trace.revision);
@@ -1223,7 +1176,6 @@ export class Control extends EventEmitter {
     await this.search.close();
     stopWorkspaceProvisioning(ctx);
     stopChildProcesses(ctx);
-    // A start already in progress must install its handle before storage closes.
     while (ctx.busy) await new Promise((resolve) => setTimeout(resolve, 10));
     await Promise.all([...ctx.handles.keys()].map((key) => stopTurn(ctx, key, 'daemon_shutdown')));
     await Promise.allSettled([...ctx.completions, ...this.repoWrites.values()]);

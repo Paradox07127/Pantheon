@@ -10,7 +10,6 @@ import { useSettingsView } from '../screens/settings/view';
 import { useShell } from '../store';
 import { runShortcut, useShortcut, type ShortcutId } from './shortcuts';
 
-/** The menu items that run a shortcut entry and nothing else. */
 const SHORTCUT_ITEMS: Partial<Record<MenuAction, ShortcutId>> = {
   search: 'palette',
   'toggle-sidebar': 'sidebar',
@@ -27,7 +26,6 @@ function toggleCurrentSettings(): void {
   useShell.getState().openSettings(project?.id ?? null);
 }
 
-/** Carries out a menu item with the handlers its shortcut keys run. */
 export function runMenuAction(action: MenuAction): void {
   const shortcut = SHORTCUT_ITEMS[action];
   if (shortcut) runShortcut(shortcut);
@@ -57,7 +55,6 @@ export function runMenuAction(action: MenuAction): void {
     useProjectsView.getState().setOpening(true);
 }
 
-/** Binds the settings shortcut and the desktop app's menu actions. */
 export function MenuActions(): null {
   useShortcut('settings', toggleCurrentSettings);
   useEffect(() => window.pantheon?.onMenuAction(runMenuAction), []);

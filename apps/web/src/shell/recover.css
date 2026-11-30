@@ -1,4 +1,3 @@
-/* The interface keeps its own layout while the daemon page is not over it. */
 .rc-host:not([hidden]) {
   display: contents;
 }

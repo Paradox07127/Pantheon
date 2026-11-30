@@ -14,7 +14,6 @@ const kindOf = (name: string): ToolKind =>
         ? 'run'
         : 'other';
 
-/** The turns' tool calls by kind, in the order read, edit, run, other; kinds without a call left out. */
 export function toolTally(
   turns: readonly Pick<TurnView, 'items'>[],
 ): { kind: ToolKind; count: number }[] {
@@ -29,7 +28,6 @@ export function toolTally(
   });
 }
 
-/** The subagents the turns dispatched, the same calls the thread shows as a fan, with whether their turn ended. */
 export function dispatchedAgents(
   turns: readonly Pick<TurnView, 'items' | 'end' | 'turn'>[],
 ): { agent: ToolItem; ended: boolean }[] {
@@ -44,7 +42,6 @@ export function dispatchedAgents(
   });
 }
 
-/** A folder's name and the folder holding it, the home folder written as ~. */
 export function folderParts(path: string, home: string | null): { name: string; parent: string } {
   const trimmed = path.replace(/\/+$/, '') || '/';
   const at = trimmed.lastIndexOf('/');
@@ -59,7 +56,6 @@ export function folderParts(path: string, home: string | null): { name: string; 
   };
 }
 
-/** The steps of the main agent's newest TodoWrite, the plan the session bar shows; null without one. */
 export function planSteps(
   turns: readonly Pick<TurnView, 'items'>[],
 ): { status: 'completed' | 'in_progress' | 'pending'; title: string }[] | null {

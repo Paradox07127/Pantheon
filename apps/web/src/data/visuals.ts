@@ -14,11 +14,9 @@ export interface VisualRead<T> {
   data: T | null;
   loading: boolean;
   error: string | null;
-  /** The visual or project is no longer there. */
   gone: boolean;
 }
 
-// A write here reads at once instead of waiting for its visual.changed event.
 let writes = 0;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -45,7 +43,6 @@ function useVisualRead<T>(
   });
   const resync = useBoard((s) => s.resync);
   const live = useBoard((s) => s.status.state === 'live');
-  // Counts the times the stream went live, so a read that failed while the daemon was away is made again.
   const reconnects = useRef({ live, count: 0 });
   if (reconnects.current.live !== live)
     reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
@@ -68,7 +65,6 @@ function useVisualRead<T>(
         ? { ...s, loading: true }
         : { key, data: null, loading: true, error: null, gone: false },
     );
-    // Visuals are read through commands; a read leaves the board alone.
     void runCommand(type, input(key), null, { refresh: false }).then((result) => {
       if (run !== runs.current) return;
       const data = result.ok ? accept(result.value) : null;
@@ -102,7 +98,6 @@ const drawsVisual = (event: DaemonEvent, visualId: string) =>
   (event.kind === 'visual.changed' &&
     (field(event.payload, 'visual_ids') as unknown[] | undefined)?.includes(visualId) === true);
 
-/** One visual; read again when its session draws it again and after a pin, unpin or arrange. */
 export const useVisual = (visualId: string | null): VisualRead<Visual> =>
   useVisualRead('visual.read', visualId, readInput, acceptVisual, drawsVisual);
 
@@ -111,18 +106,15 @@ const acceptList = (value: unknown): Visual[] | null => {
   const visuals = field(value, 'visuals');
   return Array.isArray(visuals) ? (visuals as Visual[]) : null;
 };
-// A drawing may pin itself as it is drawn; deleting a session unpins its visuals or drops their session.
 const drawsInProject = (event: DaemonEvent, projectId: string) =>
   (event.kind === 'visual.drawn' ||
     event.kind === 'visual.changed' ||
     event.kind === 'session.deleted') &&
   event.project_id === projectId;
 
-/** The project's pinned visuals in board order. */
 export const usePinnedVisuals = (projectId: string | null): VisualRead<Visual[]> =>
   useVisualRead('visual.list', projectId, pinnedInput, acceptList, drawsInProject);
 
-/** Sends a visual write; null when it landed, else why it did not. */
 async function write(type: CommandType, input: Record<string, unknown>): Promise<string | null> {
   const result = await runCommand(type, input, null);
   if (!result.ok) return failureText(result.error);
@@ -133,7 +125,6 @@ async function write(type: CommandType, input: Record<string, unknown>): Promise
 
 export type VisualWidth = NonNullable<NonNullable<Visual['pin']>['width']>;
 
-/** Without a width a pinned visual keeps the width it had. */
 export const pinVisual = (visualId: string, size: VisualSize, width?: VisualWidth) =>
   write(
     'visual.pin',
@@ -142,16 +133,9 @@ export const pinVisual = (visualId: string, size: VisualSize, width?: VisualWidt
 
 export const unpinVisual = (visualId: string) => write('visual.unpin', { visual_id: visualId });
 
-/** `order` holds exactly the project's pinned visual ids. */
 export const arrangeVisuals = (projectId: string, order: string[]) =>
   write('visual.arrange', { project_id: projectId, order });
 
-/* Refresh: the session that drew a visual draws it again in place */
-
-/**
- * A redraw asked of a visual's session: the revision the visual had, the turn carrying the ask and
- * when it was sent; both null while it waits behind another turn of its session.
- */
 interface Refresh {
   revision: number;
   turn: string | null;
@@ -171,14 +155,9 @@ function setRefreshes(change: (next: Map<string, Refresh>) => void) {
   for (const listener of refreshListeners) listener();
 }
 
-// Prompts stay in English whatever the interface language is.
 const redrawPrompt = (v: Visual) =>
   `Draw this visual again with fresh data. Fetch its data again and call draw with the same title and kind, and replaces set to its id:\n- ${v.title} (${v.kind}): replaces "${v.id}"`;
 
-/**
- * Waits until the session can take a new turn, at a revision past `after` once a turn was sent:
- * its revision then, null when the board does not show it, or 'gone' once it is deleted.
- */
 function turnFree(sessionId: string, after: number | null): Promise<number | null | 'gone'> {
   return new Promise((resolve) => {
     const settled = (state: ReturnType<typeof useBoard.getState>) => {
@@ -204,7 +183,6 @@ function turnFree(sessionId: string, after: number | null): Promise<number | nul
   });
 }
 
-/** Sends one session its visuals one turn each, each after the turn before it ended. */
 async function redrawInTurns(sessionId: string, drawn: readonly Visual[]): Promise<string | null> {
   let failed: string | null = null;
   let after: number | null = null;
@@ -232,16 +210,10 @@ async function redrawInTurns(sessionId: string, drawn: readonly Visual[]): Promi
   return failed;
 }
 
-/**
- * Asks each visual's session (deleted ones skipped) to draw it again with fresh data, one turn per
- * visual: a session's visuals one after another, the sessions side by side. Null when every ask went
- * out, else why the first one did not.
- */
 export async function refreshVisuals(visuals: readonly Visual[]): Promise<string | null> {
   const bySession = new Map<string, Visual[]>();
   for (const v of visuals)
     if (v.session_id) bySession.set(v.session_id, [...(bySession.get(v.session_id) ?? []), v]);
-  // Every visual counts as refreshing from the start, so a progress count never runs ahead.
   setRefreshes((next) => {
     for (const drawn of bySession.values())
       for (const v of drawn) next.set(v.id, { revision: v.revision, turn: null, at: null });
@@ -254,10 +226,6 @@ export async function refreshVisuals(visuals: readonly Visual[]): Promise<string
 
 export const refreshVisual = (visual: Visual) => refreshVisuals([visual]);
 
-/**
- * The redraws of these visuals not drawn yet: waiting while the turn that asked runs, failed once
- * it ended or the visual's session was deleted. A newer revision drawn or read ends either.
- */
 function useRedraws(visuals: readonly Visual[] | null): ReadonlyMap<string, 'waiting' | 'failed'> {
   const asked = useSyncExternalStore(subscribeRefreshes, askedRefreshes, askedRefreshes);
   const events = useBoard((s) => s.events);
@@ -279,7 +247,6 @@ function useRedraws(visuals: readonly Visual[] | null): ReadonlyMap<string, 'wai
     }
     return open;
   }, [asked, events, turns, visuals]);
-  // A newer revision read ends a redraw for good.
   useEffect(() => {
     const read = [...asked].filter(
       ([id, ask]) => (visuals?.find((v) => v.id === id)?.revision ?? 0) > ask.revision,
@@ -300,15 +267,12 @@ function useRedrawIds(
   );
 }
 
-/** The ids of these visuals still waiting on a redraw. */
 export const useRefreshing = (visuals: readonly Visual[] | null): ReadonlySet<string> =>
   useRedrawIds(visuals, 'waiting');
 
-/** The ids of these visuals whose asking turn or session ended without drawing them again. */
 export const useRedrawFailed = (visuals: readonly Visual[] | null): ReadonlySet<string> =>
   useRedrawIds(visuals, 'failed');
 
-/** When the turn asking each redraw was sent; a redraw waiting behind another turn has none yet. */
 export function useRedrawStarts(): ReadonlyMap<string, number> {
   const asked = useSyncExternalStore(subscribeRefreshes, askedRefreshes, askedRefreshes);
   return useMemo(

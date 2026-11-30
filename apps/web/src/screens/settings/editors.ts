@@ -8,7 +8,6 @@ export interface Availability {
 const ENABLED: Availability = { enabled: true, reason: null };
 const disabled = (reason: string): Availability => ({ enabled: false, reason });
 
-/** A rejected bridge call as the failed result the bridge returns otherwise. */
 export const ipcFailure = (reason: unknown) => ({
   ok: false as const,
   error: { code: 'ipc_failed', message: String(reason) },

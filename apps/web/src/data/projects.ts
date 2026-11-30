@@ -5,17 +5,12 @@ import { failureText, reasonText } from './needs-you';
 
 type Project = BoardSnapshot['projects'][number];
 
-/**
- * The projects not removed, without the personal agent's home; a removed project comes back when
- * its folder is opened again.
- */
 export function visibleProjects<T extends Pick<Project, 'removed_at' | 'kind'>>(
   projects: readonly T[],
 ): T[] {
   return projects.filter((p) => p.removed_at === undefined && p.kind !== 'personal');
 }
 
-/** Projects whose name or any root contains the query, without case; an empty query keeps all. */
 export function searchProjects<T extends Pick<Project, 'name' | 'roots'>>(
   projects: readonly T[],
   query: string,
@@ -28,7 +23,6 @@ export function searchProjects<T extends Pick<Project, 'name' | 'roots'>>(
   );
 }
 
-/** The last segment of a directory path, for the default project name. */
 export function nameFromPath(path: string): string {
   const parts = path.split(/[\\/]+/).filter(Boolean);
   return parts.at(-1) ?? '';
@@ -36,7 +30,6 @@ export function nameFromPath(path: string): string {
 
 const trimRoot = (root: string): string => root.replace(/[\\/]+$/, '');
 
-/** The project opened at exactly these roots as a set, compared as typed; the daemon resolves links on open. */
 export function findProjectByRoots<T extends Pick<Project, 'roots'>>(
   projects: readonly T[],
   roots: readonly string[],
@@ -51,7 +44,6 @@ export function findProjectByRoots<T extends Pick<Project, 'roots'>>(
   );
 }
 
-/** Why the daemon refused project.open, in words; message is the daemon's own text. */
 export function openRejectText(code: string, message: string): string {
   switch (code) {
     case 'invalid_project': {
@@ -125,7 +117,6 @@ export function removeProject(
   return runCommand('project.remove', { project_id: project.id }, project.revision);
 }
 
-/** Why the daemon refused project.remove, in words. */
 export function removeRejectText(error: { code: string; message: string }): string {
   if (error.code === 'resource_busy')
     return t({

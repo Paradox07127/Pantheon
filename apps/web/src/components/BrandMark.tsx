@@ -96,7 +96,6 @@ const Codex: Draw = () => {
   );
 };
 
-/** Blurred colour fields under the arch: path, colour, then the blur's region and deviation. */
 const ANTIGRAVITY_FIELDS: [string, string, number, number, number, number, number][] = [
   [
     'M-1.018-3.992c-.408 3.591 2.686 6.89 6.91 7.37 4.225.48 7.98-2.043 8.387-5.633.408-3.59-2.686-6.89-6.91-7.37-4.225-.479-7.98 2.043-8.387 5.633z',
@@ -260,7 +259,6 @@ const OpenAI: Draw = ({ fill }) => (
 const GEMINI_STAR =
   'M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z';
 
-/** Gradient washes over the blue star: colour, the share it fades out at, then its line. */
 const GEMINI_WASHES: [string, string, number, number, number, number][] = [
   ['#08B962', '1', 7, 15.5, 11, 12],
   ['#F94543', '1', 8, 5.5, 11.5, 11],
@@ -302,7 +300,6 @@ const DeepSeek: Draw = () => (
   />
 );
 
-/** The pieces of the infinity loop: path, then its gradient line and stops, or none for plain blue. */
 const META_PIECES: [string, [string, string, string, string, [string, string][]] | null][] = [
   [
     'M6.897 4h-.024l-.031 2.615h.022c1.715 0 3.046 1.357 5.94 6.246l.175.297.012.02 1.62-2.438-.012-.019a48.763 48.763 0 00-1.098-1.716 28.01 28.01 0 00-1.175-1.629C10.413 4.932 8.812 4 6.896 4z',
@@ -560,7 +557,6 @@ const Qwen: Draw = () => (
   />
 );
 
-/** The blue dot keeps its colour; the letter is drawn in the text colour, as the vendor's mark is. */
 const Kimi: Draw = () => (
   <>
     <path
@@ -601,7 +597,6 @@ const OpenHands: Draw = () => (
   </>
 );
 
-/** The purple tile is left out of the one-colour mark, which keeps the ghost. */
 const Kiro: Draw = () => (
   <>
     <path
@@ -650,7 +645,6 @@ const Devin: Draw = () => (
   </>
 );
 
-/** The rows of the Mistral blocks, top to bottom: colour, then path. */
 const MISTRAL_ROWS: [string, string][] = [
   ['#FFD700', 'M3.428 3.4h3.429v3.428H3.428V3.4zm13.714 0h3.43v3.428h-3.43V3.4z'],
   ['#FFAF00', 'M3.428 6.828h6.857v3.429H3.429V6.828zm10.286 0h6.857v3.429h-6.857V6.828z'],
@@ -691,7 +685,6 @@ const HermesAgent: Draw = ({ fill }) => (
   </>
 );
 
-/** The gradient tile is left out of the one-colour mark, which keeps the face. */
 const CodeBuddy: Draw = () => {
   const id = `${useId()}codebuddy`;
   return (
@@ -726,7 +719,6 @@ const CodeBuddy: Draw = () => {
   );
 };
 
-/** The green half keeps its colour; the other half is drawn in the text colour, as the vendor's mark is. */
 const Qoder: Draw = () => (
   <>
     <path
@@ -747,7 +739,6 @@ const GitHub: Draw = ({ fill }) => (
   />
 );
 
-// The smiling face of the Hugging Face mark, drawn plainly; its eyes and mouth are holes.
 const HF_FEATURES =
   'M8.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 100-3zm7 0a1.5 1.5 0 100 3 1.5 1.5 0 100-3zM7.5 13.5h9a4.5 4.5 0 01-9 0z';
 const HuggingFace: Draw = () => (
@@ -791,17 +782,12 @@ const DRAW: Record<Brand, Draw> = {
   huggingface: HuggingFace,
 };
 
-/**
- * A vendor's mark, its product name as hover text; `fill` paints the one-colour marks. Hidden
- * from assistive tech, which reads the runtime or model name from the text beside it.
- */
 type MarkProps = { brand: Brand; size: number; fill: string; mono?: boolean };
 export function BrandMark({ brand, size, fill, mono }: MarkProps) {
   const Shape = DRAW[brand];
   return (
     <svg aria-hidden className="rtg" width={size} height={size} viewBox="0 0 24 24">
       <title>{NAME[brand]}</title>
-      {/* `mono` draws the mark in the text colour (runtime-glyph.css). */}
       <g data-mono={mono || undefined}>
         <Shape fill={fill} />
       </g>

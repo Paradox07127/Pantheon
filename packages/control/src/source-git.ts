@@ -17,19 +17,15 @@ import { onWslAutomount } from './wsl-mount.js';
 export const PATCH_BOUND = 1024 * 1024;
 export const TIME_BOUND = 10000;
 export const BOUND = { max_buffer: 4 * PATCH_BOUND, timeout_ms: TIME_BOUND };
-// Paths name files, never pathspec patterns.
 const LITERAL = '--literal-pathspecs';
 const COMMIT_TIMEOUT_MS = 120000;
 
 type Remote = ImportCandidate['remote'];
 
-// Origin per folder, kept for the life of the daemon.
 const remotes = new Map<string, Promise<Remote>>();
 
-/** How one git() run feeds git, judges its exit and reports a failure. */
 export interface GitCall {
   input?: Buffer;
-  /** Exit codes that count as success. */
   exit_codes?: (number | null)[];
   failure?: (result: GitResult) => Error;
   trim?: boolean;
@@ -50,7 +46,6 @@ export async function git(
   return call.trim ? stdout.trim() : stdout;
 }
 
-/** The repository's worktrees that exist on disk, the main one first. */
 export async function listedWorktrees(
   root: string,
 ): Promise<{ path: string; head_sha: string; branch: string | null }[]> {
@@ -67,14 +62,11 @@ export async function listedWorktrees(
     if (line.startsWith('HEAD ')) current.head_sha = line.slice('HEAD '.length);
     else if (line.startsWith('branch '))
       current.branch = line.slice('branch '.length).replace(/^refs\/heads\//, '');
-    // A bare repository has no files; a prunable worktree's folder is gone.
     else if (line === 'bare' || line.startsWith('prunable')) current.gone = true;
   }
-  // A locked worktree is never prunable, even with its folder gone.
   return listed.filter((worktree) => !worktree.gone && existsSync(worktree.path));
 }
 
-/** The project's sessions whose worktree exists apart from the project's first folder. */
 export function sessionWorktrees(
   ctx: ControlContext,
   projectId: string,
@@ -96,7 +88,6 @@ export function sessionWorktrees(
   );
 }
 
-/** A run of userGit; `code` is the exit code, or the error code when git did not exit on its own. */
 export interface UserGitResult {
   ok: boolean;
   code: number | string | null;
@@ -104,7 +95,6 @@ export interface UserGitResult {
   output: string;
 }
 
-/** Git as the user runs it: their environment, configuration, identity, filters and hooks. */
 export function userGit(
   root: string,
   args: string[],
@@ -118,12 +108,10 @@ export function userGit(
         const child = execFile(
           'git',
           [
-            // Automatic maintenance after a commit would repack the user's repository while they wait.
             '-c',
             'maintenance.auto=false',
             '-c',
             'gc.auto=0',
-            // Windows git checks out CRLF and writes stat data drvfs reports differently.
             ...(onWslAutomount(root)
               ? [
                   '-c',
@@ -139,7 +127,6 @@ export function userGit(
           ],
           {
             cwd: root,
-            // Signing and hooks may need the user's ssh and gpg agents.
             env: {
               ...nativeEnvironment([
                 ...NATIVE_ENV_ALLOWLIST,
@@ -169,7 +156,6 @@ export function userGit(
                 .trim(),
             }),
         );
-        // A git that exits before reading its input breaks the pipe; its exit reports the failure.
         child.stdin?.on('error', () => {});
         child.stdin?.end(input);
       }),
@@ -177,7 +163,6 @@ export function userGit(
   );
 }
 
-/** A landing source's real path, after the principal's read access and scope are checked. */
 export function checkedSource(
   ctx: ControlContext,
   principal: Principal,
@@ -188,7 +173,6 @@ export function checkedSource(
   return checkedPath(ctx, ctx.store.must<Project>('projects', projectId), sourcePath);
 }
 
-/** A Git runner in a landing source, after the principal's read access and scope are checked. */
 export function sourceGit(
   ctx: ControlContext,
   principal: Principal,
@@ -202,21 +186,15 @@ export function sourceGit(
   ) => runGit(source, args, undefined, true, bound);
 }
 
-/**
- * The records of `git log -z` whose format is `count` fields each after a %x00, with the names
- * --name-only lists. Only NUL frames them: messages and names may hold any other byte.
- */
 export function loggedFields(
   output: string,
   count: number,
 ): { fields: string[]; names: string[] }[] {
   const tokens = output.split('\0'),
     records: { fields: string[]; names: string[] }[] = [];
-  // Each record opens with an empty token; names are never empty, so the next one ends them.
   for (let at = 0; at + count < tokens.length;) {
     const fields = tokens.slice(at + 1, at + 1 + count),
       names: string[] = [];
-    // A newline precedes the first name.
     for (at += 1 + count; at < tokens.length && tokens[at] !== ''; at++)
       names.push(names.length ? tokens[at]! : tokens[at]!.slice(1));
     records.push({ fields, names });
@@ -224,18 +202,15 @@ export function loggedFields(
   return records;
 }
 
-/** Files of `git diff --numstat -z` output. */
 export function numstatFiles(
   output: Buffer,
 ): { path: string; additions: number | null; deletions: number | null }[] {
   const tokens = output.toString().split('\0');
   const files: ReturnType<typeof numstatFiles> = [];
   for (let i = 0; i < tokens.length; i++) {
-    // Only the first two tabs separate fields; a path may hold tabs.
     const [additions, deletions, ...rest] = tokens[i]!.split('\t');
     if (deletions === undefined) continue;
     const name = rest.join('\t');
-    // A rename leaves the path empty and is followed by the old and the new path.
     const filePath = name ? name : tokens[(i += 2)]!;
     files.push({
       path: filePath,
@@ -246,10 +221,6 @@ export function numstatFiles(
   return files;
 }
 
-/**
- * The paths a linked worktree changed since `base`, committed or not, untracked included;
- * `excludes` is globalExcludes(), passed in because checkpoint.ts imports this file.
- */
 export async function changedSinceBase(
   run: (args: string[]) => Promise<GitResult>,
   base: string,
@@ -257,7 +228,6 @@ export async function changedSinceBase(
 ): Promise<string[]> {
   const untracked = ['ls-files', '--others', '--exclude-standard', '--full-name', '-z'];
   const results = await Promise.all([
-    // A rename reported as one path would hide its deleted source.
     run(['diff', '--name-only', '--no-renames', '-z', base, '--']),
     run([...excludes, ...untracked]),
   ]);
@@ -278,7 +248,6 @@ export function remoteOf(root: string): Promise<Remote> {
   return found;
 }
 
-/** host, owner and name of an https, ssh or scp-style remote URL. */
 function parseRemote(url: string): Remote {
   const match =
     /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(url) ??

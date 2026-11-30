@@ -10,7 +10,6 @@ interface TellState {
   reason: string | null;
 }
 
-/** The command a message to the session goes out as, and whether it can go now. */
 export function tellState(session: Session | undefined): TellState {
   if (!session)
     return {
@@ -23,7 +22,6 @@ export function tellState(session: Session | undefined): TellState {
   return { type, enabled: state.enabled, reason: state.reason };
 }
 
-/** The first line of a message about the change: its title, and its branch when it has one. */
 export function tellDraft(row: Pick<ChangeRow, 'title' | 'branch'>): string {
   if (row.branch)
     return t(

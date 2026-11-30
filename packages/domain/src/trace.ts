@@ -1,42 +1,28 @@
 export interface TraceSpan {
-  /** Unique within its source: a Claude toolu_ or request id, a Codex call_id, a Pantheon turn id. */
   id: string;
-  /** null on a turn span; a span inside a subagent points at the tool call that spawned it. */
   parent: string | null;
-  /** id of the turn span this span belongs to. */
   turn: string;
   kind: 'turn' | 'llm' | 'tool' | 'subagent' | 'compact';
   name: string;
-  /** Epoch ms; null when no start was recorded. */
   start: number | null;
-  /** Epoch ms; null when no end was recorded. Only a running span grows with the clock. */
   end: number | null;
   status: 'ok' | 'error' | 'running' | 'unknown';
-  /** Which side the times come from. */
   timing: 'native' | 'daemon';
-  /** Duration explicitly reported by the runtime, independent of receipt timestamps. */
   duration_ms?: number;
-  /** True when both endpoints were recorded by the same native source. */
   native_interval?: boolean;
-  /** Exact Claude chain entry preceding this main-thread span, when recorded. */
   native_history_before?: string;
   tokens?: { input: number; output: number; cache_read?: number };
-  /** Tool input excerpt, at most 200 characters. */
   input_summary?: string;
-  /** Consecutive failed identical calls preceding this attempt in the same turn; absent when zero. */
   retry_count?: number;
   exit_code?: number;
   cost_usd?: number;
-  /** Latest runtime usage at or before this span's start; absent without a report. */
   context_tokens?: number;
   context_window?: number;
-  /** Latest completed session gate at span start; none when no result is recorded. */
   gate_state?: 'passed' | 'failed' | 'none';
   files?: string[];
   commit?: { sha: string; via: 'merge' | 'bash_output' };
 }
 export interface TraceLane {
-  /** session_id for a Pantheon session; native:<runtime>:<native id> for an external one. */
   key: string;
   source: 'pantheon' | 'external';
   runtime: 'claude' | 'codex';
@@ -83,7 +69,6 @@ export interface TraceTimeSlice {
   concurrent?: { kinds: TraceTimeKind[]; ms: number }[];
 }
 
-/** The union of request windows and the sum of individually timed operations. */
 export interface TraceTimeAllocation {
   from: number;
   to: number;
@@ -94,14 +79,12 @@ export interface TraceTimeAllocation {
   turns: number;
   operations: number;
   untimed_operations: number;
-  /** Runtime durations without reliable placement in the wall clock. */
   unplaced_operations: number;
   gate_ms: number;
   gates: number;
   live: boolean;
   partial: boolean;
   native: 'included' | 'indexing' | 'unavailable';
-  /** Project reads include each lane's allocation over the same window. */
   by_lane?: Record<string, Omit<TraceTimeAllocation, 'by_lane'>>;
 }
 
@@ -128,18 +111,12 @@ export interface RuntimeFinding {
   task_id?: string;
   duration_ms?: number;
   ongoing?: boolean;
-  /** Allowlisted category only. Commands and tool arguments stay in the source. */
   tool_category?: 'shell' | 'poll' | 'agent' | 'edit' | 'read' | 'other';
-  /** The error of the turn.failed event, on a turn_failure. */
   error?: string;
-  /** Parent span is useful for detecting overlap. Native associations may be inferred. */
   parent_span_id?: string;
-  /** True for Codex execution items linked to an enclosing logical call by timing. */
   parent_inferred?: boolean;
-  /** Observed start, available when the time boundaries share a source. */
   started_at?: number;
   evidence_ids: string[];
-  /** At most 20 source records, oldest first. */
   evidence?: {
     source: RuntimeFinding['source'];
     at: number;
@@ -157,7 +134,6 @@ export interface RuntimeDiagnostics {
   tools_untimed: number;
   partial: boolean;
   native: 'included' | 'indexing' | 'unavailable';
-  /** Per-source presence; even an uncapped native window can lack approval or scheduler events. */
   coverage?: {
     daemon_events: number;
     native_lanes: number;
@@ -167,7 +143,6 @@ export interface RuntimeDiagnostics {
   findings: RuntimeFinding[];
 }
 
-/** The analysis session owns a frozen projection, a proposed experiment and any user readback. */
 export interface RuntimeReview {
   from: number;
   to: number;

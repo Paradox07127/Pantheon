@@ -10,7 +10,6 @@ import { HunkLines } from '../../components/HunkLines';
 import { diffCells, fileBars } from './ChangedFiles';
 import './branch-compare.css';
 
-/** repo.compare lists at most this many conflicting files. */
 const CONFLICT_BOUND = 20;
 
 function facts(compare: RepoCompare) {
@@ -93,7 +92,6 @@ function conflictList(compare: RepoCompare) {
   );
 }
 
-/** Two of the project's branches: how far apart they are, what would conflict, and head's diff. */
 export function BranchCompare({ projectId }: { projectId: string | null }) {
   const branches = useRepoBranches(projectId);
   const [picked, setPicked] = useState<{ base: string | null; head: string | null }>({
@@ -104,10 +102,8 @@ export function BranchCompare({ projectId }: { projectId: string | null }) {
   const list = branches.read ?? [];
   const base =
     list.find((b) => b.name === picked.base) ?? list.find((b) => b.checked_out) ?? list[0];
-  // The list is newest commit first.
   const head =
     list.find((b) => b.name === picked.head && b !== base) ?? list.find((b) => b !== base);
-  // project.branches names local branches; a tag of the same name must not answer for one.
   const compare = useRepoCompare(
     base && head ? projectId : null,
     base ? `refs/heads/${base.name}` : '',

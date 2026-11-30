@@ -12,7 +12,6 @@ function located(root: string, relative: string): boolean {
   }
 }
 
-/** Whether HEAD names a commit in the root. */
 export async function committed(root: string): Promise<boolean> {
   const head = await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'], undefined, true);
   return head.exit_code === 0;
@@ -21,10 +20,6 @@ export async function committed(root: string): Promise<boolean> {
 const commitRefs = (refs: string[]) =>
   refs.flatMap((ref) => /^commit:([0-9a-fA-F]{7,40})$/.exec(ref)?.[1] ?? []);
 
-/**
- * Resolves every commit among refs with one git run per root. The returned check is true when any
- * of the references it is given resolves inside any of the roots.
- */
 export async function sourcing(
   roots: string[],
   refs: string[],
@@ -37,7 +32,6 @@ export async function sourcing(
       roots.map(async (root) => {
         const checked = await runGit(root, ['cat-file', '--batch-check'], input, true);
         if (checked.exit_code !== 0) return;
-        // Each input gets one line; a missing or ambiguous name prints its input followed by that word.
         checked.stdout
           .toString()
           .split('\n')
@@ -58,11 +52,6 @@ export async function sourcing(
 const lineCount = (text: Buffer): number =>
   text.length === 0 ? 0 : text.toString().split('\n').length - (text.at(-1) === 10 ? 1 : 0);
 
-/**
- * Checks each reference on its own: a file must be tracked at HEAD in a git root, or be a regular
- * file in any other root, and its line must fall inside it; a commit must name a commit in a root.
- * The returned function gives the reason a reference fails, or undefined when it resolves.
- */
 export async function sourceReasons(
   roots: string[],
   refs: string[],
@@ -83,7 +72,6 @@ export async function sourceReasons(
       if (!here.length) return;
       const lines = new Map<string, number | undefined>();
       if (await committed(root)) {
-        // A path with a newline cannot be one line of batch input.
         const named = [...new Set(here.map((entry) => entry.file))].filter(
           (file) => !file.includes('\n'),
         );

@@ -10,7 +10,6 @@ import type { DaemonEvent } from './sync';
 import { ipcFailed, NO_BRIDGE } from './workbench-sessions';
 import { toolLabel } from './tool-calls';
 
-/** Both lists' events once each, by event_id, in sequence order. */
 export function mergeEvents(a: readonly DaemonEvent[], b: readonly DaemonEvent[]): DaemonEvent[] {
   const byId = new Map<string, DaemonEvent>();
   for (const event of a) byId.set(event.event_id, event);
@@ -32,11 +31,9 @@ function clip(value: string, max = 120): string {
 interface ContextShare {
   used: number;
   window: number | null;
-  /** used / window, not capped at 1. */
   ratio: number | null;
 }
 
-/** Context occupancy of an agent.usage.updated payload; null without context_tokens. */
 export function contextShare(payload: unknown): ContextShare | null {
   const used = number(field(payload, 'context_tokens'));
   if (used === null) return null;
@@ -44,7 +41,6 @@ export function contextShare(payload: unknown): ContextShare | null {
   return { used, window, ratio: window ? used / window : null };
 }
 
-/** Token counts and cost of an agent.usage.updated payload; missing values are "—". */
 function usageText(payload: unknown): string {
   const n = (key: string) => {
     const value = number(field(payload, key));
@@ -99,7 +95,6 @@ function usageText(payload: unknown): string {
   );
 }
 
-/** One readable line for an event; empty when only the payload's field names are known. */
 export function eventSummary(event: DaemonEvent): string {
   const p = event.payload;
   switch (event.kind) {
@@ -178,10 +173,6 @@ export function eventSummary(event: DaemonEvent): string {
   return error ? clip(reasonText(error)) : '';
 }
 
-/**
- * GET /v1/events from `after` up to the daemon cursor of the first page, page by page; keeps the
- * events `keep` accepts. `cursor` is where a later read continues.
- */
 export async function readEventHistory(
   bridge: Pick<DesktopBridge, 'query'>,
   options: { project_id?: string | null; after: number; keep?: (event: DaemonEvent) => boolean },
@@ -229,13 +220,11 @@ export async function readEventHistory(
 }
 
 interface EventHistory {
-  /** null until the first read succeeds for this key. */
   events: DaemonEvent[] | null;
   error: string | null;
   reload: () => void;
 }
 
-// The streamed events of a project after a sequence that `keep` accepts.
 const streamed = (
   project_id: string | null,
   keep: ((event: DaemonEvent) => boolean) | undefined,
@@ -251,12 +240,9 @@ const streamed = (
 interface ReadHistory {
   events: DaemonEvent[];
   cursor: number;
-  /** The board's resync count the events were read under. */
   resync: number;
 }
 
-// What reads returned, by project and start. Callers share an entry because neither their key
-// nor their filter function says which events the filter keeps.
 const histories = new Map<string, ReadHistory>();
 const HISTORIES = 16;
 const historyKey = (project_id: string | null, after: number) => `${project_id ?? ''}:${after}`;
@@ -265,7 +251,6 @@ function cachedHistory(id: string, resync: number): ReadHistory | undefined {
   const history = histories.get(id);
   if (!history) return undefined;
   histories.delete(id);
-  // Read before missed or replaced events, its cursor may continue another history.
   if (history.resync !== resync) return undefined;
   histories.set(id, history);
   return history;
@@ -280,7 +265,6 @@ function storeHistory(id: string, history: ReadHistory): void {
 const kept = (events: DaemonEvent[], keep: ((event: DaemonEvent) => boolean) | undefined) =>
   keep ? events.filter(keep) : events;
 
-// Whether `held`, in sequence order, has `event`.
 function holds(held: readonly DaemonEvent[], event: DaemonEvent): boolean {
   let low = 0;
   let high = held.length;
@@ -294,7 +278,6 @@ function holds(held: readonly DaemonEvent[], event: DaemonEvent): boolean {
   return false;
 }
 
-// `held` itself when `incoming` adds nothing to it; both lists are in sequence order.
 function withEvents(held: DaemonEvent[], incoming: readonly DaemonEvent[]): DaemonEvent[] {
   const added = incoming.filter((e) => !holds(held, e));
   if (!added.length) return held;
@@ -306,8 +289,6 @@ function withEvents(held: DaemonEvent[], incoming: readonly DaemonEvent[]): Daem
 
 type HistoryRead = BridgeResult<{ events: DaemonEvent[]; cursor: number; reset?: boolean }>;
 
-// Reads still out, by history, start and resync; a caller that mounts meanwhile waits for one
-// that went out under the stream status it sees, so a reconnect reads again.
 const reading = new Map<string, { status: unknown; read: Promise<HistoryRead> }>();
 
 function sharedRead(
@@ -329,10 +310,6 @@ function sharedRead(
   return read;
 }
 
-/**
- * The daemon's past events for `key` (null reads nothing) from `after`, continued on reconnect and
- * read again from `after` on resync; holds only what `keep` accepts. A cached read shows at once.
- */
 export function useEventHistory(options: {
   key: string | null;
   project_id: string | null;
@@ -356,9 +333,7 @@ export function useEventHistory(options: {
   });
   const latest = useRef(options);
   latest.current = options;
-  // The board's resync count the held events were streamed under.
   const heldUnder = useRef(resync);
-  // Counts the times the stream went live, so a disconnect alone reads nothing.
   const reconnects = useRef({ live, count: 0 });
   if (reconnects.current.live !== live)
     reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
@@ -422,9 +397,7 @@ export function useEventHistory(options: {
           resync,
         });
       const keep = latest.current.keep;
-      // A history read from the start replaces what was held, but for the live events after it.
       const fresh = reset || !known ? streamed(project_id, keep, cursor) : null;
-      // Live events the board buffer dropped during the read are still held, unless replaced.
       const newerHeld = fresh !== null && !reset && heldUnder.current === resync;
       if (fresh) heldUnder.current = resync;
       setState((s) => {

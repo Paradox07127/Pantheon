@@ -25,7 +25,6 @@ window.addEventListener('drop', refuseStrayFiles);
 watchSystemAccent();
 watchPlanTurns();
 
-// Text drawn before its font has loaded moves when the font swaps in.
 await Promise.all([
   startLocale(),
   Promise.race([
@@ -37,7 +36,6 @@ await Promise.all([
   ]),
 ]);
 
-// The desktop app hides the title bar and draws the window buttons over the top bar.
 if (window.pantheon) {
   document.documentElement.classList.add(
     navigator.userAgent.includes('Mac') ? 'mac-titlebar' : 'overlay-titlebar',

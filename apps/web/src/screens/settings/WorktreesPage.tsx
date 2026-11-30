@@ -26,7 +26,6 @@ type Project = BoardSnapshot['projects'][number];
 
 type SetupRow = 'copyPaths' | 'command';
 
-/** The worktree preparation sent from the copied files or the setup command; revision is null while sending. */
 const useWorktreeSave = create<{
   sent: { project_id: string; worktree: WorktreeSetup; revision: number | null } | null;
   failure: { project_id: string; row: SetupRow; failure: Failure } | null;

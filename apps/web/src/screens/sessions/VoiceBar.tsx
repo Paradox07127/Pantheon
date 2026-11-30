@@ -4,7 +4,6 @@ import { VOICE_BARS, voiceClock, voiceLevel, type VoiceState } from '../../data/
 import { t } from '../../i18n';
 import './voice.css';
 
-/** A bar from 4px for no sound to 20px for a full level, in 2px steps. */
 const barHeight = (value: number) => `${4 + 2 * Math.round(voiceLevel(value) * 8)}px`;
 
 const Dots = () => (
@@ -15,7 +14,6 @@ const Dots = () => (
   </span>
 );
 
-/** An icon button as an element of the row, so the row stays one tree of plain elements. */
 function iconButton(props: { label: string; icon: ReactNode; ink?: boolean; onClick: () => void }) {
   return (
     <button
@@ -29,10 +27,8 @@ function iconButton(props: { label: string; icon: ReactNode; ink?: boolean; onCl
   );
 }
 
-/** The row that stands in for the composer's tools while voice input records, transcribes or cannot go on. */
 export function VoiceBar(props: {
   state: VoiceState;
-  /** Preparing has lasted long enough to name it. */
   slow: boolean;
   now: number;
   onStop: () => void;

@@ -3,7 +3,6 @@ import { noticeResult } from '../components/Toast';
 import { t } from '../i18n';
 import { openLogs } from './RecoverScreen';
 
-/** Tells that the window reloaded after its renderer crashed; the bridge hands each crash out once. */
 export function CrashNotice(): null {
   useEffect(() => {
     void window.pantheon

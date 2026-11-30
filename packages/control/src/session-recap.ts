@@ -6,7 +6,6 @@ import { onDevice } from './remote-workspace.js';
 import { askSummarizer } from './summarizer.js';
 import { projectOverBudget } from './workflow-policy.js';
 
-/** One prompt to a model that uses no tools; resolves to its reply and stops once aborted. */
 export type TurnSummarizer = (
   prompt: string,
   signal: AbortSignal,
@@ -16,7 +15,6 @@ export type TurnSummarizer = (
   model?: string;
 }>;
 
-/** Why the session is recapped now: its turn ended, or it waits on the user for a request. */
 type RecapMoment =
   | { kind: 'turn_ended'; status: 'completed' | 'failed' | 'interrupted'; error?: string }
   | { kind: 'waiting'; request_id: string };
@@ -44,7 +42,6 @@ function sessionRecapPrompt(input: string, reply: string, facts: string): string
   ].join('\n');
 }
 
-/** The text the agent wrote after its last tool call in the turn. */
 function lastReply(ctx: ControlContext, sessionId: string, turnId: string): string {
   const rows = ctx.store.db
     .prepare(
@@ -69,7 +66,6 @@ function waitingFacts(approval: Approval): string {
 
 const cut = (text: string, max: number) => [...text.trim()].slice(0, max).join('');
 
-/** The recap fields of the reply's JSON, cut to their lengths; undefined when it is no such JSON. */
 function parseRecap(
   value: unknown,
 ): Pick<SessionRecap, 'headline' | 'needs_you' | 'happened'> | undefined {
@@ -83,7 +79,6 @@ function parseRecap(
   return needs ? { ...recap, needs_you: needs } : recap;
 }
 
-/** Whether the session has a turn or permission event after this sequence. */
 function overtaken(ctx: ControlContext, sessionId: string, sequence: number): boolean {
   return !!ctx.store.db
     .prepare(
@@ -92,10 +87,6 @@ function overtaken(ctx: ControlContext, sessionId: string, sequence: number): bo
     .get(sessionId, sequence);
 }
 
-/**
- * Asks the summarizer for a recap of the session and keeps it on the session; the turn and the
- * next one do not wait for it, and a failure or a newer turn or request records nothing.
- */
 export function recapSession(
   ctx: ControlContext,
   sessionId: string,
@@ -105,7 +96,6 @@ export function recapSession(
   const summarizer = ctx.turnSummarizer;
   const session = ctx.store.must<Session>('sessions', sessionId);
   const turn = ctx.store.get<SessionTurn>('session_turns', turnId);
-  // A compaction turn's input is instructions, not the user's words.
   if (!summarizer || !turn || turn.origin === 'compaction' || onDevice(session)) return;
   const approval =
     moment.kind === 'waiting'

@@ -25,14 +25,12 @@ import {
 import { readDaemonManifest, type DaemonManifest } from '@pantheon/protocol/paths';
 import { INTERACTIVE_PATH_SCRIPT, runWsl, type RunWsl } from './wsl.js';
 
-/** How a packaged app starts the daemon it bundles. */
 interface DaemonLaunch {
   node: string;
   entry: string;
   env: Record<string, string>;
 }
 
-/** The bundled node, daemon and CLI in a packaged app's Resources folder. */
 export const packagedLaunch = (resources: string, PATH: string | undefined): DaemonLaunch => ({
   node: path.join(resources, 'node/bin/node'),
   entry: path.join(resources, 'daemon/dist/main.js'),
@@ -44,12 +42,10 @@ export const packagedLaunch = (resources: string, PATH: string | undefined): Dae
 
 export interface BridgeOptions {
   directory: string;
-  /** A packaged app starts a daemon only with a launch. */
   packaged: boolean;
   repo: string;
   logFile: string;
   launch?: DaemonLaunch;
-  /** Runs the daemon inside a WSL distro from a runtime archive; the paths are Windows paths. */
   wsl?: {
     distro: string;
     runtimeArchive: string;
@@ -57,28 +53,19 @@ export interface BridgeOptions {
     desktopDataDir: string;
     run?: RunWsl;
   };
-  /** Why no daemon can run here; set, every request fails with it as daemon_unavailable. */
   unavailable?: string;
-  /** Runs while a reason is set, before each connection; its reason and WSL options replace the ones set. */
   recheck?: () => Promise<Pick<BridgeOptions, 'unavailable' | 'wsl'>>;
-  /** The packaged app's version; set, a daemon of another version this bridge can stop is replaced. */
   version?: string;
 }
 interface Connection extends DaemonInfo {
   token: string;
 }
 type Launcher = (directory: string) => Promise<BridgeResult<null>>;
-/** The unpacked runtime and the daemon's data folder inside the distro. */
 interface WslRuntime {
   root: string;
   data: string;
 }
 
-/**
- * Unpacks the archive at the Windows path $1 into the runtime folder of version $2 unless it is there;
- * unpacking beside it and moving it in keeps a half-unpacked runtime from counting as installed.
- * Its last two lines are the runtime folder and the data folder.
- */
 export const INSTALL_RUNTIME_SCRIPT = `set -e
 base="\${XDG_DATA_HOME:-$HOME/.local/share}/pantheon"
 target="$base/runtime/$2"
@@ -101,7 +88,6 @@ printf '%s\\n%s\\n' "$target" "$base/data"
 export const MANIFEST_START = '--- pantheon manifest ---';
 export const MANIFEST_SEPARATOR = '--- pantheon token ---';
 
-/** Prints the start line, daemon.json of the data folder $1, the separator line and the token the daemon writes beside it. */
 export const READ_MANIFEST_SCRIPT = `set -e
 printf '%s\\n' '${MANIFEST_START}'
 cat "$1/daemon.json"
@@ -109,7 +95,6 @@ printf '\\n%s\\n' '${MANIFEST_SEPARATOR}'
 cat "$1/user.token"
 `;
 
-/** The manifest and token READ_MANIFEST_SCRIPT prints; login profile output before them is ignored. */
 export const parseManifestOutput = (
   stdout: string,
 ): { manifest: { url: string; token_file: string; pid: number }; token: string } => {
@@ -123,7 +108,6 @@ export const parseManifestOutput = (
   };
 };
 
-// `bash -lc` arguments: node, daemon entry, data folder, Windows desktop data folder, CLI entry, flags.
 const WSL_LAUNCH_SCRIPT = `${INTERACTIVE_PATH_SCRIPT}; export PANTHEON_DESKTOP_DATA_DIR="$(wslpath -u "$3")"; export PANTHEON_MCP_ENTRY="$4"; exec "$0" "$1" --data-dir "$2" "\${@:5}"`;
 
 const failure = (
@@ -144,7 +128,6 @@ const failure = (
     },
   }) as const;
 
-/** The daemon's upload limit for one attachment. */
 export const attachmentLimit = 20 * 1024 * 1024;
 
 const mimes: Record<string, string> = {
@@ -163,21 +146,15 @@ const mimes: Record<string, string> = {
 export const attachmentMime = (file: string): string =>
   mimes[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
 
-/**
- * Whether a `ps` command line is the daemon this repo's bridge starts for this data directory.
- * `ps` joins arguments with spaces, so only the exact lines `start` produces are unambiguous.
- */
 export const ownsDaemon = (command: string, repo: string, directory: string): boolean =>
   startedAs(command, `node ${path.join(repo, 'apps/daemon/dist/main.js')} --data-dir ${directory}`);
 
 const startedAs = (command: string, line: string): boolean =>
   command === line || command === `${line} --allow-fixture`;
 
-/** The command line `ps` in the distro shows for the daemon startInWsl starts. */
 const wslLine = ({ root, data }: WslRuntime): string =>
   `${path.posix.join(root, 'node/bin/node')} ${path.posix.join(root, 'daemon/dist/main.js')} --data-dir ${data}`;
 
-/** Whether a `ps` command line in the distro is the daemon of `runtime`'s data folder run from any runtime beside it. */
 export const wslOwns = (command: string, runtime: WslRuntime): boolean => {
   const base = path.posix.dirname(runtime.root);
   const version = command.startsWith(`${base}/`)
@@ -199,14 +176,11 @@ const alive = (pid: number): boolean => {
 };
 
 export class DaemonBridge {
-  /** Pid of the daemon process this bridge spawned. */
   startedPid: number | undefined;
-  /** This bridge has spawned the daemon, or is spawning it, and waits for it to come up. */
   starting = false;
   private connection: Connection | undefined;
   private connecting: Promise<BridgeResult<Connection>> | undefined;
   private runtime: Promise<WslRuntime> | undefined;
-  /** A daemon of another version was found and its replacement began. */
   private replacing = false;
   constructor(private options: BridgeOptions) {}
 
@@ -218,7 +192,6 @@ export class DaemonBridge {
   }
 
   async command(command: Command): Promise<BridgeResult<unknown>> {
-    // A merge may first add and commit the session's files through the user's git hooks.
     const result = await this.request(
       'POST',
       '/v1/commands',
@@ -234,9 +207,6 @@ export class DaemonBridge {
   ): Promise<BridgeResult<unknown>> {
     if (!/^[a-z][a-z._]*$/.test(method))
       return failure('invalid_query', `Query method ${JSON.stringify(method)} is not allowed`);
-    // Inventory and the model list include the runtime's discovery and the daemon's deadline;
-    // the runtime status waits for the runtime preflight's version probe and account check;
-    // a device probe waits for ssh and a login shell, and MCP status for the adapters' server start.
     return this.request(
       'GET',
       `/v1/${method}?${new URLSearchParams(
@@ -264,7 +234,6 @@ export class DaemonBridge {
     return this.request(
       'POST',
       `/v1/attachments?${new URLSearchParams({ project_id, name })}`,
-      // Bytes from readFile or a structured clone over IPC never sit in a SharedArrayBuffer.
       bytes as Uint8Array<ArrayBuffer>,
       30_000,
       mime || 'application/octet-stream',
@@ -327,7 +296,6 @@ export class DaemonBridge {
       socket.addEventListener('open', () => socket!.send(JSON.stringify({ token })));
       socket.addEventListener('message', (e) => {
         if (ended) return;
-        // Output is binary; the only text frame is the exit.
         if (typeof e.data !== 'string') listener({ data: new Uint8Array(e.data as ArrayBuffer) });
         else {
           last = true;
@@ -348,11 +316,9 @@ export class DaemonBridge {
     };
   }
 
-  /** Opens a registered workspace; the renderer is not trusted with paths. */
   async openWorkspace(
     workspace_id: string,
     launch: Launcher,
-    /** Maps the workspace's path to one this process can stat. */
     local = (path: string) => path,
   ): Promise<BridgeResult<null>> {
     const board = await this.query('board');
@@ -370,7 +336,6 @@ export class DaemonBridge {
     return launch(workspace.path);
   }
 
-  /** Every project root and workspace path; the renderer may open files only inside these. */
   async roots(): Promise<BridgeResult<string[]>> {
     const board = await this.query('board');
     if (!board.ok) return board;
@@ -384,7 +349,6 @@ export class DaemonBridge {
     };
   }
 
-  /** In development, reloads the daemon after its compiled code changes; returns the stop function. */
   watchBuilds(): () => void {
     if (this.options.packaged || this.options.wsl) return () => {};
     const packages = path.join(this.options.repo, 'packages');
@@ -415,7 +379,6 @@ export class DaemonBridge {
         timer = setTimeout(() => void reload(), 1000);
       }),
     );
-    // A build written while no app watched gives no change event, so compare it with the daemon start.
     const built = Math.max(
       ...roots.flatMap((root) =>
         readdirSync(root, { recursive: true, encoding: 'utf8' })
@@ -432,7 +395,6 @@ export class DaemonBridge {
     };
   }
 
-  /** Restarts this directory's daemon, if this bridge's own build or launch runs it, once no session is active. */
   async reloadDaemon(stopped: () => boolean = () => false): Promise<void> {
     let deferred = false;
     while (!stopped()) {
@@ -463,7 +425,6 @@ export class DaemonBridge {
     } catch {
       return undefined;
     }
-    // Zero and negative pids address process groups.
     if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return undefined;
     if (this.options.wsl) {
       const command = await this.inWsl(['ps', '-ww', '-o', 'command=', '-p', String(pid)]).then(
@@ -488,7 +449,6 @@ export class DaemonBridge {
   }
 
   private async restart(pid: number): Promise<void> {
-    // A daemon in WSL has a Linux pid, so only the distro may signal it.
     const { wsl } = this.options;
     try {
       if (wsl) await this.inWsl(['kill', '-TERM', String(pid)]);
@@ -509,7 +469,6 @@ export class DaemonBridge {
         return this.log(`daemon reload: pid ${pid} did not exit within 10 s`);
       await sleep(100);
     }
-    // A request that failed meanwhile may already be starting the replacement.
     await this.connecting;
     this.connection = undefined;
     const found = await this.connect();
@@ -520,13 +479,11 @@ export class DaemonBridge {
     );
   }
 
-  /** Runs a command in the distro as its default user. */
   private inWsl(args: string[], input?: string): Promise<Buffer> {
     const { distro, run = runWsl } = this.options.wsl!;
     return run('wsl.exe', ['-d', distro, '--exec', ...args], input);
   }
 
-  /** Installs the runtime once per bridge; a failed install runs again on the next call. */
   private installed(): Promise<WslRuntime> {
     const { runtimeArchive, runtimeVersion } = this.options.wsl!;
     this.runtime ??= this.inWsl(
@@ -573,7 +530,6 @@ export class DaemonBridge {
       });
       payload = await response.json();
     } catch (error) {
-      // A slow answer is a busy daemon, not a lost one; it runs a command to the end once it has it.
       if ((error as Error).name === 'TimeoutError')
         return failure(
           method === 'POST' ? 'command_timeout' : 'query_timeout',
@@ -607,7 +563,6 @@ export class DaemonBridge {
     if (this.options.unavailable) return failure('daemon_unavailable', this.options.unavailable);
     let live = await this.probe();
     if (!live.ok && live.busy) {
-      // A live daemon holds the data directory, so a second one would only exit.
       live = await this.probe(20_000);
       if (!live.ok)
         return failure('daemon_busy', `The daemon did not answer within 20 s (${live.reason})`);
@@ -623,7 +578,6 @@ export class DaemonBridge {
           'daemon_unavailable',
           `The daemon did not become live within 10 s (${live.reason}); see ${this.options.logFile}`,
         );
-      // The spawned wsl.exe has a Windows pid; the daemon is known by its pid in the distro.
       if (this.options.wsl) this.startedPid = live.pid;
     }
     if (!live.ok)
@@ -632,7 +586,6 @@ export class DaemonBridge {
       const health = (await (
         await fetch(new URL('/health', live.url), { signal: AbortSignal.timeout(5000) })
       ).json()) as { version: string; protocol_version: number };
-      // Not kept as the connection, so the next request checks a replaced daemon again.
       if (health.protocol_version !== PROTOCOL_VERSION)
         return failure(
           'protocol_mismatch',
@@ -647,7 +600,6 @@ export class DaemonBridge {
         data_dir: this.options.wsl ? (await this.installed()).data : this.options.directory,
       };
       const { version } = this.options;
-      // Serves meanwhile; the replacement waits for running sessions as a development reload does.
       if (
         version !== undefined &&
         health.version !== version &&
@@ -667,7 +619,6 @@ export class DaemonBridge {
     }
   }
 
-  /** busy: the daemon's process is alive but did not answer in time; known only outside WSL. */
   private async probe(
     timeout = 5000,
   ): Promise<
@@ -699,7 +650,6 @@ export class DaemonBridge {
       return {
         ok: false,
         reason: `${manifest.url}: ${String(error)}`,
-        // Zero and negative pids address process groups.
         busy:
           !this.options.wsl &&
           (error as Error).name === 'TimeoutError' &&
@@ -728,7 +678,6 @@ export class DaemonBridge {
     mkdirSync(path.dirname(this.options.logFile), { recursive: true });
     const log = openSync(this.options.logFile, 'a');
     try {
-      // The fixture runtime runs scripted turns without a sandbox, so only test runs opt in.
       const fixture = process.env.PANTHEON_ALLOW_FIXTURE === '1' ? ['--allow-fixture'] : [];
       const child = spawn(node, [entry, '--data-dir', this.options.directory, ...fixture], {
         detached: true,
@@ -752,7 +701,6 @@ export class DaemonBridge {
     }
   }
 
-  /** Runs the daemon as the foreground of a wsl.exe, since the distro stops soon after its last wsl.exe. */
   private async startInWsl(): Promise<BridgeResult<null>> {
     let runtime: WslRuntime;
     try {
@@ -768,10 +716,7 @@ export class DaemonBridge {
     const log = openSync(this.options.logFile, 'a');
     try {
       const fixture = process.env.PANTHEON_ALLOW_FIXTURE === '1' ? ['--allow-fixture'] : [];
-      // System32's wsl.exe is a stub that starts the WSL app's wsl.exe; detached, the stub has no
-      // console, so that wsl.exe opens one, and Windows shows it, often in Windows Terminal.
       const own = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'WSL', 'wsl.exe');
-      // A login shell gives the daemon the user's PATH, where claude and codex are.
       const child = spawn(
         existsSync(own) ? own : 'wsl.exe',
         [

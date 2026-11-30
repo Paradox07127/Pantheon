@@ -31,7 +31,6 @@ export function elementStatus(side: StorySide, view: StoryView): ElementStatus {
   return 'hidden';
 }
 
-// Longest chain of upstream nodes; an edge that closes a cycle counts as no upstream.
 function columnsOf(spec: FlowDiagram): Map<string, number> {
   const incoming = new Map<string, string[]>(spec.nodes.map((n) => [n.id, []]));
   for (const e of spec.edges) incoming.get(e.to)?.push(e.from);
@@ -51,7 +50,6 @@ function columnsOf(spec: FlowDiagram): Map<string, number> {
   return column;
 }
 
-/** Laid out once over both sides, so a node keeps its place in every view. */
 export function layoutFlow(spec: FlowDiagram): FlowLayout {
   const column = columnsOf(spec);
   const row = new Map<string, number>();

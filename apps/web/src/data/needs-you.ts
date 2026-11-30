@@ -6,7 +6,6 @@ import { listText } from '../lib/list-text';
 import { useBoard } from './board';
 import type { DaemonEvent } from './sync';
 
-/** One item of GET /v1/needs_you.list, as the daemon's domain package defines it. */
 export interface NeedsYouItem {
   source: {
     table:
@@ -28,9 +27,7 @@ export interface NeedsYouItem {
     | 'memory.decision_budget'
     | 'setting.proposed';
   project_id: string;
-  /** The approval's session; absent on session items, whose source is the session. */
   session_id?: string;
-  /** The turn and native request of a lost request or an undelivered answer. */
   turn_id?: string;
   request_id?: string;
   status: string;
@@ -53,9 +50,7 @@ export interface NeedsYouItem {
     | 'background_task_long'
     | 'project_over_budget'
     | 'setting_proposed';
-  /** What the user decides. */
   decision?: 'question' | 'permission' | 'budget' | 'other';
-  /** The command of the item's one primary action. */
   primary?: string;
   actions: {
     command: string;
@@ -63,38 +58,26 @@ export interface NeedsYouItem {
     disabled_reason?: string;
     decision?: 'approve' | 'reject' | 'keep' | 'revert';
   }[];
-  /** When a session that used up its usage limit can go on, in Unix milliseconds. */
   resets_at?: number;
-  /** The background task that has run too long; session.background.stop takes its id. */
   background?: {
     id: string;
     kind: 'shell' | 'agent' | 'other';
     description: string;
     started_at: number;
   };
-  /** How long a permission request has waited for an answer, in milliseconds; set once it is escalated. */
   waited_ms?: number;
-  /** Set on a permission request that stayed unanswered past the escalation window. */
   escalated?: true;
-  /** Why the gate of a failed gate or a merge blocked by its gate failed, when that is known. */
   failure_class?: GateFailureClass;
-  /** The protected files whose change holds the session's merge for the user's leave. */
   files?: string[];
-  /** The questions of a pending AskUserQuestion request, as it asked them. */
   questions?: ApprovalQuestion[];
   binding?: {
     action?: string;
     input_hash?: string;
-    /** Request input as one line of at most 300 characters; absent when the request has no input. */
     input_summary?: string;
-    /** What an allow for the session adds; absent when the request cannot be allowed for the session. */
     rule?: string;
-    /** The request can be allowed for every session of the project. */
     project_rule_supported?: boolean;
   };
-  /** Who acts next and how. */
   next_step?: string;
-  /** The settings change a main agent proposes; before and after hold the fields it changes. */
   setting?: {
     command: string;
     root?: string;
@@ -111,18 +94,12 @@ export interface Availability {
 }
 
 export interface NeedsYouState {
-  /**
-   * null until a read succeeds; never an empty stand-in for a failure. A failed read keeps the
-   * last items, which are no authority for an answer while `error` is set.
-   */
   items: NeedsYouItem[] | null;
-  /** A read is out and no items show yet. */
   loading: boolean;
   error: string | null;
   reload: () => void;
 }
 
-/** Event kinds after which the list may have changed. */
 export function touchesNeedsYou(kind: string): boolean {
   return (
     kind.startsWith('approval.') ||
@@ -168,14 +145,12 @@ export function touchesNeedsYou(kind: string): boolean {
   );
 }
 
-/** Sequence of the newest event that may change the list; 0 when there is none. */
 export function needsYouTrigger(events: readonly DaemonEvent[]): number {
   for (let i = events.length - 1; i >= 0; i--)
     if (touchesNeedsYou(events[i]!.kind)) return events[i]!.sequence;
   return 0;
 }
 
-/** The text of a known code; null for any other. */
 function knownReason(code: string): string | null {
   switch (code) {
     case 'daemon_restart':
@@ -310,7 +285,6 @@ function knownReason(code: string): string | null {
         id: 'data.reason.terminationUnconfirmed',
         defaultMessage: "Can't confirm the old process has ended",
       });
-    // usage_limit is the error code of the turn that hit the limit.
     case 'usage_limit_reached':
     case 'usage_limit':
       return t({ id: 'data.reason.usageLimitReached', defaultMessage: 'Usage limit reached' });
@@ -483,14 +457,12 @@ function knownReason(code: string): string | null {
   }
 }
 
-/** A key unique to the item in a list of needs; a session's items share their source and differ by reason or request. */
 export const needRowKey = (item: Pick<NeedsYouItem, 'source' | 'reason' | 'request_id'>): string =>
   `${item.source.table}:${item.source.id}:${item.reason}:${item.request_id ?? ''}`;
 
 const GIT_FAILED = 'git_failed:';
 const TESTS_DROPPED = /^tests_dropped: (.+): passed (\d+)→(\d+), skipped (\d+)→(\d+)$/;
 
-/** Interface text for an error code, disabled reason or item reason; unknown codes show as they are. */
 export function reasonText(code: string): string {
   if (code.startsWith(GIT_FAILED))
     return t(
@@ -516,13 +488,11 @@ export function reasonText(code: string): string {
   return knownReason(code) ?? code;
 }
 
-/** A file a `shared_paths` refusal names, with the other sessions that changed it. */
 export interface SharedPath {
   path: string;
   sessions: { id: string; title: string }[];
 }
 
-/** The files a `shared_paths` refusal names; null for any other failure. */
 export const sharedPaths = (error: {
   code: string;
   details?: Record<string, unknown>;
@@ -531,17 +501,14 @@ export const sharedPaths = (error: {
     ? (error.details.paths as SharedPath[])
     : null;
 
-/** The titles of the sessions that changed a shared file, by id where a session has none. */
 export const sharedPathSessions = (file: SharedPath): string =>
   listText(...file.sessions.map((session) => session.title || session.id));
 
-/** Interface reason of a failed command, followed by the daemon's message. */
 export function failureText(error: {
   code: string;
   message: string;
   details?: Record<string, unknown>;
 }): string {
-  // The daemon's message names the input field; the user gets the files and sessions instead.
   const shared = sharedPaths(error);
   if (shared)
     return t(
@@ -558,7 +525,6 @@ export function failureText(error: {
         ),
       },
     );
-  // runCommand refreshes the board after a revision conflict, so the next click sends current revisions.
   const text =
     error.code === 'revision_conflict'
       ? t({
@@ -581,7 +547,6 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-// Hand-written short forms; Intl.RelativeTimeFormat words them differently.
 export function ageText(created_at: number, now: number): string {
   const ms = Math.max(0, now - created_at);
   if (ms < MINUTE) return t({ id: 'data.age.justNow', defaultMessage: 'just now' });
@@ -623,13 +588,11 @@ async function readNeedsYou(
   return { ok: true, value: items as NeedsYouItem[] };
 }
 
-/** The needs-you list of a project, or of every project when project_id is null. */
 export function useNeedsYou(project_id: string | null): NeedsYouState {
   const trigger = useBoard((s) => needsYouTrigger(s.events));
   const live = useBoard((s) => s.status.state === 'live');
   const resync = useBoard((s) => s.resync);
   const [attempt, setAttempt] = useState(0);
-  // `of`: the project the items were read for; another project's items are never shown.
   const [state, setState] = useState<Omit<NeedsYouState, 'reload'> & { of: string | null }>({
     items: null,
     loading: true,
@@ -638,14 +601,11 @@ export function useNeedsYou(project_id: string | null): NeedsYouState {
   });
   const wanted = useRef(project_id);
   wanted.current = project_id;
-  // Numbers of the last read started and of the newest read whose answer was taken.
   const runs = useRef({ started: 0, taken: 0 });
-  // Counts the times the stream went live, so a disconnect alone reads nothing.
   const reconnects = useRef({ live, count: 0 });
   if (reconnects.current.live !== live)
     reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
   const reconnected = reconnects.current.count;
-  // Long background work, unconfirmed stops and stuck merges come due with time, without an event.
   const [clock, setClock] = useState(0);
   useEffect(() => {
     if (!live) return;
@@ -665,7 +625,6 @@ export function useNeedsYou(project_id: string | null): NeedsYouState {
             error: { code: 'bridge_unavailable', message: 'Desktop bridge unavailable' },
           })
     ).then((result) => {
-      // A slow read of the same project still lands unless a newer answer was already taken.
       if (wanted.current !== project_id || run < runs.current.taken) return;
       runs.current.taken = run;
       const newer = run !== runs.current.started;
@@ -693,7 +652,6 @@ export function useNeedsYou(project_id: string | null): NeedsYouState {
     : { items: null, loading: true, error: null, reload };
 }
 
-/** The current time, updated every interval milliseconds while `on`. */
 export function useNow(interval = 1000, on = true): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -704,7 +662,6 @@ export function useNow(interval = 1000, on = true): number {
   return now;
 }
 
-/** Counts the local midnights passed while mounted. */
 export function useMidnights(): number {
   const [midnights, setMidnights] = useState(0);
   useEffect(() => {

@@ -35,10 +35,8 @@ const NO_KINDS: MemoryGraph = {
   truncated: false,
   depth: 1,
 };
-// The first read shows its skeleton only once it has taken this long.
 const SKELETON_AFTER = 1000;
 
-/** The project's whole graph, laid out with the kinds and tags the top bar asks for. */
 function useGraph(projectId: string) {
   const showTags = useMemoryView((s) => s.showTags);
   const hiddenKinds = useMemoryView((s) => s.hiddenKinds);
@@ -46,7 +44,6 @@ function useGraph(projectId: string) {
   const selectedId = useMemoryView((s) => s.selectedId);
   const depth = useMemoryView((s) => s.depth);
   const filtered = hiddenKinds.length > 0;
-  // An empty kind list would reach the daemon as no filter at all, so it reads nothing.
   const cleared = KINDS.every((k) => hiddenKinds.includes(k));
   const read = useMemoryQuery<MemoryGraph>(
     'memory.graph',
@@ -79,11 +76,9 @@ function useGraph(projectId: string) {
     [layout, focused, focusId, depth],
   );
   const none = graph?.total === 0;
-  // With a kind filter on, no nodes need not mean the project has no memory.
   return { read, graph, layout, near, none, empty: none && !filtered, focused, focusId };
 }
 
-/** The graph tab's top bar controls: search, kinds, tag nodes and how far the focus reaches. */
 export function GraphTopControls({ projectId }: { projectId: string }) {
   const view = useMemoryView();
   const { layout, none, empty, focused } = useGraph(projectId);
@@ -173,7 +168,6 @@ export function GraphTopControls({ projectId }: { projectId: string }) {
   );
 }
 
-/** No memory in the project yet. */
 function GraphEmpty({ onCreate }: { onCreate: () => void }) {
   return (
     <EmptyState
@@ -188,7 +182,6 @@ function GraphEmpty({ onCreate }: { onCreate: () => void }) {
   );
 }
 
-/** The graph tab: the whole project's memories and links, and the selected memory's details. */
 export function MemoryGraphView({ projectId }: { projectId: string }) {
   const query = useMemoryView((s) => s.query);
   const select = useMemoryView((s) => s.select);
@@ -212,7 +205,6 @@ export function MemoryGraphView({ projectId }: { projectId: string }) {
   }, [shown, empty, creating]);
 
   const node = graph?.nodes.find((n) => n.id === focusId);
-  // Only a memory entry becomes the selection the entries tab opens.
   const focus = (id: string) => {
     const kind = graph?.nodes.find((n) => n.id === id)?.kind;
     if (kind === 'source' || kind === 'tag') useMemoryView.getState().focusGraphNode(id);

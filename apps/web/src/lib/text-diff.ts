@@ -8,7 +8,6 @@ const lines = (text: string): string[] =>
 
 const MAX_CELLS = 1_000_000;
 
-/** Line diff by longest common subsequence; in a changed run the removed lines come first. */
 export function diffLines(before: string, after: string): DiffLine[] {
   const a = lines(before);
   const b = lines(after);
@@ -23,7 +22,6 @@ export function diffLines(before: string, after: string): DiffLine[] {
     tail++;
   const x = a.slice(head, a.length - tail);
   const y = b.slice(head, b.length - tail);
-  // A table this large stalls the render that asks for it; the changed run shows as one block.
   if ((x.length + 1) * (y.length + 1) > MAX_CELLS)
     return [
       ...a.slice(0, head).map((text): DiffLine => ({ kind: 'same', text })),
@@ -31,7 +29,6 @@ export function diffLines(before: string, after: string): DiffLine[] {
       ...y.map((text): DiffLine => ({ kind: 'add', text })),
       ...a.slice(a.length - tail).map((text): DiffLine => ({ kind: 'same', text })),
     ];
-  // common[i][j]: longest common run of x[i..] and y[j..].
   const common = Array.from({ length: x.length + 1 }, () =>
     new Array<number>(y.length + 1).fill(0),
   );

@@ -4,14 +4,11 @@ import { latestEvent, stuckMerge } from './needs-you-item.js';
 import { advanceQueuedHandoffs } from './session.js';
 import { finishStops } from './workbench-session.js';
 
-/** A permission request unanswered this long, in milliseconds, is escalated once: the user is reminded. */
 const ESCALATION_MS = 10 * 60_000;
 
 export function tickSessions(ctx: ControlContext): void {
-  // Every tick runs this, so the stops of all worktree sessions carry on here too.
   finishStops(ctx);
   advanceQueuedHandoffs(ctx);
-  // A merge that gets stuck records nothing itself, so open views hear of it from this event, once per stop.
   for (const session of ctx.store.list<Session>('sessions')) {
     const progress = stuckMerge(ctx, session);
     if (
@@ -20,7 +17,6 @@ export function tickSessions(ctx: ControlContext): void {
     )
       ctx.store.event('session.merge_stuck', session, session.project_id, {});
   }
-  // The event marks the request escalated for needs-you, once.
   for (const approval of ctx.store.list<Approval>('approvals')) {
     const waited = ctx.store.now() - approval.created_at;
     if (

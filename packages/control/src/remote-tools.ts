@@ -5,7 +5,6 @@ import path from 'node:path';
 import { nativeEnvironment } from '@pantheon/adapters';
 import type { SessionSpec } from '@pantheon/domain';
 
-/** Listens on a local socket and joins each connection to its own session tools process. */
 export async function serveSessionTools(
   server: NonNullable<SessionSpec['pantheon_mcp']>,
   socket: string,
@@ -21,7 +20,6 @@ export async function serveSessionTools(
     children.add(child);
     connection.pipe(child.stdin);
     child.stdout.pipe(connection);
-    // Each side's error is followed by its close, which ends the other side.
     connection.on('error', () => child.kill());
     child.stdin.on('error', () => connection.destroy());
     child.on('error', () => connection.destroy());
@@ -35,8 +33,6 @@ export async function serveSessionTools(
     });
   });
   rmSync(socket, { force: true });
-  // The socket is bound in a private directory and only moved to its path once no other account
-  // can connect to it: each connection gets a tools process with the session's credentials.
   const directory = mkdtempSync(path.join(path.dirname(socket), 'pantheon-tools-'));
   try {
     const bound = path.join(directory, 's');

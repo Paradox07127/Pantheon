@@ -1,5 +1,3 @@
-/* A request waiting in the thread: what it asks above, the answers right-aligned below */
-
 .rq-card {
   display: flex;
   flex-direction: column;
@@ -11,7 +9,6 @@
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
 }
-/* Above the composer: jumps to the thread's questions still unanswered. */
 .rq-jump {
   align-self: flex-start;
 }
@@ -66,7 +63,6 @@
   flex: none;
   white-space: nowrap;
 }
-/* The command or path; with the input known it opens the input below */
 .rq-obj {
   display: inline-flex;
   align-items: center;
@@ -124,7 +120,6 @@ button.rq-obj:hover {
   transition-timing-function: var(--ease-out);
 }
 
-/* The consequence on the left, the answers at the right end */
 .rq-note {
   flex: 1 1 0;
   min-width: 0;

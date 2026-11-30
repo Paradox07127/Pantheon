@@ -37,7 +37,6 @@ import { artifactLimit } from './files.js';
 import { runGit } from './git.js';
 import { protectionListWithoutWorkspace } from './protection.js';
 
-// Files the app previews from their bytes rather than their text.
 const MEDIA: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -50,11 +49,9 @@ const MEDIA: Record<string, string> = {
 
 interface WorkspaceScope {
   root: string;
-  /** Paths the principal's sandbox may not read. */
   unreadable: string[];
 }
 
-/** Refuses a non-user principal any workspace but its own session's: the project root only when that is it. */
 export function ownWorkspaceOnly(
   ctx: ControlContext,
   p: Principal,
@@ -93,7 +90,6 @@ function workspaceRoot(
     if (session.workspace_id)
       root = ctx.store.must<Workspace>('workspaces', session.workspace_id).path;
   }
-  // Roots are registered resolved, so a symlink at the root was planted later.
   requireThat(
     lstatSync(root, { throwIfNoEntry: false })?.isDirectory() && realpathSync(root) === root,
     'invalid_state',
@@ -124,7 +120,6 @@ function workspacePath({ root, unreadable }: WorkspaceScope, relative: string): 
   return file;
 }
 
-/** Refuses fd unless the checked file still resolves inside root to the entry fd has open. */
 function checkOpened(root: string, file: string, fd: number, unreadable: string[] = []): void {
   const opened = fstatSync(fd),
     current = statSync(file),
@@ -157,10 +152,8 @@ export function openInside(
   return fd;
 }
 
-/** A path to the directory fd has open, whatever its own pathname names by now. */
 function openedDirectory(fd: number): string {
   if (process.platform !== 'darwin') return `/proc/self/fd/${fd}`;
-  // macOS reaches a directory by its volume and inode under /.vol; its /dev/fd entries cannot be read as one.
   const { dev, ino } = fstatSync(fd, { bigint: true });
   return `/.vol/${dev}/${ino}`;
 }
@@ -205,7 +198,6 @@ async function listing(
     ),
     true,
   );
-  // A project folder outside git has nothing ignored.
   const noRepository =
     ignored.exit_code === 128 && ignored.stderr.toString().includes('not a git repository');
   requireThat(
@@ -217,7 +209,6 @@ async function listing(
   const listed = children.filter(
     (entry) => !excluded.has(path.relative(root, path.join(directory, entry.name))),
   );
-  // A link to a folder inside the workspace opens as that folder.
   const folders = new Set(
     listed
       .filter((entry) => {
@@ -243,7 +234,6 @@ async function listing(
       const size = lstatSync(path.join(opened, entry.name)).size;
       return [{ name: entry.name, kind: 'file', size }];
     } catch (error) {
-      // An entry removed since the directory was read is no longer listed.
       if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return [];
       throw error;
     }
@@ -262,7 +252,6 @@ export function filesRead(
   const scope = workspaceRoot(ctx, p, projectId, sessionId),
     root = scope.root;
   const file = workspacePath(scope, relative);
-  // Without O_NONBLOCK, opening a FIFO waits for a writer before fstat can refuse it.
   const fd = openInside(root, file, constants.O_RDONLY | constants.O_NONBLOCK, scope.unreadable);
   try {
     const stat = fstatSync(fd);
@@ -297,7 +286,6 @@ export function filesRead(
   }
 }
 
-/** An image a tool call of the session returned, found through the recorded event that names its hash. */
 export function sessionToolImage(
   ctx: ControlContext,
   p: Principal,
@@ -342,12 +330,9 @@ function declarationPattern(extension: string): RegExp | undefined {
             : undefined;
 }
 
-// Source files read at once; they are still searched, and their errors thrown, in listing order.
 const READ_BATCH = 64;
-// Larger source files, usually generated, are not searched, which bounds the memory a batch holds.
 const SOURCE_LIMIT = 1024 * 1024;
 
-/** Access errors throw synchronously; a file error rejects only when the search reaches that file. */
 export function symbolsSearch(
   ctx: ControlContext,
   p: Principal,
@@ -370,7 +355,6 @@ async function workspaceSymbols(scope: WorkspaceScope, q: string): Promise<Symbo
   const files = [...new Set(listed.stdout.toString().split('\0').filter(Boolean))];
   const symbols: SymbolsSearchResult['symbols'] = [];
   const needle = q.toLowerCase();
-  // Names are ASCII word characters, so a file declaring a match holds the needle up to ASCII case.
   const mentioned = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
   const sources = files.flatMap((relative) => {
     const pattern = declarationPattern(path.extname(relative));
@@ -384,7 +368,6 @@ async function workspaceSymbols(scope: WorkspaceScope, q: string): Promise<Symbo
       checkOpened(root, file, handle.fd, scope.unreadable);
       const size = (await handle.stat()).size;
       if (size > SOURCE_LIMIT) return undefined;
-      // Reads no more than the measured size, even from a file growing meanwhile.
       const { buffer, bytesRead } = await handle.read(Buffer.alloc(size), 0, size, 0);
       return buffer.subarray(0, bytesRead);
     } finally {

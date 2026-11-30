@@ -1,15 +1,10 @@
 import type { ControlContext } from './context.js';
 
-/** One ended turn's input tokens and when it ended; a turn whose tokens went unreported counts 0. */
 interface TurnInputTokens {
   input_tokens: number;
   ended_at: number;
 }
 
-/**
- * The input tokens of the project's turns that ended after `since` (and before `until`, when given),
- * oldest first. A running turn counts once it ends; its usage then holds the whole turn.
- */
 export function turnInputTokens(
   ctx: ControlContext,
   query: { project_id: string; session_ids?: string[]; since: number; until?: number },

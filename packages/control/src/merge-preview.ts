@@ -1,7 +1,6 @@
 import { requireThat } from '@pantheon/domain';
 import { gitFailure, runGit, type GitExecutionOptions, type GitResult } from './git.js';
 
-/** The merge base of two commits; undefined when they share no history. */
 export async function mergeBase(
   directory: string,
   left: string,
@@ -9,7 +8,6 @@ export async function mergeBase(
   bounds?: Pick<GitExecutionOptions, 'timeout_ms' | 'max_buffer'>,
 ): Promise<string | undefined> {
   const result = await runGit(directory, ['merge-base', left, right], undefined, true, bounds);
-  // 1 with no output: no common ancestor.
   if (result.exit_code === 1 && result.stdout.length === 0) return undefined;
   requireThat(
     result.exit_code === 0,

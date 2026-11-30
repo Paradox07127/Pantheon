@@ -20,7 +20,6 @@ type CheckCommand = NonNullable<Project['gates']>[string][number];
 type SetupCommand = NonNullable<NonNullable<Workspace['provisioning']>['command']>;
 type Results = NonNullable<Awaited<ReturnType<typeof runCandidateCommand>>>[];
 
-/** Tells the app a check started or ended, so its views read the checks again. */
 function checkEvent(
   ctx: ControlContext,
   kind: 'started' | 'finished',
@@ -34,7 +33,6 @@ function checkEvent(
   });
 }
 
-/** Ends the row and queues the removal of its worktree; the caller owns the transaction. */
 function finish(
   ctx: ControlContext,
   row: EnvironmentCheck,
@@ -59,7 +57,6 @@ function finish(
   if (ended.cause.kind === 'baseline') baselineChecked(ctx, ended);
 }
 
-/** Waits for the worktree's provisioning, then runs the commands in it and ends the row. */
 function checkEnvironment(
   ctx: ControlContext,
   row: EnvironmentCheck,
@@ -130,7 +127,6 @@ function checkEnvironment(
               temporary,
             );
           let result = await run();
-          // A failure of the machine may not repeat, so the same worktree runs the command once more.
           if (result?.failure_class === 'environment') result = await run();
           if (!result) return;
           results.push(result);
@@ -160,7 +156,6 @@ function checkEnvironment(
               ...results.map((result) => ({
                 name: result.name,
                 argv: result.argv,
-                // A run that timed out or gave no exit code still failed.
                 exit_code: gateFailed(result) ? result.exit_code || -1 : 0,
                 duration_ms: result.duration_ms,
                 output_tail: result.output,
@@ -184,11 +179,6 @@ function checkEnvironment(
   ctx.completions.add(work);
 }
 
-/**
- * Inserts a running check of root and registers its throwaway worktree at base_ref; the commands
- * run after the caller's transaction commits. `setup` prepares the worktree when the project has
- * no worktree command of its own.
- */
 export function startEnvironmentCheck(
   ctx: ControlContext,
   input: {
@@ -203,7 +193,6 @@ export function startEnvironmentCheck(
   const project = ctx.store.must<Project>('projects', input.project_id),
     checkId = id();
   const own = project.worktree?.command;
-  // A root that is no git checkout fails provisioning, which ends the check as a setup failure.
   let workspace = registerWorkspace(
     ctx,
     {
@@ -301,7 +290,6 @@ export const environmentCheckHandlers: Handlers = {
   },
 };
 
-/** The project's checks, newest first; `baseline_id` keeps the checks of that baseline's commands. */
 export function environmentChecks(
   ctx: ControlContext,
   p: Principal,
@@ -321,7 +309,6 @@ export function environmentChecks(
     .slice(0, input.limit ?? 20);
 }
 
-/** Startup ends checks that were running and queues the removal of their worktrees. */
 export function recoverEnvironmentChecks(ctx: ControlContext): void {
   for (const row of ctx.store.list<EnvironmentCheck>('environment_checks'))
     if (row.state === 'running')

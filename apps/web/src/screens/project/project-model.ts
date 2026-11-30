@@ -14,13 +14,8 @@ import { sessionRow } from '../sessions/model';
 import { TURN_HOLDING_STATES } from '../sessions/session-groups';
 import { spawnedOf } from '../sessions/RunMap';
 
-// A listed session in one of these states no longer takes messages.
 const CLOSED: readonly WorkbenchSession['state'][] = ['failed', 'merged', 'discarded', 'done'];
 
-/**
- * The project's main agent: the resident one while it is open, else of its open, unarchived main
- * agents the one active last; null when none.
- */
 export function mainAgent(
   sessions: readonly WorkbenchSession[] | null,
   residentId: string | null = null,
@@ -28,7 +23,6 @@ export function mainAgent(
   let best: WorkbenchSession | null = null;
   for (const s of sessions ?? []) {
     if (!s.conductor || CLOSED.includes(s.state)) continue;
-    // Archiving leaves the resident open and marked; only the fallback skips archived ones.
     if (s.id === residentId) return s;
     if (s.archived_at) continue;
     if (!best || Date.parse(s.last_activity_at) > Date.parse(best.last_activity_at)) best = s;
@@ -36,15 +30,11 @@ export function mainAgent(
   return best;
 }
 
-/** The agent list: the main agent, then the sessions it spawned. */
 export const agentRows = (
   main: WorkbenchSession,
   sessions: readonly WorkbenchSession[] | null,
 ): readonly WorkbenchSession[] => [main, ...spawnedOf(main, sessions)];
 
-// A steer turn is not last_turn; a session in these states holds a queued or running turn.
-
-/** How many of the sessions hold a queued or running turn, as the spawned-session limit counts them. */
 export const takingTurns = (sessions: readonly WorkbenchSession[]): number =>
   sessions.filter(
     (s) =>
@@ -56,13 +46,10 @@ export const takingTurns = (sessions: readonly WorkbenchSession[]): number =>
 interface StatusCount {
   key: 'running' | 'waiting' | 'ready' | 'failed' | 'today';
   label: string;
-  /** null until the summary is read. */
   count: number | null;
-  /** How long the oldest item has waited, in ms; only on waiting, while something waits. */
   longest?: number;
 }
 
-/** The status head's counts, in order, from the project's summary. */
 export function statusCounts(summary: ProjectSummary | undefined): StatusCount[] {
   const counts = summary?.counts;
   return [
@@ -97,20 +84,14 @@ export function statusCounts(summary: ProjectSummary | undefined): StatusCount[]
 
 type Plan = NonNullable<ProjectPlanView['plan']>;
 
-/** A plan item the list shows: one the main agent did not drop. */
 export type ShownPlanItem = PlanItemView & { stage: Exclude<PlanItemView['stage'], 'dropped'> };
 
 export interface PlanGroup {
-  /** null for the items outside every milestone. */
   id: string | null;
   title: string;
   items: ShownPlanItem[];
 }
 
-/**
- * The items by milestone in the plan's order, the items outside every milestone last; dropped items
- * and empty groups are left out, except a dropped item in `keep`, shown as not started.
- */
 export function planGroups(plan: Plan, keep?: ReadonlySet<string>): PlanGroup[] {
   const shown = plan.items.flatMap((item): ShownPlanItem[] =>
     !item.dropped
@@ -160,7 +141,6 @@ const BUCKET_TEXT: Record<PlanBucket, (count: number) => string> = {
     t({ id: 'project.plan.count.abandoned', defaultMessage: '{count} abandoned' }, { count }),
 };
 
-/** Which part of its milestone's bar an item fills. */
 export function planBucket(item: ShownPlanItem): PlanBucket {
   if (item.stage === 'landed') return 'landed';
   if (
@@ -176,12 +156,10 @@ export function planBucket(item: ShownPlanItem): PlanBucket {
 interface MilestoneCount {
   landed: number;
   total: number;
-  /** The non-zero parts of the bar, in bar order. */
   parts: { bucket: PlanBucket; count: number }[];
   label: string;
 }
 
-/** A milestone head's counts and the name of its bar. */
 export function milestoneCount(items: readonly ShownPlanItem[]): MilestoneCount {
   const parts = BUCKETS.map((bucket) => ({
     bucket,
@@ -210,11 +188,9 @@ export type PlanReason =
   | { kind: 'needs_you'; text: string; sessionId: string }
   | { kind: 'waiting'; text: string };
 
-/** Said of a failure left to the user, and of a wait whose session gives no recap. */
 export const forYouText = (): string =>
   t({ id: 'project.plan.forYou', defaultMessage: 'Up to you' });
 
-/** An item's state glyph: landed and abandoned first, as a landed item's change can be ready again. */
 export function planGlyph(item: ShownPlanItem): GlyphName {
   if (item.stage === 'landed') return 'merged';
   if (item.stage === 'abandoned') return 'discarded';
@@ -222,7 +198,6 @@ export function planGlyph(item: ShownPlanItem): GlyphName {
   return item.status === 'running' ? 'running' : 'idle';
 }
 
-/** The one line under an item's title: its failure, how long it is stuck, what it asks, or what it waits for. */
 export function planReason(
   item: ShownPlanItem,
   items: readonly PlanItemView[],
@@ -276,11 +251,9 @@ type StageCell = 'done' | 'current' | 'empty';
 interface PlanStage {
   name: string;
   label: string;
-  /** One per stage from plan to merge. */
   cells: StageCell[];
 }
 
-/** An item's stage as five cells: the stages behind it done, its own current; all done once landed. */
 export function planStage(item: ShownPlanItem): PlanStage {
   const name =
     item.stage === 'plan'
@@ -304,7 +277,6 @@ const GATE_RUN_TEXT: Record<PlanItemView['gate_runs'][number], () => string> = {
   skipped: () => t({ id: 'project.plan.gate.skipped', defaultMessage: 'skipped' }),
 };
 
-/** The name of an item's gate cells: how many runs, and each run's result, oldest first. */
 export const gateRunsLabel = (runs: PlanItemView['gate_runs']): string =>
   t(
     {
@@ -320,14 +292,12 @@ export interface Upstream {
   landed: boolean;
 }
 
-/** The items an item depends on that the plan knows, in its order, each with whether it landed. */
 export const upstreamOf = (item: PlanItemView, items: readonly PlanItemView[]): Upstream[] =>
   (item.depends_on ?? []).flatMap((id) => {
     const other = items.find((each) => each.id === id);
     return other ? [{ id, title: other.title, landed: other.stage === 'landed' }] : [];
   });
 
-/** The name of an item's dependency graph: each upstream item and whether it landed, then the item. */
 export const dependencyLabel = (ups: readonly Upstream[]): string =>
   t(
     {
@@ -356,7 +326,6 @@ interface Overlap {
   paths: readonly string[];
 }
 
-/** The other open sessions that changed a file this session changed too, each with those files. */
 export const overlapsOf = (
   overlap: ProjectOverlap | null | undefined,
   sessionId: string | null | undefined,
@@ -371,7 +340,6 @@ export const overlapsOf = (
     )) ||
   [];
 
-/** The line on a row whose session changed a file another open session changed; null without one. */
 export function overlapText(
   others: readonly Overlap[],
   sessions: readonly WorkbenchSession[] | null,
@@ -393,18 +361,14 @@ export function overlapText(
       );
 }
 
-/** How many of an overlap's files the inspector lists before it counts the rest. */
 export const SHOWN_PATHS = 5;
 
 interface AcceptAction {
-  /** What the button sends as accepted. */
   accepted: boolean;
   label: string;
-  /** Why the button is off; null while it can be pressed. */
   blocked: string | null;
 }
 
-/** The accept button of an item: take back an accepted item, else accept it once no failure stands. */
 export function acceptAction(item: PlanItemView): AcceptAction {
   if (item.accepted)
     return {

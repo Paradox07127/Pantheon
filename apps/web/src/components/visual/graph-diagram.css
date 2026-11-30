@@ -1,4 +1,3 @@
-/* A graph: node cards over group boundaries on a dot grid, routed edges, a legend under the plot. */
 .vis-gd {
   position: relative;
   display: flex;
@@ -16,7 +15,6 @@
   min-height: 0;
 }
 
-/* Kind colours paint shapes only; text stays neutral. */
 .vis-gd [data-kind='client'],
 .vis-gi [data-kind='client'] {
   --k: var(--series-1);
@@ -41,7 +39,6 @@
 .vis-gi [data-kind='policy'] {
   --k: var(--series-6);
 }
-/* A named colour paints in place of the kind's, and a status in place of both. */
 .vis-gd [data-color='blue'],
 .vis-gi [data-color='blue'] {
   --k: var(--series-1);
@@ -87,7 +84,6 @@
   --k: var(--bad);
 }
 
-/* A status dot, its shape told apart besides its colour. */
 .vis-gn-st,
 .vis-gl-st,
 .vis-gi-st {
@@ -103,7 +99,6 @@
   stroke-width: 1.5px;
 }
 
-/* Edge styles, read by the edges and the legend's line samples. */
 .vis-gd [data-style] {
   --ge: var(--mu);
   --gw: 1px;
@@ -124,7 +119,6 @@
   --gd: 1 3;
 }
 
-/* The node's wrapper takes the keyboard focus; its ring follows the card's corners. */
 .vis-gw {
   border-radius: var(--r-sm);
 }
@@ -182,7 +176,6 @@
   line-height: var(--lh-xs);
   color: var(--mu);
 }
-/* --mu on a kind tint is under 4.5:1 in the light theme. */
 .vis-gn:is([data-kind], [data-color], [data-status]) .vis-gn-s {
   color: var(--tx2);
 }
@@ -198,7 +191,6 @@
   color: var(--tx2);
 }
 
-/* A decision is a diamond around its label, which keeps inside the diamond's sides. */
 .vis-gn[data-shape='decision'] {
   isolation: isolate;
   justify-items: center;
@@ -235,7 +227,6 @@
   stroke-width: 1px;
 }
 
-/* Start is a filled dot, end a ring around one. */
 .vis-gn[data-shape='start'],
 .vis-gn[data-shape='end'] {
   padding: 0;
@@ -322,7 +313,6 @@
   dominant-baseline: central;
 }
 
-/* The map of a graph that pans: its nodes in their kind colours, faint, under a light mask. */
 .vis-gd .react-flow__minimap {
   margin: var(--sp-2);
   overflow: hidden;
@@ -377,7 +367,6 @@
   color: var(--mu);
 }
 
-/* A node picked in the Enlarge dialog, in the inspector above the spec. */
 .vis-gi-t {
   display: flex;
   align-items: center;

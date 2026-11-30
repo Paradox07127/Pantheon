@@ -28,7 +28,6 @@ import './files-panel.css';
 
 type Failed = { error: string };
 
-// The rendered page's height; the view scrolls past it.
 const PAGE_HEIGHT = 560;
 
 const extension = (path: string) => /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '';
@@ -43,7 +42,6 @@ type Hast = {
 type Run = { text: string; className?: string };
 let highlight: ((tree: Hast, file: { message: () => void }) => void) | null = null;
 
-/** The text's lines as runs, each with the highlight classes around it; plain for an unknown language. */
 function codeLines(text: string, language: string): Run[][] {
   const code: Hast = {
     type: 'element',
@@ -51,7 +49,6 @@ function codeLines(text: string, language: string): Run[][] {
     properties: { className: [`language-${language}`] },
     children: [{ type: 'text', value: text }],
   };
-  // Markdown highlights through the same plugin; an unknown language leaves the code as it is.
   if (language) {
     highlight ??= rehypeHighlight() as unknown as typeof highlight;
     highlight!(
@@ -74,7 +71,6 @@ function codeLines(text: string, language: string): Run[][] {
   return lines;
 }
 
-/** The tree's keys, as the ARIA tree pattern has them. */
 function treeKey(e: KeyboardEvent<HTMLDivElement>) {
   const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')];
   const at = rows.indexOf(e.target as HTMLElement);
@@ -103,7 +99,6 @@ function treeKey(e: KeyboardEvent<HTMLDivElement>) {
   next?.focus();
 }
 
-/** The session's worktree as a tree that lists a folder once it is opened, with the picked file below. */
 export function FilesPanel({ projectId, sessionId }: { projectId: string; sessionId: string }) {
   const [folders, setFolders] = useState<Record<string, FilesListResult | Failed>>({});
   const [open, setOpen] = useState<readonly string[]>([]);
@@ -112,7 +107,6 @@ export function FilesPanel({ projectId, sessionId }: { projectId: string; sessio
     read: FilesReadResult | Failed | null;
   } | null>(null);
   const picked = useRef<string | null>(null);
-  // The row the tree's one tab stop is on.
   const [focused, setFocused] = useState<string | null>(null);
   const scope = { project_id: projectId, session_id: sessionId };
   const sequence = useBoard(
@@ -121,14 +115,12 @@ export function FilesPanel({ projectId, sessionId }: { projectId: string; sessio
         ?.sequence ?? 0,
   );
   const tick = useRefetchTick(sequence, false) + useFocusTick();
-  // The folder the panel reads, where the external editor opens its files.
   const root = useBoard((s) => {
     const board = s.board;
     const session = board?.sessions.find((each) => each.id === sessionId);
     if (!session?.workspace_id) return board?.projects.find((p) => p.id === projectId)?.roots[0];
     return board?.workspaces.find((w) => w.id === session.workspace_id)?.path;
   });
-  // A rendered Markdown or HTML file shows its text instead.
   const [source, setSource] = useState(false);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
 
@@ -139,7 +131,6 @@ export function FilesPanel({ projectId, sessionId }: { projectId: string; sessio
       [path]: result.ok ? (result.value as FilesListResult) : { error: failureText(result.error) },
     }));
   };
-  // The agent and edits outside the app change the worktree: list and read again after them.
   useEffect(() => {
     void list('');
     if (!tick) return;
@@ -152,7 +143,6 @@ export function FilesPanel({ projectId, sessionId }: { projectId: string; sessio
     setOpen([...open, path]);
     void list(path);
   };
-  /** Reads the file; `again` keeps the shown text until the new read lands. */
   const read = async (path: string, again = false) => {
     picked.current = path;
     if (!again) {
@@ -252,12 +242,7 @@ export function FilesPanel({ projectId, sessionId }: { projectId: string; sessio
         />
       );
     if (pdf)
-      return (
-        pdfUrl?.data === pdf && (
-          // The PDF viewer does not load in a sandboxed frame; a PDF blob only ever opens in it.
-          <iframe className="ftr-pdf" src={pdfUrl.url} title={leaf} />
-        )
-      );
+      return pdfUrl?.data === pdf && <iframe className="ftr-pdf" src={pdfUrl.url} title={leaf} />;
     if (loaded.mime)
       return (
         <img

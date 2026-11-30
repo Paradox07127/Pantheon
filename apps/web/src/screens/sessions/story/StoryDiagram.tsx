@@ -33,7 +33,6 @@ const afterText = () => t({ id: 'sessions.panel.diagram.after', defaultMessage: 
 
 const shown = (label: string, inferred: boolean) => (inferred ? `${label}?` : label);
 
-// Props that make an element jump to its hunk; empty when the element has none.
 function hunkTarget(marks: Marks, key: string, label: string) {
   const hunk = Object.hasOwn(marks.hunks, key) ? marks.hunks[key] : undefined;
   if (hunk === undefined || !marks.onHunk) return {};
@@ -89,7 +88,6 @@ function edgePath(a: Box, b: Box): { d: string; lx: number; ly: number } {
     const y2 = down ? b.y : b.y + b.height;
     return { d: `M${x1},${y1} L${x2},${y2}`, lx: x1, ly: (y1 + y2) / 2 };
   }
-  // A back edge loops under both nodes.
   const y1 = a.y + a.height;
   const y2 = b.y + b.height;
   const low = Math.max(y1, y2) + 28;
@@ -276,7 +274,6 @@ function Sketch({ spec, view, marks }: { spec: UiSketch; view: StoryView; marks:
     const label = shown(r.label, inferred);
     const inner = children.get(r.id) ?? [];
     const target = hunkTarget(marks, r.id, label);
-    // The label is the button, so a region's button never holds its children's.
     return (
       <div
         key={r.id}

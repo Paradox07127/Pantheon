@@ -32,9 +32,7 @@ export function saveSessionHandle(ctx: ControlContext, handle: SessionHandle): v
       else {
         try {
           identity = ctx.readProcess(identity.pid) ?? identity;
-        } catch {
-          /* Keep an unverified identity fail-closed. */
-        }
+        } catch {}
       }
     }
     if (
@@ -91,7 +89,6 @@ function acceptNativeId(ctx: ControlContext, session: Session, nativeId: string)
       .list<Session>('sessions')
       .some((other) => other.id !== session.id && other.native_id === nativeId)
   ) {
-    // Adapters report the same handle many times per launch; record each refused id once.
     if (
       !session.native_id &&
       (
@@ -108,7 +105,6 @@ function acceptNativeId(ctx: ControlContext, session: Session, nativeId: string)
   return true;
 }
 
-/** Called inside the transaction that changes the turn's execution state. */
 export function turnDelivery(
   ctx: ControlContext,
   turn: SessionTurn,
@@ -127,7 +123,6 @@ export function turnDelivery(
   return next;
 }
 
-/** The event as recorded: a returned image's bytes go to the artifact files and it keeps their hash. */
 function recordedEvent(ctx: ControlContext, event: AgentEvent): unknown {
   if (event.kind !== 'tool.completed' || !event.images?.length) return event;
   return {
@@ -238,7 +233,6 @@ export function agentEvent(ctx: ControlContext, sessionId: string, event: AgentE
           auto_compact_at_tokens: undefined,
           event_namespace: event.key.includes(':') ? event.key.split(':')[0] : s.event_namespace,
           requested_model: event.requested_model ?? s.requested_model,
-          // An absent vendor report is unknown, including after a resumed query.
           reported_model: event.reported_model,
         },
         s.revision,
@@ -255,7 +249,6 @@ export function agentEvent(ctx: ControlContext, sessionId: string, event: AgentE
     }
     if (event.kind === 'title.generated') {
       const title = event.title.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-      // A task session keeps its task's name; a user's name always wins over a generated one.
       if (title && s.title_source !== 'user' && !s.task && s.runtime !== 'fixture') {
         s = ctx.store.update('sessions', { ...s, title }, s.revision);
         ctx.store.event('session.renamed', s, s.project_id, { title, source: 'auto' });
@@ -316,7 +309,6 @@ export async function stopSession(
   let timer: NodeJS.Timeout | undefined;
   try {
     const receipt = await Promise.race([
-      // Adapters wait in real time; the store clock may be virtual.
       Promise.resolve().then(() => adapter[method](handle, Date.now() + 10000)),
       new Promise<CancelReceipt>((_resolve, reject) => {
         timer = setTimeout(() => reject(new Error(`${method} timed out after 10000 ms`)), 10000);

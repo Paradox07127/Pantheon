@@ -5,11 +5,9 @@ import { ProjectSettingsScreen } from './ProjectSettingsScreen';
 import { useSettingsView } from './view';
 import { scrimFlag } from '../../lib/root-flag';
 
-/** The settings over the current screen; once opened, it stays mounted closed so unsaved drafts survive. */
 export function SettingsDialog() {
   const open = useSettingsView((s) => s.open);
   const close = useSettingsView((s) => s.close);
-  // Its pages read their data on mount, so nothing mounts before the first open.
   const [opened, setOpened] = useState(open);
   if (open && !opened) setOpened(true);
   if (!opened) return null;

@@ -53,13 +53,9 @@ import './memory-overview.css';
 
 interface PendingDraft {
   item: MemoryItem;
-  /** Every record with the draft's key and task. */
   versions: MemoryItem[];
-  /** The session that proposed the draft. */
   author?: { title: string; runtime: string };
-  /** Confirming was refused because the sources changed after the draft was proposed. */
   rejected: boolean;
-  /** Confirming was refused because the confirmed decisions would not fit the context budget. */
   overBudget?: BudgetRefusal;
   busy: boolean;
 }
@@ -68,37 +64,27 @@ export interface OverviewMemoryData {
   directory: MemoryDirectory | null;
   context: MemoryContext | null;
   contextError: ContextError | null;
-  /** Why the directory could not be read, while there is none to show. */
   directoryError: string | null;
-  /** Why the recent changes could not be read, while there are none to show. */
   recentError: string | null;
-  /** Why the drafts or their records could not be read. */
   pendingError: string | null;
   recent: MemoryRecentItem[] | null;
   drafts: Waiting;
-  /** Runtime of each open session, by session id. */
   runtimes: Record<string, string>;
-  /** Title of each open session as the board names it, by session id. */
   titles: Record<string, string>;
-  /** The drafts whose records are read, one card each. */
   pending: PendingDraft[];
   now: number;
-  /** A retry of the progress document is out. */
   maintaining?: boolean;
 }
 
 interface OverviewMemoryActions {
   onPreview: () => void;
   onEntries: () => void;
-  /** Opens the entries tab with `memoryId` selected, or with nothing selected. */
   onEntry: (memoryId: string | null) => void;
   onSession: (sessionId: string) => void;
   onMaintain: () => void;
   onCommit: (item: MemoryItem) => void;
   onDiscard: (item: MemoryItem) => void;
-  /** Opens the draft in the rewrite dialog. */
   onRewrite: (item: MemoryItem) => void;
-  /** Reads again what failed to read. */
   onRetry: () => void;
 }
 
@@ -173,7 +159,6 @@ const ARCHIVED = {
   },
 } satisfies Record<NonNullable<MemoryRecentItem['reason']>, { icon: ReactNode; label: string }>;
 
-/** An archive names its reason; a kind the daemon added after this build gets a plain word. */
 const changeOf = (change: MemoryRecentItem): { icon: ReactNode; label: string } =>
   (change.kind === 'archived' && change.reason && ARCHIVED[change.reason]) ||
   (CHANGE as Record<string, { icon: ReactNode; label: string }>)[change.kind] || {
@@ -293,7 +278,6 @@ function DocumentState({
       {t({ id: 'memory.agent.document', defaultMessage: 'Progress document' })}
     </span>
   );
-  // Jobs come newest first.
   const latest = directory.jobs[0];
   if (directory.document_ready) {
     const done = directory.jobs.find(
@@ -538,7 +522,6 @@ function Delivery({
   );
 }
 
-/** The memory panel of the overview: what agents get, recent changes, what waits, and delivery. */
 export function OverviewMemoryView({
   data,
   actions,
@@ -613,10 +596,6 @@ export async function readHistory(
   return result as BridgeResult<{ items: MemoryItem[] }>;
 }
 
-/**
- * The records of each draft's key, read again when memory moves; the last read stays meanwhile.
- * A key whose read fails keeps its last records, and the next read of the drafts reads it again.
- */
 function useDraftHistories(
   projectId: string,
   drafts: readonly MemorySummary[] | null,
@@ -627,7 +606,6 @@ function useDraftHistories(
     ? JSON.stringify([projectId, epoch, drafts.map((d) => `${d.id}:${d.revision}`)])
     : null;
   type Read = { projectId: string; items: Record<string, MemoryItem[]>; error?: string };
-  // The last read of this project stays on a new mount, so the panel draws on its first frame.
   const [read, setRead] = useState<Read | null>(
     () => (cachedQuery('memory.history', `drafts:${projectId}`)?.data ?? null) as Read | null,
   );
@@ -682,12 +660,10 @@ export function OverviewMemory({
   onHold,
 }: {
   projectId: string;
-  /** Called with true while a first read of the panel is out, and false once all are in. */
   onHold: (held: boolean) => void;
 }) {
   const directory = useMemoryQuery<MemoryDirectory>('memory.read', projectId, { limit: 1 });
   const read = useMemoryContext(projectId);
-  // memory.context keeps no cache of its own; until this mount's read lands, show the last one.
   const last = read.loading
     ? ((cachedQuery('memory.context', projectId)?.data ?? null) as MemoryContext | null)
     : null;
@@ -704,7 +680,6 @@ export function OverviewMemory({
   );
   const holding =
     directory.loading || context.loading || recent.loading || drafts.loading || histories.loading;
-  // Before paint, so the page never shows a frame of this panel half read.
   useLayoutEffect(() => onHold(holding), [onHold, holding]);
   const board = useBoard((s) => s.board);
   const sessions = board?.sessions;
@@ -747,8 +722,6 @@ export function OverviewMemory({
       setRejected(null);
       setOverBudget({ id: item.id, refusal: budgetRefusal(result.error) });
     } else if (type === 'memory.commit' && result.error.code === 'revision_conflict') {
-      // A draft's revision moves only when it leaves draft state, so only a draft still at its
-      // revision was refused for its sources; otherwise another window confirmed or discarded it.
       const fresh = await readHistory(projectId, item.key);
       const now = fresh.ok ? fresh.value.items.find((r) => r.id === item.id) : undefined;
       if (!fresh.ok) toast({ title: failureText(fresh.error), kind: 'failure' });

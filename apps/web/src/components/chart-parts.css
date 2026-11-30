@@ -18,7 +18,6 @@
   width: 14px;
   height: 14px;
 }
-/* Floating tooltip */
 .bp-tip {
   position: fixed;
   z-index: 50;

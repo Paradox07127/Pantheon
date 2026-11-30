@@ -17,7 +17,6 @@ export function readSettings(settingsFile: string): Record<string, unknown> {
   }
 }
 
-/** The saved language choice; 'system' when none is saved. */
 export function readLocale(settingsFile: string): LocaleChoice {
   const { locale } = readSettings(settingsFile);
   return LOCALE_CHOICES.find((choice) => choice === locale) ?? 'system';
@@ -29,8 +28,7 @@ const SHELL_PREFS: readonly (keyof ShellPrefs)[] = [
   'show_tray_icon',
   'voice_input',
 ];
-/** The app icons a user may choose, each a shape and a colour it comes in. */
-export const APP_ICONS: readonly ShellPrefs['app_icon'][] = [
+const APP_ICONS: readonly ShellPrefs['app_icon'][] = [
   'pantheon-travertine',
   'pantheon-black',
   'pantheon-white',
@@ -47,7 +45,6 @@ export const APP_ICONS: readonly ShellPrefs['app_icon'][] = [
   'sigma-terracotta',
   'sigma-lapis',
 ];
-/** The menu bar icons a user may choose. */
 const TRAY_ICONS: readonly ShellPrefs['tray_icon'][] = ['pantheon', 'monad', 'sigma'];
 const isEngine = (value: unknown): value is string | null =>
   value === null || (typeof value === 'string' && path.isAbsolute(value));
@@ -65,7 +62,6 @@ export function readShellPrefs(settingsFile: string): ShellPrefs {
   };
 }
 
-/** The shell settings the renderer sent; null unless each switch is a boolean, app_icon is one of APP_ICONS, tray_icon one of TRAY_ICONS and voice_engine is null. */
 export function readShellPrefsPatch(value: unknown): Partial<ShellPrefs> | null {
   if (typeof value !== 'object' || value === null) return null;
   const entries = Object.entries(value);

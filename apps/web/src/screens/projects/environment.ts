@@ -1,9 +1,7 @@
 import { t } from '../../i18n';
 
-/** One editable environment variable; id keeps the row's identity while rows move. */
 export type EnvRow = { id: number; key: string; value: string };
 
-/** The editable form of a project's folders and environment variables. */
 export type EnvironmentDraft = { roots: string[]; env: EnvRow[] };
 
 export type Environment = { roots: string[]; env: Record<string, string> };
@@ -23,7 +21,6 @@ const inside = (inner: string, outer: string): boolean => {
   return a.startsWith(`${b}/`) || a.startsWith(`${b}\\`);
 };
 
-/** Why root cannot join the listed folders: it repeats, lies inside or contains one of them. */
 function rootError(root: string, listed: readonly string[]): string | null {
   if (listed.some((r) => sameRoot(r, root)))
     return t({ id: 'projects.folders.listed', defaultMessage: 'Already in the list' });
@@ -56,13 +53,11 @@ export const addEnvRow = (rows: readonly EnvRow[]): EnvRow[] => [
   { id: Math.max(-1, ...rows.map((r) => r.id)) + 1, key: '', value: '' },
 ];
 
-/** Rows with a key, trimmed; rows with neither key nor value are left out. */
 export const envRecord = (rows: readonly EnvRow[]): Record<string, string> =>
   Object.fromEntries(
     rows.flatMap((row) => (row.key.trim() ? [[row.key.trim(), row.value] as const] : [])),
   );
 
-/** Appends the chosen folders in order; one that repeats or nests with the list is skipped. */
 export function addRoots(
   roots: readonly string[],
   paths: readonly string[],
@@ -77,11 +72,9 @@ export function addRoots(
   return { roots: next, rejected };
 }
 
-/** Per folder, why it cannot stay: it repeats or nests with a folder listed before it. */
 export const rootErrors = (roots: readonly string[]): (string | null)[] =>
   roots.map((root, i) => rootError(root, roots.slice(0, i)));
 
-/** Errors per folder and per variable row; environment is set only with a folder and no errors. */
 export function checkEnvironment(draft: EnvironmentDraft): EnvironmentCheck {
   const roots = rootErrors(draft.roots);
   const seen = new Set<string>();
@@ -114,7 +107,6 @@ export function checkEnvironment(draft: EnvironmentDraft): EnvironmentCheck {
   };
 }
 
-/** Whether name and environment match what the project has saved; variable order is ignored. */
 export function sameEnvironment(
   project: { name: string; roots?: string[]; env?: Record<string, string> },
   name: string,
@@ -132,7 +124,6 @@ export function sameEnvironment(
   );
 }
 
-/** project.open with the environment's folders; empty variables are left out. */
 export const openRequest = (name: string, environment: Environment) => ({
   type: 'project.open' as const,
   input: {
@@ -143,7 +134,6 @@ export const openRequest = (name: string, environment: Environment) => ({
   expected_revision: null,
 });
 
-/** project.environment.set replaces name, folders and variables at the project's revision. */
 export const environmentSetRequest = (
   project: { id: string; revision: number },
   name: string,

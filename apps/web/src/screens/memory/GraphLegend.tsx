@@ -14,14 +14,12 @@ import './memory-graph-side.css';
 
 type GraphNode = MemoryGraph['nodes'][number];
 
-/** A node's kind as drawn: memories by kind, sources by what they point at. */
 type LegendKind = 'decision' | 'report' | 'note' | 'file' | 'url' | 'session' | 'tag';
 
 const KINDS: LegendKind[] = ['decision', 'report', 'note', 'file', 'url', 'session', 'tag'];
 
 export interface GraphLegendProps {
   kinds: readonly LegendKind[];
-  /** Nodes in the focused neighbourhood; null when nothing is focused. */
   focused: number | null;
   shown: number;
   total: number;
@@ -31,7 +29,6 @@ export interface GraphLegendProps {
 export const nodeKind = (node: Pick<GraphNode, 'kind' | 'source_kind'>): LegendKind =>
   node.kind === 'source' ? (node.source_kind ?? 'file') : node.kind;
 
-/** The kinds present among the nodes, in legend order. */
 export function legendKinds(nodes: readonly GraphNode[]): LegendKind[] {
   const present = new Set(nodes.map(nodeKind));
   return KINDS.filter((kind) => present.has(kind));

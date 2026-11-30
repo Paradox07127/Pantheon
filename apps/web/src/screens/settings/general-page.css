@@ -1,4 +1,3 @@
-/* A long engine file name is cut on one line; its title holds the whole path. */
 .gp-engine {
   max-width: 240px;
   white-space: nowrap;
@@ -34,13 +33,11 @@
   height: var(--ctl);
   color: var(--tx);
 }
-/* The menu bar icon choice sits after the switch it depends on. */
 .gp-tray {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-/* The shape tiles above their colour swatches, both at the row's end. */
 .gp-icon-pick {
   display: flex;
   flex-direction: column;
@@ -63,7 +60,6 @@
     corner-shape: round;
   }
 }
-/* A failure sits under its row, at the row's inset. */
 .gp-err {
   padding: 0 16px 8px;
 }

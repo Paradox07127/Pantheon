@@ -11,7 +11,6 @@ import type {
 type WindowContext = ReturnType<DesktopBridge['windowContext']>;
 type WindowPlace = Parameters<DesktopBridge['showInMainWindow']>[0];
 
-/** What the main process put in the window's query; no query is the main window. */
 function windowContext(): WindowContext {
   const query = new URLSearchParams(location.search);
   const kind = query.get('kind');
@@ -34,7 +33,6 @@ ipcRenderer.on('pantheon:terminal', (_event, id: number, frame: TerminalFrame) =
   terminalListeners.get(id)?.(frame),
 );
 
-// A notification clicked while no window was open arrives before the page listens; it waits here.
 let clickListener: ((target: NotificationTarget) => void) | undefined;
 let unclaimedClick: NotificationTarget | undefined;
 ipcRenderer.on('pantheon:notification-click', (_event, target: NotificationTarget) => {
@@ -42,7 +40,6 @@ ipcRenderer.on('pantheon:notification-click', (_event, target: NotificationTarge
   else unclaimedClick = target;
 });
 
-// A place sent to a main window that just opened arrives before the page listens; it waits here.
 const placeListeners = new Set<(place: WindowPlace) => void>();
 let unclaimedPlace: WindowPlace | undefined;
 ipcRenderer.on('pantheon:show-in-main', (_event, place: WindowPlace) => {
@@ -50,7 +47,6 @@ ipcRenderer.on('pantheon:show-in-main', (_event, place: WindowPlace) => {
   else for (const listener of placeListeners) listener(place);
 });
 
-// Only the last recognition started from this page has a listener.
 type VoiceListener = Parameters<DesktopBridge['voiceStart']>[1];
 let voiceListener: VoiceListener | undefined;
 ipcRenderer.on('pantheon:voice', (_event, voiceEvent: Parameters<VoiceListener>[0]) =>
@@ -72,7 +68,6 @@ const bridge: DesktopBridge = {
   appInfo: () => invokeValue('pantheon:appInfo'),
   logsDir: () => invokeValue('pantheon:logsDir'),
   lastCrash: () => invokeValue('pantheon:lastCrash'),
-  // The page chooses the crash page before it first renders.
   crashPage: ipcRenderer.sendSync('pantheon:crashPage'),
   exportDiagnostics: () => ipcRenderer.invoke('pantheon:exportDiagnostics'),
   daemonStarting: () => invokeValue('pantheon:daemonStarting'),
@@ -164,7 +159,6 @@ const bridge: DesktopBridge = {
     };
   },
   runtimeLogin: (runtime) => ipcRenderer.invoke('pantheon:runtimeLogin', runtime),
-  // The page picks its language before it first renders.
   locale: ipcRenderer.sendSync('pantheon:locale'),
   setLocale: (choice) => ipcRenderer.invoke('pantheon:setLocale', choice),
   openWindow: (request) => ipcRenderer.invoke('pantheon:openWindow', request),

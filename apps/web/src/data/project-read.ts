@@ -12,26 +12,19 @@ import { readQuery } from './workbench-sessions';
 export type { ProjectRead };
 export type ProjectBrief = NonNullable<ProjectRead['brief']>;
 
-/** Error codes meaning the daemon does not have the query or command at all. */
 const UNAVAILABLE: readonly string[] = ['unknown_route', 'unsupported_command'];
 
 const isUnavailable = (code: string): boolean => UNAVAILABLE.includes(code);
 
 export interface ProjectReadState {
-  /** The last read of this project; kept while a newer read is in flight or after it fails. */
   read: ProjectRead | null;
-  /** Set when the last read failed; the read above, if any, is older than the board. */
   error: string | null;
-  /** The daemon has no project.read; nothing on the page can be derived. */
   unavailable: boolean;
-  /** A read is out and there is no read to show yet. */
   loading: boolean;
-  /** The read is one an earlier mount cached and this one's own read has not landed; no authority. */
   stale: boolean;
   reload: () => void;
 }
 
-/** Event kinds after which the project's Git state may differ: commits, merges, rollbacks, worktrees. */
 export const REPOSITORY_KINDS: ReadonlySet<string> = new Set([
   'workspace.repository_changed',
   'workspace.ready',
@@ -49,7 +42,6 @@ export const REPOSITORY_KINDS: ReadonlySet<string> = new Set([
   'turn.completed',
 ]);
 
-/** Sequence of the newest event of the project whose kind is one of `kinds`; 0 when none. */
 function newestOf(
   events: readonly DaemonEvent[],
   project_id: string | null,
@@ -73,23 +65,11 @@ function checked<T>(
   return { ok: true, value: result.value as T };
 }
 
-/**
- * A per-project GET query, read again after each read of its project's board or of every project's,
- * on reconnect and on resync; a failure
- * keeps the last read. A project read before shows its cached read while it
- * reads again. Queries of the same input asked for the same reason share one read.
- */
 export function useProjectQuery<T>(
   method: string,
   project_id: string | null,
   valid: (value: unknown) => boolean,
-  /** More query input, such as which of the project's objects to read. */
   extra?: Record<string, string>,
-  /**
-   * events: only events that change the board can change the answer, so streamed ones read nothing.
-   * kinds: only the project's events of these kinds can change the answer; it reads again after
-   * them and on window focus instead of after each board read.
-   */
   options?: { events?: boolean; kinds?: ReadonlySet<string> },
 ): Omit<ProjectReadState, 'read'> & { read: T | null } {
   const of = extra ? JSON.stringify(extra) : '';
@@ -100,7 +80,6 @@ export function useProjectQuery<T>(
   const kinds = options?.kinds;
   const changed = useBoard((s) => {
     if (kinds) return newestOf(s.events, project_id, kinds);
-    // A read of other projects' boards leaves this project's answer as it was.
     const read = (project_id !== null && s.reads?.[project_id]) || s.reads?.[''];
     return events ? (read?.changed ?? s.changed) : (read?.cursor ?? s.board?.cursor ?? 0);
   });
@@ -135,16 +114,12 @@ export function useProjectQuery<T>(
   check.current = valid;
   const wanted = useRef({ method, project_id, of });
   wanted.current = { method, project_id, of };
-  // Numbers of the last read started and of the newest read whose answer was taken.
   const runs = useRef({ started: 0, taken: 0 });
-  // Counts the times the stream went live, so a disconnect alone reads nothing.
   const reconnects = useRef({ live, count: 0 });
   if (reconnects.current.live !== live)
     reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
   const reconnected = reconnects.current.count;
-  // This hook's reconnect and reload counts at its last read; a read they start asks the daemon.
   const counted = useRef<{ reconnected: number; attempt: number } | null>(null);
-  // The query whose slow answer was already read again once, and that retry's timer.
   const slowRetry = useRef<{ of: string | null; timer?: ReturnType<typeof setTimeout> }>({
     of: null,
   });
@@ -183,7 +158,6 @@ export function useProjectQuery<T>(
       : readQuery(method, { project_id, ...extra });
     void reading.then((answer) => {
       const result = checked<T>(answer, method, valid);
-      // A slow read of the same project still lands unless a newer answer was already taken.
       const now = wanted.current;
       if (
         now.method !== method ||
@@ -202,8 +176,6 @@ export function useProjectQuery<T>(
         slowRetry.current.timer = setTimeout(() => setAttempt((n) => n + 1), SLOW_RETRY_MS);
       setState((s) => {
         const read = s.identity === identity ? s.read : null;
-        // A slow daemon is no failure: what is shown stays, without an error, and is stale once
-        // the retry is spent.
         if (slow && s.identity === identity && (retry || read !== null))
           return { ...s, error: null, loading: read === null, stale: s.stale || !retry };
         return result.ok
@@ -231,7 +203,6 @@ export function useProjectQuery<T>(
   if (!project_id)
     return { read: null, error: null, unavailable: false, loading: false, stale: false, reload };
   if (state.identity !== identity) {
-    // Until this mount's first read starts, show what an earlier mount read.
     const hit = (cachedQuery(method, cacheKey(project_id))?.data ?? null) as T | null;
     return {
       read: hit,
@@ -252,7 +223,6 @@ export function useProjectQuery<T>(
   };
 }
 
-/** What the daemon saved: the id and revision of the object a command's receipt returns. */
 export interface Receipt {
   command: CommandType;
   id: string | null;
@@ -273,7 +243,6 @@ export function receiptOf(command: CommandType, value: unknown, at: number): Rec
 export type MutationResult =
   { ok: true; receipt: Receipt; value: unknown } | { ok: false; error: string };
 
-/** Sends one project-fact command; an unavailable command says so instead of a generic failure. */
 export async function sendProjectCommand(
   type: CommandType,
   input: Record<string, unknown>,

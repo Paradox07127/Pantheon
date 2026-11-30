@@ -15,7 +15,6 @@ export type { ExtensionInventory };
 export const RUNTIMES = KNOWN_RUNTIMES.filter((runtime) => runtimeTraits(runtime).extensions);
 export type Runtime = string;
 
-/** Override fields that list identifiers; skill IDs are runtime-specific. */
 export type ListField = 'disabled_mcp_servers' | 'disabled_plugins' | 'disabled_skills';
 type FlagField = 'disable_apps' | 'disable_hooks';
 const LIST_FIELDS: readonly ListField[] = [
@@ -23,9 +22,7 @@ const LIST_FIELDS: readonly ListField[] = [
   'disabled_plugins',
   'disabled_skills',
 ];
-/** Override fields that list the user-level items the project opens; unset opens none. */
 export type OpenField = 'enabled_user_connectors';
-// Claude denies a connector by its server name, so an opened one leaves the server closing list too.
 const OPEN_FIELDS: Record<OpenField, ListField> = {
   enabled_user_connectors: 'disabled_mcp_servers',
 };
@@ -40,14 +37,12 @@ const NOTHING: ExtensionOverrides = {
   disable_hooks: false,
 };
 
-/** The project's closing list for the runtime; empty when it has saved none. */
 export function savedOverrides(
   project: Pick<Project, 'extension_overrides'>,
   runtime: string,
 ): ExtensionOverrides {
   const saved = project.extension_overrides?.[runtime];
   if (!saved || !('enabled_user_apps' in saved)) return saved ?? NOTHING;
-  // The command refuses the retired connector switch, which opened nothing on its own.
   const { enabled_user_apps: _, ...kept } = saved as ExtensionOverrides & {
     enabled_user_apps?: unknown;
   };
@@ -60,7 +55,6 @@ const KIND_FIELD: Record<NonNullable<Project['extension_auto']>[number]['kind'],
   skill: 'disabled_skills',
 };
 
-/** Why an assessment turned the entry off; undefined once the user turned it back on. */
 export function autoClosedReason(
   project: Pick<Project, 'extension_auto'>,
   runtime: string,
@@ -76,10 +70,8 @@ export function autoClosedReason(
   )?.reason;
 }
 
-/** Why an item cannot be switched for the project. */
 export type Lock = { reason: 'machine_off' } | { reason: 'plugin'; plugin: string };
 
-/** An inventory item and whether the project's sessions load it. */
 export type Loaded<T> = T & { loaded: boolean; lock: Lock | null };
 
 interface LoadState {
@@ -92,13 +84,11 @@ interface LoadState {
 
 const MACHINE_OFF: Lock = { reason: 'machine_off' };
 
-/** The machine's setup minus the project's closing list, in inventory order. */
 export function loadState(inventory: ExtensionInventory, overrides: ExtensionOverrides): LoadState {
   const closed = (field: ListField, id: string) => overrides[field].includes(id);
   return {
     mcp_servers: inventory.mcp_servers.map((s) => ({
       ...s,
-      // A server a plugin provides goes with that plugin.
       loaded:
         s.enabled &&
         !closed('disabled_mcp_servers', s.name) &&
@@ -144,7 +134,6 @@ export function loadState(inventory: ExtensionInventory, overrides: ExtensionOve
         opened(overrides, 'enabled_user_connectors').includes(c.name),
       lock: c.enabled ? null : MACHINE_OFF,
     })),
-    // hooks_enabled is absent when the runtime does not report its machine-level switch.
     hooks: {
       loaded: inventory.hooks_enabled !== false && !overrides.disable_hooks,
       lock: inventory.hooks_enabled === false ? MACHINE_OFF : null,
@@ -152,7 +141,6 @@ export function loadState(inventory: ExtensionInventory, overrides: ExtensionOve
   };
 }
 
-/** The skills a session loads, for `/` completion. */
 export function completionSkills(
   inventory: ExtensionInventory,
   overrides: ExtensionOverrides,
@@ -160,7 +148,6 @@ export function completionSkills(
   return loadState(inventory, overrides).skills.filter((s) => s.loaded);
 }
 
-/** Closing-list entries the inventory does not list, such as an uninstalled plugin. */
 export function missingFromInventory(
   overrides: ExtensionOverrides,
   inventory: ExtensionInventory,
@@ -179,7 +166,6 @@ export function missingFromInventory(
   };
 }
 
-/** The closing list with one entry added or removed. */
 export function setClosed(
   overrides: ExtensionOverrides,
   field: ListField,
@@ -190,7 +176,6 @@ export function setClosed(
   return { ...overrides, [field]: closed ? [...rest, entry] : rest };
 }
 
-/** The overrides with one user-level item opened, which also drops it from the closing list, or shut. */
 export function setOpened(
   overrides: ExtensionOverrides,
   field: OpenField,
@@ -200,7 +185,6 @@ export function setOpened(
   const rest = opened(overrides, field).filter((e) => e !== entry);
   return {
     ...(open ? setClosed(overrides, OPEN_FIELDS[field], entry, false) : overrides),
-    // An opened connector also lifts the project's switch that shuts them all.
     ...(open && field === 'enabled_user_connectors' ? { disable_apps: false } : {}),
     [field]: open ? [...rest, entry] : rest,
   };
@@ -214,14 +198,12 @@ export function setFlag(
   return { ...overrides, [field]: closed };
 }
 
-/** One difference between two closing lists; entry is null for disable_apps and disable_hooks. */
 interface SelectionChange {
   field: ListField | FlagField | OpenField;
   entry: string | null;
   closed: boolean;
 }
 
-/** What saving after would change against before; list order does not count. */
 export function selectionChanges(
   before: ExtensionOverrides,
   after: ExtensionOverrides,
@@ -246,7 +228,6 @@ export function selectionChanges(
   return changes;
 }
 
-/** What the runtime calls its apps switch. */
 export const appsLabel = (runtime: string): string => runtimeTraits(runtime).appsLabel;
 
 export const KIND_LABEL: Record<ListField, string> = {
@@ -259,7 +240,6 @@ export const KIND_LABEL: Record<ListField, string> = {
   },
 };
 
-/** A change as the save preview shows it; a skill goes by its name when the inventory lists it. */
 export function changeLine(
   change: SelectionChange,
   inventory: ExtensionInventory,
@@ -291,7 +271,6 @@ export type InventoryState =
   | { state: 'unsupported' }
   | { state: 'error'; code: string; message: string };
 
-/** The tab's state after a read; a runtime without an inventory disables its tab. */
 export function inventoryState(result: BridgeResult<ExtensionInventory>): InventoryState {
   if (result.ok) return { state: 'ready', inventory: result.value };
   if (result.error.code === 'unsupported_capability') return { state: 'unsupported' };
@@ -324,7 +303,6 @@ export async function readInventory(
   return { ok: true, value: value as ExtensionInventory };
 }
 
-/** Counts the times the stream went live, so a disconnect alone reads nothing. */
 function useReconnects(): number {
   const live = useBoard((s) => s.status.state === 'live');
   const reconnects = useRef({ live, count: 0 });
@@ -336,7 +314,6 @@ function useReconnects(): number {
 const loadingAll = (): Record<Runtime, InventoryState> =>
   Object.fromEntries(RUNTIMES.map((runtime) => [runtime, { state: 'loading' }]));
 
-/** Each runtime's inventory for the project, refreshed on retry, on reconnect and whenever `refresh` changes. */
 export function useInventories(project_id: string, refresh = 0) {
   const reconnected = useReconnects();
   const [attempt, setAttempt] = useState(0);
@@ -347,7 +324,6 @@ export function useInventories(project_id: string, refresh = 0) {
     let current = true;
     const was = asked.current;
     asked.current = { project_id, attempt, refresh };
-    // A reconnect keeps what shows until the new reads land.
     if (was.project_id !== project_id || was.attempt !== attempt || was.refresh !== refresh)
       setStates(loadingAll());
     for (const runtime of RUNTIMES)
@@ -383,7 +359,6 @@ async function readMcpStatus(
 
 const NO_SERVERS: ReadonlyMap<string, McpServerState> = new Map();
 
-/** Each MCP server's connection state by name, read again on reconnect; empty until read, and when the runtime reports none. */
 export function useMcpStatus(project_id: string, runtime: Runtime) {
   const reconnected = useReconnects();
   const [servers, setServers] = useState<ReadonlyMap<string, McpServerState>>(NO_SERVERS);
@@ -401,7 +376,6 @@ export function useMcpStatus(project_id: string, runtime: Runtime) {
   return servers;
 }
 
-/** Whether the session can reconnect its MCP servers, as its mcp.status says; false until read. */
 export function useMcpReconnectable(session_id: string | undefined): boolean {
   const reconnected = useReconnects();
   const [read, setRead] = useState<{ session_id: string; available: boolean } | null>(null);
@@ -425,7 +399,6 @@ export function useMcpReconnectable(session_id: string | undefined): boolean {
 
 const SERVER_EVENTS = new Set(['agent.session.started', 'agent.extensions.applied']);
 
-/** The MCP servers the session's own events name; read again when the session reports new ones and on reconnect. */
 export function useSessionMcpServers(session_id: string) {
   const reconnected = useReconnects();
   const [servers, setServers] = useState<readonly McpServerState[]>([]);
@@ -450,7 +423,6 @@ export function useSessionMcpServers(session_id: string) {
 
 type Session = BoardSnapshot['sessions'][number];
 
-/** The session a reconnect goes through: the project's running session on the runtime, else an open one. */
 export function reconnectSession(
   sessions: readonly Pick<Session, 'id' | 'project_id' | 'runtime' | 'state'>[],
   project_id: string,
@@ -460,6 +432,5 @@ export function reconnectSession(
   return (own.find((s) => s.state === 'running') ?? own.find((s) => s.state === 'open'))?.id;
 }
 
-/** Reconnects an MCP server inside a live session. */
 export const reconnectMcp = (session_id: string, server: string) =>
   runCommand('mcp.reconnect', { session_id, server }, null);

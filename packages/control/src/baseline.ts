@@ -51,7 +51,6 @@ import { startEnvironmentCheck } from './environment-check.js';
 export const BASELINE_WALL_TIME_MS = 30 * 60 * 1000;
 const FACTS_KEPT = 30;
 
-/** No commit, or fewer than 3 files outside dot entries and node_modules. */
 function emptyProject(root: string, committed: boolean): boolean {
   if (!committed) return true;
   let files = 0;
@@ -100,7 +99,6 @@ function storeFacts(
 }
 
 export function baselineRuntime(ctx: ControlContext, project: Project, requested?: string): string {
-  // A runtime whose binary did not answer `--version` is registered as 'unprobed'.
   const fits = (name: string | undefined) => {
     const report = name === undefined ? undefined : ctx.adapters.get(name)?.report;
     return (
@@ -119,7 +117,6 @@ export function baselineRuntime(ctx: ControlContext, project: Project, requested
   return runtimeName;
 }
 
-/** Replaces only the keys this confirmation owns and keeps the rest of an existing file. */
 function writeProjectConfig(
   ctx: ControlContext,
   root: string,
@@ -128,7 +125,6 @@ function writeProjectConfig(
   const directory = path.join(root, '.pantheon');
   const file = path.join(directory, 'config.json');
   const ignore = path.join(directory, '.gitignore');
-  // A link committed to the repository would carry the write outside the project.
   requireThat(
     [directory, file, ignore].every(
       (entry) => !lstatSync(entry, { throwIfNoEntry: false })?.isSymbolicLink(),
@@ -141,7 +137,6 @@ function writeProjectConfig(
   const created = !existsSync(directory);
   const ignored = existsSync(ignore);
   mkdirSync(directory, { recursive: true });
-  // The command can still fail after this write, in a later folder.
   ctx.rollback?.push(() => {
     if (!ignored) rmSync(ignore, { force: true });
     if (before === undefined) rmSync(file, { force: true });
@@ -165,7 +160,6 @@ function boundBaseline(ctx: ControlContext, p: Principal, baselineId: string, ac
   return { baseline, session };
 }
 
-/** The newest facts snapshot, and whether every folder holds no code yet. */
 export async function projectFactsRead(
   ctx: ControlContext,
   p: Principal,
@@ -240,7 +234,6 @@ export const baselinePreparers: Preparers = {
   'project.baseline.start': async (ctx, p, c) => {
     const target = startTarget(ctx, p, c).project;
     const facts = await projectFacts(ctx, target);
-    // A git folder's HEAD was read with its facts.
     const heads = await Promise.all(
       target.roots.map((root, index) => {
         const folder = facts.folders[index]!;
@@ -252,7 +245,6 @@ export const baselinePreparers: Preparers = {
   },
   'project.baseline.submit': async (ctx, p, c) => {
     const { folders } = submitTarget(ctx, p, c);
-    // A folder's sources resolve inside that folder only.
     const checks = await Promise.all(
       folders.map((folder) =>
         sourcing(
@@ -285,7 +277,6 @@ export const baselinePreparers: Preparers = {
   'project.baseline.confirm': async (ctx, p, c) => {
     const target = confirmTarget(ctx, p, c),
       project = ctx.store.must<Project>('projects', target.baseline.project_id);
-    // The gate check this confirmation makes reads the answers cached here.
     const git = await Promise.all(project.roots.map(gitFolderAsync));
     const gitRoots = new Set(project.roots.filter((_, index) => git[index]));
     return (ctx, p, c) => confirm(ctx, p, c, gitRoots);
@@ -400,7 +391,6 @@ function submit(
           cause: { kind: 'baseline', baseline_id: next.id, attempt: 2 },
         });
       } catch (error) {
-        // A folder Pantheon cannot make a worktree of gets no check; the submission still stands.
         if (!(error instanceof DomainError)) throw error;
       }
     }
@@ -428,7 +418,6 @@ function confirm(ctx: ControlContext, p: Principal, c: Command, gitRoots: Set<st
       },
       gitRoots,
     );
-  // A setup the folders agree on and the newest checks ran passing prepares workers' worktrees too.
   const proposed = baseline.result.folders.filter((folder) => folder.setup);
   const setup = proposed[0]?.setup!.argv;
   const project = ctx.store.must<Project>('projects', projectId);
@@ -459,7 +448,6 @@ function confirm(ctx: ControlContext, p: Principal, c: Command, gitRoots: Set<st
     baseline.revision,
   );
   ctx.store.event('project.baseline_confirmed', next, projectId, {}, c.command_id);
-  // Non-git folders are read-only.
   for (const gate of input.gates ?? []) {
     const root = resolvedPath(gate.root);
     if (gitRoots.has(root)) writeProjectConfig(ctx, root, { gate: gate.commands });
@@ -467,7 +455,6 @@ function confirm(ctx: ControlContext, p: Principal, c: Command, gitRoots: Set<st
   return next;
 }
 
-/** The session has no live process, queued or running turn, or pending stop left. */
 export function sessionEnded(ctx: ControlContext, sessionId: string): boolean {
   const session = ctx.store.must<Session>('sessions', sessionId);
   return (
@@ -481,7 +468,6 @@ export function sessionEnded(ctx: ControlContext, sessionId: string): boolean {
   );
 }
 
-/** The commands an environment check of a folder runs: its gate without the commands turned off. */
 export function baselineCommands(
   folder: BaselineFolder,
 ): { name: string; argv: string[]; skippable?: boolean }[] {
@@ -490,7 +476,6 @@ export function baselineCommands(
     .map(({ name, argv, skippable }) => ({ name, argv, ...(skippable && { skippable }) }));
 }
 
-/** Every check of the baseline's proposed commands, and the newest one of each root. */
 function baselineChecks(ctx: ControlContext, baselineId: string) {
   const all = ctx.store
     .list<EnvironmentCheck>('environment_checks')
@@ -503,11 +488,6 @@ function baselineChecks(ctx: ControlContext, baselineId: string) {
   };
 }
 
-/**
- * Records an ended check of a baseline's proposed commands. When the newest check of every
- * folder has ended and one failed on its code, the submitted baseline goes back to its session
- * once to fix the commands. The caller owns the transaction.
- */
 export function baselineChecked(ctx: ControlContext, row: EnvironmentCheck): void {
   if (row.cause.kind !== 'baseline') return;
   const { baseline_id, attempt } = row.cause;
@@ -546,7 +526,6 @@ export function baselineChecked(ctx: ControlContext, row: EnvironmentCheck): voi
     try {
       acceptInput(ctx, session, session.state === 'running' ? 'steer' : 'send');
     } catch (error) {
-      // A baseline session that no longer takes input leaves the failure on the card for the user.
       if (!(error instanceof DomainError)) throw error;
       session = undefined;
     }
@@ -564,7 +543,6 @@ export function baselineChecked(ctx: ControlContext, row: EnvironmentCheck): voi
       folder.setup ? [folder.setup.argv.join('\0')] : [],
     ),
   );
-  // The check prepares with the project's worktree command, else with the folder's setup.
   const prepared = ctx.store.must<Project>('projects', baseline.project_id).worktree?.command
     ? "prepared the way a worker gets one, with the project's worktree command,"
     : !setups.size

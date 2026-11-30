@@ -22,7 +22,6 @@ import { Clip } from './Clip';
 import { PathText } from './PathText';
 import './environment-check.css';
 
-/** The commands a root's check runs, in run order. */
 export type PlannedCommands = { root: string; commands: { name: string; argv: string[] }[] }[];
 
 const CHECK_KINDS: ReadonlySet<string> = new Set([
@@ -68,10 +67,6 @@ function Elapsed({ from }: { from: number }) {
   return <span className="evc-num">{durationText(now - from)}</span>;
 }
 
-/**
- * The newest environment check of each root: each command that ran, passed or failed, and the
- * log tail of the one that failed. With a baseline, the checks of its proposed commands.
- */
 export function EnvironmentCheck({
   project_id,
   planned,
@@ -81,7 +76,6 @@ export function EnvironmentCheck({
   project_id: string;
   planned: PlannedCommands;
   baseline?: ProjectBaseline;
-  /** Opens the baseline's conversation. */
   onOpenSession?: (sessionId: string) => void;
 }) {
   const read = useProjectQuery<Check[]>(

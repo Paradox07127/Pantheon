@@ -1,4 +1,3 @@
-/* A question card: where it comes from, each question with its options, then Send. */
 .qc {
   display: flex;
   flex-direction: column;
@@ -43,7 +42,6 @@
 .qc-opts > * + * {
   border-top: var(--hair) solid var(--bd2);
 }
-/* An option: its button, then its description beside it, so the description's own button is not inside. */
 .qc-o {
   transition: background-color var(--dur-1) var(--ease-std);
 }
@@ -88,7 +86,6 @@
     background-color var(--dur-1) var(--ease-std),
     color var(--dur-1) var(--ease-std);
 }
-/* A single choice key is round like a radio; a multiple choice key stays a box. */
 .qc-k:not([data-multi]) {
   border-radius: 50%;
 }
@@ -149,7 +146,6 @@
 .qc-in::placeholder {
   color: var(--faint);
 }
-/* A free answer without options: text, or a password for a secret. */
 .qc-ta {
   min-width: 0;
   min-height: 68px;

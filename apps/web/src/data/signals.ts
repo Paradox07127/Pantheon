@@ -10,11 +10,6 @@ export type SignalIssue = SignalIssues['issues'][number];
 const isSignals = (value: unknown): boolean =>
   Array.isArray((value as Partial<SignalIssues> | null)?.issues);
 
-/**
- * Events that change a signal issue: its state changes, and gate runs that may count into one
- * without changing its state. A branch landing writes no event of its own; its worktree's removal
- * follows its end.
- */
 const SIGNAL_KINDS: ReadonlySet<string> = new Set([
   'signal.opened',
   'signal.escalated',
@@ -25,14 +20,12 @@ const SIGNAL_KINDS: ReadonlySet<string> = new Set([
   'workspace.removed',
 ]);
 
-/** GET /v1/project.signals: the project's repeated and flaky gate failures. */
 export function useProjectSignals(projectId: string | null) {
   return useProjectQuery<SignalIssues>('project.signals', projectId, isSignals, undefined, {
     kinds: SIGNAL_KINDS,
   });
 }
 
-/** GET /v1/app.signals: the errors Pantheon's daemon recorded. */
 export async function readAppSignals(): Promise<BridgeResult<SignalIssues>> {
   const result = await readQuery('app.signals', {});
   if (!result.ok) return result;
@@ -41,7 +34,6 @@ export async function readAppSignals(): Promise<BridgeResult<SignalIssues>> {
   return { ok: true, value: result.value as SignalIssues };
 }
 
-/** The daemon's errors, read on mount and on reload; a failure keeps the last read. */
 export function useAppSignals() {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{

@@ -1,0 +1,10 @@
+{
+  "apps/web/src/components/BrandMark.tsx": 1,
+  "apps/web/src/components/NeedsPopover.tsx": 26,
+  "apps/web/src/data/need-actions.ts": 9,
+  "apps/web/src/data/patch.ts": 10,
+  "apps/web/src/screens/sessions/panel.tsx": 50,
+  "packages/control/src/folder-changes.ts": 6,
+  "packages/control/src/workbench-session.ts": 273,
+  "packages/protocol/src/index.ts": 449
+}

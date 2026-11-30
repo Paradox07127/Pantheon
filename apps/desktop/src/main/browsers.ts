@@ -26,9 +26,7 @@ export function scanBrowsers(roots: string[]): Browser[] {
       try {
         if (statSync(bundle, { throwIfNoEntry: false })?.isDirectory())
           return [{ id, name: id, path: bundle }];
-      } catch {
-        // An unreadable bundle (EACCES, ELOOP) is not installed in this root.
-      }
+      } catch {}
     }
     return [];
   });

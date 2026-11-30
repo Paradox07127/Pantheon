@@ -1,7 +1,6 @@
 import type { ReviewFinding, StoryContext } from '@pantheon/domain';
 import type { LandingDiff } from '@pantheon/protocol';
 
-/** The whole input of a read-only session that interprets one landed diff. */
 export function renderStoryBrief(
   task: { goal: string; acceptance: readonly string[]; checks?: StoryContext['checks'] },
   diff: LandingDiff,

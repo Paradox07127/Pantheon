@@ -16,12 +16,10 @@ import { t } from '../../i18n';
 import { Row, Section } from './parts';
 import './notifications-page.css';
 
-// Every rule key, in the order the names are listed.
 const KINDS = Object.keys(DECISION_NAME) as (keyof typeof DECISION_NAME)[];
 const DELIVERIES = Object.keys(DELIVERY_NAME) as AttentionDelivery[];
 
 type QuietField = 'from' | 'to';
-// What a first typed time pairs with.
 const QUIET_PLACEHOLDER = { from: '22:00', to: '08:00' };
 
 function DeliveryChoice(props: {
@@ -32,7 +30,6 @@ function DeliveryChoice(props: {
   onChange?: (delivery: AttentionDelivery) => void;
 }) {
   return (
-    // Null keeps the group controlled with nothing chosen while the settings load.
     <RadioGroup<AttentionDelivery | null>
       className="tb-seg"
       aria-label={props.label}
@@ -50,7 +47,6 @@ function DeliveryChoice(props: {
   );
 }
 
-/** A choice of delivery for each kind of decision and merges, then the locked row of an overdue question. */
 export function decisionDeliveryRows(
   settings: AppSettings | null,
   save: ReturnType<typeof useAppSettings>['save'],
@@ -89,15 +85,12 @@ export function decisionDeliveryRows(
   );
 }
 
-/** How each kind of decision and merges reach the user, the quiet hours, and this computer's sound and badge. */
 export function NotificationsPage() {
   const prefs = useNotificationPrefs();
   const { settings, save } = useAppSettings();
-  // What is typed into a quiet hours time until it leaves the field.
   const [typed, setTyped] = useState<Partial<Record<QuietField, string>>>({});
   const quiet = settings?.quiet_hours;
   const quietHours = t({ id: 'settings.notifications.quietHours', defaultMessage: 'Quiet hours' });
-  // An emptied time clears quiet hours; a time typed into either sets them.
   const commitQuiet = (field: QuietField) => {
     const text = typed[field];
     setTyped((now) => ({ ...now, [field]: undefined }));

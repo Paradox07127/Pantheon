@@ -20,7 +20,6 @@ import { fail } from './shared';
 import { clockText } from '../../lib/time-text';
 import './requests.css';
 
-/** The waiting status mark at the start of a request card. */
 const WaitMark = () => (
   <span
     className="rq-wait"
@@ -29,7 +28,6 @@ const WaitMark = () => (
   />
 );
 
-/** The session's baseline awaiting confirmation, reviewed at the end of its thread. */
 export function BaselineReview({ session }: { session: Session }) {
   const { read: baseline } = useBaselineRead(session.baseline ? session.project_id : null);
   if (!baseline || baseline.id !== session.baseline?.baseline_id) return null;
@@ -37,7 +35,6 @@ export function BaselineReview({ session }: { session: Session }) {
   return <ReviewBaseline key={baseline.id} baseline={baseline} />;
 }
 
-/** Brings the first question still unanswered in the thread into view and focuses its first control. */
 export function jumpToQuestion(scroller: HTMLElement | null) {
   const question = scroller?.querySelector<HTMLElement>('[data-open]');
   if (!question) return;
@@ -45,7 +42,6 @@ export function jumpToQuestion(scroller: HTMLElement | null) {
   question.querySelector<HTMLElement>('button, input, textarea')?.focus();
 }
 
-/** How many questions of the pending requests have no answer yet. */
 function useOpenQuestions(pending: readonly PendingPermission[]): number {
   const drafts = useDrafts((s) => s.answers);
   return pending.reduce((sum, p) => {
@@ -58,7 +54,6 @@ function useOpenQuestions(pending: readonly PendingPermission[]): number {
   }, 0);
 }
 
-/** Above the composer while the thread holds questions to answer: jumps to the first of them. */
 export function PendingQuestions({
   pending,
   scroller,
@@ -103,10 +98,6 @@ export function RequestCard({
   );
 }
 
-/**
- * A request in its place in the thread: its card while it waits, folding into its result row once
- * answered. A request answered before the slot mounted shows the row alone.
- */
 export function RequestSlot(props: {
   item: RequestItem;
   permission?: PendingPermission | undefined;
@@ -116,7 +107,6 @@ export function RequestSlot(props: {
 }) {
   const { item } = props;
   const answered = item.outcome !== undefined;
-  // The answered request has left the pending list; its card folds with what it last showed.
   const shown = useRef(props.permission);
   if (props.permission) shown.current = props.permission;
   const card = useRef<HTMLDivElement>(null);
@@ -141,7 +131,6 @@ export function RequestSlot(props: {
   return (
     <Collapsible.Root className={`ss-req${props.enter}`} open={!answered}>
       <Collapsible.Panel className="ss-cfold" ref={card}>
-        {/* A new approval under the same request starts with fresh answers and buttons. */}
         <RequestCard
           key={permission.id}
           permission={permission}
@@ -161,11 +150,9 @@ type RespondInput = {
   answers?: Record<string, string>;
 };
 
-/** The needs-you item of a pending request and an approval.respond call bound to it. */
 function useApprovalRespond(permission: PendingPermission, needs: NeedsYouState) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Items kept after a failed read are no authority for an answer.
   const item = needs.error
     ? undefined
     : needs.items?.find((i) => i.source.table === 'approvals' && i.source.id === permission.id);
@@ -186,7 +173,6 @@ function useApprovalRespond(permission: PendingPermission, needs: NeedsYouState)
       { approval_id: permission.id, ...input },
       item?.source.revision ?? permission.revision,
     ).catch(fail);
-    // An accepted answer keeps the buttons off until the card folds away.
     if (result.ok) return;
     setBusy(false);
     setError(failureText(result.error));
@@ -203,9 +189,7 @@ export function PermissionCard({
 }: {
   permission: PendingPermission;
   needs: NeedsYouState;
-  /** The full input of the request, from its transcript item. */
   input?: unknown;
-  /** The session's folders, which the shown path is relative to. */
   folders?: readonly string[] | undefined;
 }) {
   const { item, reason, busy, error, respond } = useApprovalRespond(permission, needs);
@@ -217,14 +201,10 @@ export function PermissionCard({
     t({ id: 'sessions.parts.tool', defaultMessage: 'Tool' });
   const summary = item?.binding?.input_summary;
   const rule = permission.rule ?? item?.binding?.rule;
-  // A question request lands here only when its questions could not be read; the daemon approves
-  // it only with answers, which this card cannot collect.
   const approvable = permission.tool !== 'AskUserQuestion';
-  // The daemon cuts a summary to 300 characters, ending it with an ellipsis.
   const cut =
     input !== undefined ? isTruncated(input) : summary?.length === 300 && summary.endsWith('…');
   const off = busy || reason !== null;
-  // Approving needs to show what would run: the input, or at least the needs-you summary.
   const unidentified = input === undefined && !item;
   const what =
     tool === 'Bash' ||
@@ -382,7 +362,6 @@ export function PermissionCard({
   );
 }
 
-/** An ExitPlanMode request: the plan, approved to start the work or sent back with a note. */
 export function PlanCard({
   permission,
   needs,
@@ -390,7 +369,6 @@ export function PlanCard({
 }: {
   permission: PendingPermission;
   needs: NeedsYouState;
-  /** The full input of the request, from its transcript item. */
   input?: unknown;
 }) {
   const { item, reason, busy, error, respond } = useApprovalRespond(permission, needs);
@@ -406,7 +384,6 @@ export function PlanCard({
   };
 
   const button = (label: string, onClick: () => void, pri = false, approve = false) => {
-    // Approving needs the plan on the card.
     const disabled = off || (approve && !plan);
     const el = (
       <button
@@ -482,7 +459,6 @@ export function PlanCard({
   );
 }
 
-/** An AskUserQuestion request, answered or denied in the thread. */
 export function QuestionRequest({
   permission,
   needs,

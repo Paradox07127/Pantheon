@@ -8,7 +8,6 @@ import { sessionRow } from '../sessions/session-groups';
 export const landingText = () =>
   t({ id: 'changes.commits.branchLanding', defaultMessage: 'Branch landing' });
 
-/** Which session or branch landing brought a commit in; nothing when neither did. */
 export function CommitAttribution({
   commit,
   sessions,
@@ -26,7 +25,6 @@ export function CommitAttribution({
           type="button"
           className="chc-ses"
           onClick={(e) => {
-            // The row would pick this commit.
             e.stopPropagation();
             useShell.getState().openSession(session.id);
           }}

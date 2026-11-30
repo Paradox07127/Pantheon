@@ -11,7 +11,6 @@ import './timeline.css';
 
 export type { TimelineSpec } from './timeline-layout';
 
-// A tall timeline grows its card to this, then scrolls.
 const MAX_HEIGHT = 1200;
 
 const line = ({ x, y, text, anchor }: TextLine, className: string, key?: number) => (
@@ -48,7 +47,6 @@ function summary(layout: TimelineLayout, items: number): string {
       );
 }
 
-/** Events in lanes over a waterfall of spans on one time axis, filling the card's width. */
 export function TimelineChart({
   spec,
   height,
@@ -56,7 +54,6 @@ export function TimelineChart({
 }: {
   spec: TimelineSpec;
   height: number;
-  /** Grows past the height to the drawing, up to `MAX_HEIGHT`, as a conversation visual does. */
   grows?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);

@@ -22,7 +22,6 @@ const RUNTIME_FAMILIES: [RegExp, string][] = [
   [/^muse-/, 'muse'],
 ];
 
-/** Reads `<dir>/config.json` on every call; no directory or no file is an empty configuration. */
 export function readUserConfig(dir: string | undefined): UserConfig {
   const file = dir === undefined ? undefined : path.join(dir, 'config.json');
   if (file === undefined || !existsSync(file))
@@ -34,7 +33,6 @@ export function readUserConfig(dir: string | undefined): UserConfig {
   }
 }
 
-/** The binary and extra arguments the runtime starts with; empty uses the one on PATH. */
 export function runtimeConfig(
   dir: string | undefined,
   runtime: string,
@@ -42,7 +40,6 @@ export function runtimeConfig(
   return readUserConfig(dir).runtimes?.[runtime] ?? {};
 }
 
-/** Whether opening a folder that is not a git repository runs git init in it; on by default. */
 export function autoGitInit(dir: string | undefined): boolean {
   return readUserConfig(dir).auto_git_init ?? true;
 }
@@ -51,7 +48,6 @@ type ProjectDefaults = Omit<NonNullable<UserConfig['project_defaults']>, 'workfl
   workflow_policy?: ProjectSettingValues['workflow_policy'];
 };
 
-/** The values every project follows where it has none of its own; a stored `handback` reads as `stop`. */
 export function projectDefaults(dir: string | undefined): ProjectDefaults {
   const { workflow_policy: stored, ...defaults } = readUserConfig(dir).project_defaults ?? {};
   if (!stored) return defaults;
@@ -66,7 +62,6 @@ export function projectDefaults(dir: string | undefined): ProjectDefaults {
   return { ...defaults, workflow_policy };
 }
 
-/** The project's session defaults, else the global ones; undefined leaves the composer's own default. */
 export function sessionDefaults(
   ctx: Pick<ControlContext, 'userConfigDir'>,
   project: Project,
@@ -83,7 +78,6 @@ export function userConfigDirectory(ctx: Pick<ControlContext, 'userConfigDir'>):
   return ctx.userConfigDir;
 }
 
-/** Merges the patch into `<dir>/config.json`, keeping the user's other keys and their order. */
 export function writeUserConfig(dir: string, patch: Partial<UserConfig>): void {
   const file = path.join(dir, 'config.json');
   let current: Record<string, unknown> = { version: 1 };
@@ -100,7 +94,6 @@ export function writeUserConfig(dir: string, patch: Partial<UserConfig>): void {
   replaceFile(file, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
 }
 
-/** The runtime a model belongs to: the longest matching configured prefix, then the built-in families. */
 export function homeRuntime(model: string, families: Record<string, string>): string | undefined {
   const prefix = Object.keys(families)
     .filter((candidate) => model.startsWith(candidate))
@@ -109,7 +102,6 @@ export function homeRuntime(model: string, families: Record<string, string>): st
   return RUNTIME_FAMILIES.find(([pattern]) => pattern.test(model))?.[1];
 }
 
-/** The configured backend `id`, checked against the protocols the runtime can send to. */
 export function backendProfile(ctx: ControlContext, runtime: string, id: string): BackendProfile {
   const profile = readUserConfig(ctx.userConfigDir).backends.find((backend) => backend.id === id);
   requireThat(profile, 'invalid_input', `Unknown backend ${id}`);
@@ -121,7 +113,6 @@ export function backendProfile(ctx: ControlContext, runtime: string, id: string)
   return profile;
 }
 
-/** The configured backends; a keychain key is not read, since reading it may prompt the user. */
 export function backendList(ctx: ControlContext): BackendSummary[] {
   return readUserConfig(ctx.userConfigDir).backends.map((profile) => ({
     id: profile.id,
@@ -137,7 +128,6 @@ export function backendList(ctx: ControlContext): BackendSummary[] {
   }));
 }
 
-/** The backend's API key; error messages name where it was looked up, never its value. */
 export function backendKey(
   profile: BackendProfile,
   env: NodeJS.ProcessEnv = process.env,
@@ -156,9 +146,7 @@ export function backendKey(
   let value = '';
   try {
     value = keychain(service);
-  } catch {
-    // The keychain tool's own message is dropped in case it quotes the item.
-  }
+  } catch {}
   if (!value)
     throw new DomainError(
       'backend_key_missing',

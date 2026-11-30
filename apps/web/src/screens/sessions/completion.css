@@ -1,5 +1,3 @@
-/* Completion options above the composer's box; opening and moving the selection stay still */
-
 .cp-cmg {
   display: flex;
   flex-direction: column;
@@ -42,8 +40,6 @@
   font-size: var(--fs-xs);
   font-weight: 400;
 }
-
-/* The send key's cap while a turn runs: the key that does the other of queue and steer */
 
 .cp-send:has(> .hk) {
   position: relative;

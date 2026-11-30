@@ -7,7 +7,6 @@ import {
   type QueryState,
 } from './workbench-sessions';
 
-// The events session.thread folds, and those of the approvals it lists as questions.
 const THREAD_KINDS: ReadonlySet<string> = new Set([
   'session.opened',
   'session.main_agent_decided',
@@ -31,7 +30,6 @@ const THREAD_KINDS: ReadonlySet<string> = new Set([
   'approval.void',
 ]);
 
-// A review's later events name the review, not its session, so any of them reads the thread again.
 const REVIEW_KINDS: ReadonlySet<string> = new Set([
   'review.requested',
   'review.completed',
@@ -48,7 +46,6 @@ const acceptThread = (value: unknown): SessionThread | null =>
     ? (value as SessionThread)
     : null;
 
-/** What happened to the session, oldest first; read again after its turn, review, gate, landing and main agent events. */
 export function useSessionThread(sessionId: string | null): QueryState<SessionThread> {
   const last = useNewestEvent(
     sessionId,

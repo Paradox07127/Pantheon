@@ -19,17 +19,10 @@ import { SequenceDiagram } from './SequenceDiagram';
 import { Drawing, token, useDraw, useThemeTick } from './shared';
 import './mermaid.css';
 
-// Mermaid places each render under a document id of its own.
 let renders = 0;
-// A diagram shrinks to fit no further than this, where its text reads; a larger one scrolls.
 const FLOOR = 2 / 3;
-// A tall diagram Pantheon draws grows its card to this, the height of the zoomed visual view.
 const MAX_HEIGHT = 640;
 
-/**
- * A diagram Pantheon draws, and the box width it was laid out for: an ER, sequence or class
- * diagram laid out here, or a flowchart or state diagram the graph lays out.
- */
 type Native = { id: string; room: number } & (
   | { type: 'er'; layout: ErLayout }
   | { type: 'sequence'; layout: SeqLayout }
@@ -37,9 +30,7 @@ type Native = { id: string; room: number } & (
   | { type: 'graph'; spec: GraphSpec }
 );
 
-// The node kinds a model may give with `A:::store` or `class A store`, and their series colours.
 const KINDS = { client: 1, service: 2, store: 4, queue: 3, external: 5, policy: 6 };
-// The colours and statuses given the same way, after the kinds, and their tokens.
 const MARKS: Record<string, string> = {
   ...Object.fromEntries(GRAPH_COLORS.map((name, i) => [name, `--series-${i + 1}`])),
   waiting: '--wait',
@@ -55,7 +46,6 @@ const MARK_USED = used(Object.keys(MARKS));
 const KIND_HEADER = /^\s*(?:flowchart|graph|stateDiagram(?:-v2)?)\b/;
 
 let paint: CanvasRenderingContext2D | undefined;
-/** A colour as the browser paints it, in hex: mermaid's colour parser takes no var() or color-mix(). */
 function painted(colour: string): string {
   paint ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   paint.clearRect(0, 0, 1, 1);
@@ -64,14 +54,9 @@ function painted(colour: string): string {
   return `#${[...paint.getImageData(0, 0, 1, 1).data].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/**
- * A flowchart or state diagram that uses a node kind gets the kinds' classDefs after its header,
- * and one that uses a colour or status those classDefs after them.
- */
 function withKinds(source: string, color: (name: string) => string): string {
   if (!KIND_USED.test(source) && !MARK_USED.test(source)) return source;
   const lines = source.split('\n');
-  // Front matter ends at its second `---` line.
   let at = lines[0]?.trim() === '---' ? lines.findIndex((l, i) => i > 0 && l.trim() === '---') : -1;
   if (lines[0]?.trim() === '---' && at < 0) return source;
   at++;
@@ -92,13 +77,8 @@ function withKinds(source: string, color: (name: string) => string): string {
   return [...lines.slice(0, at + 1), ...defs, ...lines.slice(at + 1)].join('\n');
 }
 
-// A label's first line is its title, the lines after it its detail.
 const TITLED = `.node > .label:not(.noteLabel, [class*='attribute-']) > foreignObject:first-of-type p`;
 
-/**
- * The type of labels and the padding of label pills, which set the size of the boxes around them.
- * Mermaid measures labels under its own stylesheet, before the diagram reaches `mermaid.css`.
- */
 const MEASURED = `
 & { font-size: var(--fs-sm); }
 ${TITLED} { font-size: var(--fs-xs); }
@@ -111,14 +91,9 @@ ${TITLED}::first-line { font-size: var(--fs-sm); font-weight: 600; }
 .attribute-keys p:not(:empty) { padding: 0 4px; border: var(--hair) solid transparent; font-size: var(--fs-xs); }
 `;
 
-// A group's box, then its label, which mermaid centres along the box's top edge.
 const GROUP_LABEL =
   /(<rect\b[^>]*?\sx="(-?[\d.]+)"[^>]*?\sy="(-?[\d.]+)"[^>]*><\/rect>(?:<\/g>)?<g class="cluster-label" transform=")translate\([^)]*\)/g;
 
-/**
- * Mermaid's stylesheet selects by the diagram's id; under `:where()` it gives way to `mermaid.css`.
- * Group labels move to the top-left corner inside their box.
- */
 function restyled(svg: string, id: string): string {
   const own = new RegExp(`#${id}(?![\\w-])`, 'g');
   return svg
@@ -137,9 +112,7 @@ export function MermaidDiagram({
 }: {
   spec: { source: string };
   height: number;
-  /** A diagram Pantheon draws taller than the height grows past it, up to the zoomed view's. */
   grows?: boolean;
-  /** A flowchart or state diagram draws at full size and pans, as the Enlarge dialog does. */
   full?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -154,7 +127,6 @@ export function MermaidDiagram({
       const at = box.current;
       if (!live() || !at) return undefined;
       const color = (name: string) => token(at, name);
-      // The base theme derives every colour left out from light defaults, so each one is a token.
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: 'strict',
@@ -224,13 +196,11 @@ export function MermaidDiagram({
         themeCSS: MEASURED,
         flowchart: { nodeSpacing: 24, rankSpacing: 48, curve: 'linear' },
         sequence: { actorMargin: 48, messageMargin: 32, noteMargin: 8 },
-        // A table row is its text line and this much more: 24px.
         er: { entityPadding: 4.5 },
       });
       const id = `vis-mermaid-${++renders}`;
       const type = nativeType(spec.source);
       if (type) {
-        // A source mermaid cannot parse throws its error here, and mermaid draws nothing.
         const parsed = await parseMermaid(mermaid, spec.source, type);
         const room = at.clientWidth;
         const tall = grows ? Math.max(height, MAX_HEIGHT) : at.clientHeight;
@@ -253,7 +223,6 @@ export function MermaidDiagram({
       const drawing = await mermaid.render(id, withKinds(spec.source, color));
       if (!live()) return undefined;
       const svg = restyled(drawing.svg, id);
-      // The viewBox holds the diagram's natural size in px.
       const view = /viewBox="([^"]*)"/
         .exec(svg)?.[1]!
         .trim()
@@ -301,7 +270,6 @@ export function MermaidDiagram({
   return (
     <div ref={box} className="vis-fill" style={{ height }}>
       <div className="vis-mermaid">
-        {/* Mermaid's own output in strict security mode; no other markup reaches this node. */}
         <div style={drawn.size} dangerouslySetInnerHTML={{ __html: drawn.svg }} />
       </div>
       {!ready && <Drawing />}

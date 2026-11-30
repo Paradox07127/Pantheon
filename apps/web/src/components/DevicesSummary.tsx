@@ -39,7 +39,6 @@ export const coresText = (d: DeviceListItem) =>
     { count: d.cpus },
   );
 
-/** A status dot: filled when online, a hollow ring when not, so the shape tells them apart too. */
 const deviceState = (device: DeviceListItem) => (
   <span
     className="dvs-dot"
@@ -51,7 +50,6 @@ const deviceState = (device: DeviceListItem) => (
   />
 );
 
-/** What the last probe found of an online device's system. */
 const deviceFacts = (d: DeviceListItem) => (
   <span className="dvs-sys">
     {[systemName(d), d.arch, coresText(d)].map((fact, i) =>
@@ -71,14 +69,12 @@ const sessionsText = (d: DeviceListItem) =>
 
 const SHOWN_SESSIONS = 3;
 
-/** The sessions running on an online device, each opening its session, the rest only counted. */
 const deviceSessions = (d: DeviceListItem, board: BoardSnapshot | null, onOpen: () => void) => {
   const all = d.load.active_sessions;
   if (!all.length) return null;
   return (
     <div className="dvs-ss">
       {all.slice(0, SHOWN_SESSIONS).map((s) => {
-        // The device runs sessions of every project; this window's board names their project.
         const session = board?.sessions.find((each) => each.id === s.id);
         return (
           <button
@@ -111,14 +107,11 @@ const deviceSessions = (d: DeviceListItem, board: BoardSnapshot | null, onOpen: 
   );
 };
 
-/** The title bar's device summary: how many devices are online, and each device's state and load. */
 export function DevicesSummary() {
   const { read, reload } = useDevices();
   const board = useBoard((s) => s.board);
   const [open, setOpen] = useState(false);
-  // This machine alone has nothing to compare against.
   const shown = read.state === 'ready' && read.devices.length > 1;
-  // The page bars in the title bar end where these controls begin (title-bar-end.css).
   useLayoutEffect(() => (shown ? holdRootFlag('title-devices') : undefined), [shown]);
   if (!shown) return null;
   const online = read.devices.filter((d) => d.online).length;

@@ -18,14 +18,9 @@ interface Prerequisites {
   claudeVersion: string;
   codexVersion: string;
   userns: boolean;
-  /** Required pieces the distro lacks; Claude and Codex are optional on their own. */
   missing: string[];
 }
 
-/**
- * Runs `file` with `args`, writing `input` to its stdin when given, and resolves its stdout;
- * past `timeout` ms it kills the process and rejects.
- */
 export type RunWsl = (
   file: string,
   args: string[],
@@ -44,7 +39,6 @@ export const runWsl: RunWsl = (file, args, input, timeout) =>
     child.stdin?.end(input);
   });
 
-/** The rows of `wsl.exe --list --verbose`, which prints UTF-16LE; Docker Desktop's own distros are left out. */
 export const parseDistroList = (stdout: Buffer): Distro[] =>
   stdout
     .toString('utf16le')
@@ -59,17 +53,11 @@ export const parseDistroList = (stdout: Buffer): Distro[] =>
       return [{ name, state, version: version === '1' ? 1 : 2, isDefault }];
     });
 
-/** The WSL2 distros; WSL1 cannot run bubblewrap. */
 export const listDistros = async (run: RunWsl): Promise<Distro[]> =>
   parseDistroList(await run('wsl.exe', ['--list', '--verbose'], undefined, 15_000)).filter(
     (distro) => distro.version === 2,
   );
 
-/**
- * Takes the PATH of an interactive bash, since .bashrc returns early in a non-interactive shell, before nvm and the like add to PATH;
- * the markers skip what rc files print, and stdin /dev/null ends an rc file that reads input or execs another shell.
- * With a terminal, an interactive bash stops trying to take it over and ignores SIGTERM: setsid drops the terminal, -k kills.
- */
 export const INTERACTIVE_PATH_SCRIPT = `pantheon_path="$(timeout -k 1 5 setsid bash -ic 'printf "__PANTHEON_PATH__%s__PANTHEON_PATH__" "$PATH"' </dev/null 2>/dev/null)"
 case "$pantheon_path" in
   *__PANTHEON_PATH__?*__PANTHEON_PATH__*)
@@ -77,7 +65,6 @@ case "$pantheon_path" in
     export PATH="\${pantheon_path%%__PANTHEON_PATH__*}";;
 esac`;
 
-// bash reads this script from stdin, so every command it starts gets /dev/null as stdin.
 export const PREREQUISITE_SCRIPT = `${INTERACTIVE_PATH_SCRIPT}
 printf 'home=%s\\n' "$HOME"
 for tool in git bwrap socat claude codex; do
@@ -103,7 +90,6 @@ else
 fi
 `;
 
-/** The `key=value` lines PREREQUISITE_SCRIPT prints; profile output around them is ignored. */
 export const parsePrerequisites = (stdout: string): Prerequisites => {
   const values = new Map<string, string>();
   for (const line of stdout.split(/\r?\n/)) {
@@ -128,7 +114,6 @@ export const parsePrerequisites = (stdout: string): Prerequisites => {
   return { ...result, missing };
 };
 
-/** Runs PREREQUISITE_SCRIPT in a login shell of `distro` as its default user. */
 export const checkDistro = async (distro: string, run: RunWsl): Promise<Prerequisites> =>
   parsePrerequisites(
     (
@@ -148,7 +133,6 @@ const PACKAGES: Record<string, string> = {
   libatomic: 'libatomic1',
 };
 
-/** Why the daemon cannot run in `distro` and how to fix it; undefined when nothing is missing. */
 export const wslUnavailable = (
   distro: string | undefined,
   missing: readonly string[],
@@ -156,19 +140,16 @@ export const wslUnavailable = (
   if (distro === undefined)
     return 'Pantheon runs its daemon in WSL 2. Install WSL and a Linux distribution with: wsl --install';
   const tools = missing.filter((item) => item in PACKAGES);
-  // Without bwrap, userns fails too; installing bubblewrap is the whole fix.
   const userns =
     missing.includes('userns') && !missing.includes('bwrap')
       ? `bubblewrap cannot create user namespaces in ${distro}; WSL 1 is not supported.`
       : '';
-  // The install command comes last, so it can be copied as it is.
   const install = tools.length
     ? `WSL distribution ${distro} lacks ${tools.join(', ')}. Install them in ${distro} with: sudo apt install ${tools.map((tool) => PACKAGES[tool]).join(' ')}`
     : '';
   return [userns, install].filter(Boolean).join(' ') || undefined;
 };
 
-/** The `root` of a wsl.conf's `[automount]` section with one trailing slash; WSL's default, /mnt/, without one. */
 export const parseAutomountRoot = (conf: string): string => {
   let section = '';
   let root = '/mnt/';
@@ -183,7 +164,6 @@ export const parseAutomountRoot = (conf: string): string => {
 };
 
 const automountRoots = new Map<string, string>();
-/** Where `distro` mounts the Windows drives, read once from its /etc/wsl.conf through its share. */
 export const automountRoot = (distro: string): string => {
   let root = automountRoots.get(distro.toLowerCase());
   if (root === undefined) {
@@ -197,7 +177,6 @@ export const automountRoot = (distro: string): string => {
   return root;
 };
 
-/** The Linux path of a folder in `distro`'s share or on a Windows drive; undefined for any other path. */
 export const wslPathFromWindows = (
   winPath: string,
   distro: string,
@@ -208,14 +187,12 @@ export const wslPathFromWindows = (
     return share[1]!.toLowerCase() === distro.toLowerCase()
       ? (share[2] ?? '\\').replaceAll('\\', '/')
       : undefined;
-  // Either slash separates, and a \\?\ prefix only lifts the path length limit.
   const drive = /^(?:\\\\\?\\)?([a-z]):([\\/].*)?$/i.exec(winPath);
   return drive
     ? `${root}${drive[1]!.toLowerCase()}${(drive[2] ?? '').replaceAll('\\', '/')}`
     : undefined;
 };
 
-/** The Windows path of a Linux path in `distro`: a drive path under its automount root, else its share path. */
 export const windowsPathFromWsl = (
   linuxPath: string,
   distro: string,

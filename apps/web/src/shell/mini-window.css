@@ -1,4 +1,3 @@
-/* The mini window is this one bar; all of it but its buttons drags the window. */
 .mw {
   position: fixed;
   inset: 0;

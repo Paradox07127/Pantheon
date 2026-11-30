@@ -44,6 +44,9 @@ jobs:
       - name: Check design rules
         run: node scripts/check-design.mjs
 
+      - name: Check comments
+        run: node scripts/check-comments.mjs
+
   test:
     name: Tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04

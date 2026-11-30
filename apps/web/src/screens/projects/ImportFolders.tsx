@@ -10,7 +10,6 @@ import { t } from '../../i18n';
 import { scrimFlag } from '../../lib/root-flag';
 import './welcome.css';
 
-// Labels are getters, so each is read in the language loaded by then.
 export const EXCLUDED_TEXT: Record<NonNullable<ImportCandidate['excluded']>, string> = {
   get nested_project() {
     return t({
@@ -43,12 +42,9 @@ export const EXCLUDED_TEXT: Record<NonNullable<ImportCandidate['excluded']>, str
 
 type FolderImport = ReturnType<typeof useFolderImport>;
 
-/** Which found folders are checked, and opening folders as projects one at a time. */
 export function useFolderImport(
   offered: readonly ImportCandidate[],
-  /** The first project the import opened, once every folder opened. */
   onOpened: (projectId: string) => void,
-  /** True while an import runs or its failures are shown. */
   onHold: (held: boolean) => void,
 ) {
   const [toggled, setToggled] = useState<Readonly<Record<string, boolean>>>({});
@@ -63,7 +59,6 @@ export function useFolderImport(
     onHold(true);
     const opened: { root: string; id: string }[] = [];
     const failed: typeof failures = [];
-    // One at a time, so each open sees the projects the ones before it made.
     for (const c of folders) {
       const result = await runCommand(
         'project.open',
@@ -95,7 +90,6 @@ export function useFolderImport(
   };
 }
 
-/** The cells of one found folder; `why` takes the place of its counts when it cannot be imported. */
 export function candidateCells(
   c: ImportCandidate,
   picker: FolderImport,
@@ -145,7 +139,6 @@ export function candidateCells(
   );
 }
 
-/** The folders that failed to open, each with why; nothing when none did. */
 export function importFailures(picker: FolderImport) {
   if (picker.failures.length === 0) return null;
   return (
@@ -160,7 +153,6 @@ export function importFailures(picker: FolderImport) {
   );
 }
 
-/** Opens the checked folders; counts them. */
 export function importButton(picker: FolderImport) {
   const off = picker.busy || picker.chosen.length === 0;
   return (
@@ -184,7 +176,6 @@ export function importButton(picker: FolderImport) {
 
 const noHold = () => {};
 
-/** The folders other agents worked in that are no project yet, to check and open as projects. */
 export function ImportDialog({
   open,
   candidates,

@@ -3,7 +3,6 @@ import { readQuery } from './workbench-sessions';
 
 export type { ProjectBranch };
 
-/** GET /v1/project.branches for one project folder, with the checked-out branch moved first. */
 export async function readBranches(
   project_id: string,
   root: string | undefined,

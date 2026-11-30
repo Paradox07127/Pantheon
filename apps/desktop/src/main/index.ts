@@ -164,8 +164,6 @@ import {
   wslUnavailable,
 } from './wsl.js';
 
-// Port 0 lets Chromium pick a free port and write it to DevToolsActivePort in userData; it must be set before ready.
-// A port given on the command line (the acceptance runs) is kept.
 if (!app.isPackaged && !app.commandLine.hasSwitch('remote-debugging-port'))
   app.commandLine.appendSwitch('remote-debugging-port', '0');
 
@@ -177,19 +175,15 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'pantheon-app', privileges: { standard: true, secure: true } },
 ]);
 
-// Electron would otherwise use ~/Library/Application Support/Pantheon, the daemon's data directory.
 app.setPath('userData', resolveDesktopUserDataDirectory());
-// The lock follows userData, which a dev app shares, so only a packaged app takes it.
 const primary = !app.isPackaged || app.requestSingleInstanceLock();
 if (!primary) app.quit();
-/** What links and folders opened before the main window was there ask for; run once it is. */
 let started = false;
 const startQueue: (() => void)[] = [];
 const afterStart = (act: () => void): void => {
   if (started) act();
   else startQueue.push(act);
 };
-// Registered before ready: the link or folder that launches the app arrives before it.
 app.on('open-url', (event, url) => {
   event.preventDefault();
   const link = readLink(url);
@@ -204,24 +198,19 @@ const windowFile = path.join(app.getPath('userData'), 'window.json');
 const zoomFile = path.join(app.getPath('userData'), 'zoom.json');
 const themeFile = path.join(app.getPath('userData'), 'theme.json');
 
-// Only Electron sets resourcesPath; a packaged app started from Finder lacks the login shell PATH.
 const resources = app.isPackaged && primary ? process.resourcesPath : undefined;
-/** The saved WSL distro, else the default WSL2 distro, else the first one. */
 const wslDistro = async (): Promise<string | undefined> => {
   const { wslDistro: saved } = readSettings(settingsFile);
   if (typeof saved === 'string' && saved) return saved;
   const distros = await listDistros(runWsl).catch(() => []);
   return (distros.find((distro) => distro.isDefault) ?? distros[0])?.name;
 };
-// A Windows app runs the daemon in WSL; with no distro, the daemon reports itself unavailable.
 const windowsResources = process.platform === 'win32' ? resources : undefined;
 let distro = windowsResources ? await wslDistro() : undefined;
-/** Why the daemon cannot run in the distro found, and how the bridge runs it there. */
 const wslSetup = async (
   folder: string,
   found: string | undefined,
 ): Promise<Pick<BridgeOptions, 'unavailable' | 'wsl'>> => ({
-  // A check that cannot run gives no reason; starting the daemon then reports what went wrong.
   unavailable: wslUnavailable(
     found,
     found === undefined
@@ -237,7 +226,6 @@ const wslSetup = async (
       : {
           distro: found,
           runtimeArchive: path.join(folder, 'linux-runtime.tar.gz'),
-          // The archive's time, so a new build of the same version unpacks again.
           runtimeVersion: `${app.getVersion()}+${Math.trunc((await stat(path.join(folder, 'linux-runtime.tar.gz'))).mtimeMs)}`,
           desktopDataDir: app.getPath('userData'),
         },
@@ -259,7 +247,6 @@ const bridge = new DaemonBridge({
       : undefined,
   ...wsl,
   ...(app.isPackaged && { version: app.getVersion() }),
-  // A distro installed or repaired after the start is found on the next connection.
   recheck: windowsResources
     ? async () => {
         distro = await wslDistro();
@@ -268,7 +255,6 @@ const bridge = new DaemonBridge({
       }
     : undefined,
 });
-/** Whose editors, terminals and paths to use; a Windows app with no distro keeps the macOS ones. */
 let desktop: 'darwin' | 'linux' | 'win32' =
   process.platform === 'linux' ? 'linux' : distro !== undefined ? 'win32' : 'darwin';
 const whereFound = whereLookup((file, args) =>
@@ -281,30 +267,24 @@ const editorScan = (roots: string[]): Editor[] =>
   desktop === 'darwin' ? scanEditors(roots) : commandEditors(desktop, lookup);
 const terminalScan = (roots: string[]): Terminal[] =>
   desktop === 'darwin' ? scanTerminals(roots) : commandTerminals(desktop, lookup);
-/** The daemon's Linux path as one this process can open: through the distro's share on Windows. */
 const local = (linuxPath: string): string =>
   distro === undefined ? linuxPath : windowsPathFromWsl(linuxPath, distro);
 const stopWatchingBuilds = bridge.watchBuilds();
 app.on('will-quit', stopWatchingBuilds);
-/** Every open window and what it shows; there is at most one main window. */
 const windows = new Map<BrowserWindow, WindowContext>();
 const visuals = new VisualPages(path.join(import.meta.dirname, '../visual'));
 const appPages = new AppPages();
 const crashes = new WeakMap<BrowserWindow, RendererCrash>();
-/** The crash of each window reloaded to draw only the crash page, until its page reads it. */
 const crashPages = new WeakMap<BrowserWindow, RendererCrash>();
 const mainWindow = (): BrowserWindow | undefined =>
   [...windows].find(([, context]) => context.kind === 'main')?.[0];
-/** The focused Pantheon window other than the tray popover and the mini window. */
 const focusedWindow = (): BrowserWindow | undefined => {
   const focused = BrowserWindow.getFocusedWindow();
   const kind = focused && windows.get(focused)?.kind;
   return kind && kind !== 'popover' && kind !== 'mini' ? focused! : undefined;
 };
 let quitting = false;
-/** Quits when the page leaves a quit request unanswered, as a page drawing its crash screen does. */
 let quitFallback: ReturnType<typeof setTimeout> | undefined;
-/** The open quit confirmation, which answers every quit request made while it shows. */
 let quitQuestion: Promise<void> | undefined;
 app.on('before-quit', (event) => {
   const main = mainWindow();
@@ -329,7 +309,6 @@ app.on('before-quit', (event) => {
 let prefs = readShellPrefs(settingsFile);
 let backgroundNoticeShown = readSettings(settingsFile).background_notice_shown === true;
 let runningCount = 0;
-/** Live subscriptions of each page by the page's own ids; frames of removed ids are dropped. */
 const subscriptions = new Map<WebContents, Map<number, () => void>>();
 const endSubscriptions = (contents: WebContents): void => {
   const own = subscriptions.get(contents);
@@ -340,9 +319,7 @@ const endSubscriptions = (contents: WebContents): void => {
   for (const end of ends) end();
 };
 const voice = new VoiceRecognizer();
-/** The page whose recognition is starting, running or can be retried. */
 let voicePage: WebContents | undefined;
-/** Counts starts and cancels, so a start that waited for the microphone prompt knows it was overtaken. */
 let voiceRun = 0;
 const cancelVoice = (): void => {
   voiceRun++;
@@ -350,7 +327,6 @@ const cancelVoice = (): void => {
   voice.cancel();
 };
 
-/** Sends to the window's page; a page still loading has no listener yet, so it waits for the load. */
 const sendLoaded = (target: BrowserWindow, channel: string, value: unknown): void => {
   const contents = target.webContents;
   if (contents.isLoading()) contents.once('did-finish-load', () => contents.send(channel, value));
@@ -358,7 +334,6 @@ const sendLoaded = (target: BrowserWindow, channel: string, value: unknown): voi
 };
 
 const { senderWindow, trusted, forbidden, handleFrom, handle } = createIpc(windows);
-/** application is an app name or the full path of a .app bundle. */
 const launcher =
   (application: string) =>
   (directory: string): Promise<BridgeResult<null>> =>
@@ -374,7 +349,6 @@ const execute = ({ command, args }: { command: string; args: string[] }) =>
       ),
     ),
   );
-/** Starts an editor or terminal that outlives Pantheon; a launch that throws fails the call. */
 const detach = (launchOf: () => Launch) =>
   new Promise<BridgeResult<null>>((resolve) => {
     let launch: Launch;
@@ -388,7 +362,6 @@ const detach = (launchOf: () => Launch) =>
     const child = spawn(command, args, {
       detached: true,
       stdio: 'ignore',
-      // Hides only the console of the cmd.exe wrapper; a hidden start would also hide wt.exe's window.
       windowsHide: path.win32.basename(command).toLowerCase() === 'cmd.exe',
       windowsVerbatimArguments: verbatim,
     });
@@ -400,7 +373,6 @@ const detach = (launchOf: () => Launch) =>
       resolve({ ok: true, value: null });
     });
   });
-/** The renderer's file, resolved inside the folders of the daemon's projects and workspaces. */
 const fileOf = async (ref: FileRef): Promise<BridgeResult<string>> => {
   const roots = await bridge.roots();
   if (!roots.ok) return roots;
@@ -438,7 +410,6 @@ handleFrom('pantheon:lastCrash', async (from) => {
   crashes.delete(from);
   return { ok: true, value: crash };
 });
-// The preload asks once as the page loads, so a later reload draws the whole app again.
 ipcMain.on('pantheon:crashPage', (event) => {
   const from = senderWindow(event);
   event.returnValue = (from && crashPages.get(from)) ?? null;
@@ -487,7 +458,6 @@ handle('pantheon:browseDirectory', async (input: unknown) => {
   if (typeof input !== 'string')
     return { ok: false, error: { code: 'invalid_input', message: 'Expected a path' } };
   const shown = distro;
-  // With a distro, paths are the distro's Linux paths, read through its share.
   const posix = shown === undefined ? path : path.posix;
   let home = os.homedir();
   if (shown !== undefined && /^~(\/|$)/.test(input))
@@ -571,20 +541,17 @@ handleFrom('pantheon:chooseFiles', async (from, project_id: string) => {
     };
   return { ok: true, value: attached };
 });
-/** The capturer's window sources without Pantheon's own windows. */
 const otherWindows = async (thumbnailSize: Size) => {
   const own = new Set(BrowserWindow.getAllWindows().map((window) => window.getMediaSourceId()));
   const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize });
   return sources.filter((source) => !own.has(source.id));
 };
-/** The windows the picker last listed; only these can be captured. */
 let listedWindows = new Set<string>();
 handle('pantheon:listWindowSnapshots', async () => {
   const shown = (await otherWindows({ width: 320, height: 200 })).filter(
     (source) => !source.thumbnail.isEmpty(),
   );
   listedWindows = new Set(shown.map((source) => source.id));
-  // Without screen recording access macOS hands over no window of another app, or only empty ones.
   if (
     shown.length === 0 &&
     process.platform === 'darwin' &&
@@ -604,7 +571,6 @@ handle('pantheon:listWindowSnapshots', async () => {
   };
 });
 handle('pantheon:snapshotWindow', async (project_id: string, id: string) => {
-  // A thumbnail shrinks to fit its size, so the largest display's pixels keep a window at full size.
   const displays = screen.getAllDisplays();
   const full = {
     width: Math.max(...displays.map((d) => Math.round(d.size.width * d.scaleFactor))),
@@ -643,7 +609,6 @@ handle('pantheon:openInTerminal', (id: string) =>
           const terminal = selectedTerminal(terminalScan([]), settingsFile);
           const shown = desktop === 'linux' ? 'linux' : 'win32';
           const launch = () => terminalCommand(shown, terminal, directory, distro);
-          // Only Linux lacks a terminal, and only Windows throws.
           return shown === 'linux' && launch() === null
             ? Promise.resolve({ ok: false, error: terminalUnavailable })
             : detach(() => launch()!);
@@ -772,7 +737,6 @@ handleFrom('pantheon:chooseBrowser', async (_from, id: unknown) => {
   saveChoice(settingsFile, 'browser', id ?? undefined);
   return { ok: true, value: null };
 });
-/** Opens the link in the browser chosen in Pantheon on macOS, else in the system's. */
 const openWebLink = (link: string): Promise<BridgeResult<null>> => {
   if (process.platform === 'darwin') {
     const saved = readSettings(settingsFile).browser;
@@ -830,10 +794,6 @@ handleFrom('pantheon:fileMenu', async (from, ref: FileRef) => {
   ]).popup({ window: from });
   return { ok: true, value: null };
 });
-/**
- * Whether the page may reveal `target`: the daemon's data folder, a project root, a workspace or the
- * root it came from, or the managed worktree folder.
- */
 const revealable = async (target: string): Promise<boolean> => {
   const daemon = await bridge.daemon();
   if (daemon.ok && daemon.value.data_dir === target) return true;
@@ -845,7 +805,6 @@ const revealable = async (target: string): Promise<boolean> => {
     workspaces.some((w) => w.path === target || w.source === target)
   )
     return true;
-  // Every project reports the same managed worktree folder.
   const first = projects[0];
   if (first === undefined) return false;
   const stale = await bridge.query('workspace.stale', { project_id: first.id });
@@ -866,7 +825,6 @@ let tray: Tray | undefined;
 let popover: BrowserWindow | undefined;
 let mini: BrowserWindow | undefined;
 let badgeCount = 0;
-/** Brings forward the window showing the target's session, else the main window with the target. */
 const showTarget = (target: NotificationTarget | undefined): void => {
   const open =
     target &&
@@ -874,7 +832,6 @@ const showTarget = (target: NotificationTarget | undefined): void => {
       ([, context]) => context.kind === 'session' && context.session_id === target.session_id,
     )?.[0];
   if (open) {
-    // A window still waiting for its first content shows itself then.
     if (!firstContent.has(open)) {
       open.show();
       open.focus();
@@ -884,7 +841,6 @@ const showTarget = (target: NotificationTarget | undefined): void => {
   const main = reveal();
   if (target) sendLoaded(main, 'pantheon:notification-click', target);
 };
-// A collected notification loses its click handler, so each one is kept until clicked or closed.
 const notifications = new Set<Notification>();
 handle('pantheon:notify', async (input: unknown) => {
   const { title, body, target, silent } = (input ?? {}) as Record<string, unknown>;
@@ -918,9 +874,7 @@ handle('pantheon:notify', async (input: unknown) => {
   notification.show();
   return { ok: true, value: null };
 });
-/** The sessions the main window's page last reported as waiting for the user. */
 let waitingSessions: WaitingSession[] = [];
-/** The macOS Dock menu: the waiting sessions, then New Session and Open Project. */
 const applyDockMenu = (): void => {
   if (!app.dock) return;
   const text = menuText();
@@ -951,7 +905,6 @@ handleFrom('pantheon:badge', async (from, count: number, waiting: unknown = []) 
         message: 'waiting must list at most 5 sessions, each with project_id, session_id and title',
       },
     };
-  // Every window's page reports the same project-wide count; only the main window's is kept.
   if (windows.get(from)!.kind !== 'main') return { ok: true, value: null };
   if (count > badgeCount && focusedWindow() === undefined) {
     if (process.platform === 'darwin') app.dock?.bounce('informational');
@@ -979,7 +932,6 @@ handleFrom('pantheon:badge', async (from, count: number, waiting: unknown = []) 
   tray?.setToolTip(countLabel(count));
   return { ok: true, value: null };
 });
-// Read on use: the electron stand-in of the window tests has no powerSaveBlocker.
 const keepAwake = sleepGuard({
   start: (type) => powerSaveBlocker.start(type),
   stop: (id) => powerSaveBlocker.stop(id),
@@ -1018,16 +970,13 @@ handleFrom('pantheon:zoomFactor', async (from, factor?: unknown) => {
 });
 let themeSource = readThemeSource(themeFile);
 nativeTheme.themeSource = themeSource;
-/** The colours the page last reported; until then the fixed ones of each scheme stand in. */
 let pageColours: WindowColours | undefined;
 const windowBackground = (): string => {
   const dark = themeSource === 'system' ? nativeTheme.shouldUseDarkColors : themeSource === 'dark';
-  // Reported colours of the other scheme are stale once the system flips.
   return pageColours?.dark === dark
     ? pageColours.background
     : WINDOW_BACKGROUND[dark ? 'dark' : 'light'];
 };
-// The page follows the flip and reports its colours; the window shows the new scheme until it does.
 nativeTheme.on('updated', () => {
   if (themeSource !== 'system') return;
   for (const window of windows.keys()) window.setBackgroundColor(windowBackground());
@@ -1037,10 +986,8 @@ ipcMain.on('pantheon:setThemeSource', (event, source: unknown) => {
   themeSource = source as ThemeSource;
   nativeTheme.themeSource = themeSource;
   writeThemeSource(themeFile, themeSource);
-  // A reload of an open window paints this before the page does.
   for (const window of windows.keys()) window.setBackgroundColor(windowBackground());
 });
-/** What a hidden window does once its page has drawn its first content; absent once it has. */
 const firstContent = new Map<BrowserWindow, () => void>();
 const contentDrawn = (window: BrowserWindow): void => {
   const then = firstContent.get(window);
@@ -1051,7 +998,6 @@ ipcMain.on('pantheon:ready', (event) => {
   const from = senderWindow(event);
   if (from) contentDrawn(from);
 });
-// The page picks its theme; until it reports one, the system's stands in.
 let titleBar = titleBarOverlay(nativeTheme.shouldUseDarkColors);
 handle('pantheon:setTitleBarTheme', async (colours: unknown) => {
   const read = readWindowColours(colours);
@@ -1097,7 +1043,6 @@ ipcMain.on(
 ipcMain.on('pantheon:unsubscribe', (event, id: number) => {
   if (trusted(event)) subscriptions.get(event.sender)?.get(id)?.();
 });
-// Terminal streams share the page's subscription ids, so a reload ends them too.
 ipcMain.on('pantheon:terminalSubscribe', (event, id: number, terminal_id: unknown) => {
   if (!trusted(event) || typeof terminal_id !== 'string') return;
   const sender = event.sender;
@@ -1117,7 +1062,6 @@ ipcMain.on('pantheon:terminalUnsubscribe', (event, id: number) => {
   own?.delete(id);
 });
 
-/** Opens a window for context; only the main window keeps its bounds and hides on close. */
 function createWindow(context: WindowContext): BrowserWindow {
   const main = context.kind === 'main';
   const session = context.kind === 'session';
@@ -1145,7 +1089,6 @@ function createWindow(context: WindowContext): BrowserWindow {
     ...(isPopover || isMini
       ? { frame: false, resizable: false, skipTaskbar: true, alwaysOnTop: true }
       : windowChrome(process.platform, titleBar)),
-    // Kept out of Mission Control and the dock's and Window menu's window lists.
     ...(isMini
       ? {
           hiddenInMissionControl: true,
@@ -1155,10 +1098,8 @@ function createWindow(context: WindowContext): BrowserWindow {
           fullscreenable: false,
         }
       : {}),
-    // Only the main window shows before its page has drawn; the page background stands in until then.
     show: main,
     backgroundColor: windowBackground(),
-    // macOS shows the app icon only in the Dock.
     ...(process.platform === 'darwin' ? {} : { icon: iconImage('window', prefs.app_icon) }),
     webPreferences: {
       preload: path.join(import.meta.dirname, '../preload/index.cjs'),
@@ -1173,7 +1114,6 @@ function createWindow(context: WindowContext): BrowserWindow {
     window.setAlwaysOnTop(true, 'floating');
     window.setVisibleOnAllWorkspaces(true);
   }
-  // A shutdown another app cancels raises query-session-end but not session-end.
   window.on('session-end', () => {
     quitting = true;
   });
@@ -1187,7 +1127,6 @@ function createWindow(context: WindowContext): BrowserWindow {
   const contents = window.webContents;
   let lastRecovery: Parameters<typeof crashRecovery>[0];
   contents.on('render-process-gone', (_event, { reason, exitCode }) => {
-    // A reload during a quit keeps the window open, which cancels the quit.
     if (reason === 'clean-exit' || quitting) return;
     const now = Date.now();
     const recovery = crashRecovery(lastRecovery, now);
@@ -1209,7 +1148,6 @@ function createWindow(context: WindowContext): BrowserWindow {
   contents.on('will-navigate', (event) => {
     if (page(event.url) !== page(pageUrl)) event.preventDefault();
   });
-  // Visual frames stay on local pages; a navigation must not reach the network.
   contents.on('will-frame-navigate', (event) => {
     const parent = event.frame?.parent?.url;
     if (
@@ -1221,15 +1159,12 @@ function createWindow(context: WindowContext): BrowserWindow {
     )
       event.preventDefault();
   });
-  // Subscription ids restart with each page, so a reload ends the old page's subscriptions.
   contents.on('did-start-navigation', (event) => {
     if (!event.isMainFrame || event.isSameDocument) return;
     endSubscriptions(contents);
     if (voicePage === contents) cancelVoice();
-    // The new page knows nothing of the old page's browser view.
     closeBrowser(window);
   });
-  // A page that cancels its contextmenu event, as its own menus do, raises no context-menu here.
   contents.on('context-menu', (_event, params) => {
     const text = menuText();
     const { editFlags, dictionarySuggestions } = params;
@@ -1258,7 +1193,6 @@ function createWindow(context: WindowContext): BrowserWindow {
   });
   if (main && saved.maximized) window.maximize();
   if (!main) {
-    // maximize() would show the window before its page has drawn, so it waits for the show.
     firstContent.set(
       window,
       isPopover
@@ -1270,9 +1204,6 @@ function createWindow(context: WindowContext): BrowserWindow {
               window.show();
             },
     );
-    // A window that opens later than 250 ms after the request reads as a missed click, so past that it
-    // shows in the page background and the page fills it. A popover asked for before its page has
-    // drawn waits up to 5 s; a page that failed never reports.
     setTimeout(() => contentDrawn(window), isPopover ? 5_000 : 250);
   }
   if (main) {
@@ -1291,10 +1222,8 @@ function createWindow(context: WindowContext): BrowserWindow {
     if (process.platform !== 'darwin') window.on('focus', () => window.flashFrame(false));
     window.on('close', (event) => {
       save.flush();
-      // The hidden page keeps sending notifications and setting the badge.
       if (quitting || !prefs.keep_running_on_close) return;
       event.preventDefault();
-      // The hidden page keeps its composer, which an empty final takes out of voice input.
       if (voicePage === contents) {
         cancelVoice();
         contents.send('pantheon:voice', { type: 'final', text: '' } satisfies VoiceEvent);
@@ -1317,7 +1246,6 @@ function createWindow(context: WindowContext): BrowserWindow {
       }
       if (!window.isFullScreen()) window.hide();
       else {
-        // Hiding a full-screen window leaves a black screen behind.
         window.once('leave-full-screen', () => window.hide());
         window.setFullScreen(false);
       }
@@ -1348,15 +1276,12 @@ function createWindow(context: WindowContext): BrowserWindow {
     if (isPopover) popover = undefined;
     if (isMini && mini === window) {
       mini = undefined;
-      // Closed some other way than its switch, as by Close Window, it stays off.
       if (!quitting && prefs.mini_window) setMiniWindow(false);
     }
     endSubscriptions(contents);
     if (voicePage === contents) cancelVoice();
-    // Only a main window that does not keep running closes outside a quit.
     if (main && !quitting) app.quit();
   });
-  // A secondary window's page reads what it shows from its query.
   const query: Record<string, string> = {};
   if (!main) {
     query.kind = context.kind;
@@ -1373,7 +1298,6 @@ function createWindow(context: WindowContext): BrowserWindow {
   return window;
 }
 
-/** Focuses the window already showing the session or project, else opens one. */
 const openWindow = (request: WindowRequest): BrowserWindow => {
   const open = [...windows].find(([, context]) =>
     request.kind === 'session'
@@ -1381,14 +1305,12 @@ const openWindow = (request: WindowRequest): BrowserWindow => {
       : context.kind === 'project' && context.project_id === request.project_id,
   )?.[0];
   if (!open) return createWindow({ ...request });
-  // A window still waiting for its first content shows itself then.
   if (firstContent.has(open)) return open;
   open.show();
   open.focus();
   return open;
 };
 
-/** Shows and focuses the main window, opening one when there is none. */
 const reveal = (): BrowserWindow => {
   const main = mainWindow() ?? createWindow({ kind: 'main' });
   main.show();
@@ -1396,10 +1318,8 @@ const reveal = (): BrowserWindow => {
   return main;
 };
 
-/** Shows the main window and hands it action, for the Dock menu and the jump list. */
 const revealWith = (action: MenuAction): void => sendLoaded(reveal(), 'pantheon:menu', action);
 
-/** Shows what a link names: a session as a notification click does, a project in the main window, or a new session. */
 const followLink = (link: PantheonLink): void => {
   if (link.kind === 'session')
     showTarget({ project_id: link.project_id, session_id: link.session_id });
@@ -1408,7 +1328,6 @@ const followLink = (link: PantheonLink): void => {
   else revealWith('new-session');
 };
 
-/** Acts on the link, else the jump list flag, a launch's arguments carry; false when they carry neither. */
 const followLaunch = (argv: readonly string[]): boolean => {
   const link = argv.map(readLink).find((read) => read !== null);
   if (link) {
@@ -1420,7 +1339,6 @@ const followLaunch = (argv: readonly string[]): boolean => {
   return action !== null;
 };
 
-/** Opens the project whose root the folder is, else starts Open Project. */
 const openFolder = async (folder: string): Promise<void> => {
   const board = await bridge.query('board');
   const projects = board.ok
@@ -1436,7 +1354,6 @@ const openFolder = async (folder: string): Promise<void> => {
 const sendMenuAction = (action: MenuAction): void => {
   const focused = focusedWindow();
   const context = focused && windows.get(focused);
-  // A session window has no settings, sidebar or projects screen of its own.
   const mainOnly = action === 'new-session' || action === 'open-project' || action === 'settings';
   if (action === 'about' || (context?.kind === 'session' && mainOnly)) {
     const main = reveal();
@@ -1450,18 +1367,15 @@ const sendMenuAction = (action: MenuAction): void => {
   sendLoaded(target, 'pantheon:menu', action);
 };
 
-/** Opens the current project in a project window; a project window's New Window goes back to the main window. */
 const newWindow = (): void => {
   const focused = focusedWindow();
   const context = focused && windows.get(focused);
   if (context?.kind === 'project') reveal();
   else if (context?.kind === 'session')
     openWindow({ kind: 'project', project_id: context.project_id! });
-  // Only the main window's page knows which project it shows.
   else sendLoaded(reveal(), 'pantheon:new-window', null);
 };
 
-/** Moves the focused page one zoom factor and gives it to every window, as the appearance settings do. */
 const zoomFromMenu = (step: ZoomStep): void => {
   const from = focusedWindow() ?? mainWindow();
   if (!from) return;
@@ -1514,7 +1428,6 @@ handleFrom('pantheon:askQuit', async (from, question: unknown) => {
       ok: false,
       error: { code: 'invalid_input', message: 'message, detail, quit and cancel must be strings' },
     };
-  // The main window may be hidden while the app keeps running; macOS attaches the box to it as a sheet.
   quitQuestion ??= dialog
     .showMessageBox(reveal(), {
       type: 'warning',
@@ -1538,7 +1451,6 @@ handleFrom('pantheon:setPopoverHeight', async (from, px: unknown) => {
   if (windows.get(from)!.kind !== 'popover') return forbidden;
   if (typeof px !== 'number' || !Number.isFinite(px))
     return { ok: false, error: { code: 'invalid_input', message: 'px must be a finite number' } };
-  // The page measures in CSS pixels, which its zoom scales.
   from.setSize(
     320,
     Math.round(Math.min(480, Math.max(120, px)) * from.webContents.getZoomFactor()),
@@ -1583,7 +1495,6 @@ const trayMenu = () =>
       mini: miniItem(),
     }),
   );
-/** Puts the popover under the tray icon, else above it, inside the work area of the icon's display. */
 const placePopover = (shown: BrowserWindow, icon: Rectangle): void => {
   const area = screen.getDisplayNearestPoint({
     x: Math.round(icon.x + icon.width / 2),
@@ -1598,7 +1509,6 @@ const placePopover = (shown: BrowserWindow, icon: Rectangle): void => {
     Math.min(Math.max(top, area.y), area.y + area.height - height),
   );
 };
-/** Creates the tray icon while the setting is on and destroys it once off. */
 const applyTray = (): void => {
   if (!prefs.show_tray_icon) {
     popover?.destroy();
@@ -1607,7 +1517,6 @@ const applyTray = (): void => {
     return;
   }
   if (tray) return;
-  // Built hidden now so its page has drawn, at its measured height, by the first click.
   popover ??= createWindow({ kind: 'popover' });
   const created = new Tray(trayImage());
   created.setTitle(trayTitle(badgeCount));
@@ -1620,7 +1529,6 @@ const applyTray = (): void => {
     const shown = (popover ??= createWindow({ kind: 'popover' }));
     placePopover(shown, created.getBounds());
     const show = (): void => {
-      // A menu bar click leaves another app active; the popover blurs, and so hides, only once ours is.
       if (process.platform === 'darwin') app.focus({ steal: true });
       shown.show();
       shown.focus();
@@ -1628,29 +1536,23 @@ const applyTray = (): void => {
     if (firstContent.has(shown)) firstContent.set(shown, show);
     else show();
   });
-  // A Linux tray opens only a menu set on it; elsewhere a set menu would also open on a left click.
   if (process.platform === 'linux') created.setContextMenu(trayMenu());
   else created.on('right-click', () => created.popUpContextMenu(trayMenu()));
   tray = created;
 };
-/** The PNG of one icon, copied beside the main bundle at build time. */
 function iconImage(kind: 'dock' | 'window' | 'tray', name: string, scaleFactor = 1) {
   const buffer = readFileSync(path.join(import.meta.dirname, 'app-icons', kind, `${name}.png`));
   return nativeImage.createFromBuffer(buffer, { scaleFactor });
 }
-/** The chosen menu bar icon, drawn for its point size at scale 2. */
 function trayImage() {
   const image = iconImage('tray', prefs.tray_icon, 2);
-  // A template image takes the menu bar's own colour on macOS.
   image.setTemplateImage(true);
   return image;
 }
-/** Shows the chosen app icon in the Dock on macOS and on each window elsewhere. */
 function applyAppIcon(): void {
   if (process.platform === 'darwin') app.dock?.setIcon(iconImage('dock', prefs.app_icon));
   else for (const window of windows.keys()) window.setIcon(iconImage('window', prefs.app_icon));
 }
-/** The native About panel's name, version and copyright, and the chosen app icon, which only Windows and Linux draw from iconPath. */
 function applyAboutPanel(): void {
   app.setAboutPanelOptions({
     applicationName: app.name,
@@ -1659,7 +1561,6 @@ function applyAboutPanel(): void {
     iconPath: path.join(import.meta.dirname, 'app-icons', 'dock', `${prefs.app_icon}.png`),
   });
 }
-/** Saves the switch, opens or closes the one mini window and checks its menu items. */
 function setMiniWindow(shown: boolean): void {
   const next = { ...prefs, mini_window: shown };
   saveShellPrefs(settingsFile, next);
@@ -1717,7 +1618,6 @@ handle('pantheon:addRecentProject', async (root: unknown) => {
       ok: false,
       error: { code: 'path_refused', message: `${root} is not a project root` },
     };
-  // Only macOS and Windows keep recent items.
   if (process.platform !== 'linux') app.addRecentDocument(local(root));
   return { ok: true, value: null };
 });
@@ -1745,7 +1645,6 @@ const sendSystemAccent = (accent: string | null): void => {
 const builtInVoice = resources
   ? path.join(resources, 'voice/pantheon-voice')
   : path.join(import.meta.dirname, '../../stage/voice/pantheon-voice');
-/** The engine set, else the built-in one where the system has its speech model; undefined with neither. */
 const voiceEngine = (): string | undefined =>
   prefs.voice_engine ??
   (process.platform === 'darwin' &&
@@ -1773,7 +1672,6 @@ ipcMain.on('pantheon:voiceStart', async (event, locale: unknown) => {
     send({ type: 'error', code: 'unavailable', message: 'Voice input is off or has no engine' });
     return;
   }
-  // Owned from here, so a cancel, navigation or close during the prompt ends the start.
   voicePage = contents;
   const run = voiceRun;
   if (engine === builtInVoice) {
@@ -1795,7 +1693,6 @@ ipcMain.on('pantheon:voiceStart', async (event, locale: unknown) => {
   }
   voice.start(engine, engineLocale, send);
 });
-/** Runs act when the sending page owns the recognition. */
 const onVoice = (channel: string, act: () => void): void => {
   ipcMain.on(channel, (event) => {
     if (voicePage !== undefined && senderWindow(event)?.webContents === voicePage) act();
@@ -1836,17 +1733,14 @@ handleFrom('pantheon:chooseVoiceEngine', async (from) => {
   return { ok: true, value: prefs.voice_engine };
 });
 
-/** The saved language choice and the language it shows. */
 const localeState = () => {
   const choice = readLocale(settingsFile);
   return { choice, resolved: resolveLocale(choice, app.getPreferredSystemLanguages()) };
 };
-// The preload reads the language once, before the page runs.
 ipcMain.on('pantheon:locale', (event) => {
   event.returnValue = localeState();
 });
 
-/** Writes the `pantheon` launcher and says where it went, or why the user must act. */
 const installCliFromMenu = async (): Promise<void> => {
   const text = menuText();
   const PATH = await shellPath(path.join(app.getPath('userData'), 'shell-env.json'));
@@ -1867,9 +1761,7 @@ const installCliFromMenu = async (): Promise<void> => {
         },
   );
 };
-// The renderer sends the keys the user gave the menu's items each time it loads.
 let menuAccelerators: Partial<Record<MenuAction, string>> = {};
-/** Builds the application menu in the saved language. */
 const applyMenu = (): void => {
   setMenuLocale(localeState().resolved);
   Menu.setApplicationMenu(
@@ -1915,7 +1807,6 @@ handleFrom('pantheon:popupAppMenu', async (from, x: unknown, y: unknown) => {
       ok: false,
       error: { code: 'invalid_input', message: 'x and y must be finite numbers' },
     };
-  // The page measures in CSS pixels, which its zoom scales.
   const zoom = from.webContents.getZoomFactor();
   Menu.getApplicationMenu()?.popup({
     window: from,
@@ -1938,7 +1829,6 @@ handleFrom('pantheon:popupMenu', async (from, items: unknown) => {
     const menu = Menu.buildFromTemplate(
       popupTemplate(read, (id) => resolve({ ok: true, value: id })),
     );
-    // The click of the item picked may come after the menu closes.
     menu.once('menu-will-close', () => setTimeout(() => resolve({ ok: true, value: null })));
     menu.popup({ window: from });
   });
@@ -1957,14 +1847,11 @@ handle('pantheon:setLocale', async (choice: LocaleChoice) => {
 
 void app.whenReady().then(() => {
   if (!primary) return;
-  // A signal (kill, pnpm relaunch, a test run) has no one to answer the quit confirmation.
-  // Registered after ready: Electron's own handler, installed during startup, would replace an earlier one.
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const)
     process.on(signal, () => {
       quitting = true;
       app.quit();
     });
-  // The windows and their frames share the default session; the page itself only writes the clipboard.
   session.defaultSession.setPermissionRequestHandler((_contents, permission, answer) =>
     answer(permission === 'clipboard-sanitized-write'),
   );
@@ -1976,25 +1863,19 @@ void app.whenReady().then(() => {
   powerMonitor.on('shutdown', () => {
     quitting = true;
   });
-  // A dev build would register the bare Electron binary as the handler.
   if (app.isPackaged) app.setAsDefaultProtocolClient('pantheon');
   applyMenu();
-  // Linux shows no About panel until its values are set.
   applyAboutPanel();
-  // Windows shows a dev build's notifications only with an app id; this one is the installer's appId.
   if (process.platform === 'win32') app.setAppUserModelId('dev.pantheon.desktop');
   createWindow({ kind: 'main' });
-  // A packaged app on the default icon keeps its bundle's own, which macOS draws in the system style.
   if (prefs.app_icon !== 'pantheon-travertine' || !app.isPackaged) applyAppIcon();
   applyTray();
   if (prefs.mini_window) mini = createWindow({ kind: 'mini' });
   void bridge.daemon();
-  // IPC handlers are registered once above, so a new window reuses them.
   app.on('activate', reveal);
   app.on('second-instance', (_event, argv) => {
     if (!followLaunch(argv)) reveal();
   });
-  // macOS raises no event when the accent changes.
   if (process.platform === 'darwin')
     app.on('browser-window-focus', () => sendSystemAccent(systemAccent()));
   else

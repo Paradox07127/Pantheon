@@ -1,0 +1,348 @@
+# 0003 packages/domain: decisions moved out of comments
+
+Status: accepted, 2026-11-30
+
+These decisions were comments in `packages/domain` until ADR 0001 removed comments from production code. Each section is a source file under `packages/domain/`; each entry starts with the symbol it constrains.
+
+## `src/change-story.ts`
+
+- `StorySurface`: A change-story card's surface decides its diagram type: a card with surface ui gets a ui sketch, while cards on every other surface (api, cli, data, internal) get a structure diagram (flow, decision or type); the rule is given to the interpreter in its brief, not enforced by the checker.
+- `StorySide`: A diagram element's side names the commit it exists in: before means the story's from_sha, after means to_sha, and both means it must exist at both commits.
+- `StoryAnchor`: A StoryAnchor's quote must occur verbatim in its file at every commit its element's side names; an element whose anchor is missing or not found there is marked inferred instead of verified.
+- `TypeDiagram.fields`: In a type diagram a field whose type changed is listed twice under the same name, once with side before and once with side after; each field's quote is checked against the diagram's own file, not a per-field file.
+- `StoryCardInput`: Hunk ids cited by story cards, noise and evidence are the labels H1 to Hn that were assigned to the landing diff given to the interpreter, so they are only meaningful against that exact diff.
+- `StoryCardInput.acceptance`: StoryCardInput.acceptance holds 0-based indexes into the story context's acceptance list; an empty list marks the card out_of_scope, but only when the context's acceptance list itself is non-empty.
+- `StoryCardInput.tests`: StoryCardInput.tests holds the ids of the card's hunks that change test files, not test names or file paths; gate evidence is found by matching those hunks' files in gate output.
+- `StorySubmission.overall`: In a story submission, overall.before and overall.after are parallel arrays: entry i of each describes the same thing before and after the change, so they must have equal length.
+- `StoryCard.evidence`: A story card's evidence lists recorded, non-skipped gates whose output names one of the card's test files (full path or basename); a gate counts as passed only when it exited 0 without timing out, so the status reflects the whole command, not the individual test.
+- `StoryCard.diagram`: StoryCard.diagram is absent when the card submitted no diagram or when more than half of its elements are inferred (their anchors could not be verified); its inferred list and hunks map are keyed by node or region id, or by row or field index written as a decimal string.
+- `StoryCard.shared_with`: StoryCard.shared_with lists 0-based indexes of other cards that cite a hunk this card also cites; a non-empty list means the card cannot be reverted on its own, and the revert command refuses it.
+- `StoryContext`: StoryContext is a snapshot of the goal, acceptance and recorded gate evidence frozen when the story is created and handed to the interpreter; it never comes from model claims, and a story is reported outdated when a fresh snapshot no longer hashes the same.
+- `ChangeStory.workbench_session_id`: A ChangeStory has two session ids: workbench_session_id is the session whose commits are being explained, while session_id is the separate session that runs the interpreter; a story without workbench_session_id is always treated as outdated.
+- `ChangeStory.outdated`: ChangeStory.outdated is not stored; it is computed at read time and is true when the session's commit range, the contract, or the recorded gate evidence no longer match what the story was built from.
+
+## `src/index.ts`
+
+- `Role`: Principal rows stored by older versions may hold the role 'worker', which is no longer in the Role union; such a principal is treated as a plain session with no special role.
+- `PersonalKey`: A PersonalKey is a credential the user issues to their personal agent. Pantheon stores only the token's digest; the plaintext token exists only in the key file handed to the agent and is never persisted in the store.
+- `PersonalKey.digest`: PersonalKey.digest is the SHA-256 of the token, encoded as lowercase hex.
+- `VisualContent timeline items`: In a timeline visual, an item that has `end` is a span and is drawn as a bar; an item without `end` is a point event.
+- `ExtensionOverrides.enabled_user_mcp_servers`: enabled_user_mcp_servers is an allowlist: when it is set, every user-level MCP server not named in it is disabled for the project; when absent, user-level servers follow the normal disabled list.
+- `ExtensionOverrides.enabled_user_skills`: enabled_user_skills is an allowlist of user-level skill ids: when it is set, every other user-level skill is disabled for the project; when absent, no allowlist applies.
+- `ExtensionOverrides.enabled_user_connectors`: enabled_user_connectors is an allowlist of account connectors: when it is set, every connector not in it is off for the project (an empty list turns all off); when absent, connectors are not restricted.
+- `ExtensionInventory.mcp_servers.user`: In ExtensionInventory, `user: true` on an MCP server or skill marks an item that comes from the user's own (user-level) configuration rather than from the project's configuration; only such items are subject to the enabled_user_* allowlists.
+- `ExtensionInventory.connectors`: ExtensionInventory.connectors are keyed by the runtime's own identifier: for Claude the MCP server name, for Codex the app id.
+- `RuntimeModel.efforts`: RuntimeModel.efforts lists the effort levels the model accepts; an empty array means the model has no effort setting at all.
+- `RuntimeModel.resolved`: RuntimeModel.resolved is the full model id that an alias entry resolves to; it is absent when the runtime does not report one.
+- `SessionDefaults.single_model`: When SessionDefaults.single_model is true, task (writer) and review sessions run on the same runtime, model and effort as the lead; absent means off.
+- `SessionDefaults.writer`: When SessionDefaults.writer is absent, task sessions run on the lead's runtime, model and effort.
+- `SessionDefaults.reviewer`: When SessionDefaults.reviewer is absent, the reviewer runtime is picked by the normal reviewer selection rather than a fixed choice.
+- `Routine.saved_at / woken_at`: Routine.saved_at is the Unix ms time of the latest save and woken_at the Unix ms time of the latest run that woke the resident session; a precheck's {since} placeholder is woken_at when set, else saved_at.
+- `Project.resident`: Project.resident names the main agent session the user marked resident; resident.since is Unix milliseconds of when it was marked.
+- `Project.roots`: Project.roots are real (resolved) paths, pairwise non-nested, and of equal standing; their order is the user's chosen order and carries no priority.
+- `Project.gates`: Project.gates is keyed by the root's realpath; a root that has no gate commands has no key at all (not an empty array).
+- `Project.protected_paths`: Project.protected_paths, keyed by root realpath like gates, lists repository paths or globs that a landing may change only with the user's explicit release; files named in the gate argv are protected as well even when not listed.
+- `Project.env`: Project.env is set on every native session process and every gate command of the project; where it collides with Pantheon's own variables, Pantheon's values win.
+- `Project.session_defaults`: Project.session_defaults decides what a new session starts on; when absent, the global session defaults apply, and failing those the composer's own default.
+- `Project.usage_targets`: Project.usage_targets is a retired field: it stays in the type and schema only so stored rows still validate, and no code reads it.
+- `Project.auto_merge`: Project.auto_merge is a retired field: it stays in the type and schema only so stored rows still validate, and no code reads it.
+- `Project.external_events`: Project.external_events is a retired field: it stays in the type and schema only so stored rows still validate, and no code reads it.
+- `Project.removed_at`: Project.removed_at hides the project from project lists while keeping its history; opening the same root again clears it and restores the project.
+- `Project.kind`: A project with kind 'personal' is the personal agent's home: it has no roots, appears in no project list, and refuses project commands.
+- `Approval.turn_id`: Approval.turn_id is the turn that raised the permission request; it is absent on approvals recorded before the field was added, so readers must tolerate its absence.
+- `Approval.tool_call_id`: Approval.tool_call_id is the runtime's own tool call id; it is set only when the approval is bound to one specific operation.
+- `Approval.command`: Approval.command holds the complete, untruncated shell command as the adapter identified it, unlike input_summary which is shortened.
+- `Approval.input_summary`: Approval.input_summary is the request input flattened to one line and cut to at most 300 characters; it is absent when the request has no input.
+- `Approval.decider`: Approval.decider is always 'user' for new rows, but rows stored by earlier versions may hold 'lead', meaning the answer came from the lead agent and not the user.
+- `Approval.rule`: Approval.rule is the permissionRule key that a session-wide approval adds to Session.allowed_rules.
+- `Approval.decision_reason`: Approval.decision_reason is the user's own reason for a denial and is sent back to the agent along with the denial.
+- `Approval.conductor_reason`: Approval.conductor_reason records why the main agent that spawned the session answered the request as it did; despite the name it is not limited to conductor sessions.
+- `Approval.answers`: Approval.answers maps each question's text to either the chosen option labels joined by ", " or the user's own free-text answer.
+- `Approval.delivery_error`: Approval.delivery_error holds why the latest attempt to deliver the answer to the runtime failed; it is cleared once delivery succeeds.
+- `Approval.refused`: Approval.refused records a decision the runtime refused, with its reason, while the request stays pending and can still be answered differently.
+- `ApprovalQuestion.other`: ApprovalQuestion.other says whether the user may answer in their own words; absent means free-text answers are allowed.
+- `permissionRule`: The allowed-rule key of a tool call is the tool name; for Bash it is Bash(<word1> <word2>) when the second word is not an option, Bash(<word1>) otherwise, and Bash(<whole command>) when the command contains shell syntax.
+- `permissionRule`: Security: a Bash command with chaining, substitution, redirection, globs, expansions, an env-assignment prefix or a path in its first word is keyed on its whole text, so a session rule allowing a plain command never also allows what such syntax adds.
+- `NeedsYouItem.session_id`: NeedsYouItem.session_id is the approval's session on approval items; it is absent on session items, whose source row is itself the session.
+- `NeedsYouItem.turn_id`: NeedsYouItem.turn_id and request_id are set only for a lost permission request or an undelivered answer, naming the turn and the native request involved.
+- `NeedsYouItem.resets_at`: NeedsYouItem.resets_at is when a session waiting on its used-up usage limit will resume, in Unix milliseconds.
+- `NeedsYouItem.project_budget`: NeedsYouItem.project_budget.used_input_tokens counts input tokens the project spent since its budget was set (not all time), alongside the budget itself.
+- `NeedsYouItem.setting`: NeedsYouItem.setting describes a settings change a main agent proposed (command, gate root or extension runtime, before/after values, reason); for a gate change, the personal agent is not given the before/after values.
+- `NeedsYouItem.waited_ms`: NeedsYouItem.waited_ms is how long a permission request has waited, in milliseconds; it is set only once the request has been escalated.
+- `NeedsYouItem.escalated`: NeedsYouItem.escalated is set on a permission request left unanswered past the escalation window, meaning the user has been reminded about it.
+- `NeedsYouItem.failure_class`: NeedsYouItem.failure_class is set on gate-failed items and on merges blocked by their gate, and only when the reason the gate failed is known.
+- `NeedsYouItem.files`: NeedsYouItem.files lists the protected files whose change holds the session's merge until the user gives leave.
+- `NeedsYouItem.binding.input_summary`: NeedsYouItem.binding.input_summary is the request input flattened to one line of at most 300 characters; absent when the request has no input.
+- `NeedsYouItem.binding.rule`: NeedsYouItem.binding.rule is the rule an allow-for-session would add; absent means the request cannot be allowed for the session.
+- `SignalIssue.opened_at`: SignalIssue.opened_at stays null while a repeated gate failure is still below its opening threshold; the issue only counts as opened once it is set.
+- `Landing`: A Landing is one landing of a branch that no Pantheon session owns; session merges are tracked on the session instead.
+- `Landing.branch`: Landing.branch is the ref exactly as the user named it, not a resolved branch name.
+- `Landing.target_branch`: Landing.target_branch is the branch that was checked out in the root when the landing was requested; the landing fast-forwards that branch.
+- `Landing.message`: When Landing.message is present the branch's commits are squashed and land as one commit with this message; absent lands the commits as they are.
+- `Landing.squashed_sha`: Landing.squashed_sha is the branch commit that lands as the single squashed commit; a branch later cut from that commit lands only the commits after it.
+- `Landing.allow_gate_change`: Landing.allow_gate_change means the user allowed the branch to change protected paths (not only gate files).
+- `Landing.cancel_requested`: Landing.cancel_requested records that the user stopped the landing; the landing is not killed at once but ends blocked with reason `cancelled` at its next safe point.
+- `Landing.gate_started_at`: Landing.gate_started_at is when the gate's latest run started, which is after the landing's wait for the root lock, so it excludes the queue time.
+- `Landing.gate_finished_at`: Landing.gate_finished_at is when the latest gate run reached its verdict; it is absent while the gate runs and when the run was cut short.
+- `LandingRecord`: A LandingRecord holds the facts at the end of a single landing attempt; all its times are Unix milliseconds.
+- `LandingRecord.review_rounds`: LandingRecord.review_rounds is null when Git could not list the commits of a branch landing.
+- `LandingRecord.wall_ms`: LandingRecord.wall_ms is null when there is no session turn to measure the wall time from.
+- `Workspace.provisioning.output`: Workspace.provisioning.output keeps only the last 4000 characters of the worktree preparation command's output, with stdout and stderr combined in one stream.
+- `Workspace.provisioning.command`: Workspace.provisioning.command, when set, runs instead of the project's worktree preparation command for this workspace.
+- `Workspace.kind`: A linked_worktree workspace is a worktree Pantheon provisions for a session. An in_place workspace is the user's own folder, used without provisioning; its path is the folder's realpath and its source is the project root that holds it.
+- `Workspace.source_branch`: Workspace.source_branch is the branch the source repository had checked out when the session opened; merges from the workspace land only on that branch.
+- `ContextBreakdown.categories`: ContextBreakdown.categories keeps rows in the order the runtime reported them; consumers should not re-sort them.
+- `Usage.input_tokens`: Usage.input_tokens is the total input token count and already includes cached input tokens.
+- `Usage.cached_input_tokens`: Usage.cached_input_tokens is the part of input_tokens served from cache reads; absent means the runtime did not report it, not zero.
+- `Usage.cache_write_input_tokens`: Usage.cache_write_input_tokens counts input tokens written to the cache; absent means the runtime did not report it, not zero.
+- `Usage.reasoning_output_tokens`: Usage.reasoning_output_tokens is the part of output_tokens spent on reasoning; absent means the runtime did not report it, not zero.
+- `Usage.model_requests`: Usage.model_requests is the count of model requests made in the turn; absent means the runtime did not report it.
+- `Usage.cost_usd`: Usage.cost_usd is the total reported cost in US dollars; absent means no cost was reported, not a zero cost.
+- `Usage.context_tokens`: Usage.context_tokens is an approximate context occupancy in tokens, measured after the latest model request rather than summed over the turn.
+- `Usage.context_window`: Usage.context_window is the model's context window size in tokens as of the latest model request.
+- `Usage.tokens_unreported`: Usage.tokens_unreported marks that the runtime reported no input or output tokens: input_tokens and output_tokens are then 0 but mean unknown. On a session's usage it means none of its turns reported tokens.
+- `SessionComment.line_text`: SessionComment.line_text is the commented line's text as the diff showed it, without the leading diff sign.
+- `SessionComment.turn_id`: SessionComment.turn_id names the turn whose diff the comment was made on; absent means the comment was made on the whole branch diff.
+- `SessionComment.created_at`: SessionComment.created_at is Unix epoch milliseconds.
+- `Session.project_setup`: Session.project_setup marks a session that starts a project from an empty folder using the setup guide.
+- `Session.conductor`: Session.conductor marks a native session that gets only the conductor tools (sessionTools.conductor in the protocol package).
+- `Session.ready`: Session.ready records the conductor turn (and its command_id) that declared the work ready; the session merges only once that turn completes.
+- `Session.spawned_by`: Session.spawned_by names the conductor session that started this one; a spawned session gets no Pantheon tools.
+- `Session.contract`: Session.contract is what the spawning conductor gave the session: acceptance is what done means, owns is the path globs it may change, and group is an id shared by sessions started together on several runtimes.
+- `Session.native_fork`: Session.native_fork is a native history fork applied before the next input; `after` is a runtime message id or turn id to fork after.
+- `Session.range_story`: Session.range_story is retired: it is present only on rows an older version stored, and recovery reads it only to retire those sessions.
+- `Session.native_state_dir`: Session.native_state_dir is the managed, durable location of the session's native history; it is absent on legacy native sessions.
+- `Session.native_title`: Session.native_title is the provider's human-readable session title and must never hold the serialized control prompt.
+- `Session.backend_id`: Session.backend_id is a backend id from the user's configuration; absent means the session uses the runtime's own login.
+- `Session.remote_pull_pending`: Session.remote_pull_pending means the remote device's changes from the last turn have not yet been pulled back into the local worktree.
+- `Session.usage`: Session.usage is the aggregate across all turns of the session, in tokens and USD, not the latest turn's usage.
+- `Session.stop_pending`: Session.stop_pending keeps the session's concurrency slot occupied until termination of its process is confirmed, and this persists across a daemon restart.
+- `Session.stop_requested`: Session.stop_requested is a discard waiting for the native process to stop; recovery finishes it after a restart. by 'agent' means the main agent that spawned the session closed it; rows stored earlier hold 'lead' for the same meaning.
+- `Session.in_place`: Session.in_place marks a session the user opened directly in the project folder (not one adopted there); base_sha is the folder's HEAD when it opened and is absent outside a Git checkout.
+- `Session.worktree_reason`: Session.worktree_reason explains why a session got a worktree although the user chose none: holder_session_id is the session already writing in the project folder.
+- `Session.ultracode`: Session.ultracode turns on Claude's standing dynamic-workflow orchestration for the session.
+- `Session.allowed_rules`: Session.allowed_rules holds permissionRule keys the user allowed for the rest of the session; matching calls run without asking.
+- `Session.title_source`: Session.title_source becomes 'user' once the user renames the session; absent means the title is automatic and may be overwritten by generated titles.
+- `Session.pull_request`: Session.pull_request keeps only the newest pull request opened from the session's worktree.
+- `Session.gate_run`: Session.gate_run is the latest explicitly requested gate run; its 'cancelling' state is a durable stop request that survives restarts.
+- `Session.allowed_gate_files`: Session.allowed_gate_files maps protected file paths the user let a merge change (whose gate then failed) to their blob ids; a later merge whose protected changes are exactly these blobs needs no new leave from the user.
+- `Session.merge`: Session.merge is the user's merge of the worktree into its source; it is cleared when the session's next turn starts.
+- `Session.merge.conflict_commits`: Session.merge.conflict_commits holds the titles of the target branch's commits that changed the conflicting files since the session forked.
+- `Session.merge.allow_out_of_scope`: Session.merge.allow_out_of_scope is a retired field kept only so stored rows still type-check; nothing reads it.
+- `Session.merge.allow_gate_change`: Session.merge.allow_gate_change means the user allowed this merge to change protected paths.
+- `Session.merge.landing`: Session.merge.landing records how far a running merge got and is saved before the source branch moves, so a rerun after a crash resumes from that stage instead of starting over.
+- `Session.merge.landing.gate_argv`: Session.merge.landing.gate_argv is a JSON string of the gate commands and settings that passed, not an argv array.
+- `Session.handoff_before_turn_id`: Session.handoff_before_turn_id is the turn the user rolled back to; the next input is sent with the conversation record from before that turn, and the field is then cleared.
+- `Session.queued_handoff`: Session.queued_handoff holds the original queued inputs while the session changes native runtime; redelivery must never replace their turn ids.
+- `Session.rollback_pending`: Session.rollback_pending marks a rollback whose files may already have moved but whose record is not yet written; new input waits until it is resolved.
+- `Session.task`: Session.task is a legacy field from older task sessions; it is read only to keep such a session's stored name from being replaced by an automatic title.
+- `Session.pinned_at`: Session.pinned_at is an ISO time string (not Unix ms) of when the user pinned the session in the session list.
+- `Session.archived_at`: Session.archived_at is an ISO time string (not Unix ms) of when the user archived the ended session.
+- `Session.snoozed_at`: Session.snoozed_at is an ISO time string of when the user snoozed the session; any news from the session clears it.
+- `Session.status_line`: Session.status_line is the line the session last set, in turn turn_id, describing what it is doing now; `at` is Unix milliseconds.
+- `SessionRecap`: A SessionRecap is a short account of where a session stands and is refreshed after its turns.
+- `SessionRecap.headline`: SessionRecap.headline is at most 64 characters.
+- `SessionRecap.needs_you`: SessionRecap.needs_you says what the session waits on the user for, at most 140 characters, and is present only while it waits.
+- `SessionRecap.happened`: SessionRecap.happened is at most 140 characters.
+- `AgentMessage.routed_to`: AgentMessage.routed_to names the main agent the message was sent to instead of the user.
+- `AgentMessage.delivery`: AgentMessage.delivery 'feed' puts the message in the feed without a notification; absent (or 'notify') sends a notification.
+- `credentialRole`: credentialRole returns the Pantheon MCP role a session's credential carries; it returns undefined for a session the user opened or imported, which runs without any credential. A project setup session gets the planner role, so it reads and draws like a planner.
+- `TurnAttachment.path`: TurnAttachment.path is the absolute path of the attachment copy that the session itself can read, which may be on a remote device.
+- `TurnAttachment.source`: TurnAttachment.source is the copy on this machine, set when `path` names a file on a remote device.
+- `PersonalVia`: PersonalVia records that the user's personal agent acted on the user's behalf, using the personal key with id key_id.
+- `SessionTurn.model`: SessionTurn.model is the model the session was set to when the turn started running; a steer, or a turn that never ran, keeps the model from when it was created. null means the runtime default, and absent means the turn was recorded before the field existed.
+- `SessionTurn.reported_model`: SessionTurn.reported_model is the full model id the runtime reported for the turn; absent when the runtime reported none.
+- `SessionTurn.handoff`: SessionTurn.handoff is an earlier conversation record the runtime receives before the turn's input; it is not the user's words and must not be shown or counted as such.
+- `SessionTurn.rolled_back`: SessionTurn.rolled_back means a rollback put the session back to before this turn or an earlier one.
+- `SessionTurn.native_history_end`: SessionTurn.native_history_end is the runtime message id or turn id at the end of the turn, used as the fork point for native history forks.
+- `SessionTurn.app`: SessionTurn.app names the MCP server whose app interface sent the turn's input.
+- `SessionTurn.via`: SessionTurn.via means the user's personal agent sent the request with the given key; the words are still treated as the user's own.
+- `SessionTurn.usage`: SessionTurn.usage holds the latest reported cumulative totals for the turn (tokens and USD), replaced on each report rather than summed.
+- `SessionTurn.origin`: SessionTurn.origin: notice is a turn carrying Pantheon's own notice such as news of a spawned session (older rows hold 'tracker' for it); baseline sends a baseline's failed commands back to fix; continuation is queued by the daemon to continue a session it drives; compaction is a user-requested maintenance turn whose input is compaction instructions; agent carries the message of the spawning main agent. 'sync' and 'lead' exist only in stored rows and nothing writes them now.
+- `SessionTurn.read_only`: SessionTurn.read_only records that the turn started read-only, as its UserTurn told the runtime; absent means the turn could write.
+- `RoleUsage.input_tokens`: RoleUsage.input_tokens is the total input token count and already includes cached tokens.
+- `RoleUsage.cached_input_tokens`: RoleUsage.cached_input_tokens is the part of input_tokens served from cache reads; null means no turn reported it, not zero.
+- `RoleUsage.turn_ms`: RoleUsage.turn_ms is the wall-clock time of model turns from when they started running to their end, in milliseconds; queue time is excluded.
+- `ReviewFinding.status`: A ReviewFinding becomes 'stale' when a later commit of the reviewed session no longer contains its quote; a stale finding never reopens.
+- `ReviewFinding.unlocated`: ReviewFinding.unlocated is set on a range review's finding whose location is not in `path:line` form; such a finding never blocks.
+- `ReviewFinding.resolution.outcome`: Every resolution outcome ends the finding: fixed, intentional (true but intended), not_worth_it (true but not worth changing), or wrong (not true).
+- `Review.notify_session_id`: Review.notify_session_id is the session that is told when the review ends, which may differ from the reviewed session.
+- `Review.range`: Review.range is a frozen committed range (source, from_sha, to_sha) and the same range is supplied to every reviewer.
+- `Review.refs`: Review.refs holds the refs, and optional paths, the user named for a range review; it is absent on every other kind of review.
+- `Review.input_hash`: Review.input_hash is the artifact-store SHA-256 of the full reviewer input, set only when that input was supplied.
+- `Review.fallback`: Review.fallback lists runtimes that take over, in order, from a reviewer whose turn ends on its usage limit.
+- `Review.replacements`: Review.replacements records each reviewer session that a fallback runtime took over from; the runtime that took over is also added to Review.runtimes.
+- `Review.incomplete`: Review.incomplete is set on a completed review that does not pass because a reviewer gave no full result, and says why.
+- `Review.verdicts`: Review.verdicts holds the last verdict each reviewer session handed in; `at` is epoch milliseconds, and a row without session_id belongs to its runtime as a whole.
+- `Review.started_at`: Review.started_at and ended_at are the review request and completion times in epoch milliseconds, read from review events rather than stored directly.
+- `Review.executions`: Review.executions is a read projection from session.reviews; an execution failure must not be counted as a clean review.
+- `ReviewMetrics`: ReviewMetrics has one row per reviewer runtime; a finding counts as valid when its status is not 'rejected'.
+- `ReviewMetrics.reviews_without_findings`: ReviewMetrics.reviews_without_findings counts reviews in which the runtime recorded no valid (non-rejected) finding.
+- `ReviewMetrics.findings`: ReviewMetrics.findings counts all findings the runtime recorded, including rejected ones.
+- `ReviewMetrics.unresolved`: ReviewMetrics.unresolved counts open findings with no resolution yet; stale findings are not counted.
+- `ReviewMetrics.invalid`: ReviewMetrics.invalid counts findings rejected when they were recorded, for example because the quote was not found in the artifact.
+- `Capability.method`: Capability.method is the ACP session-resume request method ('resume' or 'load') the agent declared in its initialize response.
+- `NATIVE_ENV_ALLOWLIST`: OPENSSL_CONF is passed through to native processes because gate sandboxes point it at /dev/null, and Homebrew Node cannot read its default OpenSSL config inside the sandbox.
+- `NATIVE_ENV_ALLOWLIST`: GIT_CONFIG_NOSYSTEM is passed through to native processes because gate sandboxes set it, and git aborts when it cannot read the system config inside the sandbox.
+- `INHERITED_ENV_DENYLIST`: INHERITED_ENV_DENYLIST names daemon environment variables that a session the user opened does not inherit; an entry ending in `*` is a name prefix.
+- `INHERITED_ENV_DENYLIST`: Security and billing: API keys, auth tokens, base URLs and cloud-provider switches are stripped from inherited env so sessions run only on the subscription the runtime CLI is logged in to, never on an API key or another endpoint.
+- `INHERITED_ENV_DENYLIST`: CLAUDECODE, CLAUDE_CODE_*, CLAUDE_AGENT_SDK_*, CLAUDE_PID and CLAUDE_EFFORT are stripped from inherited env because an outer Claude Code process the daemon may run under sets them, and a session inheriting them would talk to that outer process.
+- `ProcessIdentity.start_time_us`: ProcessIdentity.start_time_us is the process start time in microseconds since the Unix epoch (not milliseconds).
+- `ProcessIdentity.unique_id`: ProcessIdentity.unique_id is macOS's p_uniqueid, a uint64 stored as a decimal string so no precision is lost in JSON.
+- `ProcessIdentity.coalition_id`: ProcessIdentity.coalition_id is a uint64 stored as a decimal string so no precision is lost in JSON.
+- `SessionHandle.native_session_id`: SessionHandle.native_session_id is the empty string until the runtime reports it; the adapter then updates the returned handle object in place, so callers must keep and read the same object rather than a copy.
+- `SessionHandle.reported_model`: SessionHandle.reported_model holds only a model identity the runtime itself reported, never the requested model; absent means unknown.
+- `RemoteLaunch.transport`: RemoteLaunch.transport is an argv prefix that runs one POSIX shell command line on the remote device; the command line is appended as its last argument.
+- `RemoteLaunch.plain_transport`: RemoteLaunch.plain_transport is like transport but without the session-tools forward; use it for commands that end before the runtime starts.
+- `RemoteLaunch.binary`: RemoteLaunch.binary is the runtime executable's path on the remote device, not on the local machine.
+- `RemoteLaunch.env`: RemoteLaunch.env is set on the remote device before the runtime starts there.
+- `SessionSpec.user_config_dir`: SessionSpec.user_config_dir is the user-level ~/.pantheon directory; when absent, no user instructions or user skills are projected into the session.
+- `SessionSpec.auto_title`: With SessionSpec.auto_title the runtime names the new session itself, and the adapter reports the name with a title.generated event.
+- `SessionSpec.backend`: SessionSpec.backend is resolved at launch time; its api_key lives only in memory and must never be persisted.
+- `SessionSpec.remote`: SessionSpec.remote is present exactly when device_id names another machine than this one.
+- `SessionSpec.user_session`: SessionSpec.user_session marks a session the user opened directly: it gets no Pantheon tools and runs as the bare runtime would.
+- `SessionSpec.runtime_analysis`: A runtime analyst session (SessionSpec.runtime_analysis) receives evidence only through its bound MCP tools, not through files or prompts.
+- `SessionSpec.read_only_shell`: With SessionSpec.read_only_shell a planner may also run the Bash commands that the adapter's readOnlyBash judges read-only.
+- `SessionSpec.project_roots`: SessionSpec.project_roots lists every project folder for a planning session; cwd is only the launch directory, not the session's whole scope.
+- `SessionSpec.control_instructions`: SessionSpec.control_instructions are daemon-owned instructions for a finite, purpose-bound planner (or writer/analyst) session, not user-authored text.
+- `SessionSpec.env`: SessionSpec.env holds project variables for the native process; allowlisted variables and native state variables win over them on conflict.
+- `SessionSpec.pantheon_mcp.ask_tools`: pantheon_mcp.ask_tools lists the MCP names of Pantheon tools that need the user's approval on every call, regardless of session rules.
+- `SessionSpec.budget.max_turns`: SessionSpec.budget.max_turns is the number of native agentic turns allowed within one user turn.
+- `SessionSpec.budget.wall_time_ms`: SessionSpec.budget.wall_time_ms is a per-user-turn limit in milliseconds, counted from the adapter's send() call.
+- `SessionSpec.permission_mode`: SessionSpec.permission_mode is set only for a workbench session; other sessions keep the tool rights of their role.
+- `SessionSpec.allowed_rules`: Tool calls matching SessionSpec.allowed_rules (permissionRule keys) run without asking the user.
+- `UserTurn.compact`: UserTurn.compact requests manual compaction; the turn's input then holds only the optional compaction instructions, not a user message.
+- `Receipt.unknown_request`: Receipt.unknown_request means the session process is running but holds no pending permission request with that id.
+- `Receipt.refused`: Receipt.refused means the runtime still holds the request but cannot take the given decision; the request stays pending.
+- `StopEvidence.live_count`: StopEvidence.live_count is the number of members still alive after the last signal, observed on the whole process group or coalition rather than its leader; only 0 confirms the stop.
+- `StopEvidence.reaped`: StopEvidence.reaped means the coalition was already reaped when signalled (ESRCH).
+- `CancelReceipt.deadline`: CancelReceipt.deadline is epoch milliseconds, while finished_at is an ISO string.
+- `SessionStartError`: SessionStartError is a start or resume failure that happened after a process was spawned; its stop receipt says whether that process was confirmed stopped.
+- `PermissionDecision`: The allow_session decision also allows later calls with the same permissionRule key for the rest of the session.
+- `BackgroundTask`: A BackgroundTask is a command or agent the model started in the background, which keeps running after its tool call returned.
+- `BackgroundTask.started_at`: BackgroundTask.started_at is epoch milliseconds when the adapter first saw the task, because the runtimes report no start time of their own.
+- `SessionTask`: A SessionTask is a subagent, shell or workflow that a session's runtime started, keyed by the runtime's own task id.
+- `QuotaWindow`: A QuotaWindow is a subscription quota window; resets_at is Unix epoch milliseconds and is present only when the runtime reports it.
+- `AgentEvent.key`: AgentEvent.key is unique within one session handle, and the caller deduplicates events on it.
+- `AgentEvent.provider_sequence`: AgentEvent.provider_sequence counts 1, 2, 3... in the order one handle emits its events.
+- `AgentEvent.native_history_before`: AgentEvent.native_history_before is the exact native resume point before the reported span, when the runtime makes one available.
+- `AgentEvent extensions.unread`: An extensions.unread event means the extension inventory could not be read, so the session started without its extension adjustments.
+- `AgentEvent extensions.applied.configured_skills`: configured_skills is the native skill policy Pantheon submitted; it is a configuration projection, not evidence that any skill was invoked.
+- `AgentEvent extensions.applied.configured_skills.denied`: configured_skills.denied holds exact native permission deny rules such as Skill(name).
+- `AgentEvent reasoning`: A reasoning event carries the model's readable reasoning; summary: true marks it as the runtime's summary of the reasoning rather than the reasoning itself.
+- `AgentEvent tool.started.app`: tool.started.app is set when the MCP tool declares a ui:// interface on that server; resource_uri names it.
+- `AgentEvent tool.completed`: tool.completed carries the MCP CallToolResult only for a call whose tool.started carried app.
+- `AgentEvent tool.completed.images`: tool.completed.images carries the images a tool call returned, base64 and whole, because the traced output cuts them short; the recorded event keeps only { mime, hash, size } and the bytes are written to the artifact files.
+- `AgentEvent tool.completed.artifact`: tool.completed.artifact is the claude.ai page that a Claude Artifact call published from the local file at `path`.
+- `AgentEvent permission.requested.command`: permission.requested.command is the complete, untruncated shell command, set only when it is eligible for the worktree scope check that decides whether a main agent may answer it.
+- `AgentEvent permission.requested.rule`: permission.requested.rule is the allowed-rule key computed from the complete input; it must be used instead of re-deriving the key from detail, which may be truncated.
+- `AgentEvent permission.requested.project_rule_supported`: permission.requested.project_rule_supported means the adapter has a reusable rule key for the request, so a project-wide answer can be offered.
+- `AgentEvent permission.resolved.cancelled`: permission.resolved.cancelled means the adapter withdrew the request without an answer because the turn ended or the session closed; the decision field is then not a user decision.
+- `AgentEvent usage.updated.cached_input_tokens`: In usage.updated, cached_input_tokens is a part of input_tokens (served from cache reads), not an addition to it.
+- `AgentEvent usage.updated.reasoning_output_tokens`: In usage.updated, reasoning_output_tokens is a part of output_tokens (spent on reasoning), not an addition to it.
+- `AgentEvent usage.updated.context_tokens`: In usage.updated, context_tokens is an approximate context occupancy measured after the latest model request.
+- `AgentEvent context.compacted.pre_tokens`: context.compacted.pre_tokens is the context occupancy in tokens before the compaction ran.
+- `AgentEvent background.changed`: background.changed carries every background task running now and replaces the list from the previous event; it is not a delta.
+- `AgentEvent turn.completed.resets_at`: turn.completed.resets_at is Unix epoch milliseconds when the used-up usage limit resets; absent when unknown.
+- `RuntimeStatus.version_ok`: RuntimeStatus.version_ok is null when either the installed version or the minimum version is unknown.
+- `RuntimeStatus.checked_at`: RuntimeStatus.checked_at is an ISO time string of the check, not Unix ms.
+- `HarnessAdapter.backendProtocols`: HarnessAdapter.backendProtocols lists the backend protocols the runtime can send to; absent means it can use only its own login.
+- `HarnessAdapter.questionTool`: HarnessAdapter.questionTool names the tool the agent uses to ask the user a question; absent means the runtime has no such tool.
+- `HarnessAdapter.generatesTitles`: HarnessAdapter.generatesTitles means the runtime names a session when given auto_title and reports the name with a title.generated event.
+- `HarnessAdapter.reconnect`: HarnessAdapter.reconnect checks a fresh native connection without sending any model turn, so it costs no tokens.
+- `HarnessAdapter.readMcpResource`: HarnessAdapter.readMcpResource reads an MCP resource through the live session's runtime and returns the raw resources/read result.
+- `HarnessAdapter.callMcpTool`: HarnessAdapter.callMcpTool calls an MCP tool through the live session's runtime without a model turn and returns the raw tools/call result.
+- `HarnessAdapter.findMcpTool`: HarnessAdapter.findMcpTool returns a tool the live session's server lists, with its declared _meta.ui.visibility; it returns undefined when the tool is not listed.
+- `HarnessAdapter.start`: Once HarnessAdapter.start (or resume) has spawned a process, it must reject only with SessionStartError, so the caller always gets a stop receipt for the spawned process.
+- `HarnessAdapter.inspect`: For a handle the adapter did not itself return, HarnessAdapter.inspect reports state 'unknown' and no process_identity.
+- `HarnessAdapter.send`: Every turn delivered by HarnessAdapter.send ends with exactly one turn.completed event, also on failure, deadline and cancel, and no event of that turn follows it.
+- `HarnessAdapter.interrupt`: HarnessAdapter.interrupt ends the running turn with a turn.completed of status 'interrupted', keeps the native session for the next send, and drops that turn's undelivered steers.
+- `HarnessAdapter.stopBackground`: HarnessAdapter.stopBackground stops one task from the last background.changed list and rejects when the runtime refuses.
+- `HarnessAdapter.setPermissionMode`: HarnessAdapter.setPermissionMode applies the mode to the running native session and to every later native session of the same handle.
+- `HarnessAdapter.setTurnReadOnly`: HarnessAdapter.setTurnReadOnly changes the read-only flag of the running turn for its later tool calls only; a later turn takes its flag from its own UserTurn.
+- `HarnessAdapter.setModel`: HarnessAdapter.setModel applies the model and effort to the running native session and to every later native session of the same handle.
+- `HarnessAdapter.answerPermission`: In HarnessAdapter.answerPermission, answers fill an AskUserQuestion request, and reason explains a denial to the agent.
+- `HarnessAdapter.cancel`: HarnessAdapter.cancel resolves by the deadline, after the in-flight turn has emitted its turn.completed. stopped is true only with evidence that no process member is alive, or when the handle never spawned a process; without whole-tree observation (Windows today) it is never true for a spawned process.
+- `HarnessAdapter.close`: HarnessAdapter.close ends the session and interrupts a turn still in flight; its receipt follows the same rules as cancel.
+- `McpResourceContents`: McpResourceContents is an MCP resources/read result; a content's blob is base64-encoded.
+- `ProjectRead.you`: ProjectRead.you is the calling session; it is absent when the caller is the user.
+- `ProjectRead.budget`: ProjectRead.budget is filled only for a main agent caller: the project's input token budget and its use; null means the project has no budget.
+- `ProjectRead.session_defaults`: ProjectRead.session_defaults is filled only for a main agent caller: the project's own session defaults, else the global ones; null when neither exists.
+- `SettingProposal`: A SettingProposal is a settings change a main agent proposed; once the user approves it, it runs as the user's own command.
+- `SettingProposal.session_id`: SettingProposal.session_id is the main agent session that proposed the change.
+- `SettingProposal.input`: SettingProposal.input is the command's already parsed input and includes project_id.
+- `SettingProposal.before`: SettingProposal.before is the current value of what the input changes, read at the time the change was proposed.
+- `SettingProposal.notified_at`: SettingProposal.notified_at is when the answer went to the proposing main agent; an answered proposal without it is still waiting for the agent to take its notices.
+- `ProjectPlan`: There is one ProjectPlan per project, written by main agents; its id is the project id.
+- `ProjectPlan.session_id`: ProjectPlan.session_id is the main agent session that wrote the plan last.
+- `PlanItem.id`: PlanItem.id is stable across plan writes, so other records may refer to it.
+- `PlanItem.milestone`: PlanItem.milestone refers to a milestones[].id of the same plan.
+- `PlanItem.depends_on`: PlanItem.depends_on holds items[].id values of the same plan, and the dependencies must not form a cycle.
+- `PlanItem.session_ids`: PlanItem.session_ids may name only the main agent itself, another main agent, or a session a main agent spawned, all within this project.
+- `PlanItem.named_at`: PlanItem.named_at maps a session id to the ISO time it was first written into the item; the daemon fills it, not the agent.
+- `PlanItem.acceptance`: When PlanItem.acceptance is absent, the item's acceptance is read from its sessions' contract.acceptance.
+- `PlanItem.accepted`: PlanItem.accepted is written only by the user's own command; a main agent must never set it.
+
+## `src/memory.ts`
+
+- `MemoryRecord`: A memory record's text is immutable: only lifecycle metadata (state, archive fields, last use) is updated in place, and a replacement text is stored as a new record with a new id.
+- `MemoryRecord.last_used_at`: MemoryRecord.last_used_at is the time a session last read the record with memory.get, but it is re-stamped at most once per 24 hours, so it has day granularity and is not an exact last-read time.
+- `MemoryRecord.verified_commit`: MemoryRecord.verified_commit is the HEAD commit of the project's first root, captured only when a session proposed the record with at least one file reference; it is absent for user proposals, proposals without file references, or when HEAD could not be read.
+- `MemoryRecord.retraction`: MemoryRecord.retraction persists, for an undoable retraction, the full pre-retraction state of every record the retraction archived together with the revision each archived copy got, so memory.undo_retraction can restore them later.
+- `MemoryRecord.retraction.committed_ids`: retraction.committed_ids lists the records that were already committed when the retraction happened; if any other record of the same scope is committed after the retraction, the retraction can no longer be undone.
+- `MemoryReference`: A MemoryReference only identifies a project file or URL; it does not copy its content, and the original file or URL stays the authoritative source.
+- `MemoryReference.content_hash`: MemoryReference.content_hash (sha256) is captured only for file references whose file is at most 2,000,000 bytes; its absence on a file reference means the file was too large to hash, so it cannot be verified as unchanged.
+- `MemoryFilters.kind`: MemoryFilters.kind given as a list matches records of any listed kind; an empty list matches no record (it is not the same as omitting the filter).
+- `MemoryFilters.tag`: MemoryFilters.tag given as several tags is an AND filter: a record matches only when it carries every given tag.
+
+## `src/planning.ts`
+
+- `EnvironmentCheck`: An EnvironmentCheck runs one project root's commands in a throwaway worktree that is provisioned the same way a worker session's worktree is, so its result predicts what a worker will see.
+- `EnvironmentCheck.workspace_id`: EnvironmentCheck.workspace_id is a throwaway worktree; every way a check can end (pass, fail, error, daemon restart) must queue the removal of that worktree.
+- `EnvironmentCheck.cause`: The EnvironmentCheck cause kind 'signal' is no longer created; it stays in the type only because checks stored in older databases still carry it.
+- `EnvironmentCheck.commands`: EnvironmentCheck.commands is in run order, and the worktree preparation step is recorded as the command named `setup`.
+- `BaselineFolder`: The `file:` sources of a BaselineFolder's gate and setup entries are paths relative to that folder's `root`.
+- `BaselineResult`: Every source string in a baseline result is one of `file:<relative path>`, `file:<relative path>:<line>` or `commit:<sha>`.
+- `AutoClosedExtension`: An AutoClosedExtension is an MCP server, plugin or skill that a baseline assessment turned off; `restored: true` means the user turned it back on afterwards.
+- `CodeDependencies`: CodeDependencies is measured from manifests and import statements; its directory paths are relative to the folder root, with "." meaning the root itself.
+- `BaselineFacts`: BaselineFacts is a snapshot of a project's folders measured deterministically by code, with no model involved, so it can be trusted as ground truth for the baseline session.
+- `ProjectBaseline.dropped`: ProjectBaseline.dropped counts the proposed gate and setup entries that were discarded because none of their sources resolved.
+- `ProjectBaseline.environment`: ProjectBaseline.environment lists the environment checks run on the proposed commands across attempts, while its `commands` summary reflects only the newest attempt.
+- `ProjectBaseline.environment.fix_requested_at`: environment.fix_requested_at is set when a failed environment check sent the baseline session back to fix its commands; a baseline gets this fix request only once.
+
+## `src/trace.ts`
+
+- `TraceSpan.id`: TraceSpan.id is unique only within its source: it is a Claude toolu_ id or request id, a Codex call_id, or a Pantheon turn id, so ids from different sources may collide.
+- `TraceSpan.parent`: TraceSpan.parent is null on a turn span; a span inside a subagent has as parent the id of the tool call that spawned the subagent.
+- `TraceSpan.start`: TraceSpan.start is Unix epoch milliseconds; null means no start time was recorded.
+- `TraceSpan.end`: TraceSpan.end is Unix epoch milliseconds; null means no end time was recorded. Only a span with status running is extended to the current clock; other null-end spans stay open-ended.
+- `TraceSpan.duration_ms`: TraceSpan.duration_ms is a duration the runtime reported explicitly; it is independent of the receipt timestamps start and end and need not equal end minus start.
+- `TraceSpan.native_interval`: TraceSpan.native_interval is true only when both start and end were recorded by the same native source, so the interval between them is trustworthy.
+- `TraceSpan.native_history_before`: TraceSpan.native_history_before is the exact Claude transcript chain entry that precedes this main-thread span, set only when it was recorded; it is used to locate the span in the native history.
+- `TraceSpan.input_summary`: TraceSpan.input_summary is an excerpt of the tool input truncated to at most 200 characters (code points).
+- `TraceSpan.retry_count`: TraceSpan.retry_count counts the consecutive failed identical calls that preceded this attempt in the same turn; it is omitted when the count is zero.
+- `TraceSpan.context_tokens`: TraceSpan.context_tokens and context_window are the latest runtime usage report at or before the span's start; they are absent when no usage was reported.
+- `TraceSpan.gate_state`: TraceSpan.gate_state is the result of the latest completed session gate at the span's start; 'none' means no gate result had been recorded yet.
+- `TraceLane.key`: TraceLane.key is the session_id for a Pantheon session and `native:<runtime>:<native id>` for an external, non-Pantheon session.
+- `TraceTimeAllocation`: In TraceTimeAllocation, wall time is the union of request windows (overlaps counted once) while work time is the sum of individually timed operations, so work_ms can exceed wall_ms.
+- `TraceTimeAllocation.unplaced_operations`: TraceTimeAllocation.unplaced_operations counts operations with a runtime-reported duration that cannot be placed reliably on the wall clock.
+- `TraceTimeAllocation.by_lane`: TraceTimeAllocation.by_lane is present only on project-level reads and holds each lane's allocation over the same time window.
+- `RuntimeFinding.tool_category`: RuntimeFinding.tool_category carries only an allowlisted category; commands and tool arguments are deliberately never copied into findings and stay in the source records.
+- `RuntimeFinding.parent_span_id`: RuntimeFinding.parent_span_id is kept so overlapping findings can be detected; for native data the parent association may be inferred rather than recorded.
+- `RuntimeFinding.parent_inferred`: RuntimeFinding.parent_inferred is true for Codex execution items whose link to the enclosing logical call was inferred from timing, not recorded.
+- `RuntimeFinding.started_at`: RuntimeFinding.started_at is the observed start and is set only when the start and end boundaries come from the same source, so start and duration are comparable.
+- `RuntimeFinding.evidence`: RuntimeFinding.evidence holds at most 20 source records, sorted oldest first; evidence_ids keeps the full list.
+- `RuntimeDiagnostics.coverage`: RuntimeDiagnostics.coverage reports per-source presence counts; even an uncapped native window can lack approval or scheduler events, so a zero count does not prove nothing happened.
+- `RuntimeReview`: A RuntimeReview is stored on the analysis session (session.runtime_review) and holds a frozen projection of the evidence (evidence_hash), the proposed experiment (report) and any user readback (verification).
+
+## `src/version.ts`
+
+- `PANTHEON_VERSION`: PANTHEON_VERSION is read from the domain package's package.json; the release step writes the same version into every package.json of the workspace, so any one of them is authoritative.
+- `daemonBuildTime`: daemonBuildTime stats files with throwIfNoEntry false because a concurrent rebuild can delete a file between the glob listing and the stat; such files count as mtime 0 instead of throwing.
+
+## `src/workflow.ts`
+
+- `WorkflowPolicy`: A WorkflowPolicy row's id is the project id, so there is at most one policy row per project.
+- `WorkflowPolicy.policy_version`: WorkflowPolicy.policy_version starts at 1 and increases by 1 with each change; the value 0 means the defaults of a project that has no stored policy row.
+- `WorkflowPolicy.project_budget`: project_budget.input_tokens caps the input tokens, cached tokens included, spent by the project's turns that ended since `since` (Unix milliseconds, when the budget was first set). Once spent, no session is woken automatically until the user raises or clears the budget; an absent budget means no limit.
+- `WorkflowPolicy.overridden`: WorkflowPolicy.overridden lists the settings the project sets itself; all other settings follow the global values. It is absent on policies stored before global values existed, and then every stored setting counts as the project's own.

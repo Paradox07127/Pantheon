@@ -39,9 +39,7 @@ import {
 import { forgetStatusReads } from './workbench-session.js';
 
 const UNDO_MS = 10 * 60 * 1000;
-// Paths name files, never pathspec patterns.
 const LITERAL = '--literal-pathspecs';
-// The panel and git apply consume these patches regardless of the user's display configuration.
 const PLAIN_DIFF = [
   '--no-color',
   '--no-ext-diff',
@@ -50,24 +48,19 @@ const PLAIN_DIFF = [
   '--src-prefix=a/',
   '--dst-prefix=b/',
 ];
-// git apply -R needs context lines around an interior hunk, whatever diff.context the user set; only patch reads take it, as it turns patch output on.
 const PATCH_CONTEXT = '--unified=3';
 
-/** A file as a discard found it: a copy of its bytes and its mode, its link target, or neither when it was absent. */
 interface SavedFile {
   path: string;
   copy?: string;
   mode?: number;
   link?: string;
-  /** stateOf the file when it was saved. */
   state: string;
 }
-/** Saved files and the folder that holds their copies. */
 interface SavedFiles {
   backup: string;
   files: SavedFile[];
 }
-/** The index entries of some paths as `git ls-files -s` prints them, the paths that had none, and each entry's flags. */
 interface SavedIndex {
   entries: string[];
   absent: string[];
@@ -77,7 +70,6 @@ interface Undo {
   project_id: string;
   root: string;
   files: SavedFile[];
-  /** stateOf each file once the discard was done, in the order of files. */
   discarded: string[];
   discardedIndex: string;
   backup: string;
@@ -85,10 +77,8 @@ interface Undo {
   expires_at: number;
   timer: NodeJS.Timeout;
 }
-/** By undo id; held in memory only. */
 const undos = new Map<string, Undo>();
 
-// Bits of the flags `git ls-files --debug` prints for an index entry.
 const ASSUME_UNCHANGED = 0x8000,
   INTENT_TO_ADD = 0x20000000,
   SKIP_WORKTREE = 0x40000000;
@@ -96,7 +86,6 @@ const ASSUME_UNCHANGED = 0x8000,
 const listed = (output: string) => output.split('\0').filter(Boolean);
 const entryPath = (entry: string) => entry.slice(entry.indexOf('\t') + 1);
 
-/** What a path holds: nothing, a link's target, a file's mode and content hash, or something else. */
 async function stateOf(root: string, file: string): Promise<string> {
   checkedParents(root, file);
   const target = path.join(root, file);
@@ -125,20 +114,16 @@ async function saved(
   return { path: file, copy, mode: stat.mode & 0o7777, state };
 }
 
-/** Discard backups sit beside the artifacts directory, in the daemon's data directory. */
 function backupsDirectory(ctx: ControlContext): string {
   return path.join(path.dirname(ctx.files.directory), 'discard-backups');
 }
 
-/** Removes the backups a stopped daemon left, since the undos that held them were only in its memory. */
 export function recoverDiscardBackups(ctx: ControlContext): void {
   const directory = backupsDirectory(ctx);
-  // A Control made again in the same process finds the records of the one before.
   for (const [undoId, undo] of undos) if (inside(directory, undo.backup)) forget(undoId);
   rmSync(directory, { recursive: true, force: true });
 }
 
-/** Saves the files into a new backup folder, removed again when saving fails. */
 async function savedFiles(ctx: ControlContext, root: string, files: string[]): Promise<SavedFiles> {
   const directory = backupsDirectory(ctx);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -165,13 +150,11 @@ async function writeBack(root: string, file: SavedFile): Promise<void> {
   }
 }
 
-/** Refuses a file whose folders below the root are no longer real folders, as when one was replaced by a symlink. */
 function checkedParents(root: string, file: string): void {
   let parent = root;
   for (const part of file.split('/').slice(0, -1)) {
     parent = path.join(parent, part);
     const stat = lstatSync(parent, { throwIfNoEntry: false });
-    // writeBack makes a missing folder and the ones below it again.
     if (!stat) return;
     requireThat(
       stat.isDirectory(),
@@ -181,11 +164,9 @@ function checkedParents(root: string, file: string): void {
   }
 }
 
-/** Writes saved files and index entries back once every file's folders are checked. */
 async function restore(root: string, files: SavedFile[], index?: SavedIndex): Promise<void> {
   for (const file of files) checkedParents(root, file.path);
   for (const file of files) {
-    // Again, since writing the file before let other work run.
     checkedParents(root, file.path);
     await writeBack(root, file);
   }
@@ -207,13 +188,11 @@ async function selectedFiles(root: string, paths: string[]) {
   ]);
   const entries: string[] = [],
     flags = new Map<string, number>();
-  // Each entry is `<mode> <object> <stage>\t<path>`, then lines about it that end with its flags in hex.
   for (const [, entry, hex] of output.matchAll(/([^\0]*)\0[^\0]*?\tflags: ([0-9a-f]+)\n/g)) {
     entries.push(entry!);
     flags.set(entryPath(entry!), parseInt(hex!, 16));
   }
   const tracked = new Set([...flags.keys(), ...listed(tree)]);
-  // A deleted directory is still a recursive Git pathspec.
   const selected = new Set(paths);
   for (const file of tracked)
     requireThat(selected.has(file), 'invalid_input', 'Select individual files');
@@ -223,13 +202,11 @@ async function selectedFiles(root: string, paths: string[]) {
 async function restoreIndex(root: string, index: SavedIndex): Promise<void> {
   const flagged = (flag: number) =>
     [...index.flags].filter(([, flags]) => flags & flag).map(([file]) => file);
-  // `add -N` marks an intent to add again, and only with the file in the worktree.
   const intended = new Set(
     flagged(INTENT_TO_ADD).filter((file) =>
       lstatSync(path.join(root, file), { throwIfNoEntry: false }),
     ),
   );
-  // A mode 0 entry first drops every stage of its path, so a conflict's stages do not join a stage 0 entry.
   const dropped = new Map(
     index.entries.map((entry) => {
       const file = entryPath(entry);
@@ -268,7 +245,6 @@ function indexState(root: string, files: SavedFile[], index?: SavedIndex) {
   return git(root, [LITERAL, 'ls-files', '-s', '-z', '--', ...paths]);
 }
 
-/** Keeps the saved files, and the index entries a discard reset, for an undo once it succeeded. */
 async function remembered(
   ctx: ControlContext,
   projectId: string,
@@ -313,13 +289,11 @@ async function discard(ctx: ControlContext, root: string, projectId: string, pat
     '--',
     ...paths,
   ]);
-  // A staged deletion recreated in the worktree is both committed and untracked.
   const removed = listed(untracked).filter((file) => !tracked.has(file));
   const files = await savedFiles(ctx, root, [...tracked, ...removed]);
   let removing = 0;
   try {
     if (tracked.size) {
-      // The user's git, so filters such as git-lfs write the real content back.
       const restored = await userGit(root, [
         'restore',
         '--source=HEAD',
@@ -337,7 +311,6 @@ async function discard(ctx: ControlContext, root: string, projectId: string, pat
     }
     return await remembered(ctx, projectId, root, files, index);
   } catch (error) {
-    // Puts back what the discard changed before it stopped.
     await restore(root, files.files.slice(0, tracked.size + removing), index);
     rmSync(files.backup, { recursive: true, force: true });
     throw error;
@@ -347,7 +320,6 @@ async function discard(ctx: ControlContext, root: string, projectId: string, pat
 async function checkPatchEncoding(root: string, textPaths: Set<string>) {
   if (!textPaths.size) return;
   const message = 'Cannot discard a text patch for a file with invalid UTF-8';
-  // Removed lines may no longer exist in the worktree. Check Git's bytes before decoding them.
   const diff = await userGit(root, [
     'diff',
     ...PLAIN_DIFF,
@@ -388,7 +360,6 @@ async function discardPatch(
 ) {
   const failed = (result: UserGitResult) =>
     new DomainError('patch_failed', result.output || 'git apply failed');
-  // Numstat names the destination of a rename. Read both directions so undo saves both paths.
   const paths = new Set<string>();
   const textPaths = new Set<string>();
   for (const direction of [[], ['-R']]) {
@@ -403,7 +374,6 @@ async function discardPatch(
     repoPath.parse(file);
     checkedParents(root, file);
   }
-  // The patch is against HEAD, so it would leave staged lines in the index.
   const read = sourceGit(ctx, p, projectId, root);
   const staged = await read(
     [LITERAL, 'diff', ...PLAIN_DIFF, '--cached', '--quiet', '--', ...paths],
@@ -439,10 +409,8 @@ async function discardUndo(ctx: ControlContext, root: string, projectId: string,
     'undo_expired',
     'The discard can no longer be undone',
   );
-  // Expiring during the restore would remove the backup it copies from.
   clearTimeout(undo.timer);
   try {
-    // A file as the discard left it, or as an undo that failed partway already put it back.
     for (const [index, file] of undo.files.entries()) {
       const state = await stateOf(root, file.path);
       requireThat(
@@ -458,7 +426,6 @@ async function discardUndo(ctx: ControlContext, root: string, projectId: string,
     );
     await restore(root, undo.files, undo.index);
   } catch (error) {
-    // Kept, so that an undo that failed can be tried again.
     undo.timer = setTimeout(() => forget(undoId), undo.expires_at - ctx.store.now()).unref();
     throw error;
   }
@@ -474,7 +441,6 @@ async function userRead(root: string, args: string[]): Promise<string> {
 
 async function commit(root: string, paths: string[], message: string) {
   const { index } = await selectedFiles(root, paths);
-  // `git add` refuses a path in neither the index nor the worktree, such as a rename's old path.
   const adding = paths.filter(
     (file) =>
       !index.absent.includes(file) || lstatSync(path.join(root, file), { throwIfNoEntry: false }),
@@ -485,7 +451,6 @@ async function commit(root: string, paths: string[], message: string) {
   ]) {
     const result = await userGit(root, args);
     if (result.ok) continue;
-    // Git leaves what `git add` staged in the index when the commit fails.
     await restoreIndex(root, index);
     throw new DomainError('commit_failed', result.output || `git ${args[0]} failed`);
   }
@@ -493,7 +458,6 @@ async function commit(root: string, paths: string[], message: string) {
   return { sha };
 }
 
-// Git writes the commit through a private index. Publish only previously unstaged entries to the user's index.
 export async function commitFolderPaths(
   root: string,
   paths: string[],
@@ -512,7 +476,6 @@ export async function commitFolderPaths(
     return result.stdout.toString();
   };
   try {
-    // Holding index.lock prevents a concurrent stage between reading the index and publishing it.
     try {
       await copyFile(index, lock, constants.COPYFILE_EXCL);
     } catch (error) {
@@ -585,7 +548,6 @@ export async function commitFolderPaths(
   }
 }
 
-/** git config exits 1 when the key is unset. */
 async function optionalConfig(root: string, key: string): Promise<string | null> {
   const result = await userGit(root, ['config', '--get', key]);
   if (result.code === 1) return null;
@@ -607,12 +569,10 @@ async function push(root: string, branch: string | null) {
     'no_remote',
     `${branch} has no upstream and the repository has no origin remote`,
   );
-  // A full refspec pushes this branch alone, whatever push.default says.
   const ref = `refs/heads/${branch}`;
   const args = upstream
     ? ['push', '--no-follow-tags', '--', remote, `${ref}:${merge}`]
     : ['push', '--no-follow-tags', '--set-upstream', '--', 'origin', `${ref}:${ref}`];
-  // Fails at once where a password or host key would otherwise be asked for.
   const pushed = await userGit(root, args, undefined, undefined, {
     GIT_TERMINAL_PROMPT: '0',
     ...(process.env.GIT_SSH_COMMAND !== undefined
@@ -634,7 +594,6 @@ type RepoWriteCommand = {
   [T in RepoWrite]: Command & { type: T; input: ReturnType<(typeof inputSchemas)[T]['parse']> };
 }[RepoWrite];
 
-/** Called after Control.execute validated the command and its input. */
 export const isRepoWrite = (command: Command): command is RepoWriteCommand =>
   command.type.startsWith('repo.');
 
@@ -645,7 +604,6 @@ async function projectWorktree(ctx: ControlContext, projectId: string) {
   return worktree;
 }
 
-/** Git finishes before the transaction that records the change and its receipt. */
 export async function prepareRepoWrite(
   ctx: ControlContext,
   p: Principal,
@@ -687,10 +645,8 @@ export async function prepareRepoWrite(
   }
 }
 
-/** The upstream of the checked-out branch and how far HEAD is from it; null without one. */
 async function upstreamOf(root: string): Promise<RepoWorkingDiff['upstream']> {
   const name = await userGit(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
-  // Git exits 128 when HEAD is detached, has no upstream, or its upstream is gone.
   if (name.code === 128) return null;
   requireThat(name.ok, 'workspace_read_failed', name.output);
   const counted = await userRead(root, ['rev-list', '--left-right', '--count', '@{u}...HEAD']);
@@ -698,7 +654,6 @@ async function upstreamOf(root: string): Promise<RepoWorkingDiff['upstream']> {
   return { name: name.stdout.toString().trim(), ahead: ahead!, behind: behind! };
 }
 
-/** The first folder's staged, unstaged and untracked changes against its HEAD. */
 export async function repoWorkingDiff(
   ctx: ControlContext,
   p: Principal,
@@ -720,7 +675,6 @@ export async function repoWorkingDiff(
   ];
   const [upstream, whole, untracked] = await Promise.all([
     upstreamOf(root),
-    // The user's git, so clean filters and autocrlf compare the worktree as a commit would.
     userGit(root, tracked('-p', PATCH_CONTEXT, '--binary')),
     userRead(root, ['ls-files', '--others', '--exclude-standard', '-z']),
   ]);
@@ -741,7 +695,6 @@ export async function repoWorkingDiff(
   }
   const files: RepoWorkingDiffFile[] = listing.files;
   if (untracked) {
-    // An index holding only the untracked files, as intent to add, diffs them all as new files in one run.
     const scratch = mkdtempSync(path.join(tmpdir(), 'pantheon-untracked-'));
     const env = { GIT_INDEX_FILE: path.join(scratch, 'index') };
     try {

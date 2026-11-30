@@ -7,11 +7,8 @@ import { reducedMotion } from '../../lib/motion';
 import { findMatches, type FindMatch } from './thread-model';
 
 interface ThreadFindState {
-  /** The session whose thread shows the search bar; null while it is closed. */
   sessionId: string | null;
-  /** What opened the bar; it takes focus back when the bar closes. */
   opener: HTMLElement | null;
-  /** How many times the bar was asked for; each ask puts the caret in its field. */
   asked: number;
   show: (sessionId: string, opener: HTMLElement | null) => void;
   close: () => void;
@@ -28,10 +25,6 @@ export const useThreadFind = create<ThreadFindState>()((set) => ({
 const ALL = 'ss-find';
 const NOW = 'ss-find-now';
 
-/**
- * Marks every match in the drawn thread and returns the current one. A turn's text blocks carry
- * `data-find`; a block's text nodes are searched as one text, so a match may run across them.
- */
 function paint(root: HTMLElement, query: string, match: FindMatch | null): Range | null {
   const registry = globalThis.CSS?.highlights;
   const needle = query.toLowerCase();
@@ -51,7 +44,6 @@ function paint(root: HTMLElement, query: string, match: FindMatch | null): Range
           hay += (node.textContent ?? '').toLowerCase();
           ends.push(hay.length);
         }
-        /** The text node and offset of a place in the block's text; an end stays in the node it closes. */
         const point = (at: number, end: boolean): [Node, number] => {
           const i = ends.findIndex((e) => (end ? at <= e : at < e));
           return [nodes[i]!, at - starts[i]!];
@@ -84,10 +76,6 @@ function paint(root: HTMLElement, query: string, match: FindMatch | null): Range
   return now;
 }
 
-/**
- * Scrolls the current match to the middle of the thread; a match the thread does not draw, such as
- * one in folded work, scrolls to its turn.
- */
 function reveal(root: HTMLElement, now: Range | null, match: FindMatch | null) {
   const behavior = reducedMotion() ? 'auto' : 'smooth';
   if (now) {
@@ -103,7 +91,6 @@ function reveal(root: HTMLElement, now: Range | null, match: FindMatch | null) {
       ?.scrollIntoView({ block: 'center', behavior });
 }
 
-/** The search bar over the thread: the user's messages and the agent's replies the client holds. */
 export function ThreadFind(props: {
   turns: readonly TurnView[];
   scroller: RefObject<HTMLDivElement | null>;
@@ -117,7 +104,6 @@ export function ThreadFind(props: {
     const root = props.scroller.current;
     if (!root) return;
     reveal(root, paint(root, query, match), match);
-    // Text streams in, turns are drawn as they near the screen and folded work opens under the marks.
     const drawn = new MutationObserver(() => paint(root, query, match));
     drawn.observe(root, { childList: true, subtree: true, characterData: true });
     return () => drawn.disconnect();
@@ -150,7 +136,6 @@ export function ThreadFind(props: {
       role="search"
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
-        // The thread's own Escape interrupts the running turn.
         e.preventDefault();
         e.stopPropagation();
         close();

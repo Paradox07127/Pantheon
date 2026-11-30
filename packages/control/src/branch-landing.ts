@@ -39,13 +39,11 @@ import { projectAtRoot } from './review.js';
 import { userGit } from './source-git.js';
 import { registerWorkspace } from './workspace.js';
 
-/** The input, real root and project of a project.land, once its permissions and gate are checked. */
 function landTarget(ctx: ControlContext, principal: Principal, command: Command) {
   userOnly(principal);
   const input = inputSchemas['project.land'].parse(command.input);
   const { root, project } = projectAtRoot(ctx, principal, input.root, command.type);
   revision(ctx, command);
-  // project.baseline.start with this project_id finds gate commands to confirm.
   if (!projectGateCommands(project, root)?.length)
     throw new DomainError(
       'no_gate_commands',
@@ -55,7 +53,6 @@ function landTarget(ctx: ControlContext, principal: Principal, command: Command)
   return { input, root, project };
 }
 
-/** project.land; the target branch, the branch's commit and their merge base are read before the transaction. */
 async function prepareBranchLanding(
   ctx: ControlContext,
   principal: Principal,
@@ -99,7 +96,6 @@ async function prepareBranchLanding(
       landingId,
       true,
     );
-    // Provisioning keeps a base_sha already set; landWorkspace rebases from it and locks the target branch.
     const workspace = ctx.store.update<Workspace>(
       'workspaces',
       { ...registered, base_sha: base, source_branch: target_branch },
@@ -125,7 +121,6 @@ async function prepareBranchLanding(
 export const branchLandingPreparers: Preparers = { 'project.land': prepareBranchLanding };
 
 export const branchLandingHandlers: Handlers = {
-  // The landing reads the flag only where it can stop without leaving the root half-moved.
   'project.landing.cancel': (ctx, p, c) => {
     userOnly(p);
     const input = inputSchemas['project.landing.cancel'].parse(c.input);
@@ -138,7 +133,6 @@ export const branchLandingHandlers: Handlers = {
       'invalid_state',
       `Landing ${row.id} already finished`,
     );
-    // Once the gate passed, the landing moves the target without checking the flag again.
     requireThat(!row.landing, 'invalid_state', `Landing ${row.id} passed its gate and is landing`);
     return ctx.store.update<Landing>('landings', { ...row, cancel_requested: true }, row.revision);
   },
@@ -160,10 +154,6 @@ type FinishLanding = (
   landedCommits?: string[],
 ) => void;
 
-/**
- * Ends the row, marks its job done and queues the removal of its worktree, in one transaction; a
- * landed row records the results of the gate commands as the baseline of the target branch.
- */
 function finish(
   ctx: ControlContext,
   landingId: string,
@@ -255,10 +245,6 @@ function updateRow(
   });
 }
 
-/**
- * Commits base..HEAD of the worktree as one commit with the message, as the user commits;
- * a worktree that already holds that one commit is left as it is, so saved gate progress holds.
- */
 async function squash(
   workspace: Workspace,
   base: string,
@@ -277,7 +263,6 @@ async function squash(
   )
     return;
   await read(['reset', '--quiet', '--soft', base]);
-  // Commits that undo each other leave nothing to commit; HEAD stays at base and nothing lands.
   const staged = await runGit(workspace.path, ['diff', '--cached', '--quiet'], undefined, true);
   if (staged.exit_code === 0) return;
   const committed = await userGit(workspace.path, ['commit', '--quiet', '-m', message]);
@@ -286,16 +271,11 @@ async function squash(
   return (committed.output || 'git commit failed').split('\n')[0];
 }
 
-/**
- * The nearest commit HEAD shares with the branch of an earlier squashed landing onto the row's
- * target, when the target holds that landing's squashed commit but not the shared commit itself.
- */
 async function squashedAncestor(
   ctx: ControlContext,
   row: Landing,
   worktree: string,
 ): Promise<string | undefined> {
-  // A git failure counts as not an ancestor.
   const holds = (cwd: string, ancestor: string, descendant: string) =>
     isAncestor(cwd, ancestor, descendant).catch(() => false);
   const target = `refs/heads/${row.target_branch}`;
@@ -358,14 +338,12 @@ async function landBranch(
       entered = true;
       if (ended || ctx.closing) return;
       const row = ctx.store.must<Landing>('landings', landingId);
-      // Commits of a branch that landed squashed would replay onto their own squashed commit.
       const squashedTip = await squashedAncestor(ctx, row, workspace.path);
       await collectCommits(
         squashedTip ?? row.landing?.from_sha ?? `refs/heads/${row.target_branch}`,
       );
       if (cancelled()) return block('cancelled');
       const project = ctx.store.must<Project>('projects', row.project_id);
-      // The gate can be cleared while the landing waits for the root.
       const commands = projectGateCommands(project, row.root);
       if (!commands?.length) return block('no_gate_commands');
       if (row.message !== undefined) {
@@ -384,14 +362,12 @@ async function landBranch(
         undefined,
         true,
       );
-      // Not session-: landing.ts reads an owner key of that form as the session whose task rules apply.
       const owner: LandingOwner = {
         key: `land-${landingId}`,
         projectId: row.project_id,
         cancelled,
         allowGateChange: row.allow_gate_change,
         squashedTip,
-        // A gate that starts again, after the root moved, drops the results of the earlier run.
         event: (kind, payload) =>
           updateRow(ctx, landingId, (current) => {
             if (kind === 'gate_started') {
@@ -439,7 +415,6 @@ async function landBranch(
         conflicts?: string[];
         conflict_commits?: string[];
       };
-      // A rebase can drop every commit when the target already has their changes.
       const state =
         item.state === 'landed' && item.from_sha === item.to_sha ? 'no_changes' : item.state;
       finish(
@@ -457,7 +432,6 @@ async function landBranch(
       );
     },
   );
-  // A cancel while another landing holds the root ends this one now; its turn in the queue does nothing.
   while (!entered) {
     await Promise.race([landed, new Promise((resolve) => setTimeout(resolve, 250))]);
     if (!entered && !ctx.closing && cancelled()) {
@@ -468,10 +442,8 @@ async function landBranch(
   await landed;
 }
 
-/** By daemon, the landing jobs running now. */
 const runs = new WeakMap<ControlContext, Set<string>>();
 
-/** Runs a queued landing off the dispatch loop; its job stays pending until a result commits. */
 export function runLanding(ctx: ControlContext, landingId: string, jobId: string): void {
   let running = runs.get(ctx);
   if (!running) runs.set(ctx, (running = new Set()));
@@ -515,7 +487,6 @@ export function runLanding(ctx: ControlContext, landingId: string, jobId: string
   ctx.completions.add(work);
 }
 
-/** project.landing.read: one landing, to the user of its project. */
 export function landingRead(ctx: ControlContext, principal: Principal, landingId: string): Landing {
   userOnly(principal);
   const row = ctx.store.get<Landing>('landings', landingId);
@@ -524,7 +495,6 @@ export function landingRead(ctx: ControlContext, principal: Principal, landingId
   return row;
 }
 
-/** project.landing.find: the queued or running landing of the branch at the root, to the user. */
 export function landingFind(
   ctx: ControlContext,
   principal: Principal,

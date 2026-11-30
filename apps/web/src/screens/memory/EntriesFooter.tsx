@@ -9,7 +9,6 @@ import { t } from '../../i18n';
 import { dayText } from '../../lib/time-text';
 import './entries-footer.css';
 
-/** A session of `memory.read`, with the runtime it runs on from the board. */
 export type DeliverySession = MemoryDirectory['sessions'][number] & { runtime?: string };
 
 type Delivery = 'delivered' | 'waiting' | 'none';
@@ -36,7 +35,6 @@ const GROUPS: { key: Delivery; glyph: string; label: () => string }[] = [
   },
 ];
 
-/** The sessions by delivery, each row opening its session. */
 export function DeliveryList({
   sessions,
   onOpenSession,
@@ -80,7 +78,6 @@ interface EntriesFooterProps {
   onRetryDocument: () => void;
 }
 
-/** The entries page's bottom bar: delivery to sessions, the progress document and indexing. */
 export function EntriesFooter({
   directory,
   sessions,

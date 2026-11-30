@@ -4,7 +4,6 @@ import { listedTitle } from '../../lib/daemon-text';
 import { shortcutKeys } from '../../lib/shortcuts';
 import { t } from '../../i18n';
 
-// The projects page also asks for 'inbox': the sessions that need the user, which the list filters to.
 export type SessionGroupKey =
   'inbox' | 'waiting' | 'working' | 'review' | 'snoozed' | 'merged' | 'ended' | 'archived';
 
@@ -12,11 +11,9 @@ export interface SessionListGroup {
   key: SessionGroupKey;
   label: string;
   sessions: WorkbenchSession[];
-  /** Shown folded until the user opens it. */
   folded: boolean;
 }
 
-// Labels are getters, so each is read in the language loaded by then.
 const GROUPS: readonly { key: SessionGroupKey; label: string; folded: boolean }[] = [
   {
     key: 'waiting',
@@ -81,10 +78,6 @@ const troubled = (s: WorkbenchSession): boolean =>
 export const needsAttention = (s: WorkbenchSession): boolean =>
   s.state === 'waiting' || troubled(s);
 
-/**
- * By priority archived > snoozed > waiting > working > review > merged > ended; an unread idle
- * session is to review.
- */
 function groupOf(s: WorkbenchSession, unread: (s: WorkbenchSession) => boolean): SessionGroupKey {
   if (s.archived_at) return 'archived';
   if (s.snoozed_at) return 'snoozed';
@@ -97,10 +90,6 @@ function groupOf(s: WorkbenchSession, unread: (s: WorkbenchSession) => boolean):
 
 type SessionSort = 'activity' | 'created' | 'title';
 
-/**
- * What a listed session is to the list's type filter: a main agent, one a session spawned, a
- * runtime analysis, or one the user opened.
- */
 export type SessionType = 'conductor' | 'worker' | 'direct' | 'review';
 
 export const SESSION_TYPES: readonly SessionType[] = ['conductor', 'worker', 'direct', 'review'];
@@ -112,18 +101,13 @@ export const conductorLabel = () =>
   t({ id: 'sessions.conductor.name', defaultMessage: 'Main agent' });
 
 export interface SessionListView {
-  /** lead: by who opened or forked each session; time: by day of the sorted time. */
   grouping: 'lead' | 'state' | 'time';
   sort: SessionSort;
-  /** Whether the archived sessions are listed. */
   archived: boolean;
-  /** The types the list leaves out; absent leaves none out. */
   hiddenTypes?: readonly SessionType[];
-  /** The runtimes the list leaves out, so a runtime first seen later still shows. */
   hiddenRuntimes?: readonly string[];
 }
 
-/** Whether the view's type and runtime filters keep the session. */
 export const keptByView = (s: WorkbenchSession, view: SessionListView): boolean =>
   !view.hiddenTypes?.includes(sessionType(s)) && !view.hiddenRuntimes?.includes(s.runtime);
 
@@ -133,7 +117,6 @@ const DEFAULT_SESSION_VIEW: SessionListView = {
   archived: false,
 };
 
-/** The stored list view of a project; anything unreadable falls back to the default. */
 export function readSessionView(raw: string | null): SessionListView {
   try {
     const value = JSON.parse(raw ?? '{}') as {
@@ -174,14 +157,9 @@ const COMPARE: Record<SessionSort, Compare> = {
   title: (a, b) => sessionRow(a).title.localeCompare(sessionRow(b).title),
 };
 
-/** Newest activity or creation first, or by title; ties keep the list order. */
 const sorted = (list: readonly WorkbenchSession[], sort: SessionSort): WorkbenchSession[] =>
   [...list].sort(COMPARE[sort]);
 
-/**
- * The sessions by group in waiting, working, review, snoozed, merged, ended, archived order, pinned
- * ones first inside each; empty groups are left out. Without `unread` every session counts as read.
- */
 export function groupWorkbenchSessions(
   list: readonly WorkbenchSession[],
   sort: SessionSort = 'activity',
@@ -215,7 +193,6 @@ export interface SessionMenuItem {
     | 'session.interrupt'
     | 'session.gates.run'
     | 'session.merge'
-    // Run in this window, never sent.
     | 'session.open'
     | 'session.open_window'
     | 'session.open_beside'
@@ -228,14 +205,10 @@ export interface SessionMenuItem {
     | 'session.copy_markdown'
     | 'session.export_markdown';
   input: Record<string, unknown>;
-  /** Starts a new group of its submenu, after a separator. */
   separated?: true;
-  /** The item's shortcut, in aria-keyshortcuts notation. */
   keys?: string;
-  /** The modifier that does the item on a click of the row, in aria-keyshortcuts notation. */
   click?: string;
   danger?: true;
-  /** Why the item is turned off; absent when it can be chosen. */
   reason?: string;
 }
 
@@ -248,35 +221,25 @@ export type SessionMenuEntry = SessionMenuItem | SessionSubmenu;
 
 interface SessionMenuContext {
   unread?: boolean;
-  /** The session's worktree on the board; null when the board names none. */
   workspace?: { id: string; path: string; base_sha?: string; removed_at?: number } | null;
-  /** Whether the worktree's project folder has gate commands; absent until the preflight is read. */
   gated?: boolean;
-  /** The merge target and why the preflight blocks it; null until the preflight is read. */
   merge?: { target: string | null; reason: string | null } | null;
-  /** Whether the session's worktree or baseline can be discarded. */
   discardable?: boolean;
-  /** Whether the app can open the session in a window of its own. */
   newWindow?: boolean;
-  /** Whether the session can open beside the shown one, and why not now; absent when it cannot. */
   beside?: { reason?: string };
 }
 
 const optional = (reason: string | null | undefined) => (reason ? { reason } : {});
 
-/** Listed sessions without a workspace are baseline and runtime analysis ones. */
 export const baselineRow = (s: WorkbenchSession): boolean =>
   s.workspace_id === null && !s.runtime_review;
 
-/** A worktree session that has not ended; it can run checks and merge. */
 export const liveWorktree = (s: WorkbenchSession): boolean =>
   s.workspace_id !== null && s.workspace_kind !== 'in_place' && !ENDED_STATES.has(s.state);
 
-/** A live worktree session, or one the user opened in the project folder, which lands there. */
 export const liveGated = (s: WorkbenchSession): boolean =>
   liveWorktree(s) || (!!s.lands && !ENDED_STATES.has(s.state));
 
-/** The session's menu in groups; empty groups are left out. */
 export function sessionMenu(
   s: WorkbenchSession,
   context: SessionMenuContext = {},
@@ -570,7 +533,6 @@ const noWorkspaceText = () =>
     defaultMessage: 'This session has no folder of its own',
   });
 
-/** The system file manager's name. */
 function fileManagerText(): string {
   const agent = globalThis.navigator?.userAgent ?? '';
   if (/Mac/.test(agent)) return t({ id: 'sessions.rowMenu.finder', defaultMessage: 'Finder' });
@@ -579,7 +541,6 @@ function fileManagerText(): string {
   return t({ id: 'sessions.rowMenu.fileManager', defaultMessage: 'File manager' });
 }
 
-/** Why the session's folder cannot be opened; null while it exists, ended or not. */
 export function worktreeReason(
   s: WorkbenchSession,
   workspace: { removed_at?: number } | null = null,
@@ -597,7 +558,6 @@ export function worktreeReason(
 
 interface SidebarRow {
   session: WorkbenchSession;
-  /** The sessions opened or forked from this one and from those, depth first, siblings sorted. */
   children: WorkbenchSession[];
 }
 
@@ -608,7 +568,6 @@ export interface SidebarGroup {
   key: SidebarGroupKey;
   label: string;
   folded: boolean;
-  /** Listed without a group header, so it never folds. */
   bare?: true;
   rows: SidebarRow[];
 }
@@ -642,18 +601,15 @@ const TIME_GROUPS = [
   },
 ] as const;
 
-/** The session this one was forked from, or the one that spawned it. */
 export const parentOf = (s: WorkbenchSession): string | undefined =>
   s.forked_from?.session_id ?? s.spawned_by?.session_id;
 
-/** States of a session that has ended without failing. */
 export const FINISHED_STATES: ReadonlySet<WorkbenchSession['state']> = new Set([
   'merged',
   'discarded',
   'done',
 ]);
 
-/** States of a session at work or waiting on the user, including while it merges. */
 export const LIVE_STATES: ReadonlySet<WorkbenchSession['state']> = new Set([
   'starting',
   'running',
@@ -661,24 +617,18 @@ export const LIVE_STATES: ReadonlySet<WorkbenchSession['state']> = new Set([
   'merging',
 ]);
 
-/** States of a session that holds a queued or running turn. */
 export const TURN_HOLDING_STATES: ReadonlySet<WorkbenchSession['state']> = new Set([
   'starting',
   'running',
   'waiting',
 ]);
 
-/** States of a session at work and not waiting on the user. */
 export const WORKING_STATES: ReadonlySet<WorkbenchSession['state']> = new Set([
   'starting',
   'running',
   'merging',
 ]);
 
-/**
- * By state, pinned first; by lead, as trees of who opened or forked whom; by time, per local day.
- * Lead and time put the finished last; the archived come after all, only when the view lists them.
- */
 export function sidebarGroups(
   list: readonly WorkbenchSession[],
   view: SessionListView = DEFAULT_SESSION_VIEW,
@@ -723,7 +673,6 @@ export function sidebarGroups(
     shown.filter((s) => !nested(s)),
     view.sort,
   );
-  // A baseline session ends once confirmed but stays with the open ones until archived.
   const finished = (s: WorkbenchSession) => FINISHED_STATES.has(s.state) && !baselineRow(s);
   const going = top.filter((s) => !s.archived_at && !finished(s));
   const rows = (sessions: WorkbenchSession[]) =>
@@ -757,7 +706,6 @@ export function sidebarGroups(
   return groups.filter((group) => group.rows.length > 0);
 }
 
-/** How deep each child of the row sits under the row's session, from 1. */
 export function treeDepths(row: SidebarRow): number[] {
   const depths = new Map([[row.session.id, 0]]);
   return row.children.map((child) => {
@@ -767,12 +715,9 @@ export function treeDepths(row: SidebarRow): number[] {
   });
 }
 
-/** A tree line column: a line passing down, an empty column, or an elbow that goes on or ends. */
 export type TreeLine = 'pass' | 'gap' | 'more' | 'end';
 
-/** The columns drawn before each child at these depths: one per ancestor level, then its elbow. */
 export function treeLines(depths: readonly number[]): TreeLine[][] {
-  // Whether a later child sits at `level` before the tree climbs above it.
   const goesOn = (i: number, level: number) => {
     for (const depth of depths.slice(i + 1)) {
       if (depth < level) return false;
@@ -786,7 +731,6 @@ export function treeLines(depths: readonly number[]): TreeLine[][] {
   ]);
 }
 
-/** The groups with only the sessions that need the user; a session stays while one under it does. */
 export function onlyWaiting(groups: readonly SidebarGroup[]): SidebarGroup[] {
   return groups
     .map((group) => ({
@@ -806,10 +750,6 @@ const sessionIds = (groups: readonly SidebarGroup[] | null, key: SidebarGroupKey
       ?.rows.flatMap((r) => [r.session.id, ...r.children.map((c) => c.id)]) ?? [],
   );
 
-/**
- * The toggled groups after the list went from `before` (null on first load) to `after`: a folded
- * waiting or review group opens when a session enters it. Unchanged returns the same set.
- */
 export function unfoldEntered(
   toggled: ReadonlySet<string>,
   before: readonly SidebarGroup[] | null,
@@ -826,10 +766,6 @@ export function unfoldEntered(
   return next;
 }
 
-/**
- * Current group membership with the previously shown order inside each group. State changes
- * still move rows while focus or a menu holds the ordering stable.
- */
 export function keepOrder(
   shown: readonly SidebarGroup[],
   next: readonly SidebarGroup[],
@@ -852,7 +788,6 @@ export function keepOrder(
   });
 }
 
-/** `+a −d` of the worktree's changes; empty when nothing changed or the worktree is not in use. */
 export function changesText(changes: WorkbenchSession['changes']): string {
   return changes && changes.files > 0 ? `+${changes.additions} −${changes.deletions}` : '';
 }

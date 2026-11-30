@@ -1,11 +1,8 @@
 import type { ProjectGateRun, SessionGateRun } from '@pantheon/protocol';
 import { t } from '../i18n';
 
-/* Gate history */
-
 export const GATE_RUNS = 30;
 
-/** A project run names its session or its landing's branch; a session's own runs do not. */
 type GateRun = SessionGateRun &
   Pick<ProjectGateRun, 'session_id' | 'session_title' | 'landing_id' | 'branch'>;
 type GateState = 'passed' | 'failed' | 'timed_out' | 'skipped';
@@ -36,7 +33,6 @@ export const GATE_STATES: Record<GateState, { label: string }> = {
 export const gateState = (r: GateRun['results'][number]): GateState =>
   r.skipped ? 'skipped' : r.timed_out ? 'timed_out' : r.exit_code === 0 ? 'passed' : 'failed';
 
-/** A run as a tracker column. */
 export interface TrackRun {
   run_id: string;
   session_id?: string;
@@ -47,7 +43,6 @@ export interface TrackRun {
   finished_at: string;
 }
 
-/** One command in one run; absent when the run had no such command. */
 export interface TrackCell {
   run_id: string;
   state: GateState | 'absent';
@@ -55,18 +50,12 @@ export interface TrackCell {
 }
 
 interface TrackRow {
-  /** The name and its occurrence in a run, so commands that share a name keep their own rows. */
   key: string;
   name: string;
   cells: TrackCell[];
-  /** Passed runs out of those the command ran in, over all the given runs; null when it never ran. */
   rate: number | null;
 }
 
-/**
- * The latest runs as columns, oldest first so the newest sits at the right, and one row per
- * command in the newest run's order, then the commands only older shown runs had.
- */
 export function gateTracker(runs: readonly GateRun[]): { columns: TrackRun[]; rows: TrackRow[] } {
   const latest = runs.slice(0, GATE_RUNS);
   const keyed = (run: GateRun) => {

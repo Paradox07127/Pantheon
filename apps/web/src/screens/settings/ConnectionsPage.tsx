@@ -11,7 +11,6 @@ import { registerPageHeader } from './settings-header';
 import './about-page.css';
 import './harness-page.css';
 
-/** The mounted page's check, and whether one it ran has not answered yet. */
 const useRecheck = create<{ run: (() => void) | null; busy: boolean }>(() => ({
   run: null,
   busy: false,
@@ -35,12 +34,10 @@ function RecheckTool() {
 
 registerPageHeader('connections', { tools: RecheckTool });
 
-/** The services signed in through their command-line tools on this computer. */
 export function ConnectionsPage() {
   const connections = useConnectionsStatus();
   const again = useRef(connections.refresh);
   again.current = connections.refresh;
-  /** Whether the header check's read has not landed yet. */
   const waiting = useRef(false);
   useEffect(() => {
     useRecheck.setState({
@@ -52,7 +49,6 @@ export function ConnectionsPage() {
     });
     return () => useRecheck.setState({ run: null, busy: false });
   }, []);
-  // Every read that lands is a new object.
   useEffect(() => {
     if (!waiting.current) return;
     waiting.current = false;
@@ -70,7 +66,6 @@ export function ConnectionsPage() {
   );
 }
 
-/** A service's mark, or its initial in an outlined square when it has none. */
 function ServiceMark({ brand, letter }: { brand?: Brand; letter: string }) {
   return brand ? (
     <BrandMark brand={brand} size={16} fill="currentColor" />
@@ -81,7 +76,6 @@ function ServiceMark({ brand, letter }: { brand?: Brand; letter: string }) {
   );
 }
 
-/** The gh sign-in: its state and account, with a check that skips the daemon's cache. */
 export function GithubRow({ github }: { github: ReturnType<typeof useConnectionsStatus> }) {
   const gh = github.read;
   const ghState =
@@ -145,7 +139,6 @@ export function GithubRow({ github }: { github: ReturnType<typeof useConnections
   );
 }
 
-/** The services signed in through another command-line tool, and its commands. */
 const SERVICES = {
   huggingface: {
     brand: 'huggingface',
@@ -167,7 +160,6 @@ const SERVICES = {
   },
 } as const;
 
-/** A sign-in through hf or wrangler: its state and account, or the command that installs or signs in. */
 export function ServiceRow({
   connections,
   service,
@@ -177,7 +169,6 @@ export function ServiceRow({
 }) {
   const read = connections.read;
   const status = read.state === 'ready' ? read[service] : undefined;
-  // A daemon that does not check the service answers without it.
   if (read.state === 'ready' && status === undefined) return null;
   const { brand, letter, name, missing, install, login } = SERVICES[service];
   const state = status ? connectionState(status, missing()) : null;

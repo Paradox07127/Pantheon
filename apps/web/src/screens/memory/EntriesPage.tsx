@@ -29,7 +29,6 @@ const PAGE = 20;
 
 type Read = 'memory.history' | 'memory.related';
 
-/** Keeps the last answer for the same key on screen while a fresh read of it is out. */
 export function useHeld<T>(key: string | null, data: T | null): T | null {
   const [held, setHeld] = useState<{ key: string | null; data: T | null }>({
     key: null,
@@ -41,7 +40,6 @@ export function useHeld<T>(key: string | null, data: T | null): T | null {
   return data ?? (held.key === key ? held.data : null);
 }
 
-/** A user-only memory read sent as a command, read again when the project's events move. */
 function useMemoryRead<T>(type: Read, projectId: string, input: Record<string, unknown> | null) {
   const sequence = useBoard(
     (s) =>
@@ -76,7 +74,6 @@ function useMemoryRead<T>(type: Read, projectId: string, input: Record<string, u
   return { data: mine ? state.data : null, error: mine ? state.error : null, reload };
 }
 
-/** The entries tab: filters, the list, the selected entry's details and the bottom bar. */
 export function EntriesPage({ projectId }: { projectId: string }) {
   const selectedId = useMemoryView((s) => s.selectedId);
   const query = useMemoryView((s) => s.query);
@@ -94,9 +91,7 @@ export function EntriesPage({ projectId }: { projectId: string }) {
   const listKey = JSON.stringify(params);
   const first = useMemoryQuery<MemoryDirectory>('memory.read', projectId, params);
   const directory = useHeld(listKey, first.data);
-  // Counts, facets, delivery and jobs do not depend on the filters, so the last read of any serves.
   const base = useHeld('directory', first.data);
-  // Pages read after the first, for the filters in `key`, following the first page whose cursor is `from`.
   const [more, setMore] = useState<{
     key: string;
     from?: string;
@@ -106,7 +101,6 @@ export function EntriesPage({ projectId }: { projectId: string }) {
     stale: boolean;
     error: string | null;
   }>({ key: listKey, records: [], loading: false, stale: false, error: null });
-  // A first page read again with another cursor stamp no longer leads to the pages read after it.
   const pages = more.key === listKey && more.from === directory?.next_cursor ? more : null;
   const next = pages?.records.length ? pages.next : directory?.next_cursor;
   const seen = new Set<string>();
@@ -119,7 +113,6 @@ export function EntriesPage({ projectId }: { projectId: string }) {
     projectId,
     selectedId ? { memory_id: selectedId } : null,
   );
-  // The entry shown before stays until the next one is read, so moving the selection does not blink.
   const item = useHeld(selectedId === null ? null : 'item', itemQuery.data);
   const history = useMemoryRead<{ items: MemoryItem[] }>(
     'memory.history',
@@ -212,8 +205,6 @@ export function EntriesPage({ projectId }: { projectId: string }) {
       setRejected(null);
       setOverBudget({ id: memoryId, refusal: budgetRefusal(result.error) });
     } else if (type === 'memory.commit' && result.error.code === 'revision_conflict' && key) {
-      // A draft's revision moves only when it leaves draft state, so only a draft still at its
-      // revision was refused for its sources; otherwise another window confirmed or discarded it.
       const fresh = await readHistory(projectId, key);
       const now = fresh.ok ? fresh.value.items.find((r) => r.id === memoryId) : undefined;
       if (!fresh.ok) setFailure(failureText(fresh.error));
@@ -236,7 +227,6 @@ export function EntriesPage({ projectId }: { projectId: string }) {
     if (!shown) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
-      // The top bar's New memory dialog is not the page's own, so `dialogOpen` misses it.
       if (dialogOpen || inTextField(e.target, true)) return;
       if ((e.target as Element | null)?.closest?.('[role=dialog]')) return;
       const key = e.key.toLowerCase();
@@ -335,7 +325,6 @@ export function EntriesPage({ projectId }: { projectId: string }) {
           </div>
         }
         onOpen={select}
-        // The entry carries the tag, so it stays in the list and stays open.
         onTag={(tag) => setFilters({ ...filters, tag: [tag] })}
         onClose={() => select(null)}
       />

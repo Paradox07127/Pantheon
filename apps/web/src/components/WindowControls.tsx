@@ -7,11 +7,9 @@ import { Tip } from './Tip';
 interface WindowControlsProps {
   collapsed: boolean;
   onToggle: () => void;
-  /** Opens the command palette. */
   onSearch: () => void;
 }
 
-/** Pops the application menu up under the button, as a menu bar's menu would open. */
 const popupAppMenu = (e: MouseEvent<HTMLButtonElement>) => {
   const { left, bottom } = e.currentTarget.getBoundingClientRect();
   void window.pantheon?.popupAppMenu(left, bottom);
@@ -24,7 +22,6 @@ export function WindowControls({ collapsed, onToggle, onSearch }: WindowControls
   const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose;
   const search = t({ id: 'components.windowControls.search', defaultMessage: 'Search' });
   const searchKeys = shortcutKeys('palette');
-  // Windows and Linux windows have no menu bar; this button opens its menus.
   const menuButton =
     typeof document !== 'undefined' &&
     document.documentElement.classList.contains('overlay-titlebar');

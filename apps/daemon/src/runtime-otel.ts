@@ -29,7 +29,6 @@ const integer = (key: string, value: number): Attribute => ({
   value: { intValue: String(value) },
 });
 
-/** Allowlisted lifecycle metadata. Inputs, outputs, native transcript text and paths stay local. */
 function runtimeLogBatch(events: readonly Event[]) {
   const logRecords = events
     .filter((event) => KINDS.has(event.kind))
@@ -112,7 +111,6 @@ function runtimeLogBatch(events: readonly Event[]) {
     : null;
 }
 
-/** A bounded asynchronous tail. Reconnect retries the same batch; restart begins at the live cursor. */
 export function startRuntimeOtel(store: Store, base: string, onError: (error: Error) => void) {
   const url = new URL(base);
   if (
@@ -133,7 +131,6 @@ export function startRuntimeOtel(store: Store, base: string, onError: (error: Er
   let inFlight: Promise<void> | undefined;
   const pump = async () => {
     while (!closed) {
-      // A short read has seen every row up to head, so the next read starts past a tail of other kinds.
       const head = store.cursor();
       const events = store.events(cursor, undefined, BATCH, kinds);
       const batch = events.length ? runtimeLogBatch(events) : null;

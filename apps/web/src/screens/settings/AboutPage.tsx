@@ -13,7 +13,6 @@ import { diagnosticsText } from './diagnostics';
 import { ipcFailure } from './editors';
 import './about-page.css';
 
-/** The diagnostics as the desktop app and the daemon answer them now. */
 async function gatherDiagnostics(): Promise<string> {
   const bridge = window.pantheon;
   const quiet = <T,>(read: () => Promise<T>) =>
@@ -39,12 +38,10 @@ async function gatherDiagnostics(): Promise<string> {
   });
 }
 
-/** Copies the diagnostics; false when the clipboard refused. */
 export async function copyDiagnostics(): Promise<boolean> {
   return copyText(await gatherDiagnostics());
 }
 
-/** The versions, the folders on this computer and the diagnostics to copy. */
 export function AboutPage() {
   const bridge = window.pantheon;
   const [app, setApp] = useState<AppInfo | null>(null);

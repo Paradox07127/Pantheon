@@ -51,17 +51,12 @@ import { conductorLabel, LIVE_STATES, WORKING_STATES } from './session-groups';
 import { FIT_MENU, useSessionMenu } from './shared';
 import './session-row.css';
 
-/** A corner mark: its kind, its name and, for a session state, the colour the state glyph has. */
 interface Badge {
   kind: string;
   label: string;
   tone?: string;
 }
 
-/**
- * The one corner mark of a listed session, first match in this order; a state is named and coloured
- * as SessionStateIcon draws it. An idle read session has none.
- */
 function badgeOf(s: WorkbenchSession, unread: boolean): Badge | null {
   const state = {
     kind: sessionGlyphName(s),
@@ -98,7 +93,6 @@ function badgeOf(s: WorkbenchSession, unread: boolean): Badge | null {
   return null;
 }
 
-/** One second clock for every running row, ticking while one is shown. */
 const secondClock = {
   readers: new Set<() => void>(),
   timer: undefined as ReturnType<typeof setInterval> | undefined,
@@ -115,17 +109,11 @@ const secondClock = {
   read: () => Math.floor(Date.now() / 1000),
 };
 
-/** The session's time so far; only it re-renders as the seconds pass. */
 function RunTime({ since }: { since: number }) {
   useSyncExternalStore(secondClock.subscribe, secondClock.read, secondClock.read);
   return <>{durationText(Date.now() - since)}</>;
 }
 
-/**
- * The row's one state in words, for its corner mark: how long a run has taken, the diff a ready
- * session would land, that it landed, or the mark's own name; an idle session says nothing.
- * `spoken` is what the row's name lacks of it.
- */
 function stateSlot(
   s: WorkbenchSession,
   badge: Badge | null,
@@ -160,7 +148,6 @@ function stateSlot(
   return { text: badge.label, ...(badge.kind === 'queued' && { spoken: badge.label }) };
 }
 
-/** The runtime glyph with the session's status mark on its corner. */
 function Avatar({ session, unread = false }: { session: WorkbenchSession; unread?: boolean }) {
   const badge = badgeOf(session, unread);
   return (
@@ -179,7 +166,6 @@ function Avatar({ session, unread = false }: { session: WorkbenchSession; unread
   );
 }
 
-/** When the session opened, with the day unless it is the day of `now`. */
 function openedText(s: WorkbenchSession, now: number): string {
   const at = Date.parse(s.created_at);
   const today = new Date(at).toDateString() === new Date(now).toDateString();
@@ -199,20 +185,15 @@ export function SessionRowButton(props: {
   onSelect: (e: MouseEvent<HTMLButtonElement>) => void;
   tabIndex?: number;
   onKeyDown?: (e: KeyboardEvent<HTMLButtonElement>) => void;
-  /** The tree columns before a session listed under the one it came from. */
   tree?: readonly TreeLine[];
-  /** Its place among the rows ⌘1 to ⌘9 open. */
   number?: number;
-  /** Picked with the list's select key; apart from the shown session and the keyboard focus. */
   selected?: boolean;
   onContextMenu?: (e: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { session } = props;
   const row = sessionRow(session);
-  // A session on this machine has no device mark.
   const device = session.device_id && session.device_id !== 'local' ? session.device_id : null;
   const blocked = session.merge?.state === 'blocked';
-  // A failure takes the recap's line, so the row shows why.
   const failure = lastTurnFailure(session);
   const turnResult = failure ? null : lastTurnLabel(session);
   const recap = failure ?? recapLine(session.recap, session.state === 'waiting');
@@ -290,16 +271,10 @@ export function SessionRowButton(props: {
 
 const CONTEXT_TONE = { none: '--run', ac2: '--run', wait: '--wait', bad: '--bad' };
 
-/**
- * What the row leaves out, beside it on hover or keyboard focus: model and effort, permissions,
- * changes, checks and merge, where it came from and how long it has run.
- */
 export function SessionPreview(props: {
   session: WorkbenchSession;
   now: number;
-  /** The model list of the session's runtime, which names a default model and effort. */
   models?: ModelsState;
-  /** The title of the session it was opened or forked from. */
   source?: string;
 }) {
   const { session: s } = props;
@@ -307,7 +282,6 @@ export function SessionPreview(props: {
   const mode = permissionModeLabel(s.runtime, s.permission_mode);
   const turn = s.last_turn?.state === 'failed' ? (turnErrorText(s) ?? lastTurnLabel(s)) : null;
   const end = LIVE_STATES.has(s.state) || s.stopping ? props.now : Date.parse(s.last_activity_at);
-  // The preview reads no folder facts: a detached worktree shows only how far it is ahead and behind.
   const branch = sessionBranch(s, null);
   const branchText =
     branch && [...(branch.name === null ? [] : [branch.name]), ...aheadText(branch)].join(' ');
@@ -495,21 +469,17 @@ export function SessionPreview(props: {
   );
 }
 
-/** A sidebar row with its menu, opened by right-click or by its menu button, and its preview. */
 export function SessionListRow(props: {
   session: WorkbenchSession;
   on: boolean;
   unread?: boolean;
   now: number;
   onSelect: () => void;
-  /** 0 on the list's one tab stop, -1 on the other rows. */
   tabIndex?: number;
-  /** Called as either menu of the row opens or closes. */
   onMenu?: (open: boolean) => void;
   tree?: readonly TreeLine[];
   number?: number;
   selected?: boolean;
-  /** The title of the session it was opened or forked from. */
   source?: string;
   models?: ModelsState;
 }) {
@@ -549,7 +519,6 @@ export function SessionListRow(props: {
     else return;
     e.preventDefault();
   };
-  // ⌘-click opens the session in a window of its own and leaves this window as it is; ⌥-click beside the shown one.
   const select = (e: MouseEvent<HTMLButtonElement>) =>
     e.metaKey && openWindow
       ? openWindow()
@@ -592,7 +561,6 @@ export function SessionListRow(props: {
           <ContextMenu.Root onOpenChange={contextMenu}>
             <ContextMenu.Trigger>{rowButton}</ContextMenu.Trigger>
             <ContextMenu.Portal>
-              {/* Without an explicit flip a context menu shifts over the list instead of opening upward. */}
               <ContextMenu.Positioner
                 style={{ zIndex: 40 }}
                 collisionAvoidance={{ side: 'flip', fallbackAxisSide: 'none' }}
@@ -617,7 +585,6 @@ export function SessionListRow(props: {
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Positioner side="bottom" align="end" sideOffset={4} style={{ zIndex: 40 }}>
-              {/* The menu button is out of the tab order; the row holds the list's keys. */}
               <Menu.Popup
                 className="mn mn-menu pop"
                 style={FIT_MENU}

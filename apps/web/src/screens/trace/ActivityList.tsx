@@ -32,7 +32,6 @@ import {
 } from './model';
 import './activity.css';
 
-// Labels are getters, so each is read in the language loaded by then.
 export const KIND_TEXT: Record<TraceEventKind, string> = {
   get approval() {
     return t({ id: 'trace.eventKind.approval', defaultMessage: 'Approvals' });
@@ -54,7 +53,6 @@ export const KIND_TEXT: Record<TraceEventKind, string> = {
   },
 };
 
-/** An icon per event, toned where it names a state: waiting, failed or passed. */
 const GLYPH: Record<TraceEventWhat, { icon: LucideIcon; tone?: 'wait' | 'bad' | 'ok' }> = {
   asked: { icon: KeyRound, tone: 'wait' },
   allowed: { icon: KeyRound },
@@ -73,7 +71,6 @@ const GLYPH: Record<TraceEventWhat, { icon: LucideIcon; tone?: 'wait' | 'bad' | 
   closed: { icon: CircleStop },
 };
 
-/** An event's status colour on the replay track: its glyph's tone, a merge passed, a dispatch an agent's. */
 export const eventTone = (event: TraceEvent): 'wait' | 'bad' | 'ok' | 'agent' | undefined =>
   event.what === 'merged' ? 'ok' : event.what === 'dispatched' ? 'agent' : GLYPH[event.what].tone;
 
@@ -82,7 +79,6 @@ export function EventGlyph({ event }: { event: TraceEvent }) {
   return <Icon className="ic-sm trc-eg" data-tone={tone} aria-hidden="true" />;
 }
 
-/** What happened, in words. */
 export function eventText(event: TraceEvent): string {
   const tool = event.input ? `${event.detail ?? '—'} ${event.input}` : (event.detail ?? '—');
   switch (event.what) {
@@ -172,7 +168,6 @@ export function eventText(event: TraceEvent): string {
   }
 }
 
-/** What happened, with the input an approval asked for or the merged commit set as code. */
 export function eventWords(event: TraceEvent, className = 'trc-evw') {
   const words = eventText(event);
   const code = event.input ?? (event.what === 'merged' ? event.detail : null);
@@ -187,10 +182,6 @@ export function eventWords(event: TraceEvent, className = 'trc-evw') {
   );
 }
 
-/**
- * How long an approval or question waited, the lines a merge changed, a gate run after the first,
- * or the headline of a plan.
- */
 function Note({ event, now }: { event: TraceEvent; now: number }) {
   if (event.waitedMs !== undefined)
     return (
@@ -229,10 +220,6 @@ const flip = <T,>(set: ReadonlySet<T>, value: T): ReadonlySet<T> => {
   return next;
 };
 
-/**
- * The project's approvals, gate runs, merges, plans, model changes and sessions by day, filtered by
- * kind and by words; today open, earlier days closed.
- */
 export function ActivityList({
   rows,
   error,
@@ -241,7 +228,6 @@ export function ActivityList({
   now,
   onOpen,
 }: {
-  /** Newest first; null until the history is read. */
   rows: readonly TraceEvent[] | null;
   error: string | null;
   onRetry: () => void;
@@ -251,7 +237,6 @@ export function ActivityList({
 }) {
   const [off, setOff] = useState<ReadonlySet<TraceEventKind>>(() => new Set());
   const [query, setQuery] = useState('');
-  // Days whose fold the user flipped from the default.
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set());
   const kinds = useMemo(
     () => TRACE_EVENT_KINDS.filter((kind) => rows?.some((row) => row.kind === kind)),
@@ -354,7 +339,6 @@ export function ActivityList({
                           className="trc-ev"
                           onClick={() => onOpen(row.sessionId)}
                         >
-                          {/* The day is the group's, so only the clock. */}
                           <span className="trc-evt">{dayText(row.at, row.at, { time: true })}</span>
                           <EventGlyph event={row} />
                           <span className="trc-evs">{titleOf(row.sessionId)}</span>

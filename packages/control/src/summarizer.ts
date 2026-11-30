@@ -1,9 +1,5 @@
 import type { TurnSummarizer } from './session-recap.js';
 
-/**
- * Sends the prompt to the summarizer and aborts it after timeoutMs. Resolves to the reply and the
- * JSON its text holds from the first `{` to the last `}`, undefined when that is no JSON.
- */
 export async function askSummarizer(
   summarizer: TurnSummarizer,
   prompt: string,

@@ -31,14 +31,11 @@ type DirRead = { ok: true; listing: Listing } | { ok: false; missing: boolean; t
 interface Row {
   key: string;
   kind: 'up' | 'folder' | 'recent' | 'place';
-  /** Absolute, or `~` for the home place. */
   path: string;
-  /** What Tab writes into the field. */
   complete: string;
   name: string;
   project: Project | null;
   hidden?: boolean;
-  /** Where the filter matched in the name. */
   match?: number;
   candidate?: ImportCandidate;
 }
@@ -47,14 +44,12 @@ const BROWSE_DELAY_MS = 120;
 const RECENT = 5;
 const PLACES = 3;
 
-// Stands for the path, which the error sets in mono.
 const PATH_MARK = '\u0000';
 
 const trimRoot = (root: string): string => (root === '/' ? root : root.replace(/[\\/]+$/, ''));
 const slashed = (path: string): string => (path.endsWith('/') ? path : `${path}/`);
 const parentOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || '/';
 
-/** The folder the field names and the filter on its folders; `~/work/pa` browses `~/work` for `pa`. */
 function parseFolderInput(input: string): { dir: string; prefix: string; filter: string } | null {
   if (input.trim() === '') return null;
   const at = input.lastIndexOf('/');
@@ -83,16 +78,13 @@ async function browse(dir: string): Promise<DirRead> {
 
 interface AddProjectProps {
   projects: readonly Project[];
-  /** The added project, or the one already at that folder. */
   onOpened: (project_id: string) => void;
 }
 
-/** ⌘O anywhere: type or pick a folder, open it as a project, then set its goal. */
 export function AddProject({ projects, onOpened }: AddProjectProps) {
   const { opening: open, setOpening } = useProjectsView();
   const id = useId();
   const [input, setInput] = useState('');
-  // A row key; null lets the first row that can be added stand in.
   const [active, setActive] = useState<string | null>(null);
   const [reads, setReads] = useState<Readonly<Record<string, DirRead>>>({});
   const [busy, setBusy] = useState(false);
@@ -101,9 +93,7 @@ export function AddProject({ projects, onOpened }: AddProjectProps) {
   const candidates = useImportCandidates();
   const now = useNow(30_000);
   const popup = useRef<HTMLDivElement>(null);
-  // Opened by a shortcut or a menu there may be no trigger, so focus goes back to what had it before.
   const before = useRef<HTMLElement | null>(null);
-  // Each opening reads folders afresh and drops the answers of the one before.
   const opening = useRef(0);
   const requested = useRef(new Set<string>());
   const [wasOpen, setWasOpen] = useState(false);
@@ -149,7 +139,6 @@ export function AddProject({ projects, onOpened }: AddProjectProps) {
   ].slice(0, PLACES);
   places.push('~');
   const placeKey = places.join('\n');
-  // The history read only repeats while indexing, so one that failed at start would stay empty.
   useEffect(() => {
     if (open) candidates.reload();
   }, [open]);
@@ -593,7 +582,6 @@ export function AddProject({ projects, onOpened }: AddProjectProps) {
   );
 }
 
-/** The goal of the folder just added. */
 export function Setup({
   project_id,
   path,
@@ -604,7 +592,6 @@ export function Setup({
   onEnter: () => void;
 }) {
   const goal = useSend();
-  // The folder may already carry a brief, or the restored project kept one.
   const brief = useBoard((s) => s.board?.project_briefs?.find((b) => b.project_id === project_id));
   const [edited, setText] = useState<string | null>(null);
   const text = edited ?? brief?.goal ?? '';

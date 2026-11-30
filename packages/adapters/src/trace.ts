@@ -1,12 +1,9 @@
 import type { TraceSpan } from '@pantheon/domain';
 
-/** The most base64 one image a tool returned carries in its event. */
 export const imageLimit = 4 * 1024 * 1024;
 
-/** The payload limit of the personal needs_you result, which the thread parses whole: about 40 items. */
 export const needsYouLimit = 65536;
 
-/** Bounds a payload to 16384 characters with strings of up to 4096, or to `limit` that one string may fill. */
 export function tracePayload(value: unknown, limit?: number): Record<string, unknown> {
   let truncated = false;
   let remaining = limit ?? 16384;
@@ -93,7 +90,6 @@ export function toolInputSummary(value: unknown): string | undefined {
     : undefined;
 }
 
-/** The files a recorded tool input names, read as the native transcripts read them. */
 export function toolFiles(value: unknown): string[] | undefined {
   if (!value || typeof value !== 'object') return;
   const input = value as Record<string, unknown>;

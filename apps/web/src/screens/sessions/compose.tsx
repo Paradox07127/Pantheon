@@ -56,10 +56,6 @@ import './completion.css';
 
 export type { SkillRef };
 
-/**
- * The `refs` a turn's input carries for the sessions, pull requests and issues it refers to;
- * nothing for none.
- */
 export function refsInput(
   refs: readonly WorkbenchSession[] | undefined,
   github?: readonly GithubRef[],
@@ -71,20 +67,16 @@ export function refsInput(
   return all.length ? { refs: all } : {};
 }
 
-/** Whether the text holds `$name` as a whole token, not as the start of a longer name. */
 const namesSkill = (text: string, name: string): boolean =>
   new RegExp(`\\$${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_-])`, 'u').test(
     text,
   );
 
-/** The skills picked for the next message, kept in the draft under key. */
 export function usePickedSkills(key: string) {
-  // `$name` stands for the skill of that name picked last.
   const add = (skill: SkillRef) =>
     useDrafts.getState().update(key, (draft) => ({
       skills: [...draft.skills.filter((s) => s.name !== skill.name), skill],
     }));
-  // A skill whose `$name` the user deleted from the message is not sent.
   const inText = (text: string) =>
     (useDrafts.getState().drafts[key] ?? EMPTY_DRAFT).skills.filter((s) =>
       namesSkill(text, s.name),
@@ -98,17 +90,12 @@ export interface CompletionItem {
   mono: boolean;
   insert: string;
   skill: SkillRef | null;
-  /** The caption of the group the option is under; a command's or skill's only with no query typed. */
   group?: string;
-  /** What picking the option does instead of inserting it: a chip on the box, or a review. */
   action?: 'reference' | 'review';
-  /** What the command does, or where the symbol is, on the right of its row. */
   hint?: string;
-  /** The code symbol's kind, drawn as its icon. */
   symbol?: string;
 }
 
-/** Pantheon's own commands: compact is sent as typed, review runs when picked. */
 const COMMANDS = [{ name: 'compact' }, { name: 'review' }];
 
 const commandHint = (name: string) =>
@@ -116,13 +103,11 @@ const commandHint = (name: string) =>
     ? t({ id: 'sessions.completion.compactHint', defaultMessage: 'Compact the context' })
     : t({ id: 'sessions.completion.reviewHint', defaultMessage: 'Review this change' });
 
-/** `/compact` and what follows it as one line of instructions; null for other text. */
 function compactText(text: string): string | null {
   const match = /^\/compact(?:\s([\s\S]*))?$/.exec(text.trim());
   return match ? (match[1] ?? '').replace(/\s+/g, ' ').trim() : null;
 }
 
-/** Asks the other vendor to review the session's change, as the review panel's request does. */
 async function requestReview(session_id: string, runtime: string) {
   const reviewer = runtimeTraits(runtime).reviewer;
   const result = await runCommand(
@@ -140,7 +125,6 @@ async function requestReview(session_id: string, runtime: string) {
   else toast({ title: failureText(result.error), kind: 'failure' });
 }
 
-/** Marks the stored comment a sent message carried as sent; a refusal shows as a failure toast. */
 export async function commentSent(comment: { id: string; revision: number }) {
   const result = await resolveComment(comment, 'sent').catch(ipcFailed);
   if (!result.ok) toast({ title: failureText(result.error), kind: 'failure' });
@@ -162,21 +146,15 @@ const SYMBOL_ICON: Record<string, typeof FileText> = {
   enum: Type,
 };
 
-/**
- * `@` completes a file path or a code symbol, a leading `/` a command or skill. Arrows move, Enter
- * or Tab picks and Esc closes while options show; `onKeyDown` says whether it took the key.
- */
 export function useCompletion(props: {
   project_id: string;
   session_id: string | null;
   runtime: string;
-  /** The runtime whose skills complete, when it is not the session's own. */
   skillsOf?: string;
   text: string;
   onText: (text: string) => void;
   onSkill: (skill: SkillRef) => void;
   box: RefObject<HTMLTextAreaElement | null>;
-  /** The session's runtime compacts its context on request. */
   compactable?: boolean;
 }) {
   const { project_id, session_id, runtime, text } = props;
@@ -195,7 +173,6 @@ export function useCompletion(props: {
   const at = caret === null ? null : completionAt(text, Math.min(caret, text.length));
   const key = at ? `${at.kind}${at.start}:${at.query}` : null;
   const query = at?.kind === '@' ? at.query : null;
-  // Found paths count only for the search they answer.
   const search = query === null ? null : `${project_id}\n${session_id ?? ''}\n${query}`;
 
   useEffect(() => {
@@ -210,7 +187,6 @@ export function useCompletion(props: {
         if (current)
           setPaths({ for: search, list: result.ok ? result.value.slice(0, MAX_OPTIONS) : [] });
       });
-      // An empty query matches every symbol, so a bare @ lists files only.
       if (query !== '')
         void searchSymbols(project_id, session_id, query).then((result) => {
           if (current)
@@ -223,20 +199,17 @@ export function useCompletion(props: {
     };
   }, [query, project_id, session_id]);
 
-  // A picked option replaces the value, so the caret is put back after the inserted text.
   useEffect(() => {
     const to = moveTo.current;
     moveTo.current = null;
     if (to !== null) props.box.current?.setSelectionRange(to, to);
   }, [text]);
 
-  // Esc closes the options only until the token or its query changes.
   useEffect(() => {
     if (key !== dismissed) setDismissed(null);
   }, [key]);
 
   const { skillSigil: sigil, skillPath } = runtimeTraits(skillRuntime);
-  // Commands act on the session, so the new-session composer has none.
   const commands =
     at?.kind === '/' && session_id !== null
       ? matchSkills(
@@ -244,7 +217,6 @@ export function useCompletion(props: {
           at.query,
         )
       : [];
-  // A skill whose row would read like a shown command's is left out: the command takes the name.
   const matched =
     at?.kind === '/'
       ? matchSkills(skills, at.query).filter(
@@ -254,7 +226,6 @@ export function useCompletion(props: {
   const grouped = at?.query === '';
   const found = paths.for === search ? paths.list : [];
   const foundSymbols = symbols.for === search ? symbols.list : [];
-  // Symbols take the rows the files leave, and at least half of them.
   const symbolRows = foundSymbols.slice(0, Math.max(MAX_OPTIONS / 2, MAX_OPTIONS - found.length));
   const reference = session_id !== null ? { action: 'reference' as const } : {};
   const items: CompletionItem[] = (
@@ -299,7 +270,6 @@ export function useCompletion(props: {
             })),
             ...matched.map((s) => ({
               key: s.id,
-              // Skills sharing a name are told apart by their path.
               label:
                 s.path && matched.some((o) => o !== s && o.name === s.name)
                   ? `${sigil}${s.name} ${s.path}`
@@ -372,7 +342,6 @@ export function useCompletion(props: {
     active: index,
     pick,
     onKeyDown,
-    /** Call with the caret after each change of the value. */
     moved: setCaret,
     textarea: {
       ref: props.box,
@@ -387,10 +356,6 @@ export function useCompletion(props: {
   };
 }
 
-/**
- * The completion options above the composer's textarea, under their group captions while no
- * query is typed; nothing without options.
- */
 export function CompletionPopup(props: {
   id: string;
   items: readonly CompletionItem[];
@@ -408,7 +373,6 @@ export function CompletionPopup(props: {
         aria-selected={i === props.active}
         className={item.mono ? 'cp-cmo mono' : 'cp-cmo'}
         title={item.label}
-        // Pressing keeps the focus in the textarea.
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => props.onPick(item)}
       >
@@ -449,20 +413,14 @@ export function CompletionPopup(props: {
 const ESC_AGAIN_MS = 1_500;
 const INTERRUPTED_MS = 4_000;
 
-/** What the composer's status line says about the keys: Esc pressed once, or the turn interrupted. */
 export type ComposeNotice = 'armed' | 'interrupted' | null;
 
-/**
- * A session's composer: while a turn runs the send key queues or steers as Session display chose and
- * ⌘Enter does the other; Esc twice interrupts. A send waits for uploads; `/compact` alone compacts.
- */
 export function useCompose(
   session: Session,
   skills?: { inText: (text: string) => SkillRef[] },
   feedback?: { items: readonly FeedbackItem[]; clear: (ids: readonly string[]) => void },
   box?: RefObject<HTMLTextAreaElement | null>,
   queue?: () => void,
-  /** The session's runtime compacts on request, taking instructions or not. */
   compaction?: { runtime: string; instructions: boolean } | null,
 ) {
   const key = draftKey(session.project_id, session.id);
@@ -495,7 +453,6 @@ export function useCompose(
     const text = input;
     setBusy(type);
     setError(null);
-    // What the message carries is taken with its text; what is added while it waits is the next one's.
     const { refs, github, comments, mentions } = useDrafts.getState().drafts[key] ?? EMPTY_DRAFT;
     const files = markSend(key);
     if (useDrafts.getState().drafts[key]?.uploading) await whenUploaded(key);
@@ -509,7 +466,6 @@ export function useCompose(
     const ids = files.ids();
     const picked = skills?.inText(text) ?? [];
     const carried = feedback?.items ?? [];
-    // A message carrying anything besides its text is sent, so nothing the user put on it is lost.
     const instructions =
       compaction &&
       !ids.length &&
@@ -551,8 +507,6 @@ export function useCompose(
     setBusy(null);
     sending.current = false;
     if (result.ok) {
-      // What changed while the message was in flight stays for the next one: a skill the newer
-      // text still names, and an item taken off and attached again.
       const now = (useDrafts.getState().drafts[key] ?? EMPTY_DRAFT).text;
       const left = now === text ? '' : now;
       useDrafts.getState().sent(key, {
@@ -566,7 +520,6 @@ export function useCompose(
       });
       const attached = useFeedback.getState().items[session.id] ?? [];
       feedback?.clear(carried.filter((item) => attached.includes(item)).map((item) => item.id));
-      // A comment both attached and in the draft is marked once; a second mark meets a conflict.
       const marked = new Map<string, { id: string; revision: number }>();
       for (const item of carried) if (item.comment) marked.set(item.comment.id, item.comment);
       for (const comment of comments ?? []) marked.set(comment.id, comment);
@@ -626,7 +579,6 @@ export function useCompose(
     const metaSends = getLook().send_key === 'meta-enter';
     const sendKey = !metaSends || shortcutMatches('send', e);
     if (state.send.enabled) {
-      // With ⌘Enter sending, Enter starts a new line.
       if (!sendKey) return;
       e.preventDefault();
       void submit('session.send', state.send);
@@ -638,7 +590,6 @@ export function useCompose(
     e.preventDefault();
     const steers = other !== (getSessionDisplay().running_send === 'steer');
     if (steers) void submit('session.steer', state.steer);
-    // The box still holds the text a send or steer is delivering.
     else if (!empty && busy === null) queue?.();
   };
 
@@ -648,7 +599,6 @@ export function useCompose(
     busy,
     error,
     setError,
-    /** Held while a message is on its way; a send key pressed meanwhile does nothing. */
     sending,
     notice,
     state,
@@ -664,11 +614,8 @@ export function SendButton(props: {
   label: string;
   busyLabel?: string;
   pri?: boolean;
-  /** Drawn instead of the label, which then names the button, on the session composer's ink key. */
   icon?: ReactNode;
-  /** The entry whose keys press the button, shown as its key hint. */
   shortcut?: ShortcutId;
-  /** The key queues or steers a running turn, and ⌘Enter does the other. */
   steers?: boolean;
   busy: boolean;
   state: Availability;
@@ -722,19 +669,14 @@ export function SendButton(props: {
 
 export type QueuedMessage = DraftMessage;
 
-// Each queued message is stored on its own under this prefix and an id of its own, so it outlives
-// the window, every window shows it, and windows queuing or taking messages at once never write
-// over each other's.
 const QUEUE_STORED = 'pantheon.queued.';
 
-/** Where a queued message is stored, and when it was queued, which orders it in its queue. */
 interface Place {
   key: string;
   at: number;
 }
 
 const places = new WeakMap<QueuedMessage, Place>();
-/** The latest time a message this window knows of was queued; one queued next comes after it. */
 let latest = 0;
 
 function setPlace(message: QueuedMessage, key: string, at: number) {
@@ -748,7 +690,6 @@ const isMessage = (m: Partial<QueuedMessage> | null | undefined) =>
   Array.isArray(m.skills) &&
   (m.refs === undefined || Array.isArray(m.refs));
 
-/** A session's whole queue, as stored before each message was stored on its own. */
 function readQueue(raw: string | null): QueuedMessage[] | null {
   try {
     const value: unknown = JSON.parse(raw ?? 'null');
@@ -779,7 +720,6 @@ function readStored(key: string, raw: string | null) {
 const later = (place: Place | undefined, than: Place) =>
   !!place && (place.at > than.at || (place.at === than.at && place.key > than.key));
 
-/** The list with the placed message at its place among the list's. */
 const placed = (list: readonly QueuedMessage[], message: QueuedMessage) => {
   const at = list.findIndex((m) => later(places.get(m), places.get(message)!));
   return at < 0 ? [...list, message] : [...list.slice(0, at), message, ...list.slice(at)];
@@ -792,7 +732,6 @@ function loadQueues(): Record<string, readonly QueuedMessage[]> {
     for (const key of keys) {
       if (!key?.startsWith(QUEUE_STORED)) continue;
       const raw = localStorage.getItem(key);
-      // A queue stored whole is stored again a message at a time, in its order.
       const whole = readQueue(raw);
       const stored = whole
         ? whole.map((message, i) => ({
@@ -809,31 +748,23 @@ function loadQueues(): Record<string, readonly QueuedMessage[]> {
       }
       if (whole) localStorage.removeItem(key);
     }
-  } catch {
-    // Unreadable storage starts with nothing queued.
-  }
+  } catch {}
   return queued;
 }
 
 interface QueuedMessages {
-  /** Messages waiting for each session's next idle moment, as stored. */
   queued: Readonly<Record<string, readonly QueuedMessage[]>>;
-  /** Why the last queued send to each session failed. */
   failures: Readonly<Record<string, string>>;
   add: (id: string, message: QueuedMessage) => void;
   remove: (id: string, index: number) => void;
-  /** Takes the first queued message off; undefined when none is queued or another window took it. */
   shift: (id: string) => QueuedMessage | undefined;
-  /** Puts a message back in front, after its send failed. */
   unshift: (id: string, message: QueuedMessage) => void;
-  /** Puts a message back at its place, after steering with it failed. */
   insert: (id: string, index: number, message: QueuedMessage) => void;
 }
 
 const NONE: readonly QueuedMessage[] = [];
 
 export const useQueued = create<QueuedMessages>()((set, get) => {
-  // Messages this window could not store; only it holds them.
   const unstored = new WeakSet<QueuedMessage>();
   const list = (id: string) => get().queued[id] ?? NONE;
   const put = (id: string, next: readonly QueuedMessage[]) =>
@@ -846,7 +777,6 @@ export const useQueued = create<QueuedMessages>()((set, get) => {
       localStorage.setItem(key, JSON.stringify({ session: id, at, message }));
       unstored.delete(message);
     } catch {
-      // The message still holds in this window.
       unstored.add(message);
     }
   };
@@ -854,9 +784,7 @@ export const useQueued = create<QueuedMessages>()((set, get) => {
     try {
       const place = places.get(message);
       if (place) localStorage.removeItem(place.key);
-    } catch {
-      // The message is off this window's queue all the same.
-    }
+    } catch {}
   };
   return {
     queued: loadQueues(),
@@ -875,7 +803,6 @@ export const useQueued = create<QueuedMessages>()((set, get) => {
         list(id).filter((_, i) => i !== index),
       );
     },
-    // Only one window sends a message: the one that takes it off storage.
     shift: (id) => {
       const [first, ...rest] = list(id);
       if (first === undefined) return undefined;
@@ -883,9 +810,7 @@ export const useQueued = create<QueuedMessages>()((set, get) => {
       let taken = false;
       try {
         taken = !!place && !unstored.has(first) && localStorage.getItem(place.key) === null;
-      } catch {
-        // Without storage this window's queue is the only one.
-      }
+      } catch {}
       unstore(first);
       put(id, rest);
       return taken ? undefined : first;
@@ -901,7 +826,6 @@ export const useQueued = create<QueuedMessages>()((set, get) => {
   };
 });
 
-// Another window queued, withdrew or took a message: this one shows it.
 if (typeof window !== 'undefined')
   window.addEventListener('storage', (e) => {
     const key = e.key;
@@ -925,7 +849,6 @@ if (typeof window !== 'undefined')
     });
   });
 
-/** Failures after which the daemon may still have committed the command. */
 const UNANSWERED = ['command_timeout', 'ipc_failed'];
 
 async function sendCommand(sent: Command): Promise<BridgeResult<unknown>> {
@@ -937,31 +860,23 @@ async function sendCommand(sent: Command): Promise<BridgeResult<unknown>> {
   return result;
 }
 
-/** Sends each session's first queued message once the session can take it; mounted once by App. */
 export function useQueueDispatch() {
   const queued = useQueued((s) => s.queued);
   const sessions = useBoard((s) => s.board?.sessions);
-  // Each return of the board to live is a new status object.
   const live = useBoard((s) => (s.status?.state === 'live' ? s.status : null));
   const resync = useBoard((s) => s.resync);
   const runtimeStatus = useRuntimeStatus();
   const reports = runtimeStatus.read.state === 'ready' ? runtimeStatus.read.statuses : [];
   const asking = runtimeStatus.read.state === 'loading';
-  // Per session: the turn count a queued message was sent at; the next one waits for a later turn.
   const sentAt = useRef(new Map<string, number>());
-  // Per queued message: where its send failed; it is tried again at the next revision, resync or
-  // return of the board to live.
   const failedAt = useRef(
     new WeakMap<QueuedMessage, { revision: number; live: unknown; resync: number }>(),
   );
-  // Per queued message: the send that got no answer, sent again as is so the daemon answers it
-  // from its receipt when it committed.
   const unanswered = useRef(new WeakMap<QueuedMessage, Command>());
 
   async function deliver(session: Session, message: QueuedMessage) {
     const ids = message.attachments.map((a) => a.id);
     const report = reports.find((r) => r.runtime === session.runtime);
-    // `/compact` carrying nothing else compacts, as sending it at once does.
     const instructions =
       report &&
       supports(report, 'manual_compaction') &&
@@ -995,14 +910,12 @@ export function useQueueDispatch() {
     const lost = unanswered.current.get(message);
     let sent = lost ?? fresh();
     let result = await sendCommand(sent);
-    // Refused outright, the earlier send never committed.
     if (lost && !result.ok && !UNANSWERED.includes(result.error.code)) {
       sent = fresh();
       result = await sendCommand(sent);
     }
     if (!result.ok && UNANSWERED.includes(result.error.code)) unanswered.current.set(message, sent);
     else unanswered.current.delete(message);
-    // Answered from its receipt, the lost send's turn is one the session already counts.
     if (result.ok && sent === lost) sentAt.current.delete(session.id);
     return result;
   }
@@ -1011,7 +924,6 @@ export function useQueueDispatch() {
     for (const session of sessions ?? []) {
       const head = queued[session.id]?.[0];
       if (head === undefined || !composeState(session).send.enabled) continue;
-      // Whether `/compact` compacts or is sent as text waits for the runtime's answer.
       if (asking && compactText(head.text) !== null) continue;
       const failed = failedAt.current.get(head);
       if (
@@ -1045,11 +957,9 @@ export function useQueueDispatch() {
   }, [queued, sessions, live, resync, asking]);
 }
 
-/** A message waiting to be put into a session's composer, keyed by session id. */
 interface Prefills {
   prefill: Readonly<Record<string, DraftMessage>>;
   set: (id: string, message: DraftMessage) => void;
-  /** Takes the message off; undefined when none waits. */
   take: (id: string) => DraftMessage | undefined;
 }
 

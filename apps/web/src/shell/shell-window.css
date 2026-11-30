@@ -1,5 +1,3 @@
-/* A window of one session: one surface, its bar under the window buttons, the thread at 720px. */
-
 .sw {
   --read-w: 720px;
   position: fixed;
@@ -23,7 +21,6 @@
 .sw-bar button {
   -webkit-app-region: no-drag;
 }
-/* Clears the window buttons, as the main window's top bar does. */
 .mac-titlebar .sw-bar {
   padding-left: 82px;
 }

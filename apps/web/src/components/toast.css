@@ -1,4 +1,3 @@
-/* The stack's height while it shows (set in Toast.tsx); the surfaces under it leave that much free at their end. */
 :root {
   --toast-reserve: 0px;
 }
@@ -16,10 +15,8 @@
   transition: transform var(--dur-3) var(--ease-std);
 }
 :root[data-needs-open] .toast-vp {
-  /* Left of the title bar's needs-you popover, which is 440px wide (needs-popover.css). */
   transform: translateX(calc(-1 * (440px + var(--sp-2))));
 }
-/* Within the 280px overview column, so the stack never covers the composer's send button. */
 :root[data-session-overview] .toast-vp {
   width: min(264px, calc(100vw - 2 * var(--sp-4)));
 }
@@ -48,7 +45,6 @@
 .toast[data-limited] {
   display: none;
 }
-/* Out of the way while a modal dialog's scrim is open, and back unchanged once it closes. */
 :root[data-scrim-open] .toast[data-type='needs'] {
   display: none;
 }

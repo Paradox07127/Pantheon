@@ -78,7 +78,6 @@ export const storySubmission = z.strictObject({
     .max(40),
   noise: z.array(hunkId),
 });
-// Fails to compile when storySubmission and the domain StorySubmission stop describing the same object.
 const storySubmissionMatchesDomain: [z.infer<typeof storySubmission>] extends [StorySubmission]
   ? [StorySubmission] extends [z.infer<typeof storySubmission>]
     ? true
@@ -93,35 +92,28 @@ export const changeStoryInputSchemas = {
   }),
 };
 export interface DiffHunk {
-  /** `H1…Hn` in patch order; the same from_sha..to_sha always gives the same ids. */
   id: string;
   file: string;
-  /** The `@@ … @@` line as git printed it. */
   header: string;
   old_start: number;
   old_lines: number;
   new_start: number;
   new_lines: number;
-  /** Body lines with their ' ', '+', '-' or '\' prefixes, joined by '\n'. */
   text: string;
   noise?: 'whitespace' | 'moved' | 'generated';
 }
 export interface LandingDiffFile {
   path: string;
-  /** Set for a rename or copy. */
   old_path?: string;
   status: 'added' | 'deleted' | 'modified' | 'renamed';
-  /** null for a binary file. */
   additions: number | null;
   deletions: number | null;
 }
-/** The committed change one landing item or one commit range brought into its source. */
 export interface LandingDiff {
   source: string;
   from_sha: string;
   to_sha: string;
   files: LandingDiffFile[];
-  /** Empty when truncated. */
   hunks: DiffHunk[];
   truncated: boolean;
 }

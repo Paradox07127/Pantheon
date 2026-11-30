@@ -62,7 +62,6 @@ import { runtimeStatus } from './runtime-status.js';
 import { sessionDefaults } from './user-config.js';
 import { projectOverBudget, workflowPolicy } from './workflow-policy.js';
 
-/** The instructions Pantheon adds to a conductor session after the line on where it works. */
 export const CONDUCTOR_INSTRUCTIONS =
   "Pantheon gives this session these tools. request_review: another vendor reviews your committed changes or those of a session you spawned; unavailable runtimes are refused with the available choices. The result comes back to you as a message. report_ready: committed changes go through the project's gate and land unless a review is still running, blocking findings remain or the latest finished review failed or ended incomplete. spawn_session: another vendor's session starts in a new worktree from your current commit, in permission mode ask or auto_edit; you hear when its turn ends. News of the sessions you spawned comes in batches while you are idle, at most 30 s after its first item; each item starts on a new line with its state in brackets: [completed], [failed], [input_required] when it waits for the user, [review], [landed] or [blocked]. News of sessions, reviews and landings reaches you only after your turn ends: once you have spawned sessions or requested reviews and have nothing else to do now, end your turn and wait; do not sleep or poll read_state to wait. Give it acceptance, what done means; its first message ends with the list, and request_review on it checks each item. Give it owns, the paths it may change; its first message names them, and read_state lists its changed files outside them. Give runtimes, two or three, to run the same task once on each. To keep the best result, review them, land one with report_ready and close the others with stop_session close. message_session: a message to a session you spawned, or a steer into its running turn; at most 2 a minute to one session. stop_session: interrupts the running turn of a session you spawned, or closes that session. read_state: this project's changes, checks, landing queue and items waiting for the user, and each session you spawned with its state and what it used. read_needs_you: the items waiting for the user, with an approval_id for each request you may answer. answer_request: answer questions from sessions you spawned and, where the project allows it, allow or decline their commands that run a gate command or a package.json test or run script once. Give your reason for either decision. The user reads it and may also answer. The first answer counts. Other requests are the user's. propose_setting: a change to the project's gate commands, protected paths, budget, session defaults or extension switches, which waits for the user and runs only once the user approves it; the outcome comes back at once on a line that starts with [setting]. write_plan: the project's plan, milestones and items with stable ids and the sessions working on each; each call replaces the whole plan, so read it back with read_state first; items the user accepted must stay, marked dropped if you give one up. project_read: the project's settings, budget, session defaults, brief and memory. memory_context, memory_search, memory_related and memory_get: project memory, which Pantheon does not add to your turns. memory_propose: a memory entry; a decision stays a draft until the user confirms it. draw: a chart or diagram the user sees in this session. Plan, split work and run subagents with your own tools.";
 
@@ -83,7 +82,6 @@ export function conductorInstructions(ctx: ControlContext, projectId: string): s
   return instructions.join(' ');
 }
 
-/** conductor.review; the session's committed range and its diff are read before the transaction. */
 function prepareConductorReview(
   ctx: ControlContext,
   p: Principal,
@@ -129,7 +127,6 @@ function prepareConductorReview(
 
 type SpawnChoice = RuntimeChoice & { kind?: string; route_index?: number };
 
-/** Records on the session what its main agent did to it, for the decisions made for the user. */
 function mainAgentDecided(
   ctx: ControlContext,
   p: Principal,
@@ -149,7 +146,6 @@ function mainAgentDecided(
   );
 }
 
-/** conductor.ready */
 function prepareConductorReady(
   ctx: ControlContext,
   p: Principal,
@@ -216,13 +212,8 @@ function prepareConductorReady(
   };
 }
 
-/**
- * Drops the session's ready declaration once a turn after the one that declared it failed or was
- * cancelled, and tells the session; that turn's work was not what was declared ready.
- */
 export function dropReadyAfterEndedTurn(ctx: ControlContext, sessionId: string): void {
   const ready = ctx.store.get<Session>('sessions', sessionId)?.ready;
-  // A turn the daemon's shutdown ends says nothing of the work.
   if (!ready || ctx.closing) return;
   const turns = ctx.store
     .list<SessionTurn>('session_turns')
@@ -244,14 +235,12 @@ export function dropReadyAfterEndedTurn(ctx: ControlContext, sessionId: string):
   });
 }
 
-/** Whether the project's gate has commands for the session's worktree; without any, a landing runs no gate. */
 function gated(ctx: ControlContext, session: Session): boolean {
   const project = ctx.store.must<Project>('projects', session.project_id),
     workspace = ctx.store.must<Workspace>('workspaces', session.workspace_id!);
   return !!gateCommands(ctx, project, workspace, session)?.length;
 }
 
-/** Refuses a spawned session's new turn once the project spent its budget. */
 function requireBudgetLeft(ctx: ControlContext, projectId: string): void {
   requireThat(
     !projectOverBudget(ctx, projectId),
@@ -260,7 +249,6 @@ function requireBudgetLeft(ctx: ControlContext, projectId: string): void {
   );
 }
 
-/** Queued turns reserve project slots too. Once the request fits, report which runtimes are full. */
 function requireTurnSlot(
   ctx: ControlContext,
   policy: WorkflowPolicy,
@@ -342,7 +330,6 @@ function chooseKindRoute(
   const reasons: string[] = [];
   for (const [index, choice] of [route, ...(route.fallbacks ?? [])].entries()) {
     const status = statuses.find((each) => each.runtime === choice.runtime);
-    // The model the session starts on, as worktreeSessionChoice picks it, resolved through the listed models.
     const requested =
       choice.model ?? (choice.runtime === defaults?.runtime ? defaults.model : undefined);
     const models = ctx.runtimeModels.get(`${project.id}:${choice.runtime}`);
@@ -388,7 +375,6 @@ function chooseKindRoute(
   );
 }
 
-/** conductor.spawn */
 function prepareConductorSpawn(
   ctx: ControlContext,
   p: Principal,
@@ -469,7 +455,6 @@ function prepareConductorSpawn(
         : undefined;
     const inputs = route ? [sessionInput(route.choice)] : explicit;
     for (const input of inputs) {
-      // Explicit groups must start on distinct named runtimes even when the project has a lead fallback.
       if (runtimes) admittedRuntime(ctx, input.runtime!, 'writer');
       requireRuntimeSlot(fullRuntimes, checkWorktreeSession(ctx, input, undefined, p).runtimeName);
     }
@@ -510,7 +495,6 @@ function prepareConductorSpawn(
   });
 }
 
-/** The session the conductor spawned that the command names. */
 function spawnedTarget(
   ctx: ControlContext,
   p: Principal,
@@ -528,10 +512,8 @@ function spawnedTarget(
   return target;
 }
 
-/** How many messages a conductor sends to one spawned session within a minute. */
 const MESSAGES_PER_MINUTE = 2;
 
-/** conductor.message; the turn is queued as the user's send or steer would be, marked as the agent's. */
 const conductorMessage: Handler = (ctx, p, command) => {
   const input = inputSchemas['conductor.message'].parse(command.input);
   const target = spawnedTarget(ctx, p, command, input.session_id);
@@ -562,7 +544,6 @@ const conductorMessage: Handler = (ctx, p, command) => {
     requireRuntimeSlot(fullRuntimes, target.runtime);
   }
   const type = input.mode === 'steer' ? 'session.steer' : 'session.send';
-  // The conductor's access is checked above; the send then runs as the user's.
   const turn = queueInput(
     ctx,
     { id: p.id, role: 'user' },
@@ -587,7 +568,6 @@ const conductorMessage: Handler = (ctx, p, command) => {
   return { session_id: target.id, turn_id: turn.id };
 };
 
-/** conductor.stop */
 const conductorStop: Handler = (ctx, p, command) => {
   const input = inputSchemas['conductor.stop'].parse(command.input);
   const target = spawnedTarget(ctx, p, command, input.session_id);
@@ -616,7 +596,6 @@ function commandsHandedBack(session: Session): boolean {
   return !!counts && (counts.total >= 20 || counts.consecutive_declines >= 3);
 }
 
-/** The input a main agent may see and answer for the session it spawned. */
 function answerableRequest(ctx: ControlContext, target: Session, approval: Approval) {
   if (approval.tool === 'AskUserQuestion') {
     if (approval.questions?.length && !approval.questions.some((question) => question.secret))
@@ -644,7 +623,6 @@ function answerableRequest(ctx: ControlContext, target: Session, approval: Appro
     return { command: approval.command };
 }
 
-/** conductor.answer */
 const conductorAnswer: Handler = (ctx, p, command) => {
   const input = inputSchemas['conductor.answer'].parse(command.input);
   const target = spawnedTarget(ctx, p, command, input.session_id);
@@ -675,10 +653,8 @@ const conductorAnswer: Handler = (ctx, p, command) => {
     if (input.decision === 'approve')
       for (const question of request.questions) {
         const answer = input.answers?.[question.question];
-        // A question without options takes text, whatever other says.
         if (question.other !== false || !question.options.length || !answer?.trim()) continue;
         const labels = question.options.map((option) => option.label);
-        // Runtimes split a multi-select answer at ", " to map it to their options.
         const parts = question.multiSelect ? answer.split(', ') : [answer];
         requireThat(
           new Set(parts).size === parts.length && parts.every((part) => labels.includes(part)),
@@ -694,7 +670,6 @@ const conductorAnswer: Handler = (ctx, p, command) => {
     {
       decision: input.decision,
       ...(input.answers ? { answers: input.answers } : {}),
-      // Runtimes pass a denial reason on as the user's words, so the session gets a plain decline.
       conductor_reason: input.reason,
     },
     command.command_id,
@@ -718,7 +693,6 @@ const conductorAnswer: Handler = (ctx, p, command) => {
   return { approval_id: settled.id, state: settled.state };
 };
 
-/** The waiting item with just the input the main agent may answer. */
 function waitingItem(
   ctx: ControlContext,
   item: NeedsYouItem,
@@ -744,12 +718,10 @@ function waitingItem(
   };
 }
 
-/** conductor.needs_you */
 function prepareConductorNeedsYou(ctx: ControlContext, p: Principal, command: Command): Handler {
   requireThat(p.role === 'conductor', 'permission_denied', 'A conductor session only');
   const projectId = p.project_id ?? '';
   projectAccess(ctx, p, projectId, command.type);
-  // The conductor's access is checked above; the shared read then runs as for the user.
   return (ctx) => {
     const spawned = new Map(
       ctx.store
@@ -767,10 +739,6 @@ function prepareConductorNeedsYou(ctx: ControlContext, p: Principal, command: Co
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/**
- * The sessions the caller spawned, without those discarded over a day ago, with what each spent:
- * the tokens its runtime reported, the turns it ran and their wall time.
- */
 function spawnedSessions(
   ctx: ControlContext,
   callerId: string,
@@ -849,13 +817,8 @@ function spawnedSessions(
     });
 }
 
-/** The most changed files outside its owned paths read_state lists for one spawned session. */
 const OUTSIDE_OWNS_LIMIT = 50;
 
-/**
- * The files each open session the caller spawned with owned paths changed against its worktree's
- * base commit, committed or not, as the session list's change counts read them; null when a read failed.
- */
 async function ownedSessionChanges(
   ctx: ControlContext,
   callerId: string,
@@ -884,7 +847,6 @@ async function ownedSessionChanges(
   return new Map(await Promise.all(reads));
 }
 
-/** Per control, the callers a notice did not reach because they took no input then. */
 const unreached = new WeakMap<ControlContext, Set<string>>();
 
 function unreachedCaller(ctx: ControlContext, callerId: string): void {
@@ -893,11 +855,6 @@ function unreachedCaller(ctx: ControlContext, callerId: string): void {
   callers.add(callerId);
 }
 
-/**
- * The spawned session's completed and failed turns its caller has not heard of, in the order they
- * ended; a steer delivered into a running turn and a turn that ended once the session was stopped
- * are left out.
- */
 function untoldTurns(ctx: ControlContext, sessionId: string): SessionTurn[] {
   const told = new Set(
     (
@@ -912,7 +869,6 @@ function untoldTurns(ctx: ControlContext, sessionId: string): SessionTurn[] {
     .list<SessionTurn>('session_turns')
     .filter((each) => each.session_id === sessionId && executed(ctx, each));
   const stop = ctx.store.must<Session>('sessions', sessionId).stop_requested;
-  // Notices go out in order, so a turn before the last one told was passed over before that held.
   return turns
     .slice(turns.findLastIndex((each) => told.has(each.id)) + 1)
     .filter(
@@ -923,13 +879,8 @@ function untoldTurns(ctx: ControlContext, sessionId: string): SessionTurn[] {
     );
 }
 
-/** How long news for an idle main agent waits, from its oldest item, for more to join it. */
 export const NOTICE_HOLD_MS = 30_000;
 
-/**
- * The spawned session's requests waiting for the user that its caller has not heard of, and
- * whether the caller heard of another request of the same wait; each wait is told once.
- */
 function untoldWait(ctx: ControlContext, sessionId: string) {
   const told = new Set(
     (
@@ -950,7 +901,6 @@ function untoldWait(ctx: ControlContext, sessionId: string) {
   return untold.length ? { untold, told: untold.length < waiting.length } : undefined;
 }
 
-/** What a spawned session's caller has not heard of, the events that record it told, and when its oldest line happened. */
 interface News {
   session: Session;
   lines: string[];
@@ -959,10 +909,6 @@ interface News {
   cause: string;
 }
 
-/**
- * How each turn of the spawned session ended, once per turn and in order, and that it waits for
- * the user, once per wait; a turn the user cancelled or stopped tells nothing.
- */
 function untoldNews(ctx: ControlContext, session: Session): News | undefined {
   const turns = untoldTurns(ctx, session.id);
   const wait = untoldWait(ctx, session.id);
@@ -998,7 +944,6 @@ function untoldNews(ctx: ControlContext, session: Session): News | undefined {
           ]),
     ].join(' ');
   };
-  // A request the main agent may answer is told even within a wait it heard of.
   const telling = (wait?.untold ?? [])
     .map((approval) => ({
       approval,
@@ -1035,7 +980,6 @@ function untoldNews(ctx: ControlContext, session: Session): News | undefined {
   };
 }
 
-/** In the told item of a wait the main agent may answer; foldWaits looks for it. */
 const ANSWER_IT = 'with answer_request, giving your reason,';
 
 const waitsOn = (head: string, count: number, answerable: boolean) =>
@@ -1043,7 +987,6 @@ const waitsOn = (head: string, count: number, answerable: boolean) =>
 const WAIT_ITEM =
   /^(\[input_required\] \[Pantheon\] .*, which you spawned,) waits for the user (?:on (\d+) requests|to )/;
 
-/** The items, with the waits of one spawned session told as one item that counts their requests. */
 function foldWaits(items: string[]): string[] {
   const heads = items.map((item) => WAIT_ITEM.exec(item));
   const counts = new Map<string, number>();
@@ -1051,7 +994,6 @@ function foldWaits(items: string[]): string[] {
   for (const [index, head] of heads.entries())
     if (head) {
       counts.set(head[1]!, (counts.get(head[1]!) ?? 0) + Number(head[2] ?? 1));
-      // A later user-only notice starts a new wait after the earlier requests were settled.
       answerable.set(head[1]!, items[index]!.includes(ANSWER_IT));
     }
   return items.flatMap((item, index) => {
@@ -1063,11 +1005,6 @@ function foldWaits(items: string[]): string[] {
   });
 }
 
-/**
- * Sends the caller, in one message, what the sessions it spawned did that it has not heard of. A
- * notice the caller cannot take yet waits for it, one the daemon's shutdown holds back goes out on
- * the next start, and an idle main agent's waits NOTICE_HOLD_MS from its oldest line for more.
- */
 function tellCaller(ctx: ControlContext, callerId: string): void {
   if (ctx.closing) return;
   const caller = ctx.store.get<Session>('sessions', callerId);
@@ -1084,13 +1021,11 @@ function tellCaller(ctx: ControlContext, callerId: string): void {
     caller.conductor &&
     caller.state !== 'running' &&
     ctx.store.now() - news[0]!.since < NOTICE_HOLD_MS &&
-    // A caller that takes no notice now goes on to the refusal, which a resident records.
     takesNotice(ctx, caller)
   )
     return unreachedCaller(ctx, callerId);
   ctx.store.transaction(() => {
     if (lines.length) {
-      // The newest news is what reached the caller now; older ones were refused before.
       const turn = notifySession(ctx, callerId, lines.join('\n\n'), news.at(-1)!.cause);
       if (!turn) return unreachedCaller(ctx, callerId);
       if (caller.state === 'running') {
@@ -1111,10 +1046,6 @@ function tellCaller(ctx: ControlContext, callerId: string): void {
   });
 }
 
-/**
- * Once a turn of the session ended: tells its spawner, when it has one, and sends the notices
- * that waited for this session to end its own turn.
- */
 export function afterSpawnedTurn(ctx: ControlContext, sessionId: string): void {
   const session = ctx.store.get<Session>('sessions', sessionId);
   if (!session || ctx.closing) return;
@@ -1122,7 +1053,6 @@ export function afterSpawnedTurn(ctx: ControlContext, sessionId: string): void {
   tellCaller(ctx, sessionId);
 }
 
-/** Once the session asked the user for something: tells its spawner, when it has one. */
 export function afterSpawnedRequest(ctx: ControlContext, sessionId: string): void {
   const callerId = ctx.store.get<Session>('sessions', sessionId)?.spawned_by?.session_id;
   if (callerId) tellCaller(ctx, callerId);
@@ -1130,10 +1060,6 @@ export function afterSpawnedRequest(ctx: ControlContext, sessionId: string): voi
 
 const untoldAnswer = (row: SettingProposal) => row.state !== 'pending' && !row.notified_at;
 
-/**
- * Tells the main agent, at once, the user's answers to its settings proposals it has not heard of;
- * inside a transaction. One it cannot take yet waits for it as its news does.
- */
 export function tellAnswers(ctx: ControlContext, sessionId: string, cause?: string): void {
   const session = ctx.store.get<Session>('sessions', sessionId);
   if (!session || session.state === 'closed') return;
@@ -1154,10 +1080,8 @@ export function tellAnswers(ctx: ControlContext, sessionId: string, cause?: stri
     );
 }
 
-/** Sends the waiting notices of the callers that take input again or whose hold ended. */
 export function retrySpawnerNotices(ctx: ControlContext): void {
   const callers = unreached.get(ctx);
-  // A caller still held is added back while this runs.
   for (const callerId of [...(callers ?? [])]) {
     const caller = ctx.store.get<Session>('sessions', callerId);
     if (caller && caller.state !== 'closed' && !takesNotice(ctx, caller)) continue;
@@ -1168,7 +1092,6 @@ export function retrySpawnerNotices(ctx: ControlContext): void {
   }
 }
 
-/** On start, sends every notice that did not go out before the daemon stopped. */
 export function tellSpawners(ctx: ControlContext): void {
   const callers = new Set(
     ctx.store.list<Session>('sessions').flatMap((session) => session.spawned_by?.session_id ?? []),
@@ -1182,7 +1105,6 @@ export function tellSpawners(ctx: ControlContext): void {
   for (const sessionId of answered) ctx.store.transaction(() => tellAnswers(ctx, sessionId));
 }
 
-/** Whether the session's HEAD is the commit it last landed and its index and files are clean. */
 async function atLandedCommit(ctx: ControlContext, sessionId: string): Promise<boolean> {
   const session = ctx.store.get<Session>('sessions', sessionId);
   const workspace = session?.workspace_id
@@ -1192,7 +1114,6 @@ async function atLandedCommit(ctx: ControlContext, sessionId: string): Promise<b
   if (!workspace || !merged) return false;
   const status = await runGit(workspace.path, await worktreeStatusArgs(), undefined, true);
   if (status.exit_code !== 0) return false;
-  // Porcelain v2 with --branch: header records start with "# ", every other record is a change.
   const records = status.stdout.toString().split('\0').filter(Boolean);
   return (
     records.every((record) => record.startsWith('# ')) &&
@@ -1200,7 +1121,6 @@ async function atLandedCommit(ctx: ControlContext, sessionId: string): Promise<b
   );
 }
 
-/** conductor.state; the caller's worktree is read before the transaction. */
 function prepareConductorState(
   ctx: ControlContext,
   p: Principal,
@@ -1213,7 +1133,6 @@ function prepareConductorState(
     atLandedCommit(ctx, p.session_id!),
     ownedSessionChanges(ctx, p.session_id!),
   ]).then(([landed, owned]) => (ctx: ControlContext) => {
-    // The conductor's access is checked above; the shared reads then run as for the user.
     const reader: Principal = { id: p.id, role: 'user' };
     const items = needsYou(ctx, reader, projectId).items;
     const mergedSince = new Date(ctx.store.now() - 24 * 60 * 60_000).toISOString();

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import type { ImportCandidates } from '@pantheon/protocol';
 import { useQuery, type QueryState } from './workbench-sessions';
 
-/** How soon the candidates are read again while the native history is still being indexed. */
 const INDEXING_MS = 2_000;
 
 const noParams = () => ({});
@@ -13,7 +12,6 @@ const acceptCandidates = (value: unknown): ImportCandidates | null => {
     : null;
 };
 
-/** GET /v1/import.candidates; read again every INDEXING_MS until indexing is null. */
 export function useImportCandidates(): QueryState<ImportCandidates> {
   const [tick, setTick] = useState(0);
   const read = useQuery('import.candidates', 'all', noParams, acceptCandidates, tick, {}, true);

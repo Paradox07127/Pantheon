@@ -1,4 +1,3 @@
-/* Over the lanes' rows, in their columns; only the marks take the pointer. */
 .tlo-layer {
   position: relative;
   display: grid;
@@ -116,7 +115,6 @@
   opacity: 0.7;
 }
 
-/* Event table under the lanes; its rows scroll under the head. */
 .tlo-et {
   flex: none;
   display: flex;
@@ -146,7 +144,6 @@
   text-align: left;
   transition: background-color var(--dur-1) var(--ease-std);
 }
-/* Rows of an earlier day name the day too. */
 .tlo-et[data-dated] .tlo-er {
   grid-template-columns: 96px 16px 150px minmax(0, 1fr) 72px;
 }
@@ -182,7 +179,6 @@ button.tlo-er:focus-visible {
   left: 0;
   right: 0;
 }
-/* While the replay holds the table at its playhead, a row the playhead reaches fades in. */
 .tlo-et[data-replay] .tlo-el > li {
   transition: opacity var(--dur-2) var(--ease-in);
 }

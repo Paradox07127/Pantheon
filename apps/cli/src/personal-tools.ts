@@ -30,7 +30,6 @@ const queryTools = {
   },
 } as const;
 
-/** The MCP server of a personal key: cross-project reads. */
 export async function createPersonalMcpServer(daemonUrl: string, token: string): Promise<Server> {
   const { request, retried } = daemonClient(daemonUrl, token);
   const server = new Server(

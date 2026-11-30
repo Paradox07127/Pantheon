@@ -28,27 +28,20 @@ import { registerPageHeader } from './settings-header';
 import './defaults-page.css';
 
 type Project = BoardSnapshot['projects'][number];
-/** The new sessions' section or the review's. */
 type Group = 'new' | 'review';
 type Role = 'lead' | 'writer' | 'reviewer';
 
 type Defaults = {
   runtime: string;
   permission_mode: WorkbenchSession['permission_mode'];
-  /** null starts on the runtime's default model. */
   model: string | null;
   effort: EffortLevel | null;
-  /** Tasks and reviews also run on this runtime, model and effort; only with a model. */
   single_model: boolean;
-  /** null uses the new sessions' model; kept as saved, the page offers no choice for it. */
   writer: RuntimeChoice | null;
-  /** null reviews on a runtime other than the writer's. */
   reviewer: RuntimeChoice | null;
-  /** What a role switches to when its runtime is out of quota or unavailable; a role left out does not switch. */
   fallbacks: Partial<Record<Role, RuntimeChoice>>;
 };
 
-/** The header's projects with session defaults of their own. */
 function DefaultsOverrides() {
   const defaults = useProjectDefaults();
   const global = settingOf(defaults.data, 'session_defaults')?.global;
@@ -64,7 +57,6 @@ function DefaultsOverrides() {
 }
 registerPageHeader('defaults', { tools: DefaultsOverrides });
 
-/** The reviewer while reviews run on the new sessions' model. */
 function FollowedModel({ label }: { label: string }) {
   return (
     <button type="button" className="chip dp-chip" aria-label={label} disabled>
@@ -76,7 +68,6 @@ function FollowedModel({ label }: { label: string }) {
 
 const choiceKey = (choice: RuntimeChoice) => `${choice.runtime}\n${choice.model ?? ''}`;
 
-/** A role's model chip; its menu offers `none` first, then each model of each runtime given. */
 function RoleModel({
   label,
   none,
@@ -86,14 +77,12 @@ function RoleModel({
   onChange,
 }: {
   label: string;
-  /** The entry that sends no choice. */
   none: string;
   value: RuntimeChoice | null;
   runtimes: readonly string[];
   models: Readonly<Record<string, ModelsState>>;
   onChange: (next: RuntimeChoice | null) => void;
 }) {
-  // A runtime whose models are not read offers itself, on its default model.
   const options = runtimes.flatMap((runtime) => {
     const read = models[runtime];
     return read?.state === 'ready' && read.models.length > 0
@@ -147,21 +136,16 @@ function RoleModel({
   );
 }
 
-/** What a new session starts on and what outside review runs on, in every project or with a project in it; every change saves at once. */
 export function SessionDefaults({ project }: { project: Project | null }) {
   const { read, runtimes, unavailable, disconnected } = useRuntimeStatus('writer');
   const defaults = useProjectDefaults();
-  // Models are listed in a project's folder, and every project lists the same ones.
   const listedIn = useBoard((s) =>
     project ? project.id : (visibleProjects(s.board?.projects ?? [])[0]?.id ?? null),
   );
-  // The choice shown until the board has it; one made while a save is on its way waits here.
   const [draft, setDraft] = useState<Defaults | null>(null);
-  // A failed save shows under the group whose control made the last change.
   const [failure, setFailure] = useState<{ at: Group; failure: Failure } | null>(null);
   const changedIn = useRef<Group>('new');
   const sending = useRef(false);
-  // A global save is in once a read lands after it.
   const [savedAt, setSavedAt] = useState<{ revision: number; at: number; sent: Defaults } | null>(
     null,
   );
@@ -174,7 +158,6 @@ export function SessionDefaults({ project }: { project: Project | null }) {
   const models = useRuntimeModels(listedIn, offered);
   const model = draft ? draft.model : (saved?.model ?? null);
   const listed = models[runtime];
-  // The modes of the new sessions' model, or of the runtime's default model without a listed one.
   const modes = modelPermissionModes(
     runtime,
     listed?.state === 'ready' ? defaultModelFor(listed.models, model ?? undefined) : null,
@@ -197,7 +180,6 @@ export function SessionDefaults({ project }: { project: Project | null }) {
 
   const send = async (next: Defaults) => {
     sending.current = true;
-    // Nothing reads the writer choice any more, and the daemon rejects a stored one that went stale.
     const { writer: _, ...fallbacks } = next.fallbacks;
     const value = {
       runtime: next.runtime,

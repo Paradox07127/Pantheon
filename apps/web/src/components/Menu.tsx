@@ -7,14 +7,12 @@ import './menu.css';
 
 type Positioner = ComponentProps<typeof BaseMenu.Positioner>;
 
-/** The leading icon slot; an item without an icon keeps the slot so every label starts at one edge. */
 const Slot = ({ icon }: { icon?: ReactNode }) => (
   <span className="mn-ic" aria-hidden="true">
     {icon}
   </span>
 );
 
-/** A menu opened from `trigger`, growing out of it. */
 export function Menu({
   trigger,
   label,
@@ -22,7 +20,6 @@ export function Menu({
   align = 'start',
   children,
 }: {
-  /** The button that opens the menu. */
   trigger: ReactElement;
   label: string;
   side?: Positioner['side'];
@@ -37,7 +34,6 @@ export function Menu({
           <BaseMenu.Popup
             className="mn mn-menu pop"
             aria-label={label}
-            // Base UI sets --available-height on the positioner; a long menu scrolls inside the window.
             style={{ maxHeight: 'var(--available-height)', overflowY: 'auto' }}
           >
             {children}
@@ -48,7 +44,6 @@ export function Menu({
   );
 }
 
-/** An entry; `keys` is a shortcut such as `Meta+\`, shown as a key cap at the end. */
 export function MenuItem({
   icon,
   keys,
@@ -58,7 +53,6 @@ export function MenuItem({
 }: Omit<ComponentProps<typeof BaseMenu.Item>, 'className'> & {
   icon?: ReactNode;
   keys?: string;
-  /** Draws the entry in the colour of an action that destroys something. */
   danger?: boolean;
 }) {
   return (
@@ -78,7 +72,6 @@ export function MenuItem({
   );
 }
 
-/** Holds the radio entries of which one is chosen. */
 export function MenuRadioGroup<V extends string>({
   value,
   onChange,
@@ -95,7 +88,6 @@ export function MenuRadioGroup<V extends string>({
   );
 }
 
-/** One choice of a radio group, ticked at the end while chosen. */
 export function MenuRadioItem({
   value,
   icon,
@@ -116,7 +108,6 @@ export function MenuRadioItem({
   );
 }
 
-/** An entry that turns something on or off, ticked at the end while on. */
 export function MenuCheckboxItem({
   checked,
   onChange,
@@ -148,7 +139,6 @@ export function MenuCheckboxItem({
 
 export const MenuSeparator = () => <BaseMenu.Separator className="mn-sep" />;
 
-/** Entries under a heading. */
 export function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <BaseMenu.Group>
@@ -158,7 +148,6 @@ export function MenuGroup({ label, children }: { label: string; children: ReactN
   );
 }
 
-/** An entry that opens a further menu beside it. */
 export function SubMenu({
   label,
   icon,

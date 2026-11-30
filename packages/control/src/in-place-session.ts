@@ -34,7 +34,6 @@ import { checkPermissionMode } from './workbench-session.js';
 import { writerTempDirectory } from './workspace-removal.js';
 
 const IN_PLACE_TURN_MS = 6 * 60 * 60 * 1000;
-// Either key moves the runtime away from the native home that holds the user's sessions.
 const NATIVE_HOME_KEYS = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'];
 
 function assertSandbox(ctx: ControlContext): asserts ctx is ControlContext & {
@@ -71,7 +70,6 @@ function assertFree(
   });
 }
 
-/** Refuses a turn for the session's live process while a process outside Pantheon holds its native session. */
 export function assertInPlaceSessionFree(ctx: ControlContext, session: Session): void {
   if (!session.native_id) return;
   assertFree(
@@ -82,7 +80,6 @@ export function assertInPlaceSessionFree(ctx: ControlContext, session: Session):
   );
 }
 
-/** The spec of a session that continues the user's native session in the user's own folder. */
 export async function inPlaceSessionSpec(
   ctx: ControlContext,
   session: Session,
@@ -107,7 +104,6 @@ export async function inPlaceSessionSpec(
   const questionTool = sessionAdapter(ctx, session)?.questionTool;
   const saved = project.extension_overrides?.[session.runtime];
   const pantheonTools = usesPantheonTools(ctx, session);
-  // A conductor runs as the session the user opens, with the Pantheon server added.
   const userSession = !pantheonTools || !!session.conductor;
   const pantheonMcp = pantheonTools ? sessionMcp(ctx, session, credentialRole(session)) : undefined;
   return managedSessionSpec(ctx, {
@@ -120,7 +116,6 @@ export async function inPlaceSessionSpec(
     account_ref: session.account_ref,
     role: 'writer',
     control_instructions: [
-      // A session the user opened or imported runs as the bare runtime would, without Pantheon's instructions.
       ...(pantheonTools
         ? [
             `You are working in the project folder at ${workspace.path}, on its current branch. Commit your changes there; Pantheon runs the gates in this folder, and the session lands once they pass on the commit you leave. Do not write files outside the project folder.`,
@@ -206,7 +201,6 @@ export const inPlaceSessionHandlers: Handlers = {
         id: id(),
         revision: 1,
         native_id: input.native_session_id,
-        // No first input: a new session that already has a native id would look interrupted.
         state: 'open',
         turn_count: 0,
         workspace_id: workspace.id,

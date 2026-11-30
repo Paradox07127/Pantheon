@@ -9,7 +9,6 @@ export function assignResident(
   session_id: string | null,
   cause: string,
 ) {
-  // The newest assignment is the mark the turn counts start from.
   if ((project.resident?.session_id ?? null) === session_id) return project;
   const resident = session_id === null ? undefined : { session_id, since: ctx.store.now() };
   const next = ctx.store.update('projects', { ...project, resident }, project.revision);

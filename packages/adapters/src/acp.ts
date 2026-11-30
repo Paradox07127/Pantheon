@@ -61,7 +61,6 @@ interface ConfigOption {
   id: string;
   category?: string | null;
   currentValue?: unknown;
-  /** A select's choices, flat or in named groups. */
   options?:
     (SelectChoice | { group: string; name?: string | null; options: SelectChoice[] })[] | null;
 }
@@ -77,7 +76,6 @@ interface ElicitationProperty {
   enum?: string[] | null;
   oneOf?: { const: string; title: string }[] | null;
 }
-/** A form field as a question card, with the value each option label stands for. */
 interface ElicitedField {
   name: string;
   type: string;
@@ -93,7 +91,6 @@ interface ToolCallUpdate {
   rawOutput?: unknown;
   content?: unknown;
 }
-/** The unstable PromptResponse.usage: inputTokens leaves out the cache, thoughtTokens is part of outputTokens. */
 interface PromptUsage {
   totalTokens: number;
   inputTokens: number;
@@ -106,18 +103,10 @@ interface AcpTurn {
   id: string;
   readOnly: boolean;
   interrupted?: boolean;
-  /** Completion is reported, but the prompt is still open until the agent answers it. */
   ended?: boolean;
-  /** Resolves once the prompt is answered or the transport ends. */
   settled: Promise<void>;
-  /** The cumulative session cost when the turn started. */
   costBase: number;
-  /** From the latest usage_update, kept when the prompt response adds the tokens. */
   costSource?: CostSource;
-  /**
-   * An undefined decision withdraws the request with the cancelled outcome. A returned reason
-   * refuses the decision and leaves the request pending.
-   */
   permissions: Map<
     string,
     (
@@ -125,9 +114,7 @@ interface AcpTurn {
       answers?: Record<string, string>,
     ) => string | undefined
   >;
-  /** The pending permission requests for write kinds. */
   writes: Set<string>;
-  /** Each tool call's fields merged across its frames, which carry only what changed. */
   tools: Map<string, ToolCallUpdate>;
   pauseClock: (paused: boolean) => void;
   finish: (
@@ -143,33 +130,25 @@ interface AcpSession {
   configOptions: ConfigOption[];
   images: boolean;
   stopping: boolean;
-  /** The latest cumulative session cost in USD the agent reported. */
   costUsd: number;
-  /** The last model change; the next waits for it so a rollback cannot undo a later change. */
   configuring: Promise<string | undefined>;
-  /** Input waiting for an ended turn's prompt to settle; interrupt and setTurnReadOnly apply to it. */
   queued?: { readOnly: boolean; interrupted?: boolean };
-  /** Sent ahead of the first prompt, then cleared. */
   instructions?: string;
-  /** The instructions once sent; an agent that titles the session from its first text block quotes them. */
   sentInstructions?: string;
   turn?: AcpTurn;
 }
 
-/** A JSON-RPC error's own detail (data.message, else message); other failures as they are. */
 function rpcErrorText(text: string): string {
   let error: { message?: unknown; data?: { message?: unknown } };
   try {
     error = JSON.parse(text);
   } catch {
-    // Timeouts and a closed transport are plain text.
     return text;
   }
   const detail = error?.data?.message ?? error?.message;
   return typeof detail === 'string' && detail ? detail : text;
 }
 
-// Tool kinds a read-only turn refuses without asking the user.
 const WRITE_KINDS = ['edit', 'delete', 'move', 'execute'];
 const TITLE_KINDS: Record<string, string> = {
   write: 'edit',
@@ -202,7 +181,6 @@ const TITLE_KINDS: Record<string, string> = {
   web_search: 'fetch',
 };
 
-/** The call's declared kind unless it is other or unset; then one inferred from its input or title. */
 function toolKind(call: Partial<ToolCallUpdate>): string | undefined {
   if (call.kind && call.kind !== 'other') return call.kind;
   const input = call.rawInput as { command?: unknown; cmd?: unknown } | null | undefined;
@@ -222,13 +200,11 @@ interface AgentCapabilities {
   sessionCapabilities?: { resume?: unknown; close?: unknown };
 }
 
-/** Resume first: agy's session/load also succeeds for ids that do not exist. */
 function resumeMethod(capabilities: AgentCapabilities | undefined): 'resume' | 'load' | undefined {
   if (capabilities?.sessionCapabilities?.resume != null) return 'resume';
   if (capabilities?.loadSession === true) return 'load';
   return undefined;
 }
-/** How long a send waits for an agent to answer a prompt cancelled at its deadline. */
 const CANCEL_GRACE_MS = 10_000;
 const DECISION_OPTIONS: Record<PermissionDecision, string[]> = {
   allow: ['allow_once'],
@@ -263,7 +239,6 @@ function fieldChoices(property: ElicitationProperty): [string, string | boolean]
   }
 }
 
-/** A form's fields as question cards; undefined when one has no card or they exceed a card's limits. */
 function elicitedFields(
   properties: Record<string, ElicitationProperty>,
 ): ElicitedField[] | undefined {
@@ -285,7 +260,6 @@ function elicitedFields(
       },
     });
   }
-  // Answers come back keyed by question text.
   const distinct = new Set(fields.map((field) => field.question.question)).size;
   return fields.length && fields.length <= 4 && distinct === fields.length ? fields : undefined;
 }
@@ -293,7 +267,6 @@ function elicitedFields(
 const choices = (option: ConfigOption | undefined): SelectChoice[] =>
   (option?.options ?? []).flatMap((entry) => ('group' in entry ? entry.options : [entry]));
 
-/** Each choice's name by value; a name that more than one group uses carries its group's name. */
 function choiceLabels(option: ConfigOption | undefined): Map<string, string> {
   const named = (option?.options ?? []).flatMap(
     (entry): { choice: SelectChoice; group?: string }[] =>
@@ -323,11 +296,9 @@ const EFFORTS: readonly EffortLevel[] = [
   'xhigh',
   'max',
 ];
-/** The effort level a thought level value names; ACP agents call none off. */
 const effortLevel = (value: unknown): EffortLevel | undefined =>
   value === 'off' ? 'none' : EFFORTS.find((level) => level === value);
 
-/** The current model by its option name, since the value may be an encoding only the agent reads. */
 function reportedModel(options: ConfigOption[]): string | undefined {
   const model = options.find((option) => option.category === 'model');
   const value = model?.currentValue;
@@ -335,7 +306,6 @@ function reportedModel(options: ConfigOption[]): string | undefined {
   return choiceLabels(model).get(value) ?? value;
 }
 
-/** The agent's model choices, each with the thought levels that name an effort level. */
 function listedModels(options: ConfigOption[], permission_modes: PermissionMode[]): RuntimeModel[] {
   const model = options.find((option) => option.category === 'model');
   const thought = options.find((option) => option.category === 'thought_level');
@@ -346,17 +316,14 @@ function listedModels(options: ConfigOption[], permission_modes: PermissionMode[
     id: choice.value,
     label: labels.get(choice.value)!,
     ...(choice.description ? { description: choice.description } : {}),
-    // The adapter sets no ACP mode; only a profile's launch environment picks one.
     permission_modes,
     efforts,
     default_effort,
     default: choice.value === model?.currentValue,
-    // What reportedModel gives for this choice.
     ...(labels.get(choice.value) !== choice.value ? { resolved: labels.get(choice.value) } : {}),
   }));
 }
 
-/** The user-level MCP servers and skills agy reads from its configuration files. */
 function agyInventory(home: string): ExtensionInventory {
   const servers = path.join(home, '.gemini', 'config', 'mcp_config.json');
   const mcpServers = existsSync(servers)
@@ -393,7 +360,6 @@ interface GrokInspection {
   plugins?: { name: string; enabled: boolean }[];
 }
 
-/** The MCP servers, skills and plugins `grok inspect` finds for a folder, the user's own marked. */
 async function grokInventory(
   binary: string,
   home: string,
@@ -410,7 +376,6 @@ async function grokInventory(
   );
   const found = JSON.parse(output) as GrokInspection;
   const userFiles = [path.join(home, '.claude.json'), path.join(home, '.grok', 'config.toml')];
-  // A managed session links only the skill folders directly inside these.
   const userSkills = [
     path.join(home, '.grok', 'skills'),
     path.join(home, '.claude', 'skills'),
@@ -439,7 +404,6 @@ async function grokInventory(
   };
 }
 
-/** A runtime that speaks the Agent Client Protocol on stdio, one agent process per session. */
 export class AcpAdapter implements HarnessAdapter {
   readonly name: string;
   readonly binary: string;
@@ -466,13 +430,11 @@ export class AcpAdapter implements HarnessAdapter {
     this.requestTimeoutMs = options.requestTimeoutMs;
     this.home = options.home ?? os.homedir();
     if (this.name === 'agy') this.inventory = async () => agyInventory(this.home);
-    // An unset request timeout means the 5 seconds a JSON-RPC request waits by default.
     if (this.name === 'grok')
       this.inventory = (cwd) =>
         grokInventory(this.binary, this.home, cwd, this.requestTimeoutMs ?? 5000);
     this.report = report(this.name, options.version ?? 'unprobed', false, {
       images: { status: 'unknown', evidence: 'Awaiting ACP initialize promptCapabilities.image' },
-      // Control resumes only a supported runtime, possibly before any handshake; open checks the declaration.
       resume: {
         status: 'supported',
         evidence: 'Awaiting ACP initialize; resume picks session/resume or session/load from it',
@@ -483,7 +445,6 @@ export class AcpAdapter implements HarnessAdapter {
         status: 'supported',
         evidence: 'setModel sends session/set_config_option, also during a turn',
       },
-      // A profile that picks the sandbox at launch keeps the verdict its runtime was verified with.
       ...(this.profile.permissionEnv
         ? {}
         : {
@@ -531,7 +492,6 @@ export class AcpAdapter implements HarnessAdapter {
       await rpc.close();
     }
   }
-  /** Records the resume method initialize declares and returns it. */
   private declaredResume(
     capabilities: AgentCapabilities | undefined,
   ): 'resume' | 'load' | undefined {
@@ -548,7 +508,6 @@ export class AcpAdapter implements HarnessAdapter {
         };
     return method;
   }
-  /** Keeps verified evidence; otherwise a session the agent opened is evidence of text execution. */
   private openedSession(method: string): void {
     if (this.report.capabilities.text_execution?.status === 'supported') return;
     this.report.capabilities.text_execution = {
@@ -556,7 +515,6 @@ export class AcpAdapter implements HarnessAdapter {
       evidence: `ACP initialize and ${method} succeeded with ${this.binary} ${this.report.version} on ${new Date().toISOString()}`,
     };
   }
-  /** The models the agent's config options offer in a probe session opened in cwd. */
   async models(cwd: string): Promise<RuntimeModel[]> {
     const rpc = new JsonRpcProcess(
       this.binary,
@@ -608,7 +566,6 @@ export class AcpAdapter implements HarnessAdapter {
     sink: AgentEventSink,
   ): Promise<SessionHandle> {
     validateSessionSpec(spec, this.report.version);
-    // Native state lives on this machine, so a session on another device runs without it.
     const state =
       (this.name === 'agy' || this.name === 'grok') && !spec.remote
         ? prepareNativeState(this.name, spec, this.home)
@@ -618,7 +575,6 @@ export class AcpAdapter implements HarnessAdapter {
       spec.sandbox && !spec.remote
         ? this.profile.sandboxPatch?.(spec.permission_mode ?? 'ask', spec.sandbox.writable_roots)
         : undefined;
-    // The agent may write temporary folders, so the patch lives only until the agent has read it.
     const patchDir = sandboxPatch
       ? mkdtempSync(path.join(os.tmpdir(), 'pantheon-acp-patch-'))
       : undefined;
@@ -711,12 +667,10 @@ export class AcpAdapter implements HarnessAdapter {
         if (native_type === 'tool_call' || ended(merged)) return;
       }
       if (native_type === 'usage_update') {
-        // A turn past its deadline still owns what its open prompt spends.
         const owner = session.turn;
         const cost = value.cost as { amount?: number; currency?: string } | null | undefined;
         const usd = cost?.currency === 'USD' && typeof cost.amount === 'number';
         if (owner) owner.costSource = usd ? 'provider_reported' : 'unknown';
-        // The agent reports the session's cumulative cost; a turn shows what it added.
         const base = owner?.costBase ?? session.costUsd;
         if (usd) session.costUsd = cost.amount!;
         session.emit({
@@ -735,12 +689,10 @@ export class AcpAdapter implements HarnessAdapter {
         session.emit({ turn_id, native_type, kind: 'title.generated', title: value.title });
         return;
       }
-      // Before ready the options were taken as the frame came, ahead of the responses after it.
       if (ready && native_type === 'config_option_update' && Array.isArray(value.configOptions)) {
         session.configOptions = value.configOptions as ConfigOption[];
         const reported = reportedModel(session.configOptions);
         if (reported !== handle.reported_model) {
-          // The agent changed the model itself, for a fallback or its own model command.
           handle.reported_model = reported;
           session.emit({
             turn_id,
@@ -756,7 +708,6 @@ export class AcpAdapter implements HarnessAdapter {
       session.emit({ turn_id, native_type, kind: 'native', native: value });
     };
     rpc.on('notification', (frame: Frame) => {
-      // Vendor notifications (methods starting with _) carry nothing the contract maps.
       if (frame.method !== 'session/update') return;
       if (ready) {
         update(frame);
@@ -899,7 +850,6 @@ export class AcpAdapter implements HarnessAdapter {
         answer(undefined);
         return;
       }
-      // A request may name only the call, whose fields came in its tool_call frames.
       const call: Partial<ToolCallUpdate> = {
         ...current.tools.get(params.toolCall?.toolCallId ?? ''),
       };
@@ -925,7 +875,6 @@ export class AcpAdapter implements HarnessAdapter {
             decision === undefined ? undefined : chooseOption(options, DECISION_OPTIONS[decision]),
           ),
         write,
-        // A deny with no reject option still ends the request as cancelled.
         (decision) =>
           decision !== 'deny' && !chooseOption(options, DECISION_OPTIONS[decision])
             ? `The agent offers no ${decision === 'allow' ? 'allow-once' : 'allow'} option for this request`
@@ -966,7 +915,6 @@ export class AcpAdapter implements HarnessAdapter {
       if (!session.stopping && ready)
         session.emit({ kind: 'session.exited', code: exit?.code, signal: exit?.signal });
     });
-    // ACP stdio MCP servers take env as name/value pairs.
     const mcpServers = sessionMcpServers(spec).map(({ name, command, args, env }) => ({
       name,
       command,
@@ -989,7 +937,6 @@ export class AcpAdapter implements HarnessAdapter {
           this.requestTimeoutMs,
         )
         .finally(() => {
-          // The agent composes its configuration before it answers initialize.
           if (patchDir) rmSync(patchDir, { recursive: true, force: true });
         })) as { agentCapabilities?: AgentCapabilities };
       session.images = initialized.agentCapabilities?.promptCapabilities?.image === true;
@@ -1042,7 +989,6 @@ export class AcpAdapter implements HarnessAdapter {
     const open = session?.turn;
     const queued = { readOnly: turn.read_only === true, interrupted: false };
     if (session && open?.ended) {
-      // Input queued behind a turn past its deadline waits for the agent to answer the cancel.
       session.queued = queued;
       let wait: NodeJS.Timeout | undefined;
       await Promise.race([
@@ -1114,7 +1060,6 @@ export class AcpAdapter implements HarnessAdapter {
     const expire = () => {
       if (session.stopping) return;
       session.rpc.notify('session/cancel', { sessionId: handle.native_session_id });
-      // The turn holds the session until the agent answers the cancelled prompt or exits.
       end('failed', 'ACP turn deadline exceeded', 'turn_deadline');
     };
     let settle!: () => void;
@@ -1149,13 +1094,11 @@ export class AcpAdapter implements HarnessAdapter {
       .request<{ stopReason?: string; usage?: PromptUsage | null }>(
         'session/prompt',
         { sessionId: handle.native_session_id, prompt },
-        // The prompt spans the whole turn, so only its response or the transport ends it.
         null,
       )
       .then(
         (result) => {
           const usage = result?.usage;
-          // The response names its own turn, so a late answer past the deadline still counts there.
           if (usage)
             session.emit({
               turn_id: current.id,
@@ -1202,7 +1145,6 @@ export class AcpAdapter implements HarnessAdapter {
     const applied = session.configuring.then(async () => {
       const reported = handle.reported_model;
       const reason = await this.applyModel(session, handle, model, effort);
-      // A refused change the agent could not undo leaves it on a model control does not record.
       if (reason && handle.reported_model !== reported)
         session.emit({
           kind: 'session.started',
@@ -1215,7 +1157,6 @@ export class AcpAdapter implements HarnessAdapter {
     const reason = await applied;
     return reason ? { ok: false, reason } : { ok: true };
   }
-  /** Returns why the agent did not take the model or effort, or undefined once both are set. */
   private async applyModel(
     session: AcpSession,
     handle: SessionHandle,
@@ -1252,7 +1193,6 @@ export class AcpAdapter implements HarnessAdapter {
       if (thought !== undefined) await set(effortOption!, thought);
     } catch (error) {
       const failed = `ACP session/set_config_option failed: ${(error as Error).message}`;
-      // A refused effort leaves the session on the model it had, as control records it.
       if (modelSet)
         try {
           await set(modelOption!, previous);
@@ -1278,7 +1218,6 @@ export class AcpAdapter implements HarnessAdapter {
       return { ok: false, reason: 'No ACP turn is running' };
     if (current.interrupted) return { ok: true, reason: 'The turn is already interrupting' };
     current.interrupted = true;
-    // The agent answers the open prompt with stopReason cancelled.
     session.rpc.notify('session/cancel', { sessionId: handle.native_session_id });
     for (const answer of current.permissions.values()) answer(undefined);
     return { ok: true };

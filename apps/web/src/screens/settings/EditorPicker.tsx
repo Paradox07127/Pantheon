@@ -16,7 +16,6 @@ export function EditorPicker({
   list: 'editors' | 'terminals';
   choose: 'chooseEditor' | 'chooseTerminal';
   unavailable: string;
-  /** The control's name when its row names the setting differently from the label. */
   ariaLabel?: string;
 }) {
   const [list, setList] = useState<EditorList>({ status: 'loading' });
@@ -38,7 +37,6 @@ export function EditorPicker({
         ),
       );
   }, [listMethod]);
-  // Rereads on return to the window: an empty or failed list has no select to reopen.
   useEffect(() => {
     reload();
     window.addEventListener('focus', reload);

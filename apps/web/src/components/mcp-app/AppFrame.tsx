@@ -17,15 +17,12 @@ type AppDisplayMode = AppHostContext['displayMode'];
 const MODES: AppDisplayMode[] = ['inline', 'fullscreen', 'pip'];
 const INLINE = { min: 120, initial: 240, max: 800 } as const;
 
-/** The iframe allow attribute; camera, microphone and geolocation are never granted. */
 export const appAllow = (permissions: McpAppResource['permissions'] = {}): string =>
   permissions.clipboardWrite ? 'clipboard-write' : '';
 
-/** A click or key press in the frame focuses it and activates this page too, for a few seconds. */
 export const frameGesture = (frame: Element | null): boolean =>
   frame !== null && document.activeElement === frame && navigator.userActivation?.isActive === true;
 
-// An https or wss source with nothing that could end the attribute, the directive or the source.
 const SOURCE = /^(https|wss):\/\/[^\s;,'"`<>]+$/;
 const sources = (domains: string[] = []): string =>
   domains
@@ -33,7 +30,6 @@ const sources = (domains: string[] = []): string =>
     .map((domain) => ` ${domain}`)
     .join('');
 
-/** The page with its policy in a meta tag, for a browser with no desktop app to serve it. */
 export function appSrcdoc(html: string, csp?: McpAppResource['csp']): string {
   const resource = sources(csp?.resourceDomains);
   const connect = sources(csp?.connectDomains);
@@ -51,27 +47,22 @@ export function appSrcdoc(html: string, csp?: McpAppResource['csp']): string {
     `base-uri${base || " 'none'"}`,
     "object-src 'none'",
   ].join('; ');
-  // The doctype keeps the page out of quirks mode; a second one in the page's own HTML is ignored.
   return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">${html}`;
 }
 
-/** The height an inline interface asked for, kept between 120 and 800 px; null when it gave none. */
 export const inlineHeight = (height: number | undefined): number | null =>
   height === undefined || !Number.isFinite(height)
     ? null
     : Math.round(Math.min(INLINE.max, Math.max(INLINE.min, height)));
 
-/** The tool's own name, without the `mcp__<server>__` prefix Claude gives it. */
 export const appToolName = (name: string): string =>
   name.startsWith('mcp__') ? name.split('__').slice(2).join('__') : name;
 
-// Set by loadAppHost, which resolves before any frame is drawn.
 let Transport: typeof PostMessageTransport;
 
 const reads = new Map<string, Promise<BridgeResult<McpAppResource>>>();
 const readKey = (session: string, server: string, uri: string) => `${session}\n${server}\n${uri}`;
 
-/** The interface's page, read once per session; a failed read is tried again next time. */
 function readCached(session: string, server: string, uri: string) {
   const key = readKey(session, server, uri);
   let read = reads.get(key);
@@ -85,7 +76,6 @@ function readCached(session: string, server: string, uri: string) {
   return read;
 }
 
-/** Forgets the page read, so the next frame reads it again. */
 export const dropAppResource = (session: string, server: string, uri: string) =>
   void reads.delete(readKey(session, server, uri));
 
@@ -115,17 +105,13 @@ type Page =
   | { attempt: number; resource: McpAppResource; src: { url: string } | { doc: string } }
   | { attempt: number; error: string };
 
-/** The interface of one tool call: its page in a sandboxed frame, told the call's input and result. */
 export function AppFrame(props: {
   sessionId: string;
   item: ToolItem;
   state: ToolState;
   mode: AppDisplayMode;
-  /** Shows the interface in another mode; the frame of the new mode loads it again. */
   onMode: (mode: AppDisplayMode) => void;
-  /** The modes the interface may ask for; by default all three. */
   modes?: AppDisplayMode[];
-  /** Drawn over the frame, such as its actions. */
   children?: ReactNode;
 }) {
   const { sessionId, item, mode } = props;
@@ -145,7 +131,6 @@ export function AppFrame(props: {
     let served: string | null = null;
     const bridge = window.pantheon;
     void (async () => {
-      // The frame waits for the MCP packages, so its host listens before the page's ui/initialize.
       const [read, mcp] = await Promise.all([
         readCached(sessionId, app.server, app.resource_uri),
         loadAppHost(),
@@ -174,7 +159,6 @@ export function AppFrame(props: {
   }, [sessionId, app.server, app.resource_uri, attempt]);
 
   const ready = page && page.attempt === attempt && 'resource' in page ? page : null;
-  // Connected as the frame is inserted, before its page can send ui/initialize.
   useLayoutEffect(() => {
     const view = frame.current?.contentWindow;
     if (!ready || !view || !box.current) return;
@@ -230,7 +214,6 @@ export function AppFrame(props: {
     else if (props.state === 'none') own.feed({ cancelled: 'The turn ended without a result' });
   }, [ready, item.input, item.ok, item.app_result, props.state]);
 
-  // The app's light or dark look and its tokens change on the root element.
   useEffect(() => {
     const root = document.documentElement;
     let seen = JSON.stringify(look());

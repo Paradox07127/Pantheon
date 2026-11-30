@@ -17,11 +17,9 @@ import './usage-page.css';
 type Project = BoardSnapshot['projects'][number];
 
 const useUsageSave = create<{
-  /** The policy a command returned, shown until a read reaches its version. */
   saved: WorkflowPolicy | null;
   pending: boolean;
   failure: { project_id: string; text: string } | null;
-  /** Counts the saves that went through, so the page reads the policy again after each. */
   saves: number;
 }>(() => ({
   saved: null,
@@ -47,7 +45,6 @@ async function savePolicy(policy: WorkflowPolicy, patch: PolicyPatch) {
   return result.ok;
 }
 
-/** The project's input token budget. */
 export function UsagePage({ project }: { project: Project }) {
   const read = useWorkflowPolicy(project.id);
   const savedPolicy = useUsageSave((s) => s.saved);

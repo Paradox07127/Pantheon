@@ -24,13 +24,11 @@ interface LaidLane {
 }
 interface LaidEvent {
   item: TimelineItem;
-  /** The series colour, 1-6; 0 for an item outside every declared group. */
   series: number;
   x: number;
   y: number;
   title: TextLine;
   lines: TextLine[];
-  /** The title, point and detail together; no two events' boxes meet. */
   box: Box;
   at: string;
 }
@@ -38,11 +36,9 @@ interface LaidSpan {
   item: TimelineItem;
   series: number;
   depth: number;
-  /** The row's top. */
   y: number;
   bar: Box;
   label: TextLine;
-  /** Inside the bar's end where the label would leave the drawing beside it. */
   duration: TextLine & { inside: boolean };
   box: Box;
   from: string;
@@ -53,7 +49,6 @@ export interface TimelineLayout {
   width: number;
   height: number;
   plot: { left: number; right: number; top: number; bottom: number };
-  /** The axis reads a clock in `zone`, or ms or s from 0. */
   axis: { unit: 'time' | 'ms' | 's'; zone?: string; y: number };
   ticks: { x: number; label: string; width: number }[];
   lanes: LaidLane[];
@@ -63,7 +58,6 @@ export interface TimelineLayout {
   range: { from: string; to: string };
 }
 
-/** Room around the drawing. */
 export const PAD = 16;
 const LINE = 16;
 const ROW_GAP = 8;
@@ -87,13 +81,11 @@ const CLOCK_STEPS = [
   ...[1, 2, 7, 14, 30, 91, 365, 730, 1825, 3650].map((n) => n * DAY),
 ];
 
-/** Estimated advance of 12px text: wide (CJK) characters take a full em. */
 const charWidth = (c: string, narrow: number) => (c.charCodeAt(0) > 0x2e7f ? 12 : narrow);
 const textWidth = (text: string, narrow = 6.8): number =>
   [...text].reduce((width, c) => width + charWidth(c, narrow), 0);
 const digitsWidth = (text: string) => textWidth(text, 7.2);
 
-/** The text cut with an ellipsis to fit `max`. */
 function fit(text: string, max: number): string {
   if (textWidth(text) <= max) return text;
   const chars = [...text];
@@ -104,7 +96,6 @@ function fit(text: string, max: number): string {
   return `${chars.slice(0, end).join('').trimEnd()}…`;
 }
 
-/** At most `count` lines of `max` px, broken at spaces where it can; the last line is cut. */
 function wrap(text: string, max: number, count: number): string[] {
   const lines: string[] = [];
   let rest = text.trim().replace(/\s+/g, ' ');
@@ -132,7 +123,6 @@ function wrap(text: string, max: number, count: number): string[] {
 const timeValue = (time: string | number): number =>
   typeof time === 'number' ? time : Date.parse(time);
 
-/** How far the wall clock of `zone`, else of this machine, is ahead of UTC at `at`. */
 function zoneOffset(at: number, zone: string | undefined): number {
   if (zone === undefined) return -new Date(at).getTimezoneOffset() * MINUTE;
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -159,7 +149,6 @@ function zoneOffset(at: number, zone: string | undefined): number {
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-/** Tick labels of a clock axis in wall-clock ms, formatted to the step. */
 function clockLabels(walls: number[], step: number): string[] {
   const days = new Set(walls.map((wall) => Math.floor(wall / DAY))).size > 1;
   const date = new Intl.DateTimeFormat(
@@ -183,7 +172,6 @@ const numberText = (value: number) =>
     value,
   );
 
-/** A length of time in the largest unit that keeps it at one or more. */
 function durationText(ms: number): string {
   const [unit, size] =
     ms < SECOND
@@ -204,7 +192,6 @@ function durationText(ms: number): string {
   }).format(ms / size);
 }
 
-/** Steps to try for a span of `span`, smallest first. */
 function steps(unit: 'time' | 'ms', span: number): number[] {
   if (unit === 'time') return CLOCK_STEPS;
   const from = Math.floor(Math.log10(span / MAX_TICKS)) - 1;
@@ -213,10 +200,6 @@ function steps(unit: 'time' | 'ms', span: number): number[] {
   );
 }
 
-/**
- * The ticks for the domain: the smallest nice step whose labels keep `TICK_GAP` apart across
- * `width`, with at most `MAX_TICKS` of them. The domain grows to the outer ticks.
- */
 function pickTicks(
   unit: 'time' | 'ms',
   min: number,
@@ -239,14 +222,12 @@ function pickTicks(
   return chosen ?? { lo: min, hi: max, step: max - min, labels: label([min, max], max - min) };
 }
 
-/** The series colour of each group, in declared order, from the six series tokens. */
 const seriesOf = (spec: TimelineSpec) => {
   const index = new Map(spec.groups?.map((group, i) => [group.id, (i % 6) + 1]));
   return (item: TimelineItem) =>
     item.group !== undefined ? (index.get(item.group) ?? 0) : spec.groups?.length ? 0 : 1;
 };
 
-/** Lays events out in lanes above, spans as a waterfall below, on one axis across `width`. */
 export function layoutTimeline(spec: TimelineSpec, width: number): TimelineLayout {
   const unit =
     spec.unit ??
@@ -258,7 +239,6 @@ export function layoutTimeline(spec: TimelineSpec, width: number): TimelineLayou
   const events = spec.items.filter((item) => item.end === undefined);
   const spanItems = spec.items.filter((item) => item.end !== undefined);
 
-  // Spans in rows: each one's children follow it, siblings by start.
   const order = new Map(spec.items.map((item, i) => [item.id, i]));
   const byStart = (a: TimelineItem, b: TimelineItem) =>
     timeValue(a.at) - timeValue(b.at) || order.get(a.id)! - order.get(b.id)!;
@@ -277,7 +257,6 @@ export function layoutTimeline(spec: TimelineSpec, width: number): TimelineLayou
   };
   visit(undefined, 0);
 
-  // Lanes that hold events, in declared order, then one for events without a lane.
   const declared = spec.lanes ?? [];
   const laneOf = (item: TimelineItem) =>
     item.lane !== undefined && declared.some((lane) => lane.id === item.lane) ? item.lane : '';
@@ -297,7 +276,6 @@ export function layoutTimeline(spec: TimelineSpec, width: number): TimelineLayou
   const gutter = PAD + (labelColumn > 0 ? labelColumn + 16 : 0);
   const plot = { left: gutter + 8, right: Math.max(gutter + 48, width - PAD - 24) };
 
-  // The domain: every instant, start and end; durations from 0.
   const values = spec.items.flatMap((item) => [
     timeValue(item.at),
     ...(item.end !== undefined ? [timeValue(item.end)] : []),
@@ -343,8 +321,6 @@ export function layoutTimeline(spec: TimelineSpec, width: number): TimelineLayou
           useGrouping: false,
         }).format(value);
 
-  // Events: a title over the point, up to two detail lines under it; a later event that would
-  // meet an earlier one on its lane takes the next free row of the lane.
   let cursor = 8;
   const laidLanes: LaidLane[] = [];
   const laidEvents: LaidEvent[] = [];
@@ -412,7 +388,6 @@ export function layoutTimeline(spec: TimelineSpec, width: number): TimelineLayou
     cursor += height;
   }
 
-  // Spans: a bar from start to end, its duration beside its end.
   if (laidLanes.length > 0 && rows.length > 0) cursor += 8;
   const laidSpans = rows.map(({ item, depth }, i): LaidSpan => {
     const y = cursor + i * BAR_ROW;

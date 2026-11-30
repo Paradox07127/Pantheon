@@ -2,29 +2,20 @@ import { storedValue } from './stored-value';
 
 export const SESSION_DISPLAY_KEY = 'pantheon.session-display.v1';
 
-/** Which state glyphs keep their looping motion: all, only those waiting on the user, or none. */
 export type StateMotion = 'all' | 'waiting' | 'off';
-/** The session timeline: marks with their labels, the marks alone, or none. */
 export type TimelineShow = 'labels' | 'marks' | 'off';
-/** How a session's overview card first shows: open, folded to its header, or hidden. */
 export type OverviewStart = 'open' | 'folded' | 'off';
-/** What the send key does while a turn runs: queue the message, or steer the turn with it. */
 export type RunningSend = 'queue' | 'steer';
-/** Vendor marks in their own colours or in the text colour. */
 export type VendorMarks = 'brand' | 'mono';
 
-/** What a session's page shows and how, chosen in Session display. */
 export interface SessionDisplay {
   state_motion: StateMotion;
   timeline: TimelineShow;
   overview: OverviewStart;
-  /** The plan strip along the bottom of the session bar. */
   plan_bar: boolean;
   running_send: RunningSend;
-  /** The model's reasoning blocks in the thread. */
   reasoning: boolean;
   vendor_marks: VendorMarks;
-  /** The context ring, the context section of the overview and the token row of the session bar. */
   context_usage: boolean;
 }
 
@@ -74,7 +65,6 @@ export function readSessionDisplay(raw: string | null): SessionDisplay {
   };
 }
 
-/** Sets the state glyphs' motion on the body's data attributes, where the stylesheet reads it. */
 export function applySessionDisplay(
   display: SessionDisplay,
   dataset: Record<string, string | undefined>,

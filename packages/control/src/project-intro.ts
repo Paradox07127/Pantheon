@@ -89,18 +89,12 @@ function submitTarget(ctx: ControlContext, p: Principal, c: Command) {
   return { input, session, project, roots: project.roots.map((root) => realpathSync(root)) };
 }
 
-/** A commit with the files it changed against each parent, or against nothing for a root commit. */
 interface WalkedCommit {
   parents: string[];
   at: number;
   changes: string[][];
 }
 
-/**
- * The commits since `since` that `git rev-list --count --since` counts for the directory's
- * pathspec. History simplification walks only the first parent a commit leaves the directory
- * unchanged against, and counts the commit only when there is no such parent.
- */
 function directoryCommits(
   commits: Map<string, WalkedCommit>,
   head: string,
@@ -116,7 +110,6 @@ function directoryCommits(
   let count = 0;
   for (let sha = pending.pop(); sha !== undefined; sha = pending.pop()) {
     const commit = commits.get(sha);
-    // As with --since, an older commit ends the walk along its line.
     if (!commit || commit.at < since) continue;
     const same = commit.changes.findIndex((files) => !touches(files));
     if (same < 0) count++;
@@ -129,7 +122,6 @@ function directoryCommits(
   return count;
 }
 
-/** HEAD of a git root, the times of its commits of the last 8 weeks and the 30-day count of a directory. */
 async function measureRoot(root: string, now: number, modules: boolean) {
   const head = await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'], undefined, true);
   requireThat(
@@ -158,7 +150,6 @@ async function measureRoot(root: string, now: number, modules: boolean) {
     'git_failed',
     `Cannot measure weeks in ${root}: ${log.error ?? log.stderr.toString()}`,
   );
-  // Each entry is its header, then the changed files, the first after a newline.
   const files = (fields: string[]) => fields.map((file, index) => (index ? file : file.slice(1)));
   const commits = new Map<string, WalkedCommit>();
   for (const entry of log.stdout.toString().split('\x1e').slice(1)) {
@@ -171,7 +162,6 @@ async function measureRoot(root: string, now: number, modules: boolean) {
     });
   }
   const since = Math.floor((now - 30 * DAY) / 1000);
-  // A merge also needs the files it changed against each later parent.
   const sides = [...commits].flatMap(([commit, entry]) =>
     entry.at < since ? [] : entry.parents.slice(1).map((parent) => ({ commit, parent })),
   );

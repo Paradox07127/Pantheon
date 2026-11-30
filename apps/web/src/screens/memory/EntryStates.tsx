@@ -10,7 +10,6 @@ import './entries-footer.css';
 
 const ROWS = [136, 112, 148, 96];
 
-/** The entry list while it reads: a group head and four rows, then the time reading has taken. */
 export function EntriesLoading() {
   const [start] = useState(() => Date.now());
   const now = useNow(100);
@@ -58,7 +57,6 @@ export function EntriesLoading() {
   );
 }
 
-/** The entry list could not be read: the error as it came, and a retry. */
 export function EntriesError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <LoadError
@@ -71,7 +69,6 @@ export function EntriesError({ message, onRetry }: { message: string; onRetry: (
   );
 }
 
-/** No memory in the project yet. */
 export function EntriesEmpty({ onCreate }: { onCreate: () => void }) {
   return (
     <EmptyState

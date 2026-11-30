@@ -21,7 +21,6 @@ export const KIND_LABEL = {
 export const versionText = () =>
   t({ id: 'memory.agent.version', defaultMessage: 'Memory version' });
 
-/** The full text agents get now, grouped by kind. */
 export function AgentContextBody({ context }: { context: MemoryContext }) {
   const groups = (['decision', 'report', 'note'] as const)
     .map((kind) => ({ kind, items: context.items.filter((i) => i.kind === kind) }))

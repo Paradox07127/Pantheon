@@ -92,15 +92,12 @@ export function EditorPage() {
   );
 }
 
-// The select's value for the system's own default browser; installed browsers have ids.
 const SYSTEM = '';
 
-/** The installed browsers that open links, after the system default. */
 function BrowserPicker({ label }: { label: string }) {
   const [browsers, setBrowsers] = useState<{ id: string; name: string }[]>([]);
   const [selected, setSelected] = useState(SYSTEM);
   const [error, setError] = useState<string | null>(null);
-  // A choice made before the saved browser was read wins over that read.
   const chosen = useRef(false);
   useEffect(() => {
     const bridge = window.pantheon;

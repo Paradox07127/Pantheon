@@ -38,9 +38,7 @@ import './model-menu.css';
 
 export interface ModelChoice {
   runtime: string;
-  /** The configured backend; null sends to the runtime's own endpoint. */
   backend: string | null;
-  /** null runs the runtime's default model. */
   model: string | null;
   effort: EffortLevel | null;
 }
@@ -53,12 +51,9 @@ const NO_RUNTIMES: readonly string[] = [];
 const listOf = (read: ModelsState | undefined): RuntimeModel[] =>
   read?.state === 'ready' ? read.models : [];
 
-// Numbers of one or two digits joined by dots or dashes, between dashes or underscores.
 const VERSION = /(^|[-_])(\d{1,2}(?:[.-]\d{1,2})*)(?=$|[-_])/;
-// A release date after the version: -20250805 or -2025-08-07.
 const DATED = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/;
 
-/** The family and version of a model id, as claude-opus-# and [4, 5]; null for an id without one. */
 function familyVersion(id: string): { family: string; version: number[] } | null {
   const bare = id.replace(DATED, '');
   const found = VERSION.exec(bare);
@@ -78,7 +73,6 @@ function newer(a: readonly number[], b: readonly number[]): boolean {
   return false;
 }
 
-/** The ids a newer version of the same family in the list replaces: claude-opus-4-1 beside claude-opus-4-5. */
 export function supersededModels(ids: readonly string[]): Set<string> {
   const parsed = ids.flatMap((id) => {
     const found = familyVersion(id);
@@ -91,7 +85,6 @@ export function supersededModels(ids: readonly string[]): Set<string> {
   );
 }
 
-/** A row that shows or hides the rows after it. */
 function fold(label: string, count: number, open: boolean, onToggle: () => void) {
   return (
     <Menu.Item className="cp-mi" closeOnClick={false} aria-expanded={open} onClick={onToggle}>
@@ -114,13 +107,11 @@ function Check() {
   );
 }
 
-/** Opens the settings on the page that connects providers. */
 function addProvider() {
   useSettingsView.getState().setPage('connections');
   useShell.getState().openSettings(null);
 }
 
-/** One button for the runtime, model, effort and permission mode; the model-menu keys open it. */
 export function ModelMenu({
   runtimes,
   models,
@@ -145,30 +136,19 @@ export function ModelMenu({
   models: Readonly<Record<string, ModelsState>>;
   value: ModelChoice;
   onChange: (next: ModelChoice) => void;
-  /** null offers no permission mode: the session's is not known, or the caller sets it elsewhere. */
   mode?: PermissionMode | null;
   onMode?: (mode: PermissionMode) => void;
   disabled?: boolean;
-  /** Why a runtime cannot start a session, by runtime. */
   unavailable?: Readonly<Record<string, string>>;
-  /** The unavailable runtimes that are not set up to run at all; they fold away under the others. */
   disconnected?: readonly string[];
   backends?: readonly BackendSummary[];
-  /** Why the session cannot leave its backend; every other backend row is off. */
   backendLocked?: string;
-  /** Whether the model-menu keys open it. */
   keys?: boolean;
-  /** Whether it changes the model of a running session. */
   inSession?: boolean;
-  /** null offers no fast mode switch. */
   fast?: FastMode | null;
-  /** May answer with why the switch was refused; null when it was not. */
   onFast?: (on: boolean) => void | Promise<string | null>;
-  /** Whether ultracode is on; null offers no ultracode switch. Only Claude shows it. */
   ultracode?: boolean | null;
-  /** May answer with why the switch was refused; null when it was not. */
   onUltracode?: (on: boolean) => void | Promise<string | null>;
-  /** The model the runtime reported for the session; null when none is known. */
   reported?: string | null;
 }) {
   const [open, setOpen] = useState(false);
@@ -182,7 +162,6 @@ export function ModelMenu({
     },
     keys,
   );
-  // Escape closes the menu alone: taken before a dialog or the composer under it hears the key.
   useEffect(() => {
     if (!open || disabled) return;
     const onKey = (e: KeyboardEvent) => {
@@ -211,7 +190,6 @@ export function ModelMenu({
     : (models[value.runtime] ?? LOADING);
   const listed = listOf(read);
   const current = listed.find((m) => m.id === value.model || m.resolved === value.model) ?? null;
-  // A session without a listed model runs on the default one, and takes its modes and fast mode.
   const running = current ?? defaultModel(listed);
   const older = supersededModels(listed.map((m) => m.id));
   const top = listed.filter((m) => m === running || !older.has(m.id));
@@ -256,7 +234,6 @@ export function ModelMenu({
           ? to
           : { ...to, model: next.models[0]!, effort: null },
       );
-    // A model only the left backend serves gives way to the runtime's default.
     const own = listOf(models[value.runtime]);
     const preset =
       value.model !== null && !own.some((m) => m.id === value.model || m.resolved === value.model)
@@ -479,7 +456,6 @@ export function ModelMenu({
                     <Skeleton style={{ height: 10, width: '70%', margin: '6px 8px' }} />
                   )}
                   <Menu.RadioGroup className="cp-mdt" value={current?.id ?? value.model ?? ''}>
-                    {/* Shown only while it is the choice: a session on a model cannot go back to the default. */}
                     {read.state === 'failed' && value.model === null && (
                       <Menu.RadioItem
                         className="cp-mi"

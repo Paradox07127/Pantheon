@@ -19,7 +19,6 @@ import { t } from '../../../i18n';
 import { EmptyState } from '../../../components/EmptyState';
 import './evidence.css';
 
-// Labels are getters, so each is read in the language loaded by then.
 export const KIND: Record<StoryKind, string> = {
   get added() {
     return t({ id: 'sessions.panel.story.kind.added', defaultMessage: 'Added' });
@@ -80,10 +79,6 @@ function scrollTo(id: string) {
   document.getElementById(id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
-/**
- * The ready interpretation of one landed point: header, before and after, acceptance, reach and cards;
- * with `selected`, only that card, open.
- */
 export function StoryView({
   point,
   story,
@@ -98,9 +93,7 @@ export function StoryView({
   result: StoryResult;
   diff: LandingDiff | null;
   findings: readonly ReviewFinding[];
-  /** The index of the one card to show. */
   selected?: number;
-  /** Picks another card the shown card refers to. */
   onSelect?: (index: number) => void;
 }) {
   const prefix = useId();
@@ -108,7 +101,6 @@ export function StoryView({
   const acceptance = story.context?.acceptance ?? [];
   const facts = pointFacts(story, acceptance).story!;
   const blocking = findings.filter((f) => f.status === 'open' && f.blocking);
-  // Without the diff no card can claim a finding, so the rest stay listed here.
   const unplaced = diff ? [] : findings.filter((f) => f.status === 'open' && !f.blocking);
   const hunks = new Map((diff?.hunks ?? []).map((h) => [h.id, h]));
   const lines = diff
@@ -537,7 +529,6 @@ function Card({
   story_id: string;
   hunks: ReadonlyMap<string, DiffHunk>;
   findings: readonly ReviewFinding[];
-  /** The task's acceptance items the card cites; given, the card is shown alone and open. */
   acceptance?: readonly { n: number; text: string }[];
   onSelect?: (index: number) => void;
 }) {
@@ -573,7 +564,6 @@ function Card({
 
   const out = card.out_of_scope;
   const shared = card.shared_with.length > 0;
-  // The text around the card numbers, split where they go.
   const sharedText = t(
     {
       id: 'sessions.panel.story.sharedHunk',

@@ -27,17 +27,14 @@ import { storedValue } from './stored-value';
 import { sessionTitle } from './transcript';
 import { readQuery, useFocusTick, useRefetchTick } from './workbench-sessions';
 
-/** A system notification and the session a click on it opens. */
 export interface Notice {
   title: string;
   body: string;
   target: NotificationTarget;
   silent?: boolean;
-  /** The approval whose request card a click on the notice asks for; kept out of the notice itself. */
   request?: string;
 }
 
-/** The events a notice is about. */
 export type NoticeEvent =
   | 'approval_requested'
   | 'question_asked'
@@ -48,21 +45,17 @@ export type NoticeEvent =
   | 'gate_failed'
   | 'merge_blocked';
 
-/** What this computer keeps: whether notices play their sound, the dock badge and keeping awake. */
 export interface NotificationPrefs {
   sound: boolean;
   badge: boolean;
-  /** The desktop app keeps the computer awake while a session runs. */
   keep_awake: boolean;
 }
 
 export const NOTIFICATIONS_KEY = 'pantheon.notifications.v3';
-/** Where an earlier version kept a switch per event; mapped once into the daemon's rules. */
 export const EARLIER_NOTIFICATIONS_KEY = 'pantheon.notifications.v2';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** A typed time of day as HH:MM, a one-digit hour padded; null when it is not one. */
 export function readQuietTime(typed: string): string | null {
   const time = typed.trim().replace(/^(\d):/, '0$1:');
   return TIME.test(time) ? time : null;
@@ -74,14 +67,11 @@ export const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
   keep_awake: true,
 };
 
-/** The stored preferences; anything unreadable is the default. */
 export function readNotificationPrefs(raw: string | null): NotificationPrefs {
   let value: unknown = null;
   try {
     value = JSON.parse(raw ?? 'null');
-  } catch {
-    // The defaults apply.
-  }
+  } catch {}
   const v = value as { sound?: unknown; badge?: unknown; keep_awake?: unknown } | null;
   const d = DEFAULT_NOTIFICATIONS;
   const flag = (given: unknown, fallback: boolean) =>
@@ -110,20 +100,16 @@ export function useNotificationPrefs(): NotificationPrefs {
   return stored.useValue();
 }
 
-/** Takes up the preferences another window stores. */
 function useStoredPrefs() {
   useEffect(() => stored.followStorage(), []);
 }
 
-/** The daemon's rules for how each kind reaches the user, and its quiet hours. */
 export type DeliveryRules = Pick<AppSettings, 'attention_delivery' | 'quiet_hours'>;
 
-// The rules the notices last read; none before the first read.
 let rules: DeliveryRules | null = null;
 
 const getDeliveryRules = () => rules;
 
-/** Whether a needs-you item or a notice of a kind sends its system notice now; every one does before the rules are read. */
 const noticeNow = (
   item: { decision?: AttentionKind; created_at: number },
   r: DeliveryRules | null = rules,
@@ -133,7 +119,6 @@ const noticeNow = (
   deliveryFor(r, { decision: item.decision ?? 'other', created_at: item.created_at }, now) ===
     'now';
 
-/** Whether a notice about the session sends now: by the rule of its needs-you item, else of other. */
 const sessionNoticeNow = (
   sessionId: string,
   items: readonly NeedsYouItem[] | null,
@@ -147,10 +132,8 @@ const sessionNoticeNow = (
     r,
   );
 
-// Named so the message extractor reads these descriptors as messages.
 const defineMessage = (message: Message): Message => message;
 
-/** Each kind's name, in the order the settings list them. */
 export const DECISION_NAME: Record<AttentionKind, Message> = {
   question: defineMessage({ id: 'settings.notifications.question', defaultMessage: 'Question' }),
   permission: defineMessage({
@@ -162,7 +145,6 @@ export const DECISION_NAME: Record<AttentionKind, Message> = {
   merged: defineMessage({ id: 'settings.notifications.merged', defaultMessage: 'Merged' }),
 };
 
-/** Each way a kind of decision can reach the user. */
 export const DELIVERY_NAME: Record<AttentionDelivery, Message> = {
   now: defineMessage({ id: 'settings.notifications.now', defaultMessage: 'Now' }),
   brief: defineMessage({ id: 'settings.notifications.brief', defaultMessage: 'Brief only' }),
@@ -182,10 +164,6 @@ function readEarlier(raw: string) {
   }
 }
 
-/**
- * The earlier per-event switches as the daemon's rules: a switched-off event waits for the brief;
- * turn ends and reviews follow other only when both were off.
- */
 function earlierRules(raw: string): AppSettingsPatch {
   const earlier = readEarlier(raw);
   const on = (event: NoticeEvent) => earlier?.events?.[event]?.system !== false;
@@ -208,10 +186,6 @@ function earlierRules(raw: string): AppSettingsPatch {
   };
 }
 
-/**
- * Maps the per-event switches an earlier version stored into the daemon's rules once, while those
- * are still the defaults, and keeps the rest of them under the current key.
- */
 function useEarlierPrefs(settings: AppSettings | null, save: (patch: AppSettingsPatch) => void) {
   useEffect(() => {
     if (!settings) return;
@@ -226,9 +200,7 @@ function useEarlierPrefs(settings: AppSettings | null, save: (patch: AppSettings
       if (untouched) save(earlierRules(raw));
       setNotificationPrefs({});
       localStorage.removeItem(EARLIER_NOTIFICATIONS_KEY);
-    } catch {
-      // Storage is out of reach; the daemon's rules stand.
-    }
+    } catch {}
   }, [settings]);
 }
 
@@ -240,14 +212,11 @@ const EVENT_KINDS: Record<string, NoticeEvent> = {
   'session.merge_blocked': 'merge_blocked',
 };
 
-// A turn end, a review or a merge comes without sound.
 const SILENT: readonly NoticeEvent[] = ['turn_completed', 'ready_for_review', 'merged'];
 
-// Spread into a notice; the system's sound plays unless silent.
 const sound = (event: NoticeEvent, p: NotificationPrefs) =>
   p.sound && !SILENT.includes(event) ? {} : { silent: true };
 
-/** The ids of the events already looked at, since the last resync. */
 export interface NoticeCursor {
   resync: number;
   seen: ReadonlySet<string>;
@@ -260,7 +229,6 @@ interface Request {
 
 const TURN_ENDS: readonly string[] = ['turn.completed', 'turn.failed'];
 
-// The turn end notices, which wait a moment for a review or a baseline's wait of their session to replace them.
 const turnEnds = new WeakSet<Notice>();
 
 const reasonDetail = (reason: string, detail: string): string =>
@@ -284,7 +252,6 @@ function requestBody(request: Request | undefined, baseline: boolean): string {
   );
 }
 
-/** The sessions waiting now but not in the previous list; none when there is no previous list. */
 export function newlyWaiting(
   previous: readonly WorkbenchSession[] | null,
   sessions: readonly WorkbenchSession[],
@@ -294,7 +261,6 @@ export function newlyWaiting(
   return waitingSessions(sessions).filter((s) => !before.has(s.id));
 }
 
-/** The system notification of a waiting session: its title, and its newest request or the baseline review as the reason. */
 export function waitNotice(
   session: WorkbenchSession,
   events: readonly DaemonEvent[],
@@ -347,11 +313,9 @@ function eventBody(event: DaemonEvent): string | null {
   }
 }
 
-// A turn event names only its turn; the board's turn row, which can arrive later, names the session.
 const turnSession = (event: DaemonEvent, board: BoardSnapshot): string | undefined =>
   board.session_turns.find((t) => t.id === event.aggregate_id)?.session_id;
 
-/** The notice of a message an agent left for the user; it opens the agent's conversation. */
 function messageNotice(
   event: DaemonEvent,
   board: BoardSnapshot,
@@ -374,11 +338,6 @@ function messageNotice(
   };
 }
 
-/**
- * The notice of a turn end, a check run, a merge, a blocked merge or an agent's message; none for
- * a merge whose rule is not now, nor for another event of a session whose needs-you item among
- * items, or other without one, has a rule that is not now.
- */
 export function eventNotice(
   event: DaemonEvent,
   board: BoardSnapshot,
@@ -395,7 +354,6 @@ export function eventNotice(
   const project = board.projects.find((p) => p.id === event.project_id);
   const session = board.sessions.find((s) => s.id === sessionId);
   if (!sessionId || !project || session?.change_story) return null;
-  // The main agent that spawned the session hears of these.
   if (session?.spawned_by && (kind === 'turn_completed' || kind === 'gate_failed')) return null;
   if (kind === 'merged' && !noticeNow({ decision: 'merged', created_at: Date.now() }, r))
     return null;
@@ -410,11 +368,6 @@ export function eventNotice(
   return notice;
 }
 
-/**
- * The notices of the events not seen before; the events present at the first look or after a
- * resync give none. Every event while there is no board, and a turn end whose session the board
- * does not name yet, stay unseen.
- */
 export function liveNotices(
   cursor: NoticeCursor | null,
   sync: Pick<SyncView, 'board' | 'events' | 'resync'>,
@@ -438,17 +391,11 @@ export function liveNotices(
   return { cursor: { resync: sync.resync, seen }, notices };
 }
 
-/** A notice about no one session names the empty session; it opens the project's sessions. */
 const INBOX = '';
 
-/** Whether an item waits for the user's answer: a pending request. */
 export const waitsForAnswer = (item: NeedsYouItem) =>
   item.source.table === 'approvals' && item.status === 'pending';
 
-/**
- * The dock badge: the items of every project that wait for the user's answer; null while the
- * items are not read, 0 with the badge off.
- */
 export function badgeCount(
   items: readonly NeedsYouItem[] | null,
   p: NotificationPrefs = getNotificationPrefs(),
@@ -458,7 +405,6 @@ export function badgeCount(
   return items.filter(waitsForAnswer).length;
 }
 
-/** The session's name on the board, or its project's when the board does not have it. */
 function heading(board: BoardSnapshot, projectId: string, sessionId: string): string {
   const session = board.sessions.find((s) => s.id === sessionId);
   return session
@@ -466,10 +412,6 @@ function heading(board: BoardSnapshot, projectId: string, sessionId: string): st
     : (board.projects.find((p) => p.id === projectId)?.name ?? '');
 }
 
-/**
- * The notices of the approvals and questions that joined the list, each once while it stays
- * listed; the items of the first read give none, and an unread list leaves seen as it was.
- */
 export function requestNotices(
   seen: ReadonlySet<string> | null,
   items: readonly NeedsYouItem[] | null,
@@ -511,10 +453,6 @@ export function requestNotices(
   return { seen: next, notices };
 }
 
-/**
- * One notice for the sessions of every project that became ready for review and whose rule is
- * now, naming the session when it is one; it opens that session, or else the first one's project.
- */
 function reviewNotice(
   became: readonly { project_id: string; session: WorkbenchSession }[],
   board: BoardSnapshot | null,
@@ -550,13 +488,8 @@ function reviewNotice(
   };
 }
 
-// Their notice opens the session. A usage limit is not here: its turn.failed already gives a notice.
 const SESSION_REASONS: readonly string[] = ['session_turn_stalled'];
 
-/**
- * The notices of the sessions with a stalled turn that joined the list, each once while it stays
- * listed; the items of the first read give none, and an unread list leaves seen as it was.
- */
 export function decisionNotices(
   seen: ReadonlySet<string> | null,
   items: readonly NeedsYouItem[] | null,
@@ -584,22 +517,16 @@ export function decisionNotices(
   return { seen: next, notices };
 }
 
-/**
- * Opens the project and session of a clicked notification, or the project's sessions, and asks for
- * the card of the request given.
- */
 export function openNotice(target: NotificationTarget, request?: string): void {
   if (target.session_id === INBOX) useShell.getState().openProjectSessions(target.project_id);
   else useShell.getState().openProjectSession(target.project_id, target.session_id);
   if (request) focusRequest(request);
 }
 
-/** Whether this computer's clock is inside the daemon's quiet hours, when they are set. */
 export function inQuietHours(r: DeliveryRules | null = getDeliveryRules()): boolean {
   return !!r?.quiet_hours && withinHours(r.quiet_hours, Date.now());
 }
 
-/** Calls then with whether a Pantheon window has focus: the desktop app's answer, or this page's focus without it. */
 export function withFocus(then: (front: boolean) => void): void {
   const bridge = window.pantheon;
   if (!bridge?.appFocused) return then(document.hasFocus());
@@ -609,16 +536,13 @@ export function withFocus(then: (front: boolean) => void): void {
     .then(then);
 }
 
-// The target and the approval or needs-you card of each notice sent with one, the newest kept, by the token its target carries.
 const asks = new Map<string, { target: NotificationTarget; ask: string }>();
 const ASKS_KEPT = 100;
 
-/** Sends a system notification while the app is in the background, except during the quiet hours. */
 function send(notice: Notice) {
   if (!inQuietHours()) notify(notice);
 }
 
-/** Sends a system notification while the app is in the background; a needs-you item's rules weighed the quiet hours. */
 function notify(notice: Notice) {
   withFocus((front) => {
     if (front) return;
@@ -627,7 +551,6 @@ function notify(notice: Notice) {
       const token = crypto.randomUUID();
       asks.set(token, { target: shown.target, ask });
       if (asks.size > ASKS_KEPT) asks.delete(asks.keys().next().value!);
-      // Ids never hold a newline, so the token follows the project's after one.
       shown.target = {
         project_id: `${shown.target.project_id}\n${token}`,
         session_id: shown.target.session_id,
@@ -637,7 +560,6 @@ function notify(notice: Notice) {
   });
 }
 
-/** Sends a sample notification with sound that opens nothing, whatever the preferences; resolves to whether the desktop took it. */
 export const sendTestNotice = (): Promise<boolean> =>
   window.pantheon
     ? window.pantheon
@@ -651,10 +573,6 @@ export const sendTestNotice = (): Promise<boolean> =>
         )
     : Promise.resolve(false);
 
-/**
- * Notifies each baseline session of the project once when it starts waiting for its review;
- * nothing from the first list.
- */
 function useSessionNotices(
   projectId: string | null,
   sessions: readonly WorkbenchSession[] | null,
@@ -671,7 +589,6 @@ function useSessionNotices(
     const name = board?.projects.find((p) => p.id === projectId)?.name;
     const p = getNotificationPrefs();
     for (const session of newlyWaiting(previous, sessions)) {
-      // A waiting request is noticed from the needs-you list.
       if (session.workspace_id !== null || pendingPermissions(events, session.id).length) continue;
       if (!noticeNow({ decision: 'permission', created_at: Date.now() })) continue;
       const notice = waitNotice(session, events);
@@ -681,7 +598,6 @@ function useSessionNotices(
         target: { project_id: projectId, session_id: session.id },
         ...sound('approval_requested', p),
       });
-      // This notice tells the baseline's turn end.
       hold.ready(session.id);
     }
     for (const session of becameReady(previous, sessions)) hold.ready(session.id);
@@ -699,10 +615,6 @@ const newestSessionEvent = (events: readonly DaemonEvent[]): number => {
 type SessionLists = Readonly<Record<string, readonly WorkbenchSession[]>>;
 const NO_LISTS: SessionLists = {};
 
-/**
- * The session list of every project by project, read together again after session events, on
- * focus and on resync; a project whose read fails is left out.
- */
 function useEverySessionList(): SessionLists {
   const projects = useBoard((s) => s.board?.projects);
   const ids = visibleProjects(projects ?? []).map((p) => p.id);
@@ -714,13 +626,11 @@ function useEverySessionList(): SessionLists {
   );
   const focus = useFocusTick();
   const live = useBoard((s) => s.status.state === 'live');
-  // Counts the times the stream went live, so a disconnect alone reads nothing.
   const reconnects = useRef({ live, count: 0 });
   if (reconnects.current.live !== live)
     reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
   const reconnected = reconnects.current.count;
   const [lists, setLists] = useState(NO_LISTS);
-  // Session events read only their own projects; the newest read sent of a project wins.
   const sent = useRef({
     triggers: null as readonly unknown[] | null,
     through: 0,
@@ -753,7 +663,6 @@ function useEverySessionList(): SessionLists {
       (results) => {
         if (order < s.whole) return;
         setLists((all) => {
-          // A whole read drops the projects gone since; one overtaken by a later read keeps its list.
           const next: Record<string, readonly WorkbenchSession[]> = whole
             ? Object.fromEntries(Object.entries(all).filter(([id]) => read.includes(id)))
             : { ...all };
@@ -772,7 +681,6 @@ function useEverySessionList(): SessionLists {
   return lists;
 }
 
-/** One notice for the sessions of every project that became ready for review since its previous list; none from a project's first list. */
 function useReviewNotices(
   lists: SessionLists,
   hold: ReturnType<typeof turnEndHold>,
@@ -793,7 +701,6 @@ function useReviewNotices(
   }, [lists]);
 }
 
-/** Notifies each approval and question of every project once. */
 function useRequestNotices(items: readonly NeedsYouItem[] | null) {
   const seen = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
@@ -803,7 +710,6 @@ function useRequestNotices(items: readonly NeedsYouItem[] | null) {
   }, [items]);
 }
 
-/** Notifies each item of decisionNotices of every project once. */
 function useDecisionNotices(items: readonly NeedsYouItem[] | null) {
   const seen = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
@@ -813,7 +719,6 @@ function useDecisionNotices(items: readonly NeedsYouItem[] | null) {
   }, [items]);
 }
 
-/** Tells the desktop app how many sessions run, so it keeps the computer awake while any does. */
 function useKeepAwake(enabled: boolean) {
   const running = useBoard(
     (s) => s.board?.sessions.filter((session) => session.state === 'running').length ?? 0,
@@ -823,20 +728,14 @@ function useKeepAwake(enabled: boolean) {
   }, [enabled, running]);
 }
 
-/**
- * Sends the system notifications of every project, opens the session of a clicked one and keeps
- * the computer awake while sessions run; items are the needs-you items of every project.
- */
 export function useNotices(
   projectId: string | null,
   sessions: readonly WorkbenchSession[] | null,
   items: readonly NeedsYouItem[] | null = null,
 ) {
-  // Reading the preferences here renders the caller again, and so its badge, when they change.
   const p = useNotificationPrefs();
   useStoredPrefs();
   const { settings, save } = useAppSettings();
-  // Set before the notice effects below read it.
   useEffect(() => {
     rules = settings;
   }, [settings]);
@@ -867,7 +766,6 @@ export function useNotices(
         const [project_id = '', token] = target.project_id.split('\n');
         const sent = token === undefined ? undefined : asks.get(token);
         const ask = sent?.ask;
-        // An answered request leaves the list; its session opens without the ask.
         const waiting = latest.current?.some(
           (item) =>
             item.source.table === 'approvals' &&

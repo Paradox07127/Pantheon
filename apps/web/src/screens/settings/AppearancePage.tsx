@@ -42,7 +42,6 @@ export function AppearancePage() {
   const appearance = useAppearance();
   const look = useLook();
   const layout = useLayout();
-  // Stays null without the desktop app, which alone can zoom the page.
   const [zoom, setZoom] = useState<number | null>(null);
   const askZoom = (factor?: number) =>
     void window.pantheon
@@ -51,7 +50,6 @@ export function AppearancePage() {
       .then((result) => {
         if (result.ok) setZoom(result.value);
       });
-  // The menu zooms too; a zoom resizes the page in CSS pixels.
   useEffect(() => {
     const refresh = () => askZoom();
     refresh();
@@ -396,7 +394,6 @@ export function AppearancePage() {
   );
 }
 
-/** A whole number of px typed in; a value outside min..max stays unsaved and shows the range. */
 function PxInput(props: {
   label: string;
   value: number;
@@ -446,7 +443,6 @@ function PxInput(props: {
   );
 }
 
-/** A text size from a slider or typed in px. */
 function SizeInput(props: {
   label: string;
   value: number;
@@ -477,7 +473,6 @@ function SizeInput(props: {
   );
 }
 
-/** The name of an installed font, applied as it is typed. */
 function FontName(props: { label: string; value: string; onChange: (name: string) => void }) {
   return (
     <input

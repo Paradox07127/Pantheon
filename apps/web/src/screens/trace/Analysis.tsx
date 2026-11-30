@@ -13,7 +13,6 @@ import { tokenText } from '../../lib/number-text';
 import { laneAnalysis, laneStats, type Picked } from './model';
 import { TraceTimeChart } from './TraceTimeChart';
 
-/** The Git commit count is left out while it is unknown (null). */
 const statNums = (
   s: TraceStats,
   commits: number | null,
@@ -44,7 +43,6 @@ const num = ([label, value]: [string, string]) => (
   </div>
 );
 
-/** One lane's totals, busiest tools and files, and commits. */
 export function Analysis({
   projectId,
   lane,
@@ -56,9 +54,7 @@ export function Analysis({
 }: {
   projectId: string | null;
   lane: Picked;
-  /** Lies over the lanes instead of beside them. */
   over: boolean;
-  /** Where an open turn ends. */
   now: number;
   panel: RefObject<HTMLElement | null>;
   onClose: () => void;

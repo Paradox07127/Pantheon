@@ -8,7 +8,6 @@ export type { RepoWorkingDiff, RepoWorkingDiffFile as RepoWorkingFile };
 
 export type LocalResult<T> = { ok: true; value: T } | { ok: false; code: string; error: string };
 
-/** GET /v1/repo.working_diff for the project's first folder, read again on window focus. */
 export const useRepoWorkingDiff = (projectId: string | null) =>
   useProjectQuery<RepoWorkingDiff>(
     'repo.working_diff',
@@ -21,7 +20,6 @@ export const useRepoWorkingDiff = (projectId: string | null) =>
     { kinds: REPOSITORY_KINDS },
   );
 
-// Their message is git's own output: a failed hook, a rejected push.
 const GIT_OUTPUT = ['commit_failed', 'push_rejected', 'push_failed'];
 
 function localErrorText(error: { code: string; message: string }): string {
@@ -53,21 +51,16 @@ async function send<T>(
   return { ok: false, code: result.error.code, error: localErrorText(result.error) };
 }
 
-/** Throws away the worktree changes of whole files. */
 export const discardFiles = (project_id: string, paths: string[]) =>
   send<{ undo_id: string }>('repo.discard', { project_id, paths });
 
-/** Takes `patch` back out of the worktree, as `git apply -R` does. */
 export const discardLines = (project_id: string, patch: string) =>
   send<{ undo_id: string }>('repo.discard_patch', { project_id, patch });
 
-/** Puts back what a discard threw away. */
 export const undoDiscard = (project_id: string, undo_id: string) =>
   send<object>('repo.discard_undo', { project_id, undo_id });
 
-/** Commits `paths` under the user's own git identity, running the hooks. */
 export const commitFiles = (project_id: string, paths: string[], message: string) =>
   send<{ sha: string }>('repo.commit', { project_id, paths, message });
 
-/** Pushes the checked-out branch to its upstream, or to origin when it has none. */
 export const pushBranch = (project_id: string) => send<object>('repo.push', { project_id });

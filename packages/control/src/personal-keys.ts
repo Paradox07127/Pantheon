@@ -2,7 +2,6 @@ import { id, requireThat, type PersonalKey, type Principal } from '@pantheon/dom
 import { inputSchemas } from '@pantheon/protocol';
 import { userOnly, type ControlContext, type Handlers } from './context.js';
 
-/** Every personal agent key in creation order, without its digest. */
 export function personalKeyList(
   ctx: ControlContext,
   principal: Principal,
@@ -23,7 +22,6 @@ export const personalKeyHandlers: Handlers = {
     );
     const keyId = id(),
       issued = ctx.issuePersonalKey(keyId);
-    // The token file and its principal live outside the transaction.
     ctx.rollback?.push(() => ctx.discardPersonalKey?.(keyId));
     const key = ctx.store.insert<PersonalKey>('personal_keys', {
       id: keyId,

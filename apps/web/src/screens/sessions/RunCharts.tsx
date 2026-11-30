@@ -22,19 +22,15 @@ import {
 } from './run-model';
 import './run.css';
 
-/* Context ring */
-
 const RING = { size: 44, r: 18, stroke: 5 };
 
 const contextLabel = (share: string) =>
   t({ id: 'sessions.run.context.share', defaultMessage: 'Context {share}' }, { share });
 
-/** The separator of a spoken list of values. */
 const separator = () => t({ id: 'sessions.run.separator', defaultMessage: ', ' });
 
 const unknownText = () => t({ id: 'sessions.run.unknown', defaultMessage: 'Unknown' });
 
-/** How full the context window is, from the newest usage payload. */
 export function ContextMeter({ usage }: { usage: unknown }) {
   const ring = contextRing(usage);
   const c = RING.size / 2;
@@ -83,15 +79,11 @@ export function ContextMeter({ usage }: { usage: unknown }) {
   );
 }
 
-/* Chart tips */
-
-/** The datum whose tip is open, and the point the tip sits at. */
 interface ActiveTip {
   key: string;
   at: { clientX: number; clientY: number };
 }
 
-/** The float tip of the active datum with its current content; Escape closes it before other Escape handlers act. */
 function useActiveTip(
   active: ActiveTip | null,
   content: TipContent | undefined,
@@ -117,11 +109,8 @@ function useActiveTip(
   return tip.node;
 }
 
-/* Activity sparkline */
-
 const SPARK = { bar: 10, gap: 2, h: 28 };
 
-/** Tool calls completed in each 5-minute bucket of the last hour; unknown until the activity reads. */
 export function ActivitySpark({ activity }: { activity: SessionActivity | null }) {
   const [hover, setHover] = useState<ActiveTip | null>(null);
   const i = hover ? Number(hover.key) : null;
@@ -199,9 +188,6 @@ export function ActivitySpark({ activity }: { activity: SessionActivity | null }
   );
 }
 
-/* Trace waterfall */
-
-// Labels are getters, so each is read in the language loaded by then.
 const TONE_LABEL: Record<RunTone, string> = {
   get ok() {
     return t({ id: 'sessions.run.tone.ok', defaultMessage: 'Done' });
@@ -225,11 +211,9 @@ const PAD = 3;
 const durationText = () => t({ id: 'sessions.run.waterfall.duration', defaultMessage: 'Duration' });
 const resultText = () => t({ id: 'sessions.run.waterfall.result', defaultMessage: 'Result' });
 
-/** The tip of a bar, also read out as its label when the bar has focus. */
 const tipLabel = (content: Required<TipContent>) =>
   [content.head, ...content.rows.map((row) => `${row.label} ${row.value}`)].join(separator());
 
-/** One lane per turn on a shared time axis, with the turn's tool calls as nested bars. */
 export function TraceWaterfall({ turns, now }: { turns: readonly TurnView[]; now: number }) {
   const [active, setActive] = useState<ActiveTip | null>(null);
   const chart = runWaterfall(turns, now);

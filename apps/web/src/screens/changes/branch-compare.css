@@ -1,4 +1,3 @@
-/* Two branches compared in the commits tab: the pickers, the facts, the conflicts and the diff. */
 .chb {
   display: flex;
   flex-direction: column;

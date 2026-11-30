@@ -67,7 +67,6 @@ const matchCount = (count: number) =>
     { count },
   );
 
-/** The id of the search result at the index, for the field's active descendant. */
 export const hitId = (index: number) => `settings-hit-${index}`;
 
 export function SettingsNav({ page }: { page: SettingsPage }) {
@@ -132,7 +131,6 @@ export function SettingsNav({ page }: { page: SettingsPage }) {
           }}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
-              // An empty field lets Escape through to close the window.
               if (!searching) return;
               e.preventDefault();
               e.stopPropagation();

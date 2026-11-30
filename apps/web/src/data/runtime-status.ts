@@ -12,7 +12,6 @@ type RuntimeStatusRead =
   | { state: 'ready'; statuses: RuntimeStatus[] }
   | { state: 'failed'; text: string };
 
-/** Why a session cannot start on the runtime; null when it can or the check could not tell. */
 export function unavailableReason(status: RuntimeStatus): string | null {
   if (!status.enabled) return t({ id: 'data.runtimeStatus.disabled', defaultMessage: 'Disabled' });
   if (!status.installed)
@@ -32,19 +31,15 @@ export function unavailableReason(status: RuntimeStatus): string | null {
   return null;
 }
 
-/** The first x.y.z of the text a runtime prints for its version, else the whole text. */
 export const versionNumber = (version: string): string =>
   /\d+\.\d+\.\d+/.exec(version)?.[0] ?? version;
 
-/** What a session asks of its runtime, as the daemon's admission checks it. */
 export type SessionKind = 'writer' | 'reviewer' | 'text';
 
 export const supports = (status: RuntimeStatus, capability: string) =>
   status.capabilities?.[capability]?.status === 'supported';
 
-/** Why the runtime cannot hold a session of this kind; null when it can, the status lists no capabilities or isolation is waived. */
 function kindReason(status: RuntimeStatus, kind: SessionKind): string | null {
-  // The daemon's admission skips the isolation checks for a runtime its settings allow without them.
   if (!status.capabilities || status.unverified_isolation === true) return null;
   if (kind === 'writer')
     return supports(status, 'write_isolation')
@@ -66,7 +61,6 @@ function kindReason(status: RuntimeStatus, kind: SessionKind): string | null {
   return null;
 }
 
-/** The kinds of session the runtime can hold, in a fixed order. */
 export const sessionKinds = (status: RuntimeStatus): SessionKind[] =>
   status.enabled && status.capabilities
     ? (['writer', 'reviewer', 'text'] as const).filter((kind) => kindReason(status, kind) === null)
@@ -99,19 +93,13 @@ const NONE: Readonly<Record<string, string>> = {};
 
 const NO_RUNTIMES: readonly string[] = [];
 
-/** Whether the runtime pickers list it: an ACP runtime only once its handshake answered. */
 export const listedRuntime = (status: RuntimeStatus): boolean => status.handshake !== false;
 
 const installedOf = (statuses: readonly RuntimeStatus[]) =>
   statuses.filter((s) => s.installed && listedRuntime(s)).map((s) => s.runtime);
 
-/** The installed runtimes of the newest read that answered, for a mount whose own read has not. */
 let lastInstalled: readonly string[] = NO_RUNTIMES;
 
-/**
- * What a runtime picker lists, in display order: the installed runtimes and the given ones (the
- * current or saved choice). Until the read answers, the installed ones of the last read that did.
- */
 export function offeredRuntimes(
   read: RuntimeStatusRead,
   keep: readonly (string | null | undefined)[],
@@ -121,7 +109,6 @@ export function offeredRuntimes(
   return [...new Set([...installed, ...kept])].sort(compareRuntimes);
 }
 
-/** Sequence of the newest runtime connection or ACP handshake change in the stream; 0 when there is none. */
 function connectionTrigger(events: readonly DaemonEvent[]): number {
   return (
     events.findLast(
@@ -130,15 +117,11 @@ function connectionTrigger(events: readonly DaemonEvent[]): number {
   );
 }
 
-/** Every mounted runtime status reader; the read issued last lands in all of them. */
 const statusReaders = new Set<(next: RuntimeStatusRead) => void>();
 let statusAsked = 0;
-/** The forced read in flight; a plain read joins it instead of overtaking it with the cached answer. */
 let statusForced: Promise<void> | null = null;
-/** The plain read in flight and the newest connection change it was sent after. */
 let statusPlain: { done: Promise<void>; seen: number } | null = null;
 
-/** The runtimes a read lists, in display order, and why each cannot start a session (of `kind` when given). */
 function runtimeChoices(
   read: RuntimeStatusRead,
   kind?: SessionKind,
@@ -162,18 +145,12 @@ function runtimeChoices(
   return { runtimes, unavailable };
 }
 
-/**
- * GET /v1/runtime.status on mount, every EVERY_MS and after each connection or handshake change; unavailable maps
- * a runtime to why it cannot start a session (of `kind` when given).
- */
 export function useRuntimeStatus(kind?: SessionKind) {
   const [read, setRead] = useState<RuntimeStatusRead>({ state: 'loading' });
   const changed = useBoard((s) => connectionTrigger(s.events));
   const seen = useRef(changed);
-  // Only the latest read lands; an earlier one answered late is dropped.
   const load = useCallback((refresh: boolean, join = false) => {
     if (!refresh && statusForced) return statusForced;
-    // A reload asks anew; a mount, the timer or a change joins a read sent since the last change.
     if (join && !refresh && statusPlain?.seen === seen.current) return statusPlain.done;
     const at = ++statusAsked;
     const done: Promise<void> = readStatus(refresh).then((next) => {
@@ -194,7 +171,6 @@ export function useRuntimeStatus(kind?: SessionKind) {
     return () => {
       clearInterval(timer);
       statusReaders.delete(setRead);
-      // A read no mounted reader waits for is joined by none.
       if (statusReaders.size === 0) statusPlain = null;
     };
   }, [load]);
@@ -204,7 +180,6 @@ export function useRuntimeStatus(kind?: SessionKind) {
     void load(false, true);
   }, [changed, load]);
   const { runtimes, unavailable } = runtimeChoices(read, kind);
-  // Unavailable for a reason of their own setup, whatever the session asks of them.
   const disconnected =
     read.state === 'ready'
       ? read.statuses.filter((s) => unavailableReason(s) !== null).map((s) => s.runtime)
@@ -247,17 +222,13 @@ async function readConnections(refresh: boolean): Promise<ConnectionsRead> {
   };
 }
 
-/** Every mounted connections reader; the read issued last lands in all of them. */
 const connectionsReaders = new Set<(next: ConnectionsRead) => void>();
 let connectionsAsked = 0;
-/** Number of the forced read in flight, 0 without one; a plain read waits for its answer instead. */
 let connectionsForced = 0;
 
-/** GET /v1/connections.status on mount; refresh asks gh again instead of the daemon's cached answer. */
 export function useConnectionsStatus() {
   const [read, setRead] = useState<ConnectionsRead>({ state: 'loading' });
   const [checking, setChecking] = useState(false);
-  // Only the latest read lands; an earlier one answered late is dropped.
   const load = useCallback((refresh: boolean) => {
     if (!refresh && connectionsForced) return;
     const at = ++connectionsAsked;

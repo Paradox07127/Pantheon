@@ -60,11 +60,6 @@ import { BRANCH, fileTotals, useChangedFile, useSessionCard } from './SessionCar
 
 const NO_TURNS: BoardSnapshot['session_turns'] = [];
 
-/**
- * The whole branch, then each ended turn not rolled back, numbered among turns with a checkpoint;
- * `ran` holds the turns seen running, which tells a steer run as its own turn from one injected.
- * A session in its own folder keeps no checkpoints, so it has only its uncommitted changes.
- */
 function scopeItems(
   turns: BoardSnapshot['session_turns'],
   sessionId: string,
@@ -105,23 +100,14 @@ function scopeItems(
   ];
 }
 
-/**
- * The session's open panels, one column each with its own head, in the order they were opened;
- * the changes column carries the merge row of a live worktree.
- */
 export function SessionInspector(props: {
   sessionId: string;
   listed: WorkbenchSession | null;
   session: Session | null;
-  /** The open panels, the earliest opened first. */
   panels: readonly Panel[];
-  /** What the changes panel shows; absent shows the diff. */
   view?: ChangesView;
-  /** Shown as a sheet over the thread header, so it carries that header's open and session menus. */
   sheet?: boolean;
-  /** Each column's width in px; a sheet's column fills the sheet. */
   widths?: Readonly<Record<Panel, number>>;
-  /** The resize handle on a column's left edge. */
   grip?: (tab: Panel) => ReactNode;
   onOpen: (tab: PanelTab) => void;
   onClose: (tab: Panel) => void;
@@ -168,7 +154,6 @@ export function SessionInspector(props: {
     props.listed?.workspace_kind,
   ]);
   const readAsked = () => useTurnScope.getState().scopes[props.sessionId];
-  // zustand's own hook gives a server render the initial state, not the turn asked for.
   const asked = useSyncExternalStore(useTurnScope.subscribe, readAsked, readAsked);
   const [picked, setPicked] = useState({ sessionId: props.sessionId, turnId: BRANCH });
   useEffect(() => {
@@ -179,7 +164,6 @@ export function SessionInspector(props: {
   const wanted = asked ?? (picked.sessionId === props.sessionId ? picked.turnId : BRANCH);
   const readFile = () => useChangedFile.getState()[props.sessionId];
   const askedFile = useSyncExternalStore(useChangedFile.subscribe, readFile, readFile);
-  // Review and Explain read the whole branch, so they keep the pick for the diff.
   const scoped = (props.view ?? 'diff') === 'diff';
   const scope = scoped && scopes.some((item) => item.value === wanted) ? wanted : BRANCH;
   const turnDiff = useTurnDiff(
@@ -192,7 +176,6 @@ export function SessionInspector(props: {
   const comments = useSessionComments(worktree ? props.sessionId : null);
   const openSettings = useShell((s) => s.openSettings);
   const [busy, setBusy] = useState(false);
-  // Shown at the foot of the column whose action failed.
   const [error, setError] = useState<{ at: Panel; text: string } | null>(null);
   const feedback = useFeedback((s) => s.items[props.sessionId]) ?? NO_FEEDBACK;
   const attached = new Set(feedback.map((item) => item.id));
@@ -271,7 +254,6 @@ export function SessionInspector(props: {
       line: comment.line,
       line_text: comment.line_text,
       node: card(false),
-      // A turn's diff leaves out lines the branch has, so only the branch lists the ones it cannot place.
       ...(scope === BRANCH ? { loose: card(true) } : {}),
     };
   });
@@ -683,20 +665,15 @@ export function SessionInspector(props: {
   );
 }
 
-/** A stored comment on a diff line; an open one can go to the agent, stay a note or be deleted. */
 function CommentCard(props: {
   sessionId: string;
   comment: SessionComment;
-  /** The comment as an item of the next message. */
   item: FeedbackItem;
-  /** Names the file and line, for a comment the diff cannot place. */
   loose: boolean;
-  /** The diff no longer has the line the comment was made on. */
   outdated: boolean;
   readOnly: boolean;
   attached: boolean;
   onAttach: (item: FeedbackItem) => void;
-  /** Reads the comments again. */
   onChanged: () => void;
 }) {
   const { comment, item } = props;

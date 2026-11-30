@@ -15,7 +15,6 @@ export const KIND_ICON: Record<NodeKind, ComponentType<LucideProps>> = {
   policy: Shield,
 };
 
-// Getters, so each name is read in the language loaded by then.
 const KIND_NAME: Record<NodeKind, string> = {
   get client() {
     return t({ id: 'visual.graph.kind.client', defaultMessage: 'Client' });
@@ -103,7 +102,6 @@ const RELATION_NAME: Record<RelationKind, string> = {
   },
 };
 
-/** The mark and line of each relation kind's sample. */
 const RELATION_SAMPLE: Record<RelationKind, { mark?: RelationEnd; dashed: boolean }> = {
   inheritance: { mark: 'inheritance', dashed: false },
   realization: { mark: 'inheritance', dashed: true },
@@ -114,7 +112,6 @@ const RELATION_SAMPLE: Record<RelationKind, { mark?: RelationEnd; dashed: boolea
   link: { dashed: false },
 };
 
-// A sample's line runs left to right; its end mark sits at the right.
 const SAMPLE = { from: { x: 0, y: 8 }, to: { x: 32, y: 8 } } as const;
 
 function Entry({ entry }: { entry: LegendEntry }) {
@@ -187,7 +184,6 @@ function Entry({ entry }: { entry: LegendEntry }) {
   }
 }
 
-/** The row under a diagram Pantheon draws from mermaid's parse, of what it uses. */
 export function NativeLegend({ entries }: { entries: LegendEntry[] }) {
   return (
     <ul className="vis-nl" aria-label={t({ id: 'visual.graph.legend', defaultMessage: 'Legend' })}>

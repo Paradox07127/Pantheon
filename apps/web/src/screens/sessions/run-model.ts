@@ -5,7 +5,6 @@ import { t } from '../../i18n';
 
 export type RunTone = 'ok' | 'bad' | 'idle' | 'run' | 'wait';
 
-/** The colour of a turn: by its end, else running, or waiting while queued or asking. */
 export function turnTone(view: TurnView): RunTone {
   const state = view.end?.state ?? view.turn.state;
   if (state === 'completed') return 'ok';
@@ -23,10 +22,6 @@ interface PackSpan {
   to: number;
 }
 
-/**
- * The sub-row of each span, in input order: overlapping spans take different rows, and a span
- * with a parent among them takes a row below its parent's.
- */
 export function packRows(spans: readonly PackSpan[]): number[] {
   const index = new Map(spans.map((span, i) => [span.id, i]));
   const parentOf = (i: number) => {
@@ -60,7 +55,6 @@ interface RunSpan {
   row: number;
   from: number;
   to: number;
-  /** A missing start or completion: drawn hatched over the time it may have taken. */
   unknown: boolean;
   ok: boolean | undefined;
 }
@@ -71,16 +65,12 @@ interface RunLane {
   from: number;
   to: number;
   unknown: boolean;
-  /** Sub-rows of tool spans. */
   rows: number;
   spans: RunSpan[];
 }
 
-/** An idle stretch cut out of the axis, drawn as a break mark `BREAK_SHARE` wide. */
 interface AxisBreak {
-  /** Share of the axis where the mark starts. */
   at: number;
-  /** The idle time it stands for. */
   ms: number;
 }
 
@@ -89,20 +79,16 @@ interface RunWaterfall {
   to: number;
   lanes: RunLane[];
   breaks: AxisBreak[];
-  /** Share of the axis, 0 to 1, where a time sits. */
   position: (t: number) => number;
 }
 
-/** Narrowest span as a share of the axis; spans are packed at least this wide. */
 export const MIN_SHARE = 0.01;
-/** Idle stretches between turns longer than this are cut from the axis. */
 const GAP_MS = 5 * 60_000;
 export { BREAK_SHARE };
 
 const known = (values: (number | null | undefined)[]) =>
   values.filter((v): v is number => typeof v === 'number');
 
-/** One lane per turn with its tool spans on a time axis shared by all turns. */
 export function runWaterfall(turns: readonly TurnView[], now: number): RunWaterfall {
   const parts = turns.map((view) => {
     const tone = turnTone(view);
@@ -174,7 +160,6 @@ export function runWaterfall(turns: readonly TurnView[], now: number): RunWaterf
   return { from, to, lanes, breaks: axis.breaks, position: axis.position };
 }
 
-/** The result of a tool call as the trace words it. */
 export function callResult(ok: boolean | undefined): string {
   return ok === undefined
     ? t({ id: 'sessions.run.call.unfinished', defaultMessage: 'Not finished' })
@@ -183,7 +168,6 @@ export function callResult(ok: boolean | undefined): string {
       : t({ id: 'sessions.run.call.failed', defaultMessage: 'Failed' });
 }
 
-/** Bar heights of the buckets against the largest one; all zero when every bucket is empty. */
 export function sparkBars(
   values: readonly number[],
   height: number,
@@ -203,14 +187,12 @@ export function ringTone(ratio: number | null): RingTone {
 
 interface RingView {
   tone: RingTone;
-  /** Share of the ring to fill, capped at 1. */
   sweep: number;
   text: string;
   used: number | null;
   window: number | null;
 }
 
-/** Context occupancy of a usage payload as a ring; 未知 without a context window. */
 export function contextRing(usage: unknown): RingView {
   const share = contextShare(usage);
   const ratio = share?.ratio ?? null;

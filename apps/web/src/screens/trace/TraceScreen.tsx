@@ -87,11 +87,8 @@ import { Analysis } from './Analysis';
 import './trace.css';
 import './trace-bar.css';
 
-/** Activity bucket of a one-day window. */
 const DAY_BUCKET_MS = 900_000;
-/** Below this screen width the session analysis lies over the lanes. */
 const SIDE_MIN_PX = 1000;
-/** How often the windows that run up to now move on without new events. */
 const CLOCK_MS = 60_000;
 
 const TABS: { tab: TraceTab; label: string }[] = [
@@ -150,7 +147,6 @@ const MODES: { mode: Mode; label: string }[] = [
   },
 ];
 const HEAT_RANGES: HeatDays[] = ['7', '30', '90'];
-/** Heatmap days whose commits cover a preset window. */
 const COMMIT_DAYS: Record<TracePreset, HeatDays> = {
   '1h': '7',
   '24h': '7',
@@ -198,9 +194,7 @@ const PRESETS: { preset: TracePreset; label: string }[] = [
   },
 ];
 const presetText = (preset: TracePreset) => PRESETS.find((p) => p.preset === preset)!.label;
-/** The window read while the timeline's opening window is still to be fitted. */
 const WIDEST_PRESET: TracePreset = '30d';
-/** The smallest preset whose window holds every turn the trace read; the widest without one. */
 const fitPreset = (trace: ProjectTrace, now: number): TracePreset => {
   const starts = trace.lanes.flatMap((row) =>
     row.turns.flatMap((turn) => (turn.start === null ? [] : [turn.start])),
@@ -209,7 +203,6 @@ const fitPreset = (trace: ProjectTrace, now: number): TracePreset => {
   const first = Math.min(...starts);
   return PRESETS.find((p) => presetWindow(p.preset, now).from <= first)?.preset ?? WIDEST_PRESET;
 };
-/** The window the runs and diagnose tabs read, apart from the timeline's. */
 type Period = '1h' | 'today' | 'all';
 const PERIODS: { period: Period; label: string }[] = [
   {
@@ -231,7 +224,6 @@ const PERIODS: { period: Period; label: string }[] = [
     },
   },
 ];
-/** Activity bucket of all time; the widest a project trace takes. */
 const ALL_BUCKET_MS = 86_400_000;
 const periodWindow = (period: Period, now: number): { from: number; bucketMs: number } =>
   period === '1h'
@@ -241,7 +233,6 @@ const periodWindow = (period: Period, now: number): { from: number; bucketMs: nu
       : { from: 0, bucketMs: ALL_BUCKET_MS };
 type RunsView = 'now' | 'history';
 
-/** Git commits a session is known to have made within the trace's window. */
 const sessionCommits = (
   commits: ProjectHeatmap['commits'],
   trace: ProjectTrace,
@@ -252,10 +243,6 @@ const sessionCommits = (
   return commits.filter((c) => c.lane_key !== null && c.at >= from && c.at <= to).length;
 };
 
-/**
- * A cell of the screen's number row, its label over its value and a dot of the status it counts;
- * a null value is still being read and holds the cell's place.
- */
 const kpi = (label: string, value: string | null, dot?: 'bad' | 'wait', spoken = value) => (
   <div
     key={label}
@@ -272,7 +259,6 @@ const kpi = (label: string, value: string | null, dot?: 'bad' | 'wait', spoken =
   </div>
 );
 
-/** The window's tokens: a dash when no turn reported usage, a known part with a plus when count turns did not. */
 function tokensKpi(tokens: number, count: number) {
   const label = t({ id: 'trace.stat.tokens', defaultMessage: 'Tokens' });
   if (count === 0) return kpi(label, tokenText(tokens));
@@ -305,7 +291,6 @@ function tokensKpi(tokens: number, count: number) {
   );
 }
 
-/** Every session of the project, Pantheon's and the CLI's, by turn over a window or by day. */
 export function TraceScreen({
   projectId,
   sessions,
@@ -329,13 +314,10 @@ function TraceView({
   const runsSession = useShell((s) => s.runsSession);
   const [period, setPeriod] = useState<Period>('today');
   const [mode, setMode] = useState<Mode>('timeline');
-  // The session whose step replay shows in place of the timeline.
   const [replaying, setReplaying] = useState<string | null>(null);
   const [speed, setSpeed] = useState<ReplaySpeed>(1);
   const [replayMode, setReplayMode] = useState<ReplayMode>('event');
-  // The time the numbers and the event table show while the timeline replays; null at now.
   const [replayAt, setReplayAt] = useState<number | null>(null);
-  // Event kinds the event table leaves out.
   const [hidden, setHidden] = useState<ReadonlySet<TraceEventKind>>(() => new Set());
   const [shownEvent, setShownEvent] = useState<string | null>(null);
   const [day, setDay] = useState<string | null>(null);
@@ -347,10 +329,8 @@ function TraceView({
   const [picked, setPicked] = useState<Picked | null>(null);
   const [recap, setRecap] = useState(false);
   const [recapRange, setRecapRange] = useState<ReviewRange>('today');
-  // Null until the timeline's opening window is fitted to the first trace read.
   const [preset, setPreset] = useState<TracePreset | null>(null);
   const readPreset = preset ?? WIDEST_PRESET;
-  // The turn whose steps are open; its ids are kept apart, not parsed back out of the row key.
   const [steps, setSteps] = useState<{ lane: string; turn: string } | null>(null);
   const pending = useRef<string | null>(null);
   const main = useRef<HTMLDivElement | null>(null);
@@ -364,7 +344,6 @@ function TraceView({
     : dayBounds
       ? {
           from: dayBounds.from,
-          // Today runs up to now, not to the coming midnight.
           to: dayBounds.to > now ? null : dayBounds.to,
           bucketMs: DAY_BUCKET_MS,
         }
@@ -379,7 +358,6 @@ function TraceView({
     now,
   );
   const timeline = useProjectTimeline(lanesShown ? projectId : null, bounds.from);
-  // A moved window keeps the last state intervals on screen while the next ones load.
   const [keptLine, setKeptLine] = useState<ProjectTimeline | null>(null);
   if (timeline.data && keptLine !== timeline.data) setKeptLine(timeline.data);
   const shownLine = timeline.data ?? (timeline.loading ? keptLine : null);
@@ -401,7 +379,6 @@ function TraceView({
   });
   const sessions = useSessionList(projectId);
   const events = useMemo(() => history.events && traceEvents(history.events), [history.events]);
-  // A window the clock moved keeps its last trace on screen while the next one loads.
   if (preset === null && !periodShown && !day && trace.data) setPreset(fitPreset(trace.data, now));
   const scope = `${projectId}:${periodShown ? `period:${period}` : (day ?? readPreset)}`;
   const [kept, setKept] = useState<{
@@ -427,7 +404,6 @@ function TraceView({
     const was = clock.current;
     clock.current = { now, from: bounds.from };
     if (was.now === now) return;
-    // A moved start already reads again.
     if (bounds.to === null && was.from === bounds.from) reloadTrace();
     if (new Date(was.now).toDateString() !== new Date(now).toDateString()) reloadHeat();
   }, [now, bounds.from, bounds.to, reloadTrace, reloadHeat]);
@@ -439,7 +415,6 @@ function TraceView({
     [steps, stepSpans],
   );
   const [measure, size] = useSize();
-  // The external session being taken over, and why the last take-over failed.
   const [adopting, setAdopting] = useState<string | null>(null);
   const [adoptFailure, setAdoptFailure] = useState<{ lane: Lane; text: string } | null>(null);
   const adopt = async (lane: Lane) => {
@@ -464,7 +439,6 @@ function TraceView({
     if (panel.current?.contains(active)) return;
     opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
   }, [pickedKey]);
-  // Focus inside the panel goes back to the control that opened it, else to the lanes.
   const closeAnalysis = useCallback(() => {
     if (panel.current?.contains(document.activeElement))
       (opener.current?.isConnected ? opener.current : main.current)?.focus({ preventScroll: true });
@@ -516,7 +490,6 @@ function TraceView({
     const end = Math.min(to, Date.now());
     setMode('timeline');
     setDay(at);
-    // Today's trace ends at now; an hour still to come opens the day so far.
     setRange(end > from ? { from, to: end } : null);
   };
   const replayFrom = useCallback((key: string) => {
@@ -524,7 +497,6 @@ function TraceView({
     setFocus(key);
     setReplaying(key);
   }, []);
-  // The timeline comes back on its view, scrolled to the replayed session's row.
   const closeReplay = () => {
     pending.current = replaying;
     setReplaying(null);
@@ -550,7 +522,6 @@ function TraceView({
   );
   const full = shownTrace && { from: Date.parse(shownTrace.from), to: Date.parse(shownTrace.to) };
   const collab = useProjectCollab(lanesShown ? projectId : null, full);
-  // The now column reads calls from the picked lane's spans only.
   const pickedTrace = useSessionTrace(lanesShown ? projectId : null, picked?.key ?? null);
   const windowEvents = useMemo(() => {
     if (!shownTrace || !events) return null;
@@ -639,7 +610,6 @@ function TraceView({
     if (!full || evidence.at < full.from || evidence.at > full.to) return showOnDay(evidence);
     showRuntimeEvidence(evidence);
   };
-  // The diagnose window is not the timeline's, so a finding opens on its own day.
   const showFinding = (finding: Parameters<typeof showRuntimeEvidence>[0]) => {
     const laneKey = finding.lane_key;
     if (!shownTrace || !laneKey) return;
@@ -648,7 +618,6 @@ function TraceView({
     else if (!laneKey.startsWith('native:')) useShell.getState().openSession(laneKey);
   };
   const runningNow = listed?.filter((s) => TURN_HOLDING_STATES.has(s.state)).length ?? 0;
-  // The range applies to the runs tab's history view only.
   const periodHeld = tab === 'runs' && runsView === 'now';
   const setRunsView = (view: RunsView) => useShell.setState({ runsView: view });
   useShortcut(
@@ -657,7 +626,6 @@ function TraceView({
     tab === 'runs',
   );
   useShortcut('trace-all', () => setPeriod('all'), periodShown && !periodHeld);
-  // All time starts at its first turn; without one it names no window.
   const turnStarts =
     shownTrace?.lanes.flatMap((row) =>
       row.turns.flatMap((turn) => (turn.start === null ? [] : [turn.start])),
@@ -690,7 +658,6 @@ function TraceView({
     windowEvents?.filter((e) => e.what === 'gate_failed' && (replayAt === null || e.at <= replayAt))
       .length ?? null;
   const waited = full && intervals ? waitingMs(intervals, full.from, replayAt ?? full.to) : null;
-  // Shown data a read is already replacing gets its status bar only once that read runs long.
   const traceReading = !!(trace.loading || trace.refreshing);
   const heatReading = !!(heat.loading || heat.refreshing);
   const lineReading = !!(timeline.loading || timeline.refreshing);

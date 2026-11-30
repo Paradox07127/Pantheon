@@ -39,7 +39,6 @@ export const truncateApprovalInput = (text: string): string =>
 function approvalInputSummary(tool: string | undefined, detail: unknown): string | undefined {
   const input = detailInput(detail);
   if (input === undefined || input === null) return;
-  // A shell command is the request itself; its other fields only describe it.
   const text =
     SHELL_TOOLS.has(tool ?? '') &&
     typeof input === 'object' &&
@@ -79,7 +78,6 @@ export function approvalAccess(ctx: ControlContext, p: Principal, approval: Appr
   projectAccess(ctx, p, approval.project_id, 'approval.respond');
 }
 
-/** The caller checks that the approval is still pending. */
 export function approvalBindingCurrent(ctx: ControlContext, approval: Approval): boolean {
   const session = ctx.store.get<Session>('sessions', approval.session_id!);
   return session !== undefined && session.state !== 'closed';
@@ -175,7 +173,6 @@ export function requestApproval(
   const createdAt = ctx.store.now();
   const inputSummary = approvalInputSummary(event.tool, event.detail);
   const input = detailInput(event.detail);
-  // A rule from a truncated trace could cover more than the user saw.
   const rule =
     event.rule ??
     (event.tool &&
@@ -274,7 +271,6 @@ export function resolvePermission(
     .filter((a) => a.session_id === session.id && a.request_id === event.request_id)
     .at(-1);
   if (!approval || approval.resolved_at !== undefined) return;
-  // A request the adapter withdrew was lost, not rejected by the user; an answer to it never arrived.
   const withdrawn = approval.state !== 'void' && event.cancelled === true;
   const next = ctx.store.update<Approval>(
     'approvals',
@@ -297,7 +293,6 @@ export function resolvePermission(
 
 export type PermissionAnswer = { approval_id: string } | { session_id: string; request_id: string };
 
-/** Keeps the latest delivery failure of an answer on its approval; undefined clears it. */
 export function recordAnswerDelivery(
   ctx: ControlContext,
   answer: PermissionAnswer,
@@ -355,7 +350,6 @@ export async function deliverPermissionAnswer(
     });
   }
   if (!['approved', 'rejected', 'void'].includes(approval.state)) return { ok: true };
-  // An ended session has no process the answer could still reach.
   if (!handle && (session.state === 'closed' || session.outcome || session.archived_at))
     return { ok: true };
   if (!handle)
@@ -366,14 +360,12 @@ export async function deliverPermissionAnswer(
   const adapter = sessionAdapter(ctx, session)!,
     decision = permissionDecision(approval);
   const requestId = approval.request_id!;
-  // Trailing arguments are passed only when present.
   const receipt = await (decision === 'deny' && approval.decision_reason
     ? adapter.answerPermission(handle, requestId, decision, undefined, approval.decision_reason)
     : decision !== 'deny' && approval.answers
       ? adapter.answerPermission(handle, requestId, decision, approval.answers)
       : adapter.answerPermission(handle, requestId, decision));
   if (receipt.refused && decision !== 'deny') {
-    // The runtime still holds the request, so it stays open for another answer.
     const current = ctx.store.must<Approval>('approvals', approval.id);
     if (current.state === 'approved' && current.resolved_at === undefined)
       ctx.store.transaction(() => {
@@ -402,7 +394,6 @@ export async function deliverPermissionAnswer(
       });
     return receipt;
   }
-  // approval.respond already stored ask; the live native session follows once the plan is accepted.
   if (
     receipt.ok &&
     decision !== 'deny' &&
@@ -510,7 +501,6 @@ type ApprovalAnswer = Omit<
   'approval_id'
 >;
 
-/** The user's answer to an approval, as settleApproval writes it. */
 function answerApproval(
   ctx: ControlContext,
   p: Principal,
@@ -523,10 +513,6 @@ function answerApproval(
   return settleApproval(ctx, p, approval, answer, cause, expected);
 }
 
-/**
- * Writes the decision and any answers into the approval and queues them for its runtime.
- * With a command, the approval must have the revision the command expects.
- */
 export function settleApproval(
   ctx: ControlContext,
   p: Principal,

@@ -1,7 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import type { PopupMenuItem } from '@pantheon/protocol';
 
-/** The entries a page asked popupMenu for; null unless each is a separator or an item with an id, a label and enabled. */
 export const readPopupItems = (value: unknown, depth = 0): PopupMenuItem[] | null => {
   if (!Array.isArray(value) || depth > 2) return null;
   const read: PopupMenuItem[] = [];

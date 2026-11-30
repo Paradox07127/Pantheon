@@ -11,12 +11,9 @@ import { EventCard, eventClock, laneOf, turnAt } from './LaneOverlay';
 import type { TraceEvent } from './model';
 import './timeline-overlay.css';
 
-/** Height of one event row, px. */
 const EVENT_ROW_PX = 30;
-/** Rows mounted beyond each edge of the viewport. */
 const OVERSCAN = 8;
 
-/** Each gate run's summed command time by event id, for runs whose commands report one. */
 function gateTimes(history: readonly DaemonEvent[] | null): ReadonlyMap<string, number> {
   const times = new Map<string, number>();
   for (const event of history ?? []) {
@@ -35,29 +32,19 @@ function gateTimes(history: readonly DaemonEvent[] | null): ReadonlyMap<string, 
 }
 
 interface EventTableProps {
-  /** Newest first; null until the history is read. */
   rows: readonly TraceEvent[] | null;
   error: string | null;
   onRetry: () => void;
   titleOf: (sessionId: string) => string;
-  /** End of the trace's window. */
   to: number;
-  /** Id of the row last shown on the lanes. */
   shown: string | null;
-  /** Id of the newest row up to the replay's playhead; null at now, when every row shows. */
   current?: string | null;
   onShow: (event: TraceEvent) => void;
-  /** The events the rows were read from; a gate run's duration comes from its commands. */
   history: readonly DaemonEvent[] | null;
-  /** The trace's lanes; a row's hover card takes its session's turn from them. */
   lanes: ProjectTrace['lanes'];
   now: number;
 }
 
-/**
- * The window's approvals, gate runs, merges and session starts and ends, each with its moment and
- * how long it took; only the rows near the viewport are mounted.
- */
 export function EventTable({
   rows,
   error,

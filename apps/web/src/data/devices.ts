@@ -32,7 +32,6 @@ async function readDevices(refresh: boolean): Promise<DevicesRead> {
   return { state: 'ready', devices: value as DeviceListItem[] };
 }
 
-/** The events that add or remove a device, end a probe of one, or change the open sessions on one. */
 const DEVICE_CHANGES: ReadonlySet<string> = new Set([
   'device.saved',
   'device.removed',
@@ -45,32 +44,21 @@ const DEVICE_CHANGES: ReadonlySet<string> = new Set([
   'session.deleted',
 ]);
 
-/** The sequence of the newest event that changes the device list, 0 without one. */
 function newestDeviceChange(events: readonly DaemonEvent[]): number {
   for (let i = events.length - 1; i >= 0; i--)
     if (DEVICE_CHANGES.has(events[i]!.kind)) return events[i]!.sequence;
   return 0;
 }
 
-/**
- * The plain read in flight and the device change and resync it was sent after; a reader on the same
- * ones takes its answer instead of sending its own.
- */
 let plainOut: { after: string; read: Promise<DevicesRead> } | null = null;
 let readers = 0;
 
-/** Milliseconds before a failed read is sent again, as when the daemon was still starting. */
 const RETRY_MS = 5_000;
 
-/**
- * GET /v1/device.list on mount, after each device change or resync, and again a while after a failed
- * read; reload settles once its read has landed.
- */
 export function useDevices() {
   const [read, setRead] = useState<DevicesRead>({ state: 'loading' });
   const changed = useBoard((s) => newestDeviceChange(s.events));
   const resync = useBoard((s) => s.resync);
-  // Only the latest read lands; an earlier one answered late is dropped.
   const latest = useRef(0);
   const take = useCallback(async (refresh: boolean, after: string | null) => {
     const at = ++latest.current;
@@ -100,7 +88,6 @@ export function useDevices() {
     readers++;
     return () => {
       latest.current++;
-      // A read no mounted reader waits for is joined by none.
       if (--readers === 0) plainOut = null;
     };
   }, []);
