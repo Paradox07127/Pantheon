@@ -598,38 +598,30 @@ export function RunsView({
               />
             ) : (
               forest.trees.length + forest.adhoc.length > 0 && (
-                <div
-                  onClickCapture={
+                <CallTable
+                  forest={forest}
+                  facts={facts}
+                  spans={spans}
+                  view={view}
+                  now={now}
+                  selected={selected?.key ?? null}
+                  onSelect={select}
+                  onToggle={
                     history
-                      ? (e) => {
-                          const key = (e.target as Element)
-                            .closest('.ct-fold')
-                            ?.closest('[data-key]')
-                            ?.getAttribute('data-key');
-                          const row = key ? rows.find((r) => r.key === key) : undefined;
-                          if (row) open(row.session);
+                      ? (row, unfolded) => {
+                          if (unfolded) open(row.session);
                         }
                       : undefined
                   }
-                >
-                  <CallTable
-                    forest={forest}
-                    facts={facts}
-                    spans={spans}
-                    view={view}
-                    now={now}
-                    selected={selected?.key ?? null}
-                    onSelect={select}
-                    filter={filter}
-                    onRespond={history ? undefined : (id, decision) => void respond(id, decision)}
-                    onAnswer={
-                      history ? undefined : (id, answers) => void respond(id, 'approve', answers)
-                    }
-                    asked={questions}
-                    responding={responding}
-                    keys={{ next: 'trace-next', previous: 'trace-previous' }}
-                  />
-                </div>
+                  filter={filter}
+                  onRespond={history ? undefined : (id, decision) => void respond(id, decision)}
+                  onAnswer={
+                    history ? undefined : (id, answers) => void respond(id, 'approve', answers)
+                  }
+                  asked={questions}
+                  responding={responding}
+                  keys={{ next: 'trace-next', previous: 'trace-previous' }}
+                />
               )
             )}
             {ended.length > 0 && (

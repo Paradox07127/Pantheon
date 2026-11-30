@@ -214,17 +214,26 @@ it('marks the tools with a ui:// interface when the CLI reports their UI metadat
   });
 });
 
-it('keeps the turn going when the MCP status read fails', async () => {
+it('keeps the turn going and logs the failure when the MCP status read fails', async () => {
   const f = fakeClaude();
   f.mcpServerStatus.mockRejectedValueOnce(new Error('status unavailable'));
-  const { events } = await runTurn(f, [
-    init(['mcp_tool_ui_meta_v1']),
-    toolUse('plot-call', 'mcp__charts__plot'),
-    toolResult('plot-call', 'plotted'),
-    result,
-  ]);
-  expect(started(events)).toEqual({ 'plot-call': undefined });
-  expect(completed(events, 'plot-call').ok).toBe(true);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const { events } = await runTurn(f, [
+      init(['mcp_tool_ui_meta_v1']),
+      toolUse('plot-call', 'mcp__charts__plot'),
+      toolResult('plot-call', 'plotted'),
+      result,
+    ]);
+    expect(started(events)).toEqual({ 'plot-call': undefined });
+    expect(completed(events, 'plot-call').ok).toBe(true);
+    expect(warn).toHaveBeenCalledWith(
+      'Claude MCP app interfaces were not read:',
+      'status unavailable',
+    );
+  } finally {
+    warn.mockRestore();
+  }
 });
 
 it('reads no tool UI metadata from a CLI without the capability', async () => {

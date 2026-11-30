@@ -221,6 +221,7 @@ function unionInventory(a: ExtensionInventory, b: ExtensionInventory): Extension
     skills: merge([...a.skills, ...b.skills], (skill) => skill.id),
     apps: a.apps || b.apps,
     connectors: merge([...a.connectors, ...b.connectors], (connector) => connector.name),
+    ...(a.connectors_error || b.connectors_error ? { connectors_error: true } : {}),
     hooks: [...hooks.values()],
     ...(reported.includes(true)
       ? { hooks_enabled: true }
@@ -488,11 +489,17 @@ export class Control extends EventEmitter {
           return receipt;
         });
       } catch (error) {
+        const undoFailures: unknown[] = [];
         for (const undo of this.ctx.rollback.reverse()) {
           try {
             undo();
-          } catch {}
+          } catch (undoFailure) {
+            undoFailures.push(undoFailure);
+            this.ctx.diagnostic(undoFailure);
+          }
         }
+        if (undoFailures.length && error instanceof Error && error.cause === undefined)
+          error.cause = new AggregateError(undoFailures, 'Undoing the failed command failed');
         throw error;
       } finally {
         this.ctx.rollback = undefined;

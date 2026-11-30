@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import type { ConnectionsStatus, GithubItems } from '@pantheon/protocol';
-import { zh } from './i18n-setup.js';
+import { zh, zhf } from './i18n-setup.js';
 import {
   find,
   HookHost,
@@ -24,6 +24,7 @@ vi.mock('@/data/board', () => ({
 import { NewSession } from '@/screens/sessions/SessionsScreen';
 import { useSettingsView } from '@/screens/settings/view';
 import { useDrafts } from '@/data/drafts';
+import { failureText } from '@/data/needs-you';
 
 const item = (number: number, extra: Partial<GithubItems['items'][number]> = {}) => ({
   number,
@@ -180,20 +181,27 @@ it('offers the first three issues assigned to me before the open issues, which l
   expect(text(find(h.value, labelled('Issue #5 Item 5')))).toContain('Item 5');
 });
 
+const GH_FAILED = { code: 'gh_failed', message: 'gh failed' };
+const failure = (h: HookHost<any>) => nodes(h.value).find((n) => n.props.role === 'alert');
+
 it.each([
-  ['none are assigned', { ok: true as const, value: { repo: 'acme/app', items: [] } }],
-  ['the read fails', { ok: false as const, error: { code: 'gh_failed', message: 'gh failed' } }],
-])('leaves out the assigned issues when %s and keeps the other groups', async (_, result) => {
-  assigned = result;
-  const h = await mount();
-  expect(has(h, zh('sessions.newWorkspace.assignedIssues'))).toBe(false);
-  expect(rows(h, zh('sessions.newWorkspace.openPulls'))).toHaveLength(3);
-  expect(rows(h, zh('sessions.newWorkspace.openIssues')).map(text)).toEqual([
-    '#30Item 30',
-    '#29Item 29',
-    '#28Item 28',
-  ]);
-});
+  ['none are assigned', { ok: true as const, value: { repo: 'acme/app', items: [] } }, false],
+  ['the read fails', { ok: false as const, error: GH_FAILED }, true],
+])(
+  'leaves out the assigned issues when %s and keeps the other groups',
+  async (_, result, failed) => {
+    assigned = result;
+    const h = await mount();
+    expect(has(h, zh('sessions.newWorkspace.assignedIssues'))).toBe(false);
+    expect(failure(h) !== undefined).toBe(failed);
+    expect(rows(h, zh('sessions.newWorkspace.openPulls'))).toHaveLength(3);
+    expect(rows(h, zh('sessions.newWorkspace.openIssues')).map(text)).toEqual([
+      '#30Item 30',
+      '#29Item 29',
+      '#28Item 28',
+    ]);
+  },
+);
 
 it('says GitHub is not connected and goes to the connections settings', async () => {
   github = { state: 'signed_out', installed: true, signed_in: false };
@@ -207,4 +215,28 @@ it('says GitHub is not connected and goes to the connections settings', async ()
   expect(text(find(h.value, classed('cr-sug')))).toContain(zh('sessions.newWorkspace.githubOff'));
   go.props.onClick();
   expect(useSettingsView.getState()).toMatchObject({ open: true, page: 'connections' });
+});
+
+it('says the GitHub read failed instead of offering nothing, and reads again on retry', async () => {
+  const items = query.getMockImplementation() as (
+    method: string,
+    params: Record<string, string>,
+  ) => Promise<unknown>;
+  query.mockImplementation(async (method: string, params: Record<string, string>) =>
+    method === 'github.items' ? { ok: false, error: GH_FAILED } : items(method, params),
+  );
+  const h = await mount();
+  expect(has(h, zh('sessions.newWorkspace.openPulls'))).toBe(false);
+  expect(text(failure(h)!)).toBe(
+    zhf('sessions.newWorkspace.githubFailed', { reason: failureText(GH_FAILED) }),
+  );
+  query.mockImplementation(items);
+  find(
+    h.value,
+    (n) => n.type === 'button' && text(n) === zh('sessions.newWorkspace.githubRetry'),
+  ).props.onClick();
+  await h.flush();
+  await h.flush();
+  expect(failure(h)).toBeUndefined();
+  expect(rows(h, zh('sessions.newWorkspace.openPulls'))).toHaveLength(3);
 });

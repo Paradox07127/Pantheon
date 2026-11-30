@@ -451,4 +451,31 @@ describe('call table', () => {
     grid().props.onKeyDown(key('Escape'));
     expect(props.onSelect).toHaveBeenLastCalledWith(null);
   });
+
+  it('tells which row was folded or unfolded, by the fold button and by the list keys', () => {
+    const onToggle = vi.fn();
+    const { h } = mount({ view: 'history', selected: 's:worker-1', onToggle });
+    find(
+      rowEl(h.value, 's:worker-1'),
+      (n) => n.type === 'button' && n.props['aria-label'] === zh('runs.table.expand'),
+    ).props.onClick({ stopPropagation() {} });
+    h.render();
+    expect(onToggle).toHaveBeenLastCalledWith(
+      expect.objectContaining({ key: 's:worker-1', session: 'worker-1' }),
+      true,
+    );
+    find(h.value, (n) => n.props.role === 'treegrid').props.onKeyDown({
+      key: 'ArrowLeft',
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      preventDefault() {},
+    });
+    expect(onToggle).toHaveBeenLastCalledWith(
+      expect.objectContaining({ key: 's:worker-1' }),
+      false,
+    );
+    expect(onToggle).toHaveBeenCalledTimes(2);
+  });
 });

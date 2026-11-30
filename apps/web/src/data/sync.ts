@@ -5,6 +5,7 @@ import type {
   DesktopBridge,
   EventFrame,
 } from '@pantheon/protocol';
+import { readStorage, writeStorage } from './local-storage';
 
 export type DaemonEvent = Extract<EventFrame, { type: 'event' }>['event'];
 export type SyncStatus =
@@ -54,8 +55,8 @@ const SNAPSHOT_KEY = 'pantheon.boardSnapshot.v1';
 const SNAPSHOT_LIMIT = 2 * 1024 * 1024;
 const SNAPSHOT_SAVE_MS = 1000;
 
-function storedBoards(): Record<string, BoardSnapshot> {
-  const raw = localStorage.getItem(SNAPSHOT_KEY);
+function restoreBoards(): Record<string, BoardSnapshot> {
+  const raw = readStorage(SNAPSHOT_KEY);
   if (raw === null) return {};
   try {
     const boards: Record<string, BoardSnapshot> = JSON.parse(raw);
@@ -65,15 +66,7 @@ function storedBoards(): Record<string, BoardSnapshot> {
       throw new Error('Unknown boards');
     return boards;
   } catch {
-    localStorage.removeItem(SNAPSHOT_KEY);
-    return {};
-  }
-}
-
-function restoreBoards(): Record<string, BoardSnapshot> {
-  try {
-    return storedBoards();
-  } catch {
+    writeStorage(SNAPSHOT_KEY, null);
     return {};
   }
 }
@@ -83,15 +76,10 @@ function storeBoard(
   scope: string,
   board: BoardSnapshot,
 ): Record<string, BoardSnapshot> {
-  try {
-    let next = { ...boards, [scope]: board };
-    let text = JSON.stringify(next);
-    if (text.length > SNAPSHOT_LIMIT) text = JSON.stringify((next = { [scope]: board }));
-    if (text.length <= SNAPSHOT_LIMIT) {
-      localStorage.setItem(SNAPSHOT_KEY, text);
-      return next;
-    }
-  } catch {}
+  let next = { ...boards, [scope]: board };
+  let text = JSON.stringify(next);
+  if (text.length > SNAPSHOT_LIMIT) text = JSON.stringify((next = { [scope]: board }));
+  if (text.length <= SNAPSHOT_LIMIT && writeStorage(SNAPSHOT_KEY, text)) return next;
   return boards;
 }
 

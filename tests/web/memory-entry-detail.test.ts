@@ -132,8 +132,8 @@ describe('memory entry detail', () => {
     [
       'an archived note no session read for 90 days as expired',
       { state: 'archived', reason: 'expired', kind: 'note' },
-      () => new RegExp(zh('memory.detail.state.unread')),
-      () => zh('memory.detail.state.unread'),
+      () => new RegExp(zhf('memory.detail.state.unread', { days: 90 })),
+      () => zhf('memory.detail.state.unread', { days: 90 }),
     ],
   ] as const)('shows %s, and leaves it out without the field', (_, extra, shown, label) => {
     const p = (item: MemoryItem) => props({ item, versions: [item] });
@@ -145,7 +145,7 @@ describe('memory entry detail', () => {
     const item = record('v1', { reason: 'expired', expires_at: now - hour });
     const text = plain(html(props({ item, versions: [item] })));
     expect(text).toContain(zh('memory.detail.state.archived'));
-    expect(text).not.toContain(zh('memory.detail.state.unread'));
+    expect(text).not.toContain(zhf('memory.detail.state.unread', { days: 90 }));
   });
 
   it('renders the body as markdown', () => {

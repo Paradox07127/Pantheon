@@ -735,17 +735,20 @@ function loadQueues(): Record<string, readonly QueuedMessage[]> {
     reportStorageFailure();
     return queued;
   }
+  const present = new Set(keys);
   for (const key of keys) {
     if (!key?.startsWith(QUEUE_STORED)) continue;
     const raw = readStorage(key);
     const whole = readQueue(raw);
     const stored = whole
-      ? whole.map((message, i) => ({
-          key: `${key}.${i}`,
-          at: i,
-          session: key.slice(QUEUE_STORED.length),
-          message,
-        }))
+      ? whole
+          .map((message, i) => ({
+            key: `${key}.${i}`,
+            at: i,
+            session: key.slice(QUEUE_STORED.length),
+            message,
+          }))
+          .filter((one) => !present.has(one.key))
       : [readStored(key, raw)].flatMap((one) => one ?? []);
     let written = true;
     for (const { key, at, session, message } of stored) {

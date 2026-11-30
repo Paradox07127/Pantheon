@@ -202,13 +202,20 @@ it('lists the account apps Codex reports as connected', async () => {
     { name: 'calendar', title: 'Calendar', enabled: true },
     { name: 'drive', title: 'Drive', enabled: false },
   ]);
+  expect(inventory).not.toHaveProperty('connectors_error');
 });
 
-it('lists no account apps when Codex cannot list them', async () => {
+it('lists no account apps and says why when Codex cannot list them', async () => {
   const { 'app/list': _, ...answers } = replies;
   fakeServer(answers);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const inventory = await new CodexAdapter('fake-codex').inventory(process.cwd());
   expect(inventory.connectors).toEqual([]);
+  expect(inventory.connectors_error).toBe(true);
+  expect(warn).toHaveBeenCalledWith(
+    'Codex account apps were not listed:',
+    expect.stringContaining('unexpected request'),
+  );
   expect(inventory.mcp_servers).toHaveLength(2);
 });
 

@@ -47,6 +47,7 @@ vi.mock('@/data/project-plan', () => ({
 vi.mock('@/data/projects-summary', () => ({
   useProjectsSummary: () => ({ data: [], loading: false, error: null }),
 }));
+import * as windowStorage from '@/data/local-storage';
 import { useProjectOverlap } from '@/data/project-overlap';
 import { AgentList } from '@/screens/project/AgentList';
 import { PlanList } from '@/screens/project/PlanList';
@@ -210,6 +211,25 @@ describe('the usage section', () => {
     root(h.value).props.onOpenChange(true);
     h.render();
     expect(root(h.value).props.open).toBe(true);
+  });
+
+  it('keeps the open state through the window storage helpers, which report a refusal', () => {
+    const read = vi.spyOn(windowStorage, 'readStorage');
+    const write = vi.spyOn(windowStorage, 'writeStorage');
+    try {
+      const h = mount(() => UsagePanel({ projectId: 'alpha' }) as ReactElement);
+      root(h.value).props.onOpenChange(true);
+      h.render();
+      root(h.value).props.onOpenChange(false);
+      expect(read).toHaveBeenCalledWith('pantheon.projectUsage.open.alpha');
+      expect(write.mock.calls).toEqual([
+        ['pantheon.projectUsage.open.alpha', '1'],
+        ['pantheon.projectUsage.open.alpha', null],
+      ]);
+    } finally {
+      read.mockRestore();
+      write.mockRestore();
+    }
   });
 
   const blocks = () => {

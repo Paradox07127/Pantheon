@@ -69,19 +69,24 @@
 .chf-chunk {
   display: grid;
   grid-template-columns: 136px minmax(0, 1fr);
+}
+.chf-chunk[data-head]:not([data-at='1']) {
   border-top: var(--hair) solid var(--bd2);
 }
-.chf-chunk:first-child {
-  border-top: 0;
+.chf-chunk[data-head] > .chf-code-col {
+  padding-top: 4px;
+}
+.chf-chunk[data-tail] > .chf-code-col {
+  padding-bottom: 4px;
 }
 .chf-who {
   display: flex;
   flex-direction: column;
+  align-self: start;
   align-items: flex-start;
   gap: 2px;
   min-width: 0;
   padding: 4px 8px;
-  border-right: var(--hair) solid var(--bd2);
   color: var(--tx2);
   font-size: var(--fs-xs);
   line-height: var(--lh-xs);
@@ -90,10 +95,11 @@
   max-width: 100%;
 }
 .chf-code-col {
+  grid-column: 2;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 4px 0;
+  border-left: var(--hair) solid var(--bd2);
 }
 .chf-ln {
   display: grid;

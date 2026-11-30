@@ -13,7 +13,9 @@ import { RadioGroup } from '../../apps/web/node_modules/@base-ui/react/radio-gro
 import { find, mount, nodes, text, unmountAll } from './web-hook-host.js';
 
 const mock = vi.hoisted(() => ({ board: {} as any, shell: {} as any }));
-vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
+vi.mock('react', async (actual) =>
+  (await import('./web-hook-host.js')).reactMock(actual, { layoutEffect: true }),
+);
 vi.mock('@/data/board', () => ({
   useBoard: Object.assign((selector: any) => selector(mock.board), {
     getState: () => mock.board,
@@ -267,6 +269,29 @@ describe('file blame', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('renders a line past the 2000th once the blame is scrolled to it, and not the top lines', () => {
+    const count = 2500;
+    reads.blame = reads.landed<RepoBlame>({
+      ...blame,
+      text: Array.from({ length: count }, (_, i) => `line ${i + 1}`).join('\n') + '\n',
+      chunks: [{ start: 1, count, sha: sha(3), author: 'Mei', at: NOW - 86_400_000 }],
+      pending: [],
+    });
+    const { host } = fileHistory();
+    const box = find(host.value, (n) => n.props.className === 'chg-insp-b');
+    const list = find(host.value, (n) => n.props.className === 'chf-lines');
+    box.props.ref.current = { clientHeight: 600, getBoundingClientRect: () => ({ top: 0 }) };
+    list.props.ref.current = {
+      children: [],
+      getBoundingClientRect: () => ({ top: -2449 * 20 }),
+    };
+    box.props.onScroll();
+    host.render();
+    const codes = classed(host.value, 'chf-code').map((n) => text(n));
+    expect(codes).toContain('line 2450');
+    expect(codes).not.toContain('line 1');
   });
 
   it('keeps the blame shown and still offers a retry when a reload fails', () => {

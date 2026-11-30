@@ -1,5 +1,7 @@
 import type { Entity } from './index.js';
 
+export const NOTE_IDLE_DAYS = 90;
+
 export interface MemoryTaskScope {
   lead_session_id: string;
   id: string;

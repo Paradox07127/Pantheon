@@ -2,6 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import {
   hash,
+  NOTE_IDLE_DAYS,
   requireThat,
   type MemoryItem,
   type MemoryRecord,
@@ -37,7 +38,7 @@ export function sources(ctx: ControlContext, project: string) {
 export function taskCurrent(r: Pick<MemoryRecord, 'task'>): boolean {
   return !r.task;
 }
-const NOTE_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
+const NOTE_IDLE_MS = NOTE_IDLE_DAYS * 24 * 60 * 60 * 1000;
 export function expired(ctx: ControlContext, r: MemoryRecord): boolean {
   const now = ctx.store.now();
   return (

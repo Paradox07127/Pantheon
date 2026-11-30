@@ -6,6 +6,7 @@ import { RadioGroup } from '@base-ui/react/radio-group';
 import type { RoleUsage } from '@pantheon/domain';
 import { Empty, useFloatTip, useSize, type TipContent } from '../../components/ChartParts';
 import { Failure } from '../../components/PanelBoundary';
+import { readStorage, writeStorage } from '../../data/local-storage';
 import { useDailyUsage, useRoleUsage } from '../../data/project-usage';
 import { t } from '../../i18n';
 import { tokenText } from '../../lib/number-text';
@@ -28,11 +29,7 @@ export const USAGE_DAYS = 14;
 const OPEN_KEY = 'pantheon.projectUsage.open.';
 
 function loadOpen(projectId: string): boolean {
-  try {
-    return localStorage.getItem(OPEN_KEY + projectId) === '1';
-  } catch {
-    return false;
-  }
+  return readStorage(OPEN_KEY + projectId) === '1';
 }
 
 function useUsageOpen(projectId: string) {
@@ -40,10 +37,7 @@ function useUsageOpen(projectId: string) {
   if (stored.projectId !== projectId) setStored({ projectId, open: loadOpen(projectId) });
   const choose = (open: boolean) => {
     setStored({ projectId, open });
-    try {
-      if (open) localStorage.setItem(OPEN_KEY + projectId, '1');
-      else localStorage.removeItem(OPEN_KEY + projectId);
-    } catch {}
+    writeStorage(OPEN_KEY + projectId, open ? '1' : null);
   };
   return [stored.open, choose] as const;
 }

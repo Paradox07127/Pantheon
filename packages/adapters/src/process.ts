@@ -393,12 +393,12 @@ export interface LeftoverProcess {
   command: string;
 }
 type TerminateReceipt = CancelReceipt & { leftovers: LeftoverProcess[] };
-export function descendants(root: number): LeftoverProcess[] {
+export function descendants(root: number): LeftoverProcess[] | undefined {
   let listing: string;
   try {
     listing = execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' });
   } catch {
-    return [];
+    return undefined;
   }
   const rows = listing
     .split('\n')
@@ -458,6 +458,7 @@ export function groupMembers(pgid: number): ProcessIdentity[] | undefined {
 const stoppedChildren = new WeakSet<ChildProcessWithoutNullStreams>();
 const childLeftovers = new WeakMap<ChildProcessWithoutNullStreams, LeftoverProcess[]>();
 const childMembers = new WeakMap<ChildProcessWithoutNullStreams, ProcessIdentity[]>();
+const unlistedChildren = new WeakSet<ChildProcessWithoutNullStreams>();
 export async function terminate(
   child: ChildProcessWithoutNullStreams,
   done: Promise<unknown>,
@@ -497,10 +498,10 @@ export async function terminate(
         stoppedChildren.add(child);
     }
   };
-  const snapshot = mergeProcesses(
-    childLeftovers.get(child) ?? [],
-    process.platform !== 'win32' && !foreign && alive() ? descendants(child.pid!) : [],
-  );
+  const listed = process.platform !== 'win32' && !foreign && alive() ? descendants(child.pid!) : [];
+  if (!listed) unlistedChildren.add(child);
+  const unlisted = unlistedChildren.has(child);
+  const snapshot = mergeProcesses(childLeftovers.get(child) ?? [], listed ?? []);
   kill('SIGTERM');
   const forceAt = Date.now() + Math.min(2000, Math.max(0, (deadline - Date.now()) / 2));
   let forced = false;
@@ -515,7 +516,7 @@ export async function terminate(
   }
   const empty = !alive();
   const observedGroup = !!child.pid && process.platform !== 'win32';
-  const confirmed = observedGroup && empty && closed;
+  const confirmed = observedGroup && empty && closed && !unlisted;
   const leftovers = confirmed ? snapshot.filter(descendantRuns) : [];
   childLeftovers.set(child, confirmed ? leftovers : snapshot);
   if (observedGroup && !empty && !foreign) {
@@ -541,9 +542,11 @@ export async function terminate(
         ? 'Process group number may now belong to another process group'
         : leftovers.length
           ? 'Descendants that left the process group are still running'
-          : observedGroup && empty
-            ? 'Process group is empty but its transport is still open'
-            : 'Process stop not confirmed by deadline',
+          : observedGroup && empty && closed && unlisted
+            ? 'Descendants that left the process group were not listed'
+            : observedGroup && empty
+              ? 'Process group is empty but its transport is still open'
+              : 'Process stop not confirmed by deadline',
   };
 }
 

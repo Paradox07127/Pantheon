@@ -1,23 +1,15 @@
-import { t } from '../i18n';
-
 let failed = false;
-let report: ((title: string) => void) | undefined;
+let report: (() => void) | undefined;
 
-const title = () =>
-  t({
-    id: 'data.storage.unavailable',
-    defaultMessage: "This window can't save to local storage. Changes here last until it closes.",
-  });
-
-export function onStorageFailure(listener: (title: string) => void): void {
+export function onStorageFailure(listener: () => void): void {
   report = listener;
-  if (failed) listener(title());
+  if (failed) listener();
 }
 
 export function reportStorageFailure(): void {
   if (failed) return;
   failed = true;
-  report?.(title());
+  report?.();
 }
 
 export function writeStorage(key: string, text: string | null): boolean {

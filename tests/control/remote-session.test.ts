@@ -27,6 +27,7 @@ import type {
 import { command, type CommandType, type DeviceStatus } from '@pantheon/protocol';
 import { ArtifactFiles, Store } from '@pantheon/store';
 import type { ControlContext } from '../../packages/control/src/context.js';
+import { reprobeDevice } from '../../packages/control/src/devices.js';
 import {
   prepareRemoteWorkspace,
   pullRemoteWorkspace,
@@ -473,6 +474,62 @@ it('deletes the device worktree, temporary files and sync refs when the session 
   expect(git(f.deviceRepo, 'worktree', 'list', '--porcelain')).not.toContain(device);
   expect(git(f.source, 'for-each-ref', 'refs/pantheon/sync/')).toBe('');
 });
+
+it.each([
+  ['was offline', { online: false }, false],
+  ['dropped the connection', {}, true],
+])(
+  'deletes the device worktree on the next probe that reaches a device that %s when the session was discarded',
+  async (_, status, dropped) => {
+    let reachable = true;
+    const f = await deviceFixture({
+      deviceLink: () => ({
+        transport: reachable ? ['/bin/sh', '-c'] : ['/bin/sh', '-c', 'exit 255 #'],
+        gitUrl: (target) => target,
+        withSocket: (localSocket) => ({ transport: ['/bin/sh', '-c'], socket: localSocket }),
+      }),
+    });
+    const session = await f.create(script({ write: { path: 'notes.txt', text: 'thrown away\n' } }));
+    await f.settle(session);
+    const device = f.deviceWork(session);
+    f.probed(status);
+    reachable = !dropped;
+
+    f.control.execute(
+      user,
+      command(
+        user.id,
+        'session.discard',
+        { session_id: session.id },
+        f.current(session.id).revision,
+      ),
+    );
+    await eventually(
+      () => f.store.must<Workspace>('workspaces', session.workspace_id!).removed_at !== undefined,
+      () => f.control.tick(),
+      10000,
+    );
+    await Promise.all(f.ctx.completions);
+    expect(existsSync(device)).toBe(true);
+
+    reachable = true;
+    const facts = `home=${f.home}\npath=${process.env.PATH}\n`;
+    await reprobeDevice(f.ctx, 'build-box', () => [
+      '/bin/sh',
+      '-c',
+      `printf '%s' '${facts.replaceAll("'", `'\\''`)}' #`,
+    ]);
+    await eventually(
+      () => !existsSync(device) && git(f.deviceRepo, 'for-each-ref', 'refs/pantheon/sync/') === '',
+      () => f.control.tick(),
+      10000,
+    );
+    await Promise.all(f.ctx.completions);
+    expect(
+      f.store.must<Workspace>('workspaces', session.workspace_id!).remote_cleanup_pending,
+    ).toBeUndefined();
+  },
+);
 
 it('deletes the sync refs on this machine with one git run', async () => {
   const f = await deviceFixture();

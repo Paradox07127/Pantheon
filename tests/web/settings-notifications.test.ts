@@ -26,6 +26,7 @@ import {
   setNotificationPrefs,
   useNotices,
 } from '@/data/notifications';
+import { onStorageFailure } from '@/data/local-storage';
 import type { NeedsYouItem } from '@/data/needs-you';
 import { TURN_END_HOLD_MS } from '@/data/notice-tiers';
 import type { DaemonEvent } from '@/data/sync';
@@ -402,6 +403,18 @@ describe('the preferences an earlier version stored', () => {
     await load();
     expect(saved()).toEqual([]);
     expect(stored.has(EARLIER_NOTIFICATIONS_KEY)).toBe(false);
+  });
+
+  it('map once and report once when storage refuses to drop the earlier key', async () => {
+    stored.set(EARLIER_NOTIFICATIONS_KEY, JSON.stringify(earlier));
+    localStorage.removeItem = () => {
+      throw new Error('denied');
+    };
+    const report = vi.fn();
+    onStorageFailure(report);
+    await load();
+    expect(saved()).toHaveLength(1);
+    expect(report).toHaveBeenCalledTimes(1);
   });
 
   it('carry the badge and keeping awake over until the current key holds them', async () => {

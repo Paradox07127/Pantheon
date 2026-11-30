@@ -7,7 +7,6 @@ import { ArtifactFiles, Store } from '@pantheon/store';
 import type { Principal } from '@pantheon/protocol';
 import type { ControlContext } from '../../packages/control/src/context.js';
 import {
-  deviceTransport,
   listDevices,
   parseDeviceProbe,
   probeDevice,
@@ -16,9 +15,9 @@ import {
   reprobeDevice,
   saveDevice,
   sshConfigHosts,
-  sshDeviceLink,
   sshHosts,
 } from '../../packages/control/src/devices.js';
+import { deviceTransport, sshDeviceLink } from '../../packages/control/src/device-link.js';
 import { fixture, user } from '../helpers.js';
 
 const roots: string[] = [];

@@ -37,18 +37,24 @@ export const ROLE_LABEL: Record<SessionRole, string> = {
 
 export const roleColor = (role: SessionRole): string => `var(--series-${ROLES.indexOf(role) + 1})`;
 
-interface RoleBar {
+type RoleTokens = Pick<
+  RoleUsage,
+  'role' | 'input_tokens' | 'cached_input_tokens' | 'output_tokens'
+>;
+
+interface RoleBar<R extends RoleTokens> {
   role: SessionRole;
   label: string;
   input: number;
   output: number;
   cached: number;
-  row: RoleUsage;
+  row: R;
 }
 
-const tokens = (row: RoleUsage) => row.input_tokens + row.output_tokens;
+const tokens = (row: Pick<RoleUsage, 'input_tokens' | 'output_tokens'>) =>
+  row.input_tokens + row.output_tokens;
 
-export function roleBars(rows: readonly RoleUsage[]): RoleBar[] {
+export function roleBars<R extends RoleTokens>(rows: readonly R[]): RoleBar<R>[] {
   const max = Math.max(0, ...rows.map(tokens));
   return rows
     .slice()

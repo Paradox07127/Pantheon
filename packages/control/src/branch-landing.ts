@@ -276,8 +276,6 @@ async function squashedAncestor(
   row: Landing,
   worktree: string,
 ): Promise<string | undefined> {
-  const holds = (cwd: string, ancestor: string, descendant: string) =>
-    isAncestor(cwd, ancestor, descendant).catch(() => false);
   const target = `refs/heads/${row.target_branch}`;
   const cuts: string[] = [];
   for (const other of ctx.store.list<Landing>('landings'))
@@ -295,16 +293,23 @@ async function squashedAncestor(
         true,
       );
       const sha = cut.stdout.toString().trim();
+      const kept = await runGit(
+        row.root,
+        ['cat-file', '-e', `${other.to_sha}^{commit}`],
+        undefined,
+        true,
+      );
       if (
         cut.exit_code === 0 &&
-        !(await holds(row.root, sha, target)) &&
-        (await holds(row.root, other.to_sha, target))
+        kept.exit_code === 0 &&
+        !(await isAncestor(row.root, sha, target)) &&
+        (await isAncestor(row.root, other.to_sha, target))
       )
         cuts.push(sha);
     }
   for (const cut of cuts) {
     let nearest = true;
-    for (const other of cuts) nearest &&= await holds(worktree, other, cut);
+    for (const other of cuts) nearest &&= await isAncestor(worktree, other, cut);
     if (nearest) return cut;
   }
 }

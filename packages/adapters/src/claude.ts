@@ -1024,7 +1024,7 @@ async function stoppedProcesses(
       if (!owned.device)
         owned.descendants = mergeProcesses(
           owned.descendants ?? [],
-          descendants(owned.identity!.pid),
+          descendants(owned.identity!.pid) ?? [],
         );
   if (pending.length && Date.now() < deadline) {
     try {
@@ -2737,7 +2737,13 @@ export class ClaudeAdapter implements HarnessAdapter {
             state: (status === 'needs-auth' ? 'needs_sign_in' : status) as McpServerStatus['state'],
           }));
           session.appTools = message.capabilities?.includes('mcp_tool_ui_meta_v1')
-            ? await stream.mcpServerStatus().then(appTools, () => new Map())
+            ? await stream.mcpServerStatus().then(appTools, (error: unknown) => {
+                console.warn(
+                  'Claude MCP app interfaces were not read:',
+                  error instanceof Error ? error.message : String(error),
+                );
+                return new Map();
+              })
             : new Map();
           if (!session.started || modelChanged) {
             session.started = true;
@@ -2876,7 +2882,13 @@ export class ClaudeAdapter implements HarnessAdapter {
                       ? context.autoCompactThreshold
                       : undefined,
                   }),
-                  () => ({}),
+                  (error: unknown) => {
+                    console.warn(
+                      'Claude context window was not read:',
+                      error instanceof Error ? error.message : String(error),
+                    );
+                    return {};
+                  },
                 )
                 .then((limits) => {
                   readingLimits = false;
@@ -3060,12 +3072,28 @@ export class ClaudeAdapter implements HarnessAdapter {
             current.release = queued ? undefined : end;
             continue;
           }
+          let context: Awaited<ReturnType<ClaudeQuery['stream']['getContextUsage']>> | undefined;
           try {
-            const context = await prepared.stream.getContextUsage({ detail: 'summary' });
+            context = await prepared.stream.getContextUsage({ detail: 'summary' });
+          } catch (error) {
+            console.warn(
+              'Claude context breakdown was not read:',
+              error instanceof Error ? error.message : String(error),
+            );
+          }
+          if (context) {
             usage.context_window = context.rawMaxTokens;
             current.autoCompactAtTokens = context.isAutoCompactEnabled
               ? context.autoCompactThreshold
               : undefined;
+          }
+          if (
+            context &&
+            Array.isArray(context.categories) &&
+            Array.isArray(context.memoryFiles) &&
+            Array.isArray(context.mcpTools) &&
+            Array.isArray(context.agents)
+          )
             current.context = {
               categories: context.categories.flatMap(({ id, tokens, kind }) =>
                 id === undefined ? [] : [{ id, tokens, kind }],
@@ -3083,7 +3111,6 @@ export class ClaudeAdapter implements HarnessAdapter {
                 tokens,
               })),
             };
-          } catch {}
           if (!current.interrupted && current.unanswered.size > 0) {
             current.release = undefined;
             continue;

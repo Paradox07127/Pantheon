@@ -350,7 +350,7 @@ function submit(
     dropped += folder.gate.length - gate.length + (folder.setup && !setup ? 1 : 0);
     return { root: folder.root, gate, ...(setup && { setup }) };
   });
-  const next = ctx.store.update<ProjectBaseline>(
+  let next = ctx.store.update<ProjectBaseline>(
     'project_baselines',
     {
       ...baseline,
@@ -391,7 +391,26 @@ function submit(
           cause: { kind: 'baseline', baseline_id: next.id, attempt: 2 },
         });
       } catch (error) {
-        if (!(error instanceof DomainError)) throw error;
+        if (!(error instanceof DomainError && error.code === 'source_metadata_unsupported'))
+          throw error;
+        next = ctx.store.update<ProjectBaseline>(
+          'project_baselines',
+          {
+            ...next,
+            environment: {
+              ...next.environment!,
+              commands: [
+                ...next.environment!.commands.filter((entry) => entry.root !== folder.root),
+                ...commands.map((command) => ({
+                  root: folder.root,
+                  name: command.name,
+                  state: 'not_run' as const,
+                })),
+              ],
+            },
+          },
+          next.revision,
+        );
       }
     }
   return next;

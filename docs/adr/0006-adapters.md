@@ -270,6 +270,7 @@ These decisions were comments in `packages/adapters` until ADR 0001 removed comm
 - `CodexAdapter.reconnect`: reconnect runs the billing check only to prove Codex is reachable: a billing_channel_mismatch (refused account or provider) is not an outage and is ignored, while any other failure marks Codex down.
 - `CodexAdapter.callMcpTool`: callMcpTool passes a null timeout on purpose: Pantheon sets no client deadline on an MCP tool call and lets it run as long as the Codex runtime allows.
 - `CodexAdapter.inventory`: inventory initializes the Codex app-server with experimentalApi enabled because app/list, used to read account connectors, is an experimental method.
+- `CodexAdapter.inventory`: A failed app/list sets connectors_error and logs the error text, because that text can hold private configuration and inventory results carry only identifiers and flags.
 - `CodexAdapter.open`: Pantheon's prepared native state (CODEX_HOME and its args/env) lives on the local machine, so a Codex session running on another device starts without it.
 - `CodexAdapter.open`: The user's configured Codex arguments are placed before Pantheon's own -c settings so that Pantheon's settings come later and take precedence.
 - `CodexAdapter.open`: Planner and reviewer sessions disable plugins with a process-level -c features.plugins=false argument, because Codex reads the plugins feature once per app-server process, not per thread.
@@ -492,6 +493,7 @@ These decisions were comments in `packages/adapters` until ADR 0001 removed comm
 - `terminate`: terminate snapshots descendants only of a live group, because an exited leader's pid may already belong to another process.
 - `terminate`: A stop is confirmed only when the group is empty and the transport closed; a transport still open after the group emptied is held by a process that left the group.
 - `terminate`: Once the group is empty, any snapshot member still running must have left the group; terminate reports it as a leftover and never signals it.
+- `terminate`: Once ps could not list a child's descendants, terminate never confirms that child's stop, because descendants that left the group were not checked.
 - `terminate`: Signal 0 to a process group only proves whether it is empty, not how many members a live group has, so evidence.live_count is 0 when confirmed and undefined otherwise.
 - `splitLines`: splitLines splits only at newline instead of using readline, because readline also ends lines at U+2028 and U+2029, which JSON leaves unescaped inside strings, and would cut a frame in two.
 - `JsonRpcProcess`: With options.remote, JsonRpcProcess applies the environment and cwd on the remote device, not to the local transport process, which gets only the allowlist plus the SSH agent socket.

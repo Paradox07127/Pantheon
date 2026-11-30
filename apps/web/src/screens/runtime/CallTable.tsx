@@ -135,6 +135,7 @@ export function CallTable({
   now,
   selected,
   onSelect,
+  onToggle,
   filter,
   onRespond,
   onAnswer,
@@ -149,6 +150,7 @@ export function CallTable({
   now: number;
   selected: string | null;
   onSelect: (row: CallRow | null) => void;
+  onToggle?: (row: CallRow, open: boolean) => void;
   filter?: CallFilter;
   onRespond?: (approvalId: string, decision: 'approve' | 'reject') => void;
   onAnswer?: (approvalId: string, answers: Record<string, string>) => void;
@@ -162,12 +164,14 @@ export function CallTable({
     () => callRows({ forest, facts, spans, view, now, toggled, filter }),
     [forest, facts, spans, view, now, toggled, filter],
   );
-  const toggle = (key: string) =>
+  const toggle = (row: CallRow & { open: boolean }) => {
     setToggled((was) => {
       const next = new Set(was);
-      if (!next.delete(key)) next.add(key);
+      if (!next.delete(row.key)) next.add(row.key);
       return next;
     });
+    onToggle?.(row, !row.open);
+  };
   const move = (step: 1 | -1) => {
     const key = stepRow(rows, selected, step);
     const row = rows.find((r) => r.key === key);
@@ -188,29 +192,29 @@ export function CallTable({
   const position = t({ id: 'runs.table.position', defaultMessage: 'Position in this turn' });
 
   const nameCell = (row: CallRow): ReactNode => {
-    const fold = (open: boolean) => (
+    const fold = (foldable: CallRow & { open: boolean }) => (
       <button
         type="button"
         className="ct-fold"
         tabIndex={-1}
         aria-label={
-          open
+          foldable.open
             ? t({ id: 'runs.table.collapse', defaultMessage: 'Collapse' })
             : t({ id: 'runs.table.expand', defaultMessage: 'Expand' })
         }
         onClick={(e) => {
           e.stopPropagation();
-          toggle(row.key);
+          toggle(foldable);
         }}
       >
-        {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+        {foldable.open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
       </button>
     );
     if (row.type === 'session') {
       const { node } = row;
       return (
         <>
-          {fold(row.open)}
+          {fold(row)}
           <Status state={row.state} />
           <span className="ct-title" data-ended={row.ended || undefined} data-state={row.state}>
             {node.title}
@@ -284,7 +288,7 @@ export function CallTable({
     const working = view === 'now' && row.state === 'run';
     return (
       <>
-        {row.type === 'subagent' && fold(row.open)}
+        {row.type === 'subagent' && fold(row)}
         <Icon className="ct-ic" aria-hidden="true" />
         <span className={working ? 'ct-verb ct-working' : 'ct-verb'}>{verb.label}</span>
         {row.target !== null && (
@@ -405,14 +409,14 @@ export function CallTable({
           (current.type === 'session' || current.type === 'subagent') &&
           current.open
         )
-          toggle(current.key);
+          toggle(current);
         else if (
           shortcutMatches('list-unfold', e) &&
           current &&
           (current.type === 'session' || current.type === 'subagent') &&
           !current.open
         )
-          toggle(current.key);
+          toggle(current);
         else if (e.key === 'Escape' && selected !== null) onSelect(null);
         else return;
         e.preventDefault();

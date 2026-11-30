@@ -64,3 +64,22 @@ it('drops the oldest stored answers once the stored cache passes 1 MB', async ()
   expect(second.cachedQuery('session.list', 'beta')?.data).toEqual([big]);
   expect(second.cachedQuery('session.list', 'gamma')?.data).toEqual([big]);
 });
+
+it('keeps answers in memory and reports once when storage refuses to save the cache', async () => {
+  vi.stubGlobal('localStorage', {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error('quota exceeded');
+    },
+    removeItem: () => {},
+  });
+  const cache = await fresh();
+  const report = vi.fn();
+  (await import('@/data/local-storage')).onStorageFailure(report);
+  cache.storeQuery('projects.summary', 'all', [{ project_id: 'alpha' }], 1000);
+  await vi.advanceTimersByTimeAsync(1000);
+  cache.storeQuery('projects.summary', 'all', [{ project_id: 'beta' }], 2000);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(cache.cachedQuery('projects.summary', 'all')?.data).toEqual([{ project_id: 'beta' }]);
+  expect(report).toHaveBeenCalledTimes(1);
+});

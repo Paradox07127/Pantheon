@@ -54,6 +54,7 @@ vi.mock('@/data/needs-you', async (actual) => ({
 }));
 import { Clip } from '@/components/Clip';
 import { Failure } from '@/components/PanelBoundary';
+import * as windowStorage from '@/data/local-storage';
 import { dayText } from '@/lib/time-text';
 import { ItemInspector } from '@/screens/project/ItemInspector';
 import { PlanHistory } from '@/screens/project/PlanHistory';
@@ -423,6 +424,22 @@ describe('the history view on the project screen', () => {
     expect(stored.get('pantheon.planView.alpha')).toBe('history');
     expect(nodes(h.value).some((n) => n.type === PlanList)).toBe(false);
     expect(find(h.value, (n) => n.type === PlanHistory).props.projectId).toBe('alpha');
+  });
+
+  it('keeps the chosen view through the window storage helpers, which report a refusal', () => {
+    const read = vi.spyOn(windowStorage, 'readStorage');
+    const write = vi.spyOn(windowStorage, 'writeStorage');
+    try {
+      const h = screen();
+      nodes(h.value)
+        .find((n) => n.props['aria-label'] === zh('project.plan.view'))!
+        .props.onValueChange('history');
+      expect(read).toHaveBeenCalledWith('pantheon.planView.alpha');
+      expect(write.mock.calls).toEqual([['pantheon.planView.alpha', 'history']]);
+    } finally {
+      read.mockRestore();
+      write.mockRestore();
+    }
   });
 
   it('opens the item inspector for the row picked in the history', () => {

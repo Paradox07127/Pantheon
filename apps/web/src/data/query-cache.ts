@@ -1,4 +1,5 @@
 import type { BridgeResult } from '@pantheon/protocol';
+import { readStorage, writeStorage } from './local-storage';
 
 interface CachedQuery {
   data: unknown;
@@ -30,24 +31,22 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 type StoredRow = [string, string, unknown, number];
 
 function restore(): void {
+  const raw = readStorage(STORAGE_KEY);
+  if (raw === null) return;
+  let rows: StoredRow[];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return;
-    let rows: StoredRow[];
-    try {
-      rows = JSON.parse(raw);
-      const valid = (row: StoredRow) =>
-        Array.isArray(row) &&
-        STORED_METHODS.has(row[0]) &&
-        typeof row[1] === 'string' &&
-        typeof row[3] === 'number';
-      if (!rows.every(valid)) throw new Error('Unknown rows');
-    } catch {
-      localStorage.removeItem(STORAGE_KEY);
-      return;
-    }
-    for (const [method, key, data, readAt] of rows) entries.set(id(method, key), { data, readAt });
-  } catch {}
+    rows = JSON.parse(raw);
+    const valid = (row: StoredRow) =>
+      Array.isArray(row) &&
+      STORED_METHODS.has(row[0]) &&
+      typeof row[1] === 'string' &&
+      typeof row[3] === 'number';
+    if (!rows.every(valid)) throw new Error('Unknown rows');
+  } catch {
+    writeStorage(STORAGE_KEY, null);
+    return;
+  }
+  for (const [method, key, data, readAt] of rows) entries.set(id(method, key), { data, readAt });
 }
 restore();
 
@@ -61,9 +60,7 @@ function save(): void {
   }
   let size = rows.reduce((sum, row) => sum + row.length + 1, 1);
   while (rows.length && size > STORAGE_LIMIT) size -= rows.shift()!.length + 1;
-  try {
-    localStorage.setItem(STORAGE_KEY, `[${rows.join(',')}]`);
-  } catch {}
+  writeStorage(STORAGE_KEY, `[${rows.join(',')}]`);
 }
 
 function scheduleSave(): void {

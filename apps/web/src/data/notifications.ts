@@ -19,6 +19,7 @@ import { useShell } from '../store';
 import { useAppSettings, type AppSettingsPatch } from './app-settings';
 import { useBoard } from './board';
 import { focusRequest } from './focus-request';
+import { readStorage, writeStorage } from './local-storage';
 import { becameReady, needsKey, needsSession, turnEndHold } from './notice-tiers';
 import { needRowKey, reasonText, type NeedsYouItem } from './needs-you';
 import { visibleProjects } from './projects';
@@ -189,18 +190,16 @@ function earlierRules(raw: string): AppSettingsPatch {
 function useEarlierPrefs(settings: AppSettings | null, save: (patch: AppSettingsPatch) => void) {
   useEffect(() => {
     if (!settings) return;
-    try {
-      const raw = localStorage.getItem(EARLIER_NOTIFICATIONS_KEY);
-      if (raw === null) return;
-      const untouched =
-        !settings.quiet_hours &&
-        ATTENTION_KINDS.every(
-          (kind) => settings.attention_delivery[kind] === DEFAULT_ATTENTION_DELIVERY[kind],
-        );
-      if (untouched) save(earlierRules(raw));
-      setNotificationPrefs({});
-      localStorage.removeItem(EARLIER_NOTIFICATIONS_KEY);
-    } catch {}
+    const raw = readStorage(EARLIER_NOTIFICATIONS_KEY);
+    if (raw === null) return;
+    const untouched =
+      !settings.quiet_hours &&
+      ATTENTION_KINDS.every(
+        (kind) => settings.attention_delivery[kind] === DEFAULT_ATTENTION_DELIVERY[kind],
+      );
+    if (untouched) save(earlierRules(raw));
+    setNotificationPrefs({});
+    writeStorage(EARLIER_NOTIFICATIONS_KEY, null);
   }, [settings]);
 }
 

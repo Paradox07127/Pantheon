@@ -135,22 +135,35 @@ function useGithubItems(projectId: string, connected: boolean) {
     pr: GithubItem[];
     assigned: GithubItem[];
     issue: GithubItem[];
+    failure: string | null;
   } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!connected) return;
     let current = true;
-    const items = (kind: GithubKind, assigned?: 'me') =>
-      listGithubItems(projectId, kind, assigned).then((result) => (result.ok ? result.value : []));
-    void Promise.all([items('pr'), items('issue', 'me'), items('issue')]).then(
-      ([pr, assigned, issue]) => {
-        if (current) setRead({ for: projectId, pr, assigned, issue });
-      },
-    );
+    const reads = [
+      listGithubItems(projectId, 'pr'),
+      listGithubItems(projectId, 'issue', 'me'),
+      listGithubItems(projectId, 'issue'),
+    ];
+    void Promise.all(reads).then((results) => {
+      if (!current) return;
+      const [pr, assigned, issue] = results.map((result) => (result.ok ? result.value : []));
+      const failed = results.find((result) => !result.ok);
+      setRead({
+        for: projectId,
+        pr: pr!,
+        assigned: assigned!,
+        issue: issue!,
+        failure: failed && !failed.ok ? failureText(failed.error) : null,
+      });
+    });
     return () => {
       current = false;
     };
-  }, [projectId, connected]);
-  return read?.for === projectId ? read : null;
+  }, [projectId, connected, attempt]);
+  const retry = () => setAttempt((n) => n + 1);
+  return { read: read?.for === projectId ? read : null, retry };
 }
 
 function githubGlyph(kind: GithubKind, item: GithubItem) {
@@ -242,7 +255,10 @@ export function NewSession(props: {
   const githubRefs = useDrafts((s) => s.drafts[key]?.github) ?? NO_GITHUB;
   const connections = useConnectionsStatus().read;
   const githubState = connections.state === 'ready' ? connections.github.state : null;
-  const githubItems = useGithubItems(props.projectId, githubState === 'signed_in');
+  const { read: githubItems, retry: retryGithub } = useGithubItems(
+    props.projectId,
+    githubState === 'signed_in',
+  );
   const refer = (s: WorkbenchSession) => {
     const draft = useDrafts.getState().drafts[key] ?? EMPTY_DRAFT;
     const known = draft.refs.some((r) => r.id === s.id);
@@ -495,6 +511,7 @@ export function NewSession(props: {
     !!githubItems &&
     githubItems.pr.length + githubItems.assigned.length + githubItems.issue.length > 0;
   const githubOff = githubState === 'signed_out' || githubState === 'missing';
+  const githubFailure = githubItems?.failure ?? null;
   const assignedOffered = githubItems?.assigned.slice(0, GITHUB_SUGGESTED) ?? [];
   const githubGroup = (kind: GithubKind, assigned?: 'me') => {
     const items = assigned
@@ -1046,75 +1063,95 @@ export function NewSession(props: {
       )}
     </div>
   );
-  const sug = empty && (props.recent.length > 0 || githubOffered || githubOff) && (
-    <div className="cr-sug" onKeyDown={onComposerKey}>
-      {props.recent.length > 0 && (
-        <div className="cr-sgg" role="group" aria-label={inProgress}>
-          <span className="cr-gh" aria-hidden="true">
-            {inProgress}
-          </span>
-          {suggested.map((s, i) => (
-            <div key={s.id} className="cr-sg">
-              <button
-                type="button"
-                className="cr-sgm"
-                aria-keyshortcuts={
-                  i < SUGGESTED ? digitKeys(shortcutKeys('session-number'), i + 1) : undefined
-                }
-                onClick={() => props.onOpen(s.id)}
-              >
-                <span className="cr-gl" aria-hidden="true">
-                  <SessionStateIcon session={s} place="list" />
-                </span>
-                <span className="cr-sgt">{sessionRow(s).title}</span>
-                {s.conductor && (
-                  <Crown className="ic-sm cr-agent" role="img" aria-label={conductorLabel()} />
-                )}
-                <span className="cr-sgs">{why(s)}</span>
-                <span className="cr-meta">{ageText(Date.parse(s.last_activity_at), now)}</span>
-                {i < SUGGESTED && <KeyHint id="session-number" digit={i + 1} />}
-              </button>
-              <span className="cr-acts">
-                <button type="button" className="btn ghost sm" onClick={() => refer(s)}>
-                  {t({
-                    id: 'sessions.newWorkspace.referSession',
-                    defaultMessage: 'New with its history',
-                  })}
+  const sug = empty &&
+    (props.recent.length > 0 || githubOffered || githubOff || githubFailure !== null) && (
+      <div className="cr-sug" onKeyDown={onComposerKey}>
+        {props.recent.length > 0 && (
+          <div className="cr-sgg" role="group" aria-label={inProgress}>
+            <span className="cr-gh" aria-hidden="true">
+              {inProgress}
+            </span>
+            {suggested.map((s, i) => (
+              <div key={s.id} className="cr-sg">
+                <button
+                  type="button"
+                  className="cr-sgm"
+                  aria-keyshortcuts={
+                    i < SUGGESTED ? digitKeys(shortcutKeys('session-number'), i + 1) : undefined
+                  }
+                  onClick={() => props.onOpen(s.id)}
+                >
+                  <span className="cr-gl" aria-hidden="true">
+                    <SessionStateIcon session={s} place="list" />
+                  </span>
+                  <span className="cr-sgt">{sessionRow(s).title}</span>
+                  {s.conductor && (
+                    <Crown className="ic-sm cr-agent" role="img" aria-label={conductorLabel()} />
+                  )}
+                  <span className="cr-sgs">{why(s)}</span>
+                  <span className="cr-meta">{ageText(Date.parse(s.last_activity_at), now)}</span>
+                  {i < SUGGESTED && <KeyHint id="session-number" digit={i + 1} />}
                 </button>
-              </span>
-            </div>
-          ))}
-          {!allShown && props.recent.length > SUGGESTED && (
-            <button type="button" className="cr-more" onClick={() => setAllShown(true)}>
+                <span className="cr-acts">
+                  <button type="button" className="btn ghost sm" onClick={() => refer(s)}>
+                    {t({
+                      id: 'sessions.newWorkspace.referSession',
+                      defaultMessage: 'New with its history',
+                    })}
+                  </button>
+                </span>
+              </div>
+            ))}
+            {!allShown && props.recent.length > SUGGESTED && (
+              <button type="button" className="cr-more" onClick={() => setAllShown(true)}>
+                {t(
+                  { id: 'sessions.newWorkspace.more', defaultMessage: '{count} more' },
+                  { count: props.recent.length - SUGGESTED },
+                )}
+              </button>
+            )}
+          </div>
+        )}
+        {githubGroup('pr')}
+        {githubGroup('issue', 'me')}
+        {githubGroup('issue')}
+        {githubFailure !== null && (
+          <div className="cr-sgx">
+            <span className="cr-gl" aria-hidden="true">
+              <StateGlyph name="failed" />
+            </span>
+            <span className="cr-sgs" role="alert">
               {t(
-                { id: 'sessions.newWorkspace.more', defaultMessage: '{count} more' },
-                { count: props.recent.length - SUGGESTED },
+                {
+                  id: 'sessions.newWorkspace.githubFailed',
+                  defaultMessage: 'Could not read GitHub: {reason}',
+                },
+                { reason: githubFailure },
               )}
+            </span>
+            <button type="button" className="btn ghost sm" onClick={retryGithub}>
+              {t({ id: 'sessions.newWorkspace.githubRetry', defaultMessage: 'Retry' })}
             </button>
-          )}
-        </div>
-      )}
-      {githubGroup('pr')}
-      {githubGroup('issue', 'me')}
-      {githubGroup('issue')}
-      {githubOff && (
-        <div className="cr-sgx">
-          <span className="cr-gl" aria-hidden="true">
-            <StateGlyph name="idle" />
-          </span>
-          <span className="cr-sgs">
-            {t({
-              id: 'sessions.newWorkspace.githubOff',
-              defaultMessage: 'GitHub not connected',
-            })}
-          </span>
-          <button type="button" className="btn ghost sm" onClick={connectGithub}>
-            {t({ id: 'sessions.newWorkspace.connectGithub', defaultMessage: 'Connect' })}
-          </button>
-        </div>
-      )}
-    </div>
-  );
+          </div>
+        )}
+        {githubOff && (
+          <div className="cr-sgx">
+            <span className="cr-gl" aria-hidden="true">
+              <StateGlyph name="idle" />
+            </span>
+            <span className="cr-sgs">
+              {t({
+                id: 'sessions.newWorkspace.githubOff',
+                defaultMessage: 'GitHub not connected',
+              })}
+            </span>
+            <button type="button" className="btn ghost sm" onClick={connectGithub}>
+              {t({ id: 'sessions.newWorkspace.connectGithub', defaultMessage: 'Connect' })}
+            </button>
+          </div>
+        )}
+      </div>
+    );
   const scratch = (
     <button
       type="button"

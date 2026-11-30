@@ -140,7 +140,11 @@ describe('Claude session titles', () => {
       throw new Error('unsupported control request: generate_session_title');
     });
     const events = await run(f, spec({ auto_title: true }), ['Fix the importer', 'Again']);
-    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(
+        warn.mock.calls.filter(([message]) => message === 'Claude session title was not read:'),
+      ).toHaveLength(1),
+    );
     expect(f.titles).toHaveLength(1);
     expect(events.some((event) => event.kind === 'title.generated')).toBe(false);
   });

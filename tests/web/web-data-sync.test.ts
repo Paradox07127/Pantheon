@@ -10,6 +10,7 @@ import {
 } from '@/data/sync';
 import { shortId } from '@/data/format';
 import { useBoard } from '@/data/board';
+import { onStorageFailure } from '@/data/local-storage';
 
 const SNAPSHOT_KEY = 'pantheon.boardSnapshot.v1';
 let stored: Map<string, string>;
@@ -200,6 +201,25 @@ it('drops a stored board it cannot parse', () => {
   stored.set(SNAPSHOT_KEY, '{"broken');
   expect(setup().view()).toMatchObject({ board: null, stale: false });
   expect(stored.has(SNAPSHOT_KEY)).toBe(false);
+});
+
+it('shows the board and reports once when storage refuses the stored board', async () => {
+  vi.stubGlobal('localStorage', {
+    getItem: () => {
+      throw new Error('storage disabled');
+    },
+    setItem: () => {
+      throw new Error('quota exceeded');
+    },
+    removeItem: () => {},
+  });
+  const report = vi.fn();
+  onStorageFailure(report);
+  const t = setup();
+  await t.live(7);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(t.view().board?.cursor).toBe(7);
+  expect(report).toHaveBeenCalledTimes(1);
 });
 
 it('does not store a board larger than 2 MB', async () => {

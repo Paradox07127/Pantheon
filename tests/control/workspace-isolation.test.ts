@@ -368,6 +368,39 @@ it('removes a reserved worktree when the session start that made it rolls back',
   expect(readdirSync(path.join(f.workspaceRoot, folder!))).toEqual([]);
 });
 
+it('reports an undo that fails while a command rolls back and still throws the command error', async () => {
+  const f = await worktreeFixture();
+  const adapter = new FixtureAdapter(),
+    control = new Control(f.store, f.files, [adapter], undefined, {
+      workspaceRoot: f.workspaceRoot,
+    });
+  controls.push(control);
+  const undoFailure = new Error('undo refused');
+  vi.spyOn(control, 'failpoint').mockImplementation((name) => {
+    if (name !== 'before_transaction_commit') return;
+    control['ctx'].rollback!.push(() => {
+      throw undoFailure;
+    });
+    throw new Error('commit refused');
+  });
+  const diagnostics: unknown[] = [];
+  control.on('diagnostic', (error) => diagnostics.push(error));
+  const failure = await (async () =>
+    control.execute(
+      user,
+      command(user.id, 'session.create', {
+        project_id: f.project.id,
+        runtime: adapter.name,
+        input: 'Start the work',
+      }),
+    ))().catch((error: unknown) => error);
+  expect(failure).toMatchObject({ message: 'commit refused' });
+  expect((failure as Error).cause).toMatchObject({ errors: [undoFailure] });
+  expect(diagnostics).toEqual([undoFailure]);
+  const [folder] = readdirSync(f.workspaceRoot);
+  expect(readdirSync(path.join(f.workspaceRoot, folder!))).toEqual([]);
+});
+
 it('keeps the control loop available during provisioning and records owned process stop evidence', async () => {
   const f = await worktreeFixture();
   const worktree = f.register();

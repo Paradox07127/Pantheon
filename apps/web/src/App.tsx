@@ -202,7 +202,20 @@ export function App() {
   const display = useSessionDisplay();
   const accent = useAccent();
 
-  useEffect(() => onStorageFailure((title) => toast({ title, kind: 'failure' })), []);
+  useEffect(
+    () =>
+      onStorageFailure(() =>
+        toast({
+          title: t({
+            id: 'data.storage.unavailable',
+            defaultMessage:
+              "This window can't save to local storage. Changes here last until it closes.",
+          }),
+          kind: 'failure',
+        }),
+      ),
+    [],
+  );
 
   useEffect(() => {
     const bridge = window.pantheon;

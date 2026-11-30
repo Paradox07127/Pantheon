@@ -12,7 +12,8 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import * as gitModule from '../../packages/control/dist/git.js';
 import { runGit } from '../../packages/control/dist/git.js';
 import { inPlaceSandbox } from '../../packages/control/dist/protection.js';
 
@@ -180,6 +181,29 @@ it('refuses an in-place sandbox when git cannot read a configuration file that m
     '[include]\n\tpath = nested.gitconfig\n[unclosed\n',
   );
   await expect(sandbox()).rejects.toMatchObject({ code: 'git_config_unreadable' });
+});
+
+it("refuses an in-place sandbox when git cannot list the user's configuration files", async () => {
+  const { base, sandbox } = repository();
+  const broken = path.join(base, 'broken.gitconfig');
+  writeFileSync(broken, '[unclosed\n');
+  const listGit = gitModule.runGit;
+  const spy = vi
+    .spyOn(gitModule, 'runGit')
+    .mockImplementation((cwd, args, input, asynchronous, options) =>
+      listGit(
+        cwd,
+        args.includes('--show-origin') ? ['config', '--file', broken, ...args.slice(1)] : args,
+        input,
+        asynchronous,
+        options,
+      ),
+    );
+  try {
+    await expect(sandbox()).rejects.toMatchObject({ code: 'git_config_unreadable' });
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 it('keeps an in-place session in a linked worktree from writing its pointer and the git metadata it points to', async () => {

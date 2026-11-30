@@ -40,7 +40,13 @@ export function claudeSubscription(binary = 'claude'): Promise<boolean> {
       try {
         if (process.platform === 'win32') probe.kill('SIGKILL');
         else if (probe.pid !== undefined) process.kill(-probe.pid, 'SIGKILL');
-      } catch {}
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ESRCH')
+          console.error(
+            'Claude login probe was not stopped:',
+            error instanceof Error ? error.message : String(error),
+          );
+      }
       probe.stdout.destroy();
       resolve(false);
     }, 10000);

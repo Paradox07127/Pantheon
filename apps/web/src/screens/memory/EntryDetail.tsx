@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Check, File, Globe, User, X } from 'lucide-react';
 import type { MemoryItem, MemoryRecord, MemoryReference, MemorySummary } from '@pantheon/domain';
+import { NOTE_IDLE_DAYS } from '@pantheon/domain/memory';
 import { Markdown } from '../../components/Markdown';
 import { RuntimeGlyph } from '../../components/RuntimeGlyph';
 import { t } from '../../i18n';
@@ -53,7 +54,13 @@ const stateText = (r: Pick<MemoryRecord, 'state' | 'reason' | 'expires_at'>) =>
       : r.reason === 'superseded'
         ? t({ id: 'memory.detail.state.superseded', defaultMessage: 'Replaced' })
         : r.reason === 'expired' && r.expires_at === undefined
-          ? t({ id: 'memory.detail.state.unread', defaultMessage: 'Expired: not read in 90 days' })
+          ? t(
+              {
+                id: 'memory.detail.state.unread',
+                defaultMessage: 'Expired: not read in {days} days',
+              },
+              { days: NOTE_IDLE_DAYS },
+            )
           : t({ id: 'memory.detail.state.archived', defaultMessage: 'Archived' });
 
 const sourceStates: Record<string, { tone: Tone | 'bad'; text: () => string }> = {

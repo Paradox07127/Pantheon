@@ -208,6 +208,7 @@ export interface ExtensionInventory {
   }[];
   apps: boolean;
   connectors: { name: string; enabled: boolean; title?: string }[];
+  connectors_error?: boolean;
   hooks: { event: string; plugin?: string }[];
   hooks_enabled?: boolean;
 }
@@ -547,6 +548,7 @@ export interface Workspace extends Entity {
   owner: string;
   ownership_epoch: number;
   removed_at?: number;
+  remote_cleanup_pending?: true;
 }
 export interface ContextBreakdown {
   categories: { id: string; tokens: number; kind: 'used' | 'free' | 'buffer' | 'deferred' }[];

@@ -323,6 +323,8 @@ it('reports usage and completes the turn when the live context read fails withou
   const f = fakeClaude();
   const events: AgentEvent[] = [];
   f.getContextUsage.mockRejectedValue(new Error('private SDK failure'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  cleanup.push(async () => warn.mockRestore());
   const handle = await f.adapter.start(sessionSpec(), (event) => events.push(event));
   cleanup.push(() => f.adapter.close(handle, Date.now() + 1000));
   await f.adapter.send(handle, { turn_id: 'unavailable-context-turn', input: 'Work' });
@@ -337,4 +339,49 @@ it('reports usage and completes the turn when the live context read fails withou
   );
   expect(events.at(-1)).toMatchObject({ kind: 'turn.completed', status: 'completed' });
   expect(JSON.stringify(events)).not.toContain('private SDK failure');
+  expect(warn).toHaveBeenCalledWith(
+    'Claude context breakdown was not read:',
+    'private SDK failure',
+  );
+});
+
+it('reports the window without a breakdown when the answer lacks a list', async () => {
+  const f = fakeClaude();
+  const events: AgentEvent[] = [];
+  f.getContextUsage.mockResolvedValue({ ...contextUsage, agents: undefined });
+  const handle = await f.adapter.start(sessionSpec(), (event) => events.push(event));
+  cleanup.push(() => f.adapter.close(handle, Date.now() + 1000));
+  await f.adapter.send(handle, { turn_id: 'listless-context-turn', input: 'Work' });
+  await vi.waitFor(() => expect(f.inputs).toHaveLength(1));
+  f.push(result);
+  await vi.waitFor(() =>
+    expect(events.filter((event) => event.kind === 'turn.completed')).toHaveLength(1),
+  );
+  const usage = events.find((event) => event.kind === 'usage.updated');
+  expect(usage).toHaveProperty('context_window', 200000);
+  expect(usage).not.toHaveProperty('context_breakdown');
+  expect(events.at(-1)).toMatchObject({ kind: 'turn.completed', status: 'completed' });
+});
+
+it('reports the live context without a window and logs why when the window read fails', async () => {
+  const f = fakeClaude();
+  const events: AgentEvent[] = [];
+  f.getContextUsage.mockRejectedValue(new Error('window unavailable'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  cleanup.push(async () => warn.mockRestore());
+  const handle = await f.adapter.start(sessionSpec(), (event) => events.push(event));
+  cleanup.push(() => f.adapter.close(handle, Date.now() + 1000));
+  await f.adapter.send(handle, { turn_id: 'unread-limits-turn', input: 'Work' });
+  await vi.waitFor(() => expect(f.inputs).toHaveLength(1));
+  f.push(assistant('first-message', 10, 100, 5));
+  await vi.waitFor(() =>
+    expect(events.filter((event) => event.kind === 'usage.updated')).toHaveLength(1),
+  );
+  expect(events.find((event) => event.kind === 'usage.updated')).toMatchObject({
+    context_tokens: 115,
+  });
+  expect(events.find((event) => event.kind === 'usage.updated')).not.toHaveProperty(
+    'context_window',
+  );
+  expect(warn).toHaveBeenCalledWith('Claude context window was not read:', 'window unavailable');
 });

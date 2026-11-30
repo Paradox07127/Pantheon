@@ -589,6 +589,53 @@ it.skipIf(insideSandbox).each([
 );
 
 it.skipIf(insideSandbox)(
+  'lands when an earlier squashed landing names a commit git no longer has',
+  async () => {
+    const f = await landFixture();
+    branch(f, 'feature', [['stacked.txt', 'first\n']]);
+    branch(f, 'second', [['stacked.txt', 'second\n']], 'feature');
+    const first = await ended(f, (await land(f, { message: 'Land the feature' })).id);
+    const earlier = row(f, first.id);
+    f.store.update<Landing>(
+      'landings',
+      { ...earlier, to_sha: '0123456789012345678901234567890123456789' },
+      earlier.revision,
+    );
+    const done = await ended(f, (await land(f, { branch: 'second' })).id);
+    expect(done).toMatchObject({ state: 'landed' });
+  },
+);
+
+it.skipIf(insideSandbox)(
+  'blocks with the git error when git cannot tell whether the target holds an earlier squashed landing',
+  async () => {
+    const f = await landFixture();
+    branch(f, 'feature', [['stacked.txt', 'first\n']]);
+    branch(f, 'second', [['stacked.txt', 'second\n']], 'feature');
+    await ended(f, (await land(f, { message: 'Land the feature' })).id);
+    const squashed = git(f.source, 'rev-parse', 'main');
+    const runGit = gitModule.runGit;
+    const squashedCheck = (args: string[], options?: { env?: NodeJS.ProcessEnv }) =>
+      args[1] === '--is-ancestor' && args[3] === 'refs/heads/main' && options?.env === undefined;
+    vi.spyOn(gitModule, 'runGit').mockImplementation((cwd, args, input, asynchronous, options) =>
+      runGit(
+        cwd,
+        squashedCheck(args, options) ? [...args.slice(0, 2), 'missing-ref', args[3]!] : args,
+        input,
+        asynchronous,
+        options,
+      ),
+    );
+    const done = await ended(f, (await land(f, { branch: 'second' })).id);
+    expect(done).toMatchObject({
+      state: 'blocked',
+      reason: expect.stringMatching(/^landing_failed: .*missing-ref/),
+    });
+    expect(git(f.source, 'rev-parse', 'main')).toBe(squashed);
+  },
+);
+
+it.skipIf(insideSandbox)(
   'rebases only its own commit, for a branch cut from a branch that landed with its commits',
   async () => {
     const f = await landFixture();

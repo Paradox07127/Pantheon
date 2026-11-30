@@ -1,5 +1,6 @@
 import { createIntl, createIntlCache, IntlErrorCode, type IntlShape } from '@formatjs/intl';
 import type { UiLocale, UiLocaleChoice } from '@pantheon/protocol';
+import { readStorage, writeStorage } from '../data/local-storage';
 
 export type Locale = UiLocale;
 export type LocaleChoice = UiLocaleChoice;
@@ -80,13 +81,13 @@ export async function startLocale(): Promise<void> {
     choice = bridge.locale.choice;
     return loadLocale(bridge.locale.resolved);
   }
-  const stored = localStorage.getItem(LOCALE_KEY);
+  const stored = readStorage(LOCALE_KEY);
   choice = stored === 'en' || stored === 'zh-CN' ? stored : 'system';
   return loadLocale(resolveLocale(choice, navigator.languages));
 }
 
 export function chooseLocale(choice: LocaleChoice): Promise<unknown> | undefined {
   if (window.pantheon) return window.pantheon.setLocale(choice);
-  localStorage.setItem(LOCALE_KEY, choice);
+  writeStorage(LOCALE_KEY, choice);
   location.reload();
 }

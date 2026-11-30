@@ -15,7 +15,7 @@ import {
 import type { DeviceStatus } from '@pantheon/protocol';
 import type { ControlContext } from './context.js';
 import { checkpointRef, globalExcludes, globalExcludesFile } from './checkpoint.js';
-import { sshDeviceLink } from './devices.js';
+import { sshDeviceLink } from './device-link.js';
 import { runGit } from './git.js';
 import { sourceCommitter } from './landing.js';
 import { readUserConfig } from './user-config.js';
@@ -585,10 +585,30 @@ export function removeRemoteWorkspace(ctx: ControlContext, workspace: Workspace)
   if (!session) return;
   ctx.toolRelays.get(session.id)?.();
   ctx.toolRelays.delete(session.id);
+  const current = ctx.store.must<Workspace>('workspaces', workspace.id);
+  ctx.store.update<Workspace>(
+    'workspaces',
+    { ...current, remote_cleanup_pending: true },
+    current.revision,
+  );
+  cleanDevice(ctx, workspace, session);
+}
+
+export function retryRemoteCleanups(ctx: ControlContext, deviceId: string): void {
+  for (const workspace of ctx.store.list<Workspace>('workspaces')) {
+    const session = workspace.remote_cleanup_pending ? deviceOwner(ctx, workspace) : undefined;
+    if (session?.device_id === deviceId) cleanDevice(ctx, workspace, session);
+  }
+}
+
+const cleaning = new Set<string>();
+
+function cleanDevice(ctx: ControlContext, workspace: Workspace, session: Session): void {
   const device = ctx.devices?.get(session.device_id!);
-  if (!device?.online) return;
+  if (!device?.online || cleaning.has(workspace.id)) return;
   const remote = deviceWorkspace(ctx, device, device.ssh!, session);
   const { repo, work, tmp, socket } = remote.paths;
+  cleaning.add(workspace.id);
   const cleanup: Promise<void> = deviceRun(
     remote,
     [
@@ -599,9 +619,18 @@ export function removeRemoteWorkspace(ctx: ControlContext, workspace: Workspace)
     ].join('\n'),
   )
     .then(
-      () => undefined,
+      () => {
+        const { remote_cleanup_pending: _, ...cleaned } = ctx.store.must<Workspace>(
+          'workspaces',
+          workspace.id,
+        );
+        ctx.store.update<Workspace>('workspaces', cleaned, cleaned.revision);
+      },
       () => undefined,
     )
-    .finally(() => ctx.completions.delete(cleanup));
+    .finally(() => {
+      cleaning.delete(workspace.id);
+      ctx.completions.delete(cleanup);
+    });
   ctx.completions.add(cleanup);
 }

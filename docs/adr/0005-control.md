@@ -56,9 +56,11 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `confirm`: Pantheon treats non-Git folders as read-only: baseline confirm writes .pantheon/config.json only into Git roots.
 - `baselineChecked`: baselineChecked records an ended environment check of a baseline's proposed commands; when the newest check of every folder has ended and one failed, the submitted baseline goes back to its session to fix the commands only once (attempt 1). The caller owns the store transaction.
 - `baselineChecked`: If the baseline session no longer accepts input, baselineChecked does not send the fix request; the failed commands stay on the baseline card for the user.
+- `submit`: When the second check of a resubmitted baseline cannot make a worktree of a folder because its .git is not a directory (source_metadata_unsupported), the submission stands and that folder's commands are recorded as not_run; any other error refuses the submission.
 
 ## `src/branch-landing.ts`
 
+- `squashedAncestor`: An earlier landing whose to_sha git no longer has (the branch was reset and the commit pruned) is skipped; any other git failure blocks the landing with the git error.
 - `landTarget`: A branch lands only through the gate of its root; when the root has no gate commands, project.land fails with no_gate_commands carrying project_id, so the client can run project.baseline.start for that project to find gate commands to confirm.
 - `prepareBranchLanding`: project.land reads the checked-out target branch, the branch's commit and their merge base with git before the store transaction; the transaction only re-checks access and inserts the landing.
 - `prepareBranchLanding`: The landing worktree's base_sha is set to the merge base right after registration; provisioning keeps a base_sha already set, and landWorkspace rebases from it and locks the target branch named in source_branch.
@@ -237,10 +239,13 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `copyDependencyFolders`: Copy-on-write cloning (cp -c on macOS APFS, --reflink=auto on Linux) needs a volume that supports it; when it fails, a partial target this copy created is removed and a plain cp -RP copy is tried.
 - `copyDependencyFolders`: On a failed copy only a folder this copy created is removed; a folder the clone already had is left in place.
 
+## `src/device-link.ts`
+
+- `deviceTransport`: The device SSH transport uses ServerAliveInterval=15 and ServerAliveCountMax=4 so a device that stops answering ends the connection after about a minute instead of holding it open; BatchMode avoids interactive prompts and ConnectTimeout is 8 s.
+
 ## `src/devices.ts`
 
 - `latestProbes`: latestProbes holds only the newest running probe per device id; an older probe that finishes later does not overwrite ctx.devices.
-- `deviceTransport`: The device SSH transport uses ServerAliveInterval=15 and ServerAliveCountMax=4 so a device that stops answering ends the connection after about a minute instead of holding it open; BatchMode avoids interactive prompts and ConnectTimeout is 8 s.
 - `DEVICE_PROBE_SCRIPT`: The device probe script prints one key=value per line; because non-interactive SSH leaves the user's tool directories off PATH, it takes the login shell's PATH and adds the usual install directories before looking for runtimes and tools.
 - `probeAndKeep`: A device.probed event is written only when a probe changes the device's facts (ignoring checked_at and last_online_at): the event makes readers that listed devices during the probe read again, and the 5-minute refresh of an unchanged device writes nothing.
 - `probeAndKeep`: A device.probed event is written only when a probe changes the device's facts (ignoring checked_at and last_online_at), so the periodic 5-minute refresh of an unchanged device writes no event (continuation of the comment on the previous line).
@@ -363,6 +368,7 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `ControlOptions.deviceLink.withSocket`: deviceLink.withSocket returns a transport that forwards the device-side socket to the local daemon socket, plus the socket path the device should use.
 - `Control.browser`: Sessions' browser tools are answered by the desktop app's windows through the BrowserRelay, not by a browser the daemon runs.
 - `Control constructor`: The managed workspace roots must not lie inside the data directory, but the rule against temporary directories is checked per workspace in registerWorkspace rather than at construction, so a daemon whose data directory is temporary (tests, development) still starts.
+- `Control.execute`: When a command fails, every rollback step still runs; a step that throws is sent to diagnostic, and the command's own error is rethrown, carrying the step failures as an AggregateError in its cause when it has no cause yet.
 - `execute personalCommand`: A personal-key principal may send only the commands listed for it; personalCommand is checked first, before any other command handling runs.
 - `execute origin`: The from_session_id origin session is looked up when the command arrives, before it applies, because the command itself may delete that session.
 - `execute browser commands`: browser.open, browser.read, browser.screenshot and browser.result keep no idempotency receipt, because a browser page is live state and a screenshot is large.
@@ -779,6 +785,7 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `deviceOwner`: A deleted session's row may be gone before its worktree is removed, so deviceOwner falls back to the project's session.opened events to find the device session that owned a worktree.
 - `deleteSyncRefs`: deleteSyncRefs runs git asynchronously and must be called outside a store transaction.
 - `removeRemoteWorkspace`: Only this machine (device 'local') has no ssh target, and it never runs a device session, so a device found as a worktree's owner always has device.ssh set.
+- `removeRemoteWorkspace`: The workspace keeps remote_cleanup_pending until the device cleanup succeeds, and every probe that finds the device online runs the cleanup again, so a device that was offline or dropped the connection still loses the worktree, temporary files and sync refs.
 
 ## `src/repo-history.ts`
 

@@ -8,7 +8,7 @@
   "memory.detail.state.draft": "待确认",
   "memory.detail.state.superseded": "被替代",
   "memory.detail.state.archived": "已归档",
-  "memory.detail.state.unread": "已过期：90 天没被读过",
+  "memory.detail.state.unread": "已过期：{days} 天没被读过",
   "memory.detail.source.unchanged": "未变",
   "memory.detail.source.changed": "已变",
   "memory.detail.source.unversioned": "未跟踪",

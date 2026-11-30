@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MemoryContext, MemoryDirectory, MemoryRecord } from '@pantheon/domain';
+import type { MemoryContext, MemoryDirectory, MemoryRecord, MemorySummary } from '@pantheon/domain';
 import type { BridgeResult } from '@pantheon/protocol';
 import { useBoard } from './board';
 import { runCommand } from './commands';
 import { useMemoryQuery } from './memory';
+import { failureText } from './needs-you';
 import { sendProjectCommand, type MutationResult } from './project-read';
 import { STREAM_KINDS } from './sync';
-import { useFocusTick, useRefetchTick } from './workbench-sessions';
+import { readQuery, useFocusTick, useRefetchTick } from './workbench-sessions';
 
 export type { MemoryContext, MemoryDirectory };
 
@@ -95,8 +96,54 @@ export function useMemoryContext(projectId: string) {
 export const useMemoryRecent = (projectId: string, limit = 5) =>
   useMemoryQuery<{ items: MemoryRecentItem[] }>('memory.recent', projectId, { limit });
 
-export const useMemoryDrafts = (projectId: string) =>
-  useMemoryQuery<MemoryDirectory>('memory.read', projectId, { state: 'draft', limit: 50 });
+export function useMemoryDrafts(projectId: string) {
+  const first = useMemoryQuery<MemoryDirectory>('memory.read', projectId, {
+    state: 'draft',
+    limit: 50,
+  });
+  const head = first.data;
+  const [rest, setRest] = useState<{
+    head: MemoryDirectory;
+    records: MemorySummary[];
+    error: string | null;
+  } | null>(null);
+  useEffect(() => {
+    let cursor = head?.next_cursor;
+    if (!head || !cursor) return;
+    let live = true;
+    void (async () => {
+      const records: MemorySummary[] = [];
+      while (cursor) {
+        const result = await readQuery('memory.read', {
+          project_id: projectId,
+          state: 'draft',
+          limit: '50',
+          cursor,
+        });
+        if (!live) return;
+        if (!result.ok) {
+          setRest({ head, records: [], error: failureText(result.error) });
+          return;
+        }
+        const page = result.value as MemoryDirectory;
+        records.push(...page.records);
+        cursor = page.next_cursor;
+      }
+      setRest({ head, records, error: null });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [projectId, head]);
+  if (!head?.next_cursor) return first;
+  const more = rest?.head === head ? rest : null;
+  if (more?.error) return { ...first, data: null, error: more.error };
+  return {
+    ...first,
+    data: more ? { ...head, records: [...head.records, ...more.records] } : head,
+    loading: first.loading || !more,
+  };
+}
 
 export function contextCounts(context: MemoryContext) {
   const of = (kind: string) => context.items.filter((i) => i.kind === kind).length;

@@ -1604,6 +1604,7 @@ export class CodexAdapter implements HarnessAdapter {
         data: { hooks: { eventName: string; pluginId?: string | null }[] }[];
       }>('hooks/list', { cwds: [cwd] });
       const connectors: ExtensionInventory['connectors'] = [];
+      let connectorsError = false;
       try {
         let cursor: string | null | undefined;
         do {
@@ -1620,8 +1621,13 @@ export class CodexAdapter implements HarnessAdapter {
               });
           cursor = page.nextCursor;
         } while (cursor);
-      } catch {
+      } catch (error) {
         connectors.length = 0;
+        connectorsError = true;
+        console.warn(
+          'Codex account apps were not listed:',
+          error instanceof Error ? error.message : String(error),
+        );
       }
       return {
         runtime: this.name,
@@ -1634,6 +1640,7 @@ export class CodexAdapter implements HarnessAdapter {
         skills: extensions.skills,
         apps: extensions.apps,
         connectors,
+        ...(connectorsError ? { connectors_error: true } : {}),
         ...(extensions.hooks_enabled === undefined
           ? {}
           : { hooks_enabled: extensions.hooks_enabled }),

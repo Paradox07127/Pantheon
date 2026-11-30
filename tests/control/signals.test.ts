@@ -289,6 +289,25 @@ it('delivers the original diagnostic once when its issue cannot be stored', asyn
   ]);
 });
 
+it('writes the storage failure and the original error to stderr when a daemon error cannot be stored', async () => {
+  const f = await signalsFixture();
+  const emitted = vi.fn();
+  f.control.on('diagnostic', emitted);
+  const written: string[] = [];
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+    written.push(String(chunk));
+    return true;
+  });
+  f.store.db.exec(
+    "CREATE TEMP TRIGGER reject_signal BEFORE INSERT ON signal_issues BEGIN SELECT RAISE(ABORT, 'write failed'); END",
+  );
+  f.control['ctx'].diagnostic(new Error('unavailable'));
+  f.store.db.exec('DROP TRIGGER reject_signal');
+  stderr.mockRestore();
+  expect(emitted).toHaveBeenCalledTimes(1);
+  expect(written.join('')).toMatch(/write failed[\s\S]*unavailable/);
+});
+
 it('retries a refused batch and delivers all capped changes together after reopening the store', async () => {
   const f = await signalsFixture();
   f.resident();

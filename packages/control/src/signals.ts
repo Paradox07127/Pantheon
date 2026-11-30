@@ -236,7 +236,11 @@ export function recordDaemonError(ctx: ControlContext, error: unknown) {
   try {
     if (ctx.store.db.isTransaction) record();
     else ctx.store.transaction(record);
-  } catch {}
+  } catch (failure) {
+    process.stderr.write(
+      `Could not store a daemon error: ${failure instanceof Error ? failure.message : String(failure)}\nThe daemon error: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+    );
+  }
 }
 
 export function tickSignals(ctx: ControlContext) {

@@ -2,6 +2,7 @@ import { readFileSync, statSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import {
+  DomainError,
   hash,
   requireThat,
   type MemoryDirectory,
@@ -111,11 +112,16 @@ export function backfillMemoryIndex(ctx: ControlContext, limit = 16): number {
   let count = 0;
   for (const row of missing) {
     const record = JSON.parse(String(row.data)) as MemoryRecord;
+    let text: string;
     try {
-      indexMemory(ctx, record, body(ctx, record).text);
-      count++;
-      projects.add(record.project_id);
-    } catch {}
+      text = body(ctx, record).text;
+    } catch (error) {
+      if (!(error instanceof DomainError && error.code === 'invalid_state')) throw error;
+      continue;
+    }
+    indexMemory(ctx, record, text);
+    count++;
+    projects.add(record.project_id);
   }
   for (const project of projects)
     ctx.store.event('memory.indexed', ctx.store.must<Project>('projects', project), project, {});

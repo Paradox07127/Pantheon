@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const NOTICE = '本窗口无法写入本机存储，这里的改动只保留到窗口关闭。';
-
 let storage: typeof import('@/data/local-storage');
 beforeEach(async () => {
   vi.stubGlobal('localStorage', {
@@ -24,14 +22,14 @@ describe('local storage that fails', () => {
     storage.onStorageFailure(report);
     expect(storage.writeStorage('pantheon.test.v1', 'on')).toBe(false);
     expect(storage.writeStorage('pantheon.test.v1', 'off')).toBe(false);
-    expect(report.mock.calls).toEqual([[NOTICE]]);
+    expect(report.mock.calls).toEqual([[]]);
   });
 
   it('reports a failure that came before anyone listened', () => {
     expect(storage.readStorage('pantheon.test.v1')).toBeNull();
     const report = vi.fn();
     storage.onStorageFailure(report);
-    expect(report.mock.calls).toEqual([[NOTICE]]);
+    expect(report.mock.calls).toEqual([[]]);
   });
 
   it('reports nothing while storage works', () => {
@@ -41,5 +39,20 @@ describe('local storage that fails', () => {
     expect(storage.writeStorage('pantheon.test.v1', 'on')).toBe(true);
     expect(storage.writeStorage('pantheon.test.v1', null)).toBe(true);
     expect(report).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['restoring the query cache', async () => void (await import('@/data/query-cache'))],
+    ['starting the language', async () => (await import('@/i18n')).startLocale()],
+    ['choosing the language', async () => void (await import('@/i18n')).chooseLocale('zh-CN')],
+  ])('reports a failure in %s instead of throwing', async (_name, run) => {
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('navigator', { languages: ['zh-CN'] });
+    vi.stubGlobal('document', { documentElement: {} });
+    vi.stubGlobal('location', { reload: () => {} });
+    const report = vi.fn();
+    storage.onStorageFailure(report);
+    await run();
+    expect(report).toHaveBeenCalledTimes(1);
   });
 });

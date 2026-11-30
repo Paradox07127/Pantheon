@@ -273,6 +273,7 @@ describe('project extension overrides', () => {
       skills: [{ id: '/skills/other/SKILL.md', name: 'other', enabled: true }],
       apps: false,
       connectors: [],
+      connectors_error: true,
       hooks: [{ event: 'SessionStart', plugin: 'tracing@observability' }, { event: 'Stop' }],
     };
     const adapter = Object.assign(new FixtureAdapter(), {
@@ -304,6 +305,7 @@ describe('project extension overrides', () => {
         skills: [...inventory.skills, ...second.skills],
         apps: true,
         connectors: [],
+        connectors_error: true,
         hooks: [{ event: 'SessionStart', plugin: 'tracing@observability' }, { event: 'Stop' }],
       });
       expect(adapter.inventory.mock.calls.map(([cwd]) => cwd)).toEqual([
@@ -936,6 +938,7 @@ describe('Codex extension configuration', () => {
       ],
       apps: true,
       connectors: [],
+      connectors_error: true,
       hooks: [{ event: 'SessionStart', plugin: 'tracing@observability' }, { event: 'Stop' }],
     });
     expect(spawn).toHaveBeenCalledTimes(1);

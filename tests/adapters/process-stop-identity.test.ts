@@ -116,3 +116,24 @@ it('confirms a stop once a descendant that left the group has exited unreaped', 
     vi.mocked(execFileSync).mockImplementation(actual.execFileSync);
   }
 });
+
+it('does not confirm a stop whose descendants it could not list', async () => {
+  const actual = await vi.importActual<typeof import('node:child_process')>('node:child_process');
+  const leader = start("console.log('ready'); setInterval(() => {}, 1000)");
+  await leader.ready;
+  // Stands in for a sandbox that refuses to run ps.
+  vi.mocked(execFileSync).mockImplementation(((file: string, args: string[], options: object) => {
+    if (args[1] === 'pid=,ppid=,command=') throw new Error('ps refused');
+    return actual.execFileSync(file, args, options);
+  }) as typeof execFileSync);
+  try {
+    expect(await terminate(leader.child, leader.done, Date.now() + 2000)).toMatchObject({
+      stopped: false,
+      leftovers: [],
+      reason: 'Descendants that left the process group were not listed',
+    });
+  } finally {
+    vi.mocked(execFileSync).mockImplementation(actual.execFileSync);
+  }
+  expect((await terminate(leader.child, leader.done, Date.now() + 1000)).stopped).toBe(false);
+});

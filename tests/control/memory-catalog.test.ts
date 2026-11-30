@@ -187,6 +187,16 @@ it('backfills legacy archived text in bounded batches even behind corrupt bodies
   expect(f.call<any>('memory.search', { project_id: f.project.id, q: '数据库' }).items).toEqual([]);
 });
 
+it('stops the backfill on a failure other than a missing or corrupt body', async () => {
+  const f = await catalogFixture();
+  f.save('legacy', 'Legacy body');
+  f.store.db.prepare('DELETE FROM memory_search').run();
+  vi.spyOn(f.control.files, 'valid').mockImplementation(() => {
+    throw new Error('artifact folder unreadable');
+  });
+  expect(() => backfillMemoryIndex((f.control as any).ctx)).toThrow('artifact folder unreadable');
+});
+
 it('skips idle index passes and finds missing rows by lookup however many versions exist', async () => {
   const f = await catalogFixture();
   const seed = f.store.must<any>('memory_records', f.save('seed', 'Seed body').id);

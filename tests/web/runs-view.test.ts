@@ -822,6 +822,18 @@ describe('runs history', () => {
     ]);
   });
 
+  it('reads the calls of a session once its row is unfolded, and not when it is folded', () => {
+    const h = history();
+    const session = rowsOf(h.value).find((r) => r.type === 'session' && r.session === 'worker-1')!;
+    table(h.value).props.onToggle(session, false);
+    h.render();
+    expect(mock.spanReads.at(-1)).toEqual([]);
+    table(h.value).props.onToggle(session, true);
+    h.render();
+    expect(mock.spanReads.at(-1)).toEqual(['worker-1']);
+    expect(table(h.value).props.selected).toBeNull();
+  });
+
   it('picks the session a just ended row opened', () => {
     let view: 'now' | 'history' = 'now';
     const h = mount(() =>

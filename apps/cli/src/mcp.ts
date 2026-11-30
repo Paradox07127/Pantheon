@@ -128,11 +128,6 @@ function browserContent(type: CommandType, answer: unknown) {
 
 const boundFields = ['project_id'] as const;
 
-function hideRetired({ jsonSchema }: { jsonSchema: { properties?: Record<string, unknown> } }) {
-  for (const [key, field] of Object.entries(jsonSchema.properties ?? {}))
-    if ((field as { retired?: boolean }).retired) delete jsonSchema.properties![key];
-}
-
 const boundRevision = (type: CommandType) =>
   type.startsWith('memory.') ||
   baselineBound(type) ||
@@ -317,9 +312,7 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
         tools: Object.entries(tools).map(([name, type]) => ({
           name,
           description: descriptions[type as ToolCommand],
-          inputSchema: schemas[name]!.toJSONSchema({
-            override: hideRetired,
-          }) as Tool['inputSchema'],
+          inputSchema: schemas[name]!.toJSONSchema() as Tool['inputSchema'],
         })),
       };
     } catch (error) {

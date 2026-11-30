@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { Hourglass, X } from 'lucide-react';
-import type { LandingRecord, RoleUsage, SettingProposal } from '@pantheon/domain';
+import type { LandingRecord, SettingProposal } from '@pantheon/domain';
 import type {
   LandingStatistics,
   ProjectLandingsCompare,
@@ -278,9 +278,7 @@ export function StatusReview({
       ].sort((a, b) => b.ms - a.ms)
     : [];
   const longestMs = Math.max(0, ...timeRows.map((row) => row.ms));
-  const bars = read
-    ? roleBars(read.usage as RoleUsage[]).filter((bar) => bar.input + bar.output > 0)
-    : [];
+  const bars = read ? roleBars(read.usage).filter((bar) => bar.input + bar.output > 0) : [];
 
   return (
     <aside className="rcp" aria-label={name} aria-busy={status.loading || undefined}>

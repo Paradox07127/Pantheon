@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -1461,6 +1462,49 @@ it.skipIf(insideSandbox).each<[string, string[], 'passed' | 'failed']>([
         },
       });
       expect(turns()).toHaveLength(fixed);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+it.skipIf(insideSandbox)(
+  'records the commands of a resubmitted folder it cannot make a worktree of as not run',
+  async () => {
+    const { f, submitted, checks, check, ended, resubmit } = await checkedBaseline(failing);
+    try {
+      const first = check();
+      await ended();
+      const root = f.project.roots[0]!;
+      const metadata = path.join(f.root, 'moved-git-metadata');
+      renameSync(path.join(root, '.git'), metadata);
+      writeFileSync(path.join(root, '.git'), `gitdir: ${metadata}\n`);
+      const resubmitted = await resubmit(passing);
+      expect(resubmitted.state).toBe('submitted');
+      expect(checks()).toEqual([expect.objectContaining({ id: first.id })]);
+      expect(f.current(submitted).environment).toMatchObject({
+        check_ids: [first.id],
+        commands: [{ root, name: 'test', state: 'not_run' }],
+      });
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+it.skipIf(insideSandbox)(
+  'refuses a resubmission whose second check fails for another reason than the folder',
+  async () => {
+    const { f, submitted, checks, check, ended, resubmit } = await checkedBaseline(failing);
+    try {
+      const first = check();
+      await ended();
+      (f.ctx as { workspaceRoot?: string }).workspaceRoot = undefined;
+      await expect(async () => resubmit(passing)).rejects.toThrow(
+        expect.objectContaining({ code: 'invalid_workspace' }),
+      );
+      expect(f.current(submitted).state).toBe('running');
+      expect(checks()).toEqual([expect.objectContaining({ id: first.id })]);
     } finally {
       await f.close();
     }

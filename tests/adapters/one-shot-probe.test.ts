@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { claudeOneShot, claudeSubscription } from '../../packages/adapters/src/one-shot.js';
 import { psUsable } from '../helpers.js';
 
@@ -36,6 +36,37 @@ it('answers no once the login probe passes its deadline while ignoring SIGTERM',
 
   expect(await settled(claudeSubscription(binary), 12000)).toEqual({ resolved: false });
 }, 20000);
+
+it.each([
+  { code: 'EPERM', logged: 1 },
+  { code: 'ESRCH', logged: 0 },
+])(
+  'logs a failed stop of the login probe at its deadline unless the group is gone ($code)',
+  async ({ code, logged }) => {
+    const binary = hungClaude('sleep 1');
+    const kill = process.kill.bind(process);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid < 0) throw Object.assign(new Error(`kill failed with ${code}`), { code });
+      return kill(pid, signal);
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const answer = claudeSubscription(binary);
+      vi.advanceTimersByTime(10000);
+      expect(await answer).toBe(false);
+      expect(error).toHaveBeenCalledTimes(logged);
+      if (logged)
+        expect(error).toHaveBeenCalledWith(
+          'Claude login probe was not stopped:',
+          `kill failed with ${code}`,
+        );
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  },
+);
 
 it.skipIf(!psUsable)(
   'stops what the login probe started once it passes its deadline',

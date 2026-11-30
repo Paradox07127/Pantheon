@@ -174,17 +174,18 @@ async function listUserConfigFiles(home: string, key: string): Promise<string[]>
       },
     },
   );
-  const origins =
-    listed.exit_code === 0
-      ? listed.stdout
-          .toString()
-          .split('\0')
-          .filter((field, index) => index % 2 === 0 && field.startsWith('file:'))
-          .map((field) => field.slice('file:'.length))
-      : [];
+  requireThat(
+    listed.exit_code === 0,
+    'git_config_unreadable',
+    `Git cannot list the user's configuration files, so the files they include cannot be protected: ${listed.error ?? listed.stderr.toString().trim()}`,
+  );
+  const origins = listed.stdout
+    .toString()
+    .split('\0')
+    .filter((field, index) => index % 2 === 0 && field.startsWith('file:'))
+    .map((field) => field.slice('file:'.length));
   const files = [...new Set([`${home}/.gitconfig`, `${home}/.config/git/config`, ...origins])];
-  if (listed.exit_code === 0)
-    userConfigs.set(key, { stamps: new Map(files.map((file) => [file, stamp(file)])), files });
+  userConfigs.set(key, { stamps: new Map(files.map((file) => [file, stamp(file)])), files });
   return files;
 }
 

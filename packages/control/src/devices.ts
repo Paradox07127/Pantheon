@@ -11,6 +11,8 @@ import {
 } from '@pantheon/domain';
 import { inputSchemas, type DeviceStatus, type SshHost, type UserConfig } from '@pantheon/protocol';
 import { userOnly, type ControlContext, type Handlers } from './context.js';
+import { deviceTransport } from './device-link.js';
+import { retryRemoteCleanups } from './remote-workspace.js';
 import { readUserConfig, writeUserConfig } from './user-config.js';
 
 type DeviceConfig = NonNullable<UserConfig['devices']>[string];
@@ -36,39 +38,6 @@ type DeviceObservation = Entity & { last_online_at: string };
 const PROBE_TIMEOUT_MS = 20_000;
 const refreshing = new WeakMap<ControlContext, Promise<void>>();
 const latestProbes = new WeakMap<ControlContext, Map<string, Promise<DeviceStatus>>>();
-
-export function deviceTransport(ssh: string): string[] {
-  return [
-    'ssh',
-    '-o',
-    'BatchMode=yes',
-    '-o',
-    'ConnectTimeout=8',
-    '-o',
-    'ServerAliveInterval=15',
-    '-o',
-    'ServerAliveCountMax=4',
-    ssh,
-  ];
-}
-
-export function sshDeviceLink(ssh: string) {
-  return {
-    transport: deviceTransport(ssh),
-    gitUrl: (path: string) => `${ssh}:${path}`,
-    withSocket: (localSocket: string, deviceSocket: string) => ({
-      transport: [
-        ...deviceTransport(ssh).slice(0, -1),
-        '-o',
-        'ExitOnForwardFailure=yes',
-        '-R',
-        `${deviceSocket}:${localSocket}`,
-        ssh,
-      ],
-      socket: deviceSocket,
-    }),
-  };
-}
 
 const DEVICE_PROBE_SCRIPT = String.raw`login_path=$("${'$'}{SHELL:-/bin/sh}" -lc 'printf "\n%s" "$PATH"' 2>/dev/null | tail -n 1)
 export PATH="${'$'}{login_path:+$login_path:}$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -217,6 +186,7 @@ function probeAndKeep(
     if (latest.get(id) === probe) {
       const before = ctx.devices?.get(id);
       ctx.devices?.set(id, status);
+      if (status.online) retryRemoteCleanups(ctx, id);
       if (!before || probeFacts(before) !== probeFacts(status))
         ctx.store.event('device.probed', { id, revision: 1 }, '', { online: status.online });
     }

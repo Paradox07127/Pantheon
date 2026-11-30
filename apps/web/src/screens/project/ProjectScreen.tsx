@@ -6,6 +6,7 @@ import { Failure } from '../../components/PanelBoundary';
 import { TopBar } from '../../components/TopBar';
 import { draftKey, useDrafts } from '../../data/drafts';
 import { useIntroRead } from '../../data/intro-read';
+import { readStorage, writeStorage } from '../../data/local-storage';
 import { useProjectOverlap } from '../../data/project-overlap';
 import { useProjectPlan } from '../../data/project-plan';
 import { useProjectResident } from '../../data/project-resident';
@@ -64,12 +65,8 @@ type PlanView = 'list' | 'flow' | 'history';
 const VIEW_KEY = 'pantheon.planView.';
 
 function loadPlanView(projectId: string | null): PlanView {
-  try {
-    const stored = projectId ? localStorage.getItem(VIEW_KEY + projectId) : null;
-    return stored === 'flow' || stored === 'history' ? stored : 'list';
-  } catch {
-    return 'list';
-  }
+  const stored = projectId ? readStorage(VIEW_KEY + projectId) : null;
+  return stored === 'flow' || stored === 'history' ? stored : 'list';
 }
 
 function usePlanView(projectId: string | null) {
@@ -77,9 +74,7 @@ function usePlanView(projectId: string | null) {
   if (stored.projectId !== projectId) setStored({ projectId, view: loadPlanView(projectId) });
   const choose = (view: PlanView) => {
     setStored({ projectId, view });
-    try {
-      if (projectId) localStorage.setItem(VIEW_KEY + projectId, view);
-    } catch {}
+    if (projectId) writeStorage(VIEW_KEY + projectId, view);
   };
   return [stored.view, choose] as const;
 }

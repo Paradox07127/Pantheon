@@ -209,6 +209,28 @@ it('keeps a stored whole queue whose messages could not all be stored one by one
   }
 });
 
+it('shows each message of a whole queue once in the window after its storing one by one failed', async () => {
+  mock.items.set('pantheon.queued.session-a', JSON.stringify([message('one'), message('two')]));
+  const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key === 'pantheon.queued.session-a.1') throw new Error('quota exceeded');
+    mock.items.set(key, value);
+  });
+  try {
+    await openWindow();
+  } finally {
+    setItem.mockRestore();
+  }
+  const { compose } = await openWindow();
+  expect(compose.useQueued.getState().queued['session-a']).toEqual([
+    message('one'),
+    message('two'),
+  ]);
+  expect(queuedKeys().sort()).toEqual([
+    'pantheon.queued.session-a.0',
+    'pantheon.queued.session-a.1',
+  ]);
+});
+
 it('forgets the stored draft once its message is sent', async () => {
   useDrafts.getState().update(KEY, () => ({ text: 'send me' }));
   useDrafts.getState().sent(KEY, { text: 'send me', attachments: [], skills: [] });
