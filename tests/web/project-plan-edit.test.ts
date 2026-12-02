@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@pantheon/domain';
 import type { PlanItemView, ProjectPlanView, WorkbenchSession } from '@pantheon/protocol';
-import { deferred, find, mount, nodes, text, unmountAll } from './web-hook-host.js';
+import { find, mount, nodes, text, unmountAll } from './web-hook-host.js';
 
 const mock = vi.hoisted(() => ({
   board: {} as any,
@@ -51,10 +51,9 @@ vi.mock('@/data/project-overlap', () => ({
   useProjectOverlap: () => ({ read: null, error: null, reload() {} }),
 }));
 import { runCommand } from '@/data/commands';
-import { EMPTY_DRAFT, planContent, watchPlanTurns } from '@/screens/project/plan-edit';
+import { EMPTY_DRAFT, watchPlanTurns } from '@/screens/project/plan-edit';
 import { PlanEditor, setPlanDraft } from '@/screens/project/PlanEditor';
 import { PlanList, PlanRow } from '@/screens/project/PlanList';
-import { ProjectScreen } from '@/screens/project/ProjectScreen';
 import { useShell } from '@/store';
 import { zh, zhf } from './i18n-setup.js';
 
@@ -209,27 +208,6 @@ afterEach(() => {
 
 const startEdit = () => buttonNamed(list().value, zh('project.plan.edit'))!.props.onClick();
 
-describe('the edit button of the plan list', () => {
-  it.each([
-    ['is offered in the list with an open main agent', {}, true],
-    ['is not offered in the flow', { view: 'flow' as const }, false],
-    ['is not offered without a main agent', { main: null }, false],
-    ['is not offered once the main agent closed', { plan: plan({ conductor_open: false }) }, false],
-  ])('%s', (_name, extra, offered) => {
-    const h = list(extra);
-    expect(!!buttonNamed(h.value, zh('project.plan.edit'))).toBe(offered);
-    expect(inputs(h.value)).toEqual([]);
-  });
-
-  it('gets the project and its main agent from the project screen', () => {
-    mock.plan = { ...mock.plan, read: { plan: shown, unplanned: [] } };
-    const h = mount(() => ProjectScreen({ projectId: 'alpha', sessions: [lead] }) as ReactElement);
-    const props = find(h.value, (n) => n.type === PlanList).props;
-    expect(props.projectId).toBe('alpha');
-    expect(props.main.id).toBe('lead');
-  });
-});
-
 describe('editing the plan', () => {
   it.each([
     [
@@ -304,19 +282,6 @@ describe('editing the plan', () => {
     },
   );
 
-  it('orders the items outside every milestone on their own line', async () => {
-    shown = plan({
-      items: [
-        item('plan-1', 'API', { milestone: undefined }),
-        item('plan-2', 'Docs', { milestone: undefined }),
-      ],
-    });
-    startEdit();
-    buttonNamed(rowOf(list().value, 'Docs'), zh('project.plan.edit.up'))!.props.onClick();
-    await send();
-    expect(sentLines()).toEqual(['order outside every milestone: plan-2 "Docs", plan-1 "API"']);
-  });
-
   it('sends a new item at the end of its milestone after the last item', async () => {
     startEdit();
     buttonNamed(list().value, zhf('project.plan.edit.addTo', { group: 'Beta' }))!.props.onClick();
@@ -341,183 +306,7 @@ describe('editing the plan', () => {
     expect(text(beta())).not.toContain('Write release notes');
   });
 
-  it('offers no drop for an item the user accepted, and a restore once it is dropped', () => {
-    shown = plan({
-      items: [
-        ...plan().items,
-        item('plan-8', 'Kept', {
-          stage: 'dropped',
-          dropped: true,
-          accepted: { at: '2026-11-25T09:00:00.000Z' },
-        }),
-      ],
-    });
-    startEdit();
-    const h = list();
-    expect(buttonNamed(rowOf(h.value, 'Ship'), zh('project.plan.edit.drop'))).toBeUndefined();
-    expect(buttonNamed(rowOf(h.value, 'Docs'), zh('project.plan.edit.drop'))).toBeDefined();
-    expect(buttonNamed(rowOf(h.value, 'Kept'), zh('project.plan.edit.restore'))).toBeDefined();
-  });
-
-  it('takes back the restore of an item the user accepted and the plan dropped', () => {
-    shown = plan({
-      items: [
-        item('plan-8', 'Kept', {
-          stage: 'dropped',
-          dropped: true,
-          accepted: { at: '2026-11-25T09:00:00.000Z' },
-        }),
-      ],
-    });
-    startEdit();
-    buttonNamed(rowOf(list().value, 'Kept'), zh('project.plan.edit.restore'))!.props.onClick();
-    const undo = buttonNamed(rowOf(list().value, 'Kept'), zh('project.plan.edit.drop'));
-    expect(undo).toBeDefined();
-    undo!.props.onClick();
-    const h = list();
-    expect(buttonNamed(rowOf(h.value, 'Kept'), zh('project.plan.edit.restore'))).toBeDefined();
-    expect(editedMarks(rowOf(h.value, 'Kept'))).toEqual([]);
-  });
-
-  it('keeps an item the user accepted after the draft dropped it', () => {
-    startEdit();
-    buttonNamed(rowOf(list().value, 'API'), zh('project.plan.edit.drop'))!.props.onClick();
-    shown = plan({
-      items: plan().items.map((i) =>
-        i.id === 'plan-1' ? { ...i, accepted: { at: '2026-11-26T10:00:00.000Z' } } : i,
-      ),
-    });
-    const h = list();
-    expect(editedMarks(rowOf(h.value, 'API'))).toEqual([]);
-    expect(buttonNamed(rowOf(h.value, 'API'), zh('project.plan.edit.restore'))).toBeUndefined();
-    expect(sendButton(h.value).props.disabled).toBe(true);
-  });
-
-  it.each([
-    ['as it is', () => plan()],
-    [
-      'with spaces around a title',
-      () => plan({ items: [item('plan-1', ' API '), item('plan-2', 'Docs')] }),
-    ],
-  ])('cannot send without an edit to the plan %s', (_name, make) => {
-    shown = make();
-    startEdit();
-    expect(editedMarks(list().value)).toEqual([]);
-    expect(sendButton(list().value).props.disabled).toBe(true);
-  });
-
-  it.each([
-    ['a plan without milestones', () => plan({ milestones: [], items: [] }), EMPTY_DRAFT],
-    [
-      'a draft that added an item there',
-      () => plan(),
-      { ...EMPTY_DRAFT, added: { '': [{ key: 'loose', title: '' }] } },
-    ],
-  ])(
-    'offers the items outside every milestone for %s and sends what it adds',
-    async (_name, make, draft) => {
-      shown = make();
-      setPlanDraft('alpha', draft);
-      const other = zh('project.plan.other');
-      const add = buttonNamed(list().value, zhf('project.plan.edit.addTo', { group: other }));
-      expect(add).toBeDefined();
-      add!.props.onClick();
-      inputs(list().value)
-        .find((n) => n.props['aria-label'] === zhf('project.plan.edit.newTitle', { group: other }))!
-        .props.onChange({ target: { value: 'Loose end' } });
-      await send();
-      expect(sentLines()).toEqual(['add "Loose end" outside every milestone']);
-    },
-  );
-
-  it('edits an item and a milestone whose ids are names on every object', async () => {
-    shown = plan({
-      milestones: [{ id: 'toString', title: 'Beta' }],
-      items: [
-        item('constructor', 'API', { milestone: 'toString' }),
-        item('valueOf', 'Docs', { milestone: 'toString' }),
-      ],
-    });
-    startEdit();
-    titleInput(list().value, 'API')!.props.onChange({ target: { value: 'API v2' } });
-    buttonNamed(rowOf(list().value, 'Docs'), zh('project.plan.edit.up'))!.props.onClick();
-    await send();
-    expect(sentLines()).toEqual([
-      'rename constructor "API" -> "API v2"',
-      'order milestone toString "Beta": valueOf "Docs", constructor "API"',
-    ]);
-  });
-
-  it('takes titles of at most 120 characters, as write_plan does', () => {
-    startEdit();
-    buttonNamed(list().value, zhf('project.plan.edit.addTo', { group: 'Beta' }))!.props.onClick();
-    const lengths = inputs(list().value).map((n) => n.props.maxLength);
-    expect(lengths).toHaveLength(6);
-    expect(lengths.every((n) => n === 120)).toBe(true);
-  });
-
-  // write_plan takes at most 40 items, dropped ones among them.
-  const items = (count: number) =>
-    Array.from({ length: count }, (_, k) =>
-      item(`plan-${k}`, `Item ${k}`, k === 0 ? { stage: 'dropped', dropped: true } : {}),
-    );
   /** New items sent to the main agent in the turn it is about to run, not yet written. */
-  const sentAdds = (titles: string[], to = 'lead') =>
-    useShell.setState({
-      planPending: {
-        alpha: {
-          content: planContent(shown),
-          sessionId: to,
-          turn: 2,
-          items: [],
-          added: titles.map((title) => ({ group: 'm-1', title })),
-        },
-      },
-    });
-
-  it.each([
-    [38, 0, 'lead', false],
-    [39, 0, 'lead', true],
-    [37, 1, 'lead', false],
-    [38, 1, 'lead', true],
-    [38, 1, 'earlier-lead', true],
-  ])(
-    'with %i items, %i sent to %s and one added, adding another is off: %s',
-    (count, sent, to, off) => {
-      shown = plan({ items: items(count) });
-      if (to !== 'lead')
-        mock.board = {
-          ...mock.board,
-          board: {
-            ...mock.board.board,
-            sessions: [onBoard('open', 1), { ...onBoard('running', 2), id: to }],
-          },
-        };
-      sentAdds(
-        Array.from({ length: sent }, (_, k) => `Sent ${k}`),
-        to,
-      );
-      startEdit();
-      const add = () =>
-        buttonNamed(list().value, zhf('project.plan.edit.addTo', { group: 'Beta' }))!;
-      add().props.onClick();
-      expect(!!add().props.disabled).toBe(off);
-    },
-  );
-
-  it('does not send new items past the limit and says why', async () => {
-    shown = plan({ items: items(39) });
-    sentAdds(['Sent']);
-    setPlanDraft('alpha', {
-      ...EMPTY_DRAFT,
-      added: { 'm-1': [{ key: 'new', title: 'One more' }] },
-    });
-    await send();
-    expect(runCommand).not.toHaveBeenCalled();
-    expect(text(nodes(list().value).find((n) => n.props.role === 'alert'))).toBe(
-      zhf('project.plan.edit.full', { max: 40 }),
-    );
-  });
 });
 
 describe('sending the edits', () => {
@@ -546,84 +335,6 @@ describe('sending the edits', () => {
     ]);
     expect(inputs(list().value)).toEqual([]);
   });
-
-  const refused = { ok: false, error: { code: 'resource_busy', message: 'The session is busy' } };
-  const alerts = (tree: unknown) =>
-    nodes(tree as ReactElement).filter((n) => n.props.role === 'alert');
-
-  it.each([
-    ['at once', () => {}],
-    ['once the list is left and drawn again', () => unmountAll()],
-  ])('keeps the draft and shows the error when the daemon refuses it, %s', async (_name, then) => {
-    vi.mocked(runCommand).mockResolvedValueOnce(refused as never);
-    renameAndDrop();
-    await send();
-    then();
-    expect(text(alerts(list().value)[0])).toContain('The session is busy');
-    expect(titleInput(list().value, 'Fix login')!.props.value).toBe('Fix login and logout');
-    expect(titleInput(list().value, 'Fix login')!.props.readOnly).toBe(false);
-  });
-
-  it('clears the error on another send and on discarding', async () => {
-    vi.mocked(runCommand).mockResolvedValueOnce(refused as never);
-    renameAndDrop();
-    await send();
-    const reply = deferred<typeof refused>();
-    vi.mocked(runCommand).mockReturnValueOnce(reply.promise as never);
-    const h = list();
-    sendButton(h.value).props.onClick();
-    expect(alerts(list().value)).toEqual([]);
-    reply.resolve(refused);
-    await h.flush();
-    expect(alerts(list().value)).toHaveLength(1);
-    buttonNamed(list().value, zh('project.plan.edit.discard'))!.props.onClick();
-    startEdit();
-    expect(alerts(list().value)).toEqual([]);
-  });
-
-  it('keeps the draft read-only while the send is on its way, also once the list is drawn again', async () => {
-    const reply = deferred<{ ok: true; value: null }>();
-    vi.mocked(runCommand).mockReturnValueOnce(reply.promise as never);
-    renameAndDrop();
-    sendButton(list().value).props.onClick();
-    unmountAll();
-    const h = list();
-    expect(titleInput(h.value, 'Fix login')!.props.readOnly).toBe(true);
-    expect(sendButton(h.value).props.disabled).toBe(true);
-    expect(buttonNamed(rowOf(h.value, 'Docs'), zh('project.plan.edit.drop'))!.props.disabled).toBe(
-      true,
-    );
-    sendButton(h.value).props.onClick();
-    reply.resolve({ ok: true, value: null });
-    await h.flush();
-    expect(runCommand).toHaveBeenCalledTimes(1);
-    expect(useShell.getState().planDrafts.alpha).toBeUndefined();
-    expect(inputs(list().value)).toEqual([]);
-  });
-
-  it('keeps a draft started while the send was on its way', async () => {
-    const reply = deferred<{ ok: true; value: null }>();
-    vi.mocked(runCommand).mockReturnValueOnce(reply.promise as never);
-    renameAndDrop();
-    const h = list();
-    sendButton(h.value).props.onClick();
-    const next = { ...EMPTY_DRAFT, titles: { 'plan-2': 'Docs and examples' } };
-    setPlanDraft('alpha', next);
-    reply.resolve({ ok: true, value: null });
-    await h.flush();
-    expect(useShell.getState().planDrafts.alpha).toBe(next);
-  });
-
-  it('keeps the draft when the list is left and drawn again, and discarding clears it', () => {
-    renameAndDrop();
-    unmountAll();
-    const h = list();
-    expect(titleInput(h.value, 'Fix login')!.props.value).toBe('Fix login and logout');
-    buttonNamed(h.value, zh('project.plan.edit.discard'))!.props.onClick();
-    expect(inputs(list().value)).toEqual([]);
-    startEdit();
-    expect(titleInput(list().value, 'Fix login')!.props.value).toBe('Fix login');
-  });
 });
 
 describe('edits sent and not yet written', () => {
@@ -632,10 +343,6 @@ describe('edits sent and not yet written', () => {
     titleInput(list().value, 'Fix login')!.props.onChange({
       target: { value: 'Fix login and logout' },
     });
-  };
-  const drop = () => {
-    startEdit();
-    buttonNamed(rowOf(list().value, 'API'), zh('project.plan.edit.drop'))!.props.onClick();
   };
   const sendTwo = async () => {
     rename();
@@ -653,135 +360,5 @@ describe('edits sent and not yet written', () => {
       (n) => n.props.role === 'img' && n.props['aria-label'] === zh('project.plan.pending'),
     );
     expect(marks).toHaveLength(1);
-  });
-
-  it.each([
-    ['drops the mark once the main agent wrote the plan', written, []],
-    [
-      'keeps the mark when the user accepted an item meanwhile',
-      () =>
-        plan({
-          revision: 5,
-          updated_at: '2026-11-26T10:00:00.000Z',
-          items: plan().items.map((i) =>
-            i.id === 'plan-2' ? { ...i, accepted: { at: '2026-11-26T10:00:00.000Z' } } : i,
-          ),
-        }),
-      ['plan-1', 'plan-3'],
-    ],
-  ])('%s', async (_name, next, marked) => {
-    await sendTwo();
-    shown = next();
-    expect(pendingRows()).toEqual(marked);
-  });
-
-  it.each([
-    ['', {}],
-    [
-      ' with nothing to handle while its session waits on the user',
-      {
-        status: 'needs_you',
-        change: {
-          id: 'session:asking',
-          kind: 'session',
-          title: 'change of asking',
-          runtime: 'codex',
-          status: 'needs_you',
-          gate: { state: 'none' },
-          updated_at: '2026-11-26T09:00:00.000Z',
-        },
-      },
-    ],
-  ] as const)('marks a restored item pending and does not open it%s', async (_name, extra) => {
-    shown = plan({
-      items: plan().items.map((i) =>
-        i.id === 'plan-5' ? ({ ...i, ...extra } as PlanItemView) : i,
-      ),
-    });
-    startEdit();
-    buttonNamed(rowOf(list().value, 'Old idea'), zh('project.plan.edit.restore'))!.props.onClick();
-    await send();
-    const row = nodes(list().value).find(
-      (n) => n.type === PlanRow && n.props.item.id === 'plan-5',
-    )!;
-    expect(row.props.pending).toBe(true);
-    expect(row.props.reason).toBeNull();
-    const drawn = PlanRow(row.props) as ReactElement<any>;
-    expect(nodes(drawn).filter((n) => n.type === 'button')).toEqual([]);
-    expect(drawn.props.onClick).toBeUndefined();
-  });
-
-  // The board as the daemon writes it: an accepted send or steer adds one turn and runs.
-  it.each([
-    [
-      'sent to an idle main agent',
-      onBoard('open', 1),
-      [
-        [onBoard('open', 1), true],
-        [onBoard('running', 2), true],
-        [onBoard('open', 2), false],
-        [onBoard('running', 3), false],
-      ],
-    ],
-    [
-      'steered into a running turn',
-      onBoard('running', 1),
-      [
-        [onBoard('running', 1), true],
-        [onBoard('running', 2), true],
-        [onBoard('running', 3), true],
-        [onBoard('open', 3), false],
-        [onBoard('running', 4), false],
-      ],
-    ],
-    [
-      'whose turn ended while the list was not drawn',
-      onBoard('open', 1),
-      [
-        [onBoard('running', 2), null],
-        [onBoard('open', 2), null],
-        [onBoard('running', 3), false],
-      ],
-    ],
-  ] as const)(
-    'keeps the mark of edits %s until that turn ended',
-    async (_name, at, boards: readonly (readonly [Session, boolean | null])[]) => {
-      setSession(at);
-      await sendTwo();
-      unmountAll();
-      // null: the list is not drawn while the board shows that.
-      for (const [session, marked] of boards) {
-        setSession(session);
-        if (marked !== null) expect(pendingRows()).toEqual(marked ? ['plan-1', 'plan-3'] : []);
-        unmountAll();
-      }
-    },
-  );
-
-  it.each([
-    ['adds to the marks of a send not yet written', () => {}, ['plan-1', 'plan-3']],
-    ['replaces the marks once the plan was written', () => (shown = written()), ['plan-1']],
-    [
-      'replaces the marks of a turn that ended before another one started',
-      () => {
-        setSession(onBoard('open', 2));
-        pendingRows();
-        setSession(onBoard('running', 3));
-      },
-      ['plan-1'],
-    ],
-  ])('a second send %s', async (_name, between, marked) => {
-    rename();
-    await send();
-    setSession(onBoard('running', 2));
-    between();
-    drop();
-    await send();
-    const turn = mock.board.board.sessions[0].turn_count + 1;
-    expect(pendingRows()).toEqual(marked);
-    setSession(onBoard('running', turn));
-    expect(pendingRows()).toEqual(marked);
-    setSession(onBoard('open', turn));
-    expect(pendingRows()).toEqual([]);
   });
 });

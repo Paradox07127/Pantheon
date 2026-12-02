@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import type { Session } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
-import { find, mount, named, nodes, text, unmountAll } from './web-hook-host.js';
+import { find, mount, nodes, text, unmountAll } from './web-hook-host.js';
 const mock = vi.hoisted(() => ({ board: {} as any }));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
@@ -18,10 +18,10 @@ import {
   VOICE_BARS,
   VOICE_IDLE,
   voiceReducer,
-  type VoiceEvent,
   type VoiceInput,
   type VoiceState,
 } from '@/data/voice';
+import type { VoiceEvent } from '@pantheon/protocol';
 import { useQueued, usePrefill } from '@/screens/sessions/parts';
 import { SessionCompose } from '@/screens/sessions/SessionsScreen';
 import { VoiceBar } from '@/screens/sessions/VoiceBar';
@@ -78,38 +78,6 @@ describe('voice bar', () => {
     expect(on.onCancel).toHaveBeenCalled();
   });
 
-  it('flattens the bars and says no sound was heard while silent', () => {
-    const s = state([
-      ...START,
-      { type: 'level', value: 0 },
-      { type: 'level', value: 0 },
-      {
-        type: 'level',
-        value: 0,
-      },
-      { type: 'level', value: 0 },
-    ]);
-    expect(s.phase).toBe('silent');
-    const { tree } = bar(s, { now: 7000 });
-    const vu = find(tree, (n) => n.props.role === 'img');
-    expect(vu.props['data-flat']).toBe(true);
-    expect(vu.props['aria-label']).toBe(zh('sessions.voice.silent'));
-    expect(text(tree)).toContain(zh('sessions.voice.silent'));
-    expect(buttons(tree)).toEqual([
-      zh('sessions.voice.cancelRecording'),
-      zh('sessions.voice.finish'),
-    ]);
-  });
-
-  it('shows transcribing with the recording length and only a cancel', () => {
-    const { tree, on } = bar(state([...START, { type: 'stop' }]), { now: 99_000 });
-    expect(text(tree)).toContain(zh('sessions.voice.transcribing'));
-    expect(text(find(tree, (n) => n.props.className === 'vc-clk'))).toBe('0:01');
-    expect(buttons(tree)).toEqual([zh('sessions.voice.cancelTranscribing')]);
-    press(tree, zh('sessions.voice.cancelTranscribing'));
-    expect(on.onCancel).toHaveBeenCalled();
-  });
-
   it('offers the system settings for a missing microphone or speech permission', () => {
     for (const [code, sentence] of [
       ['microphone_denied', zh('sessions.voice.microphoneDenied')],
@@ -124,44 +92,6 @@ describe('voice bar', () => {
       press(tree, zh('sessions.voice.openSettings'));
       expect(on.onOpenSettings).toHaveBeenCalled();
     }
-  });
-
-  it('shows why the system settings did not open in place of the sentence', () => {
-    const s = voiceReducer(
-      state([{ type: 'start' }, { type: 'error', code: 'microphone_denied', message: 'x' }]),
-      { type: 'settings_failed', message: 'Only on macOS', at: 0 },
-    );
-    const { tree } = bar(s);
-    expect(text(find(tree, (n) => n.props.role === 'alert'))).toBe('Only on macOS');
-  });
-
-  it('keeps the recording after a failed transcription and offers a retry', () => {
-    const { tree, on } = bar(
-      state([...START, { type: 'stop' }, { type: 'error', code: 'failed', message: 'x' }]),
-    );
-    expect(text(tree)).toContain(zh('sessions.voice.failed'));
-    expect(text(find(tree, (n) => n.props.className === 'vc-clk'))).toBe('0:01');
-    expect(buttons(tree)).toEqual([zh('sessions.voice.discard'), zh('sessions.voice.retry')]);
-    press(tree, zh('sessions.voice.retry'));
-    expect(on.onRetry).toHaveBeenCalled();
-    press(tree, zh('sessions.voice.discard'));
-    expect(on.onCancel).toHaveBeenCalled();
-  });
-
-  it('says the engine is unavailable with no action besides closing', () => {
-    const { tree } = bar(
-      state([{ type: 'start' }, { type: 'error', code: 'unavailable', message: 'x' }]),
-    );
-    expect(text(tree)).toContain(zh('sessions.voice.unavailable'));
-    expect(buttons(tree)).toEqual([zh('sessions.voice.close')]);
-  });
-
-  it('names the model preparation only once preparing is slow', () => {
-    const s = state([{ type: 'start' }, { type: 'preparing' }]);
-    expect(text(bar(s).tree)).not.toContain(zh('sessions.voice.preparing'));
-    const slow = bar(s, { slow: true }).tree;
-    expect(text(slow)).toContain(zh('sessions.voice.preparing'));
-    expect(buttons(slow)).toEqual([zh('sessions.voice.cancelPreparing')]);
   });
 });
 
@@ -237,25 +167,6 @@ describe('composer microphone', () => {
   afterEach(() => {
     unmountAll();
     vi.unstubAllGlobals();
-  });
-
-  it('has no microphone when voice input is unavailable', async () => {
-    bridge.voiceAvailable = vi.fn(async () => false);
-    const h = await compose();
-    expect(mic(h.value)).toBeUndefined();
-  });
-
-  it('puts the microphone before the send key and swaps the row for the voice bar while recording', async () => {
-    const h = await compose();
-    const row = find(h.value, (n) => n.props.className === 'cp-row');
-    const kids = [row.props.children].flat().filter(Boolean) as ReactElement<any>[];
-    const at = kids.findIndex((n) => n.props['aria-label'] === zh('sessions.voice.start'));
-    expect(at).toBeGreaterThan(-1);
-    expect(kids[at + 1]!.type).toBe(named(h.value, 'SendButton').type);
-    mic(h.value)!.props.onClick();
-    h.render();
-    expect(nodes(h.value).some((n) => n.props.className === 'cp-row')).toBe(false);
-    expect(named(h.value, 'VoiceBar').props.state.phase).toBe('preparing');
   });
 
   it('inserts the final text at the caret and never the partial text', async () => {

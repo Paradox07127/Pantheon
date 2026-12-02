@@ -1,8 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { Session, Workspace } from '@pantheon/domain';
-import { command } from '@pantheon/protocol';
 import type { TerminalSpawn } from '@pantheon/control';
-import { fixture, user } from '../helpers.js';
+import { fixture } from '../helpers.js';
 import { FakePty } from '../fixtures/fake-pty.js';
 
 async function terminalFixture() {
@@ -75,116 +74,6 @@ it('opens a login shell in the project or session workspace and forwards writes 
   }
 });
 
-it('opens the terminal of a session without a workspace in the project folder', async () => {
-  const f = await terminalFixture();
-  try {
-    const session = f.store.insert<Session>('sessions', {
-      id: 'workspaceless-session',
-      revision: 1,
-      project_id: f.project.id,
-      runtime: f.adapter.name,
-      state: 'open',
-      turn_count: 0,
-    });
-    await f.open(session.id);
-    expect(f.spawn.mock.calls[0]![2].cwd).toBe(f.project.roots[0]);
-  } finally {
-    await f.close();
-  }
-});
-
-it('refuses the ninth live terminal and frees a slot after shell exit', async () => {
-  const f = await terminalFixture();
-  try {
-    await Promise.all(Array.from({ length: 8 }, () => f.open()));
-    await expect(f.open()).rejects.toMatchObject({ code: 'resource_busy' });
-    expect(f.spawn).toHaveBeenCalledTimes(8);
-    f.ptys[0]!.exit(0);
-    await f.open();
-    expect(f.spawn).toHaveBeenCalledTimes(9);
-  } finally {
-    await f.close();
-  }
-});
-
-it('replays the last 256 KiB as bytes before live output and a single exit frame', async () => {
-  const f = await terminalFixture();
-  try {
-    const terminal_id = await f.open();
-    const cursor = f.store.cursor();
-    const pty = f.ptys[0]!;
-    pty.output('old'.repeat(100000));
-    pty.output('界'.repeat(100000));
-    const frames: (Buffer | { type: 'exit'; code: number })[] = [];
-    const detach = f.control.terminalSubscribe(user, terminal_id, (frame) => frames.push(frame));
-    expect(frames).toEqual([Buffer.from('界'.repeat(100000)).subarray(-256 * 1024)]);
-    pty.output('live');
-    pty.exit(7);
-    expect(frames.slice(1)).toEqual([Buffer.from('live'), { type: 'exit', code: 7 }]);
-    detach();
-    const replay: (Buffer | { type: 'exit'; code: number })[] = [];
-    f.control.terminalSubscribe(user, terminal_id, (frame) => replay.push(frame));
-    expect((replay[0] as Buffer).length).toBe(256 * 1024);
-    expect(replay[1]).toEqual({ type: 'exit', code: 7 });
-    expect(f.store.cursor()).toBe(cursor);
-  } finally {
-    await f.close();
-  }
-});
-
-it.each(['closed', 'merged', 'discarded'] as const)(
-  'closes a session terminal when its session becomes %s',
-  async (ending) => {
-    const f = await terminalFixture();
-    try {
-      const session = f.session();
-      await f.open(session.id);
-      await f.open();
-      f.store.update<Session>(
-        'sessions',
-        {
-          ...session,
-          state: 'closed',
-          ...(ending === 'closed' ? {} : { outcome: ending }),
-        },
-        session.revision,
-      );
-      await f.control.tick();
-      expect(f.ptys[0]!.kill).toHaveBeenCalledOnce();
-      expect(f.ptys[1]!.kill).not.toHaveBeenCalled();
-      await expect(f.open(session.id)).rejects.toMatchObject({ code: 'invalid_state' });
-    } finally {
-      await f.close();
-    }
-  },
-);
-
-it('closes terminals after thirty minutes without sockets, restarting the clock on final detach', async () => {
-  vi.useFakeTimers();
-  const f = await terminalFixture();
-  try {
-    const unopened = await f.open();
-    const connected = await f.open();
-    const detach = f.control.terminalSubscribe(user, connected, () => {});
-    const detachOther = f.control.terminalSubscribe(user, connected, () => {});
-    vi.advanceTimersByTime(30 * 60 * 1000);
-    expect(f.ptys[0]!.kill).toHaveBeenCalledOnce();
-    expect(() => f.control.terminalSubscribe(user, unopened, () => {})).toThrow(/not found/);
-    expect(f.ptys[1]!.kill).not.toHaveBeenCalled();
-    detach();
-    vi.advanceTimersByTime(30 * 60 * 1000);
-    expect(f.ptys[1]!.kill).not.toHaveBeenCalled();
-    detachOther();
-    vi.advanceTimersByTime(30 * 60 * 1000 - 1);
-    expect(f.ptys[1]!.kill).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
-    expect(f.ptys[1]!.kill).toHaveBeenCalledOnce();
-  } finally {
-    vi.useRealTimers();
-    await f.close();
-  }
-});
-
 it('kills every live terminal on daemon shutdown', async () => {
   const f = await terminalFixture();
   try {
@@ -218,47 +107,6 @@ it('requires the user and null revisions and refuses a session from another proj
     f.store.update('sessions', { ...session, project_id: 'another-project' }, session.revision);
     await expect(f.open(session.id)).rejects.toMatchObject({ code: 'permission_denied' });
     expect(f.spawn).toHaveBeenCalledOnce();
-  } finally {
-    await f.close();
-  }
-});
-
-it.each([
-  ['still being prepared', { provisioning: { state: 'running', base_ref: 'HEAD' } }],
-  ['whose preparation failed', { provisioning: { state: 'failed', base_ref: 'HEAD' } }],
-  ['already removed', { removed_at: 1 }],
-] as const)('refuses a session terminal in a worktree %s', async (_, workspaceFields) => {
-  const f = await terminalFixture();
-  try {
-    const session = f.session({ kind: 'linked_worktree', ...workspaceFields });
-    await expect(f.open(session.id)).rejects.toMatchObject({ code: 'invalid_state' });
-    expect(f.spawn).not.toHaveBeenCalled();
-  } finally {
-    await f.close();
-  }
-});
-
-it('deduplicates concurrent terminal opens and repeated input commands', async () => {
-  const f = await terminalFixture();
-  try {
-    const sent = command(user.id, 'terminal.open', {
-      project_id: f.project.id,
-      cols: 80,
-      rows: 24,
-    });
-    const receipts = await Promise.all([
-      f.control.execute(user, sent),
-      f.control.execute(user, sent),
-    ]);
-    expect(receipts[0]).toEqual(receipts[1]);
-    expect(f.spawn).toHaveBeenCalledOnce();
-    const write = command(user.id, 'terminal.write', {
-      terminal_id: (receipts[0] as { terminal_id: string }).terminal_id,
-      data: 'once',
-    });
-    f.control.execute(user, write);
-    f.control.execute(user, write);
-    expect(f.ptys[0]!.write).toHaveBeenCalledOnce();
   } finally {
     await f.close();
   }

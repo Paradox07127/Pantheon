@@ -3,7 +3,7 @@ import type { SessionFacts } from './call-rows';
 import { FINISHED_STATES, LIVE_STATES } from '../sessions/session-groups';
 import type { RunForest, RunNode } from './run-tree';
 
-export const RECENT_MS = 60 * 60_000;
+const RECENT_MS = 60 * 60_000;
 
 type Listed = Pick<WorkbenchSession, 'id' | 'state' | 'last_activity_at'>;
 

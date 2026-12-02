@@ -10,7 +10,7 @@ import { numbered, type CommentedLine } from '../../components/DiffReview';
 import { runtimeTraits } from '../../components/RuntimeGlyph';
 import type { DiffFile } from '../../data/patch';
 import type { FeedbackItem } from '../../data/feedback';
-import { reasonText } from '../../data/needs-you';
+import { reasonText } from '../../lib/daemon-text';
 import { currentLocale, t } from '../../i18n';
 import type { SessionListGroup } from './session-groups';
 

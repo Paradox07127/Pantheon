@@ -9,7 +9,7 @@ import type { SessionActivity } from '@pantheon/protocol';
 import { elapsedText, type TurnView } from '../../data/transcript';
 import { useFloatTip, type TipContent } from '../../components/ChartParts';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
 import { tokenText } from '../../lib/number-text';
 import {
   BREAK_SHARE,
@@ -118,9 +118,7 @@ export function ActivitySpark({ activity }: { activity: SessionActivity | null }
     hover,
     activity && i !== null
       ? {
-          head: dayText(Date.parse(activity.from) + i * activity.bucket_ms, Date.now(), {
-            time: true,
-          }),
+          head: whenText(Date.parse(activity.from) + i * activity.bucket_ms),
           rows: [
             {
               label: t({ id: 'sessions.run.spark.tools', defaultMessage: 'Tools completed' }),

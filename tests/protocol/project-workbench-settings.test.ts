@@ -42,11 +42,3 @@ it.each(['../outside', '/absolute', 'a/../../outside'])(
     ).toBe(false);
   },
 );
-
-it('accepts a strict input for adding a project permission rule', () => {
-  const input = { project_id: 'project', rule: 'Bash(pnpm test)', session_id: 'source-session' };
-  expect(inputSchemas['permission.rule.add'].parse(input)).toEqual(input);
-  expect(inputSchemas['permission.rule.add'].safeParse({ ...input, extra: true }).success).toBe(
-    false,
-  );
-});

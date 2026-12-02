@@ -1,4 +1,4 @@
-import type { Session, SessionTurn } from '@pantheon/domain';
+import { isRecord, type Session, type SessionTurn } from '@pantheon/domain';
 import type { ControlContext } from './context.js';
 
 const HANDOFF_BYTES = 16_000;
@@ -10,10 +10,7 @@ interface Entry {
   text: string;
 }
 
-const record = (value: unknown): Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 
 const commandText = (value: unknown): string =>
   Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '';

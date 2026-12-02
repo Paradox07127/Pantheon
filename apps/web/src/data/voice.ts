@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BridgeResult, DesktopBridge } from '@pantheon/protocol';
+import type { BridgeResult, VoiceEvent } from '@pantheon/protocol';
 import { currentLocale } from '../i18n';
 import { useDelayed } from '../lib/use-delayed';
-import { failureText, useNow } from './needs-you';
+import { useNow } from '../lib/time-text';
+import { failureText } from '../lib/daemon-text';
 import { ipcFailed } from './workbench-sessions';
 
-export type VoiceEvent = Parameters<Parameters<DesktopBridge['voiceStart']>[1]>[0];
-
 export const VOICE_BARS = 28;
-export const VOICE_SILENCE_LEVEL = 0.01;
-export const VOICE_SILENCE_MS = 2000;
-export const VOICE_NO_TEXT_MS = 60_000;
+const VOICE_SILENCE_LEVEL = 0.01;
+const VOICE_SILENCE_MS = 2000;
+const VOICE_NO_TEXT_MS = 60_000;
 const VOICE_PREPARING_DELAY_MS = 400;
 const VOICE_LEVEL_FULL = 0.2;
 
@@ -110,11 +109,6 @@ export function voiceReducer(state: VoiceState, input: VoiceInput): VoiceState {
 
 export function voiceLevel(value: number): number {
   return Math.min(1, Math.sqrt(Math.max(0, value) / VOICE_LEVEL_FULL));
-}
-
-export function voiceClock(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 const LATIN_END = /[\p{Script=Latin}0-9.,;:!?]$/u;

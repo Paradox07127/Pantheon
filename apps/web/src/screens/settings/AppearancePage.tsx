@@ -30,10 +30,10 @@ import {
   type SendKey,
   type UiFamily,
 } from '../../data/layout';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { keyText } from '../../lib/shortcuts';
 import { useShell } from '../../store';
-import { ipcFailure } from './editors';
 import { Row, Section } from './parts';
 
 export function AppearancePage() {
@@ -46,7 +46,7 @@ export function AppearancePage() {
   const askZoom = (factor?: number) =>
     void window.pantheon
       ?.zoomFactor(factor)
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (result.ok) setZoom(result.value);
       });

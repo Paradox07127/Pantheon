@@ -1,12 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import {
-  chmodSync,
   closeSync,
   constants,
   mkdtempSync,
   mkdirSync,
   openSync,
-  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -230,88 +228,6 @@ export function insertSession(
     turn_count: 0,
     ...extra,
   });
-}
-
-/**
- * Puts a git first on PATH that logs each run as `cwd|GIT_ALLOW_PROTOCOL|arguments`, without the
- * leading `-c` options. A run whose arguments contain the text given to slowOn logs `slow start`,
- * sleeps a second and logs `slow done` before git runs.
- */
-export function countingGit() {
-  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
-  const bin = mkdtempSync(path.join(process.cwd(), 'node_modules/.cache/counting-git-')),
-    log = path.join(bin, 'runs.log'),
-    slow = path.join(bin, 'slow');
-  writeFileSync(log, '');
-  writeFileSync(slow, '');
-  writeFileSync(
-    path.join(bin, 'git'),
-    [
-      '#!/bin/sh',
-      `printf '%s|%s|%s\\n' "$PWD" "$GIT_ALLOW_PROTOCOL" "$*" >> '${log}'`,
-      `pattern=$(cat '${slow}')`,
-      `if [ -n "$pattern" ]; then case "$*" in *"$pattern"*) echo 'slow start' >> '${log}'; sleep 1; echo 'slow done' >> '${log}';; esac; fi`,
-      `exec '${real}' "$@"`,
-      '',
-    ].join('\n'),
-  );
-  chmodSync(path.join(bin, 'git'), 0o755);
-  const PATH = process.env.PATH;
-  process.env.PATH = `${bin}:${PATH}`;
-  const lines = () => readFileSync(log, 'utf8').split('\n').filter(Boolean);
-  return {
-    runs: () =>
-      lines()
-        .filter((line) => line.includes('|'))
-        .map((line) => line.replace(/(^[^|]*\|[^|]*\|)(?:-c \S+ )*/, '$1')),
-    log: lines,
-    reset: () => writeFileSync(log, ''),
-    slowOn: (text: string) => writeFileSync(slow, text),
-    restore: () => {
-      process.env.PATH = PATH;
-      // A git the test left running can still append its log line while the folder is removed.
-      rmSync(bin, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    },
-  };
-}
-
-/** The arguments of each logged run whose subcommand is name. */
-export const gitRunsOf = (runs: string[], name: string) =>
-  runs
-    .map((run) => run.split('|').slice(2).join('|'))
-    .filter((args) => args.replace(/^--literal-pathspecs /, '').split(' ')[0] === name);
-
-/**
- * Puts a git first on PATH that, on the first run whose arguments contain ` ${trigger} `, takes the
- * repository's index lock as another git would and gives it up 300 ms later; restore undoes it.
- */
-export function heldIndexLock(trigger: string) {
-  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
-  const bin = mkdtempSync(path.join(process.cwd(), 'node_modules/.cache/held-index-lock-')),
-    taken = path.join(bin, 'taken');
-  writeFileSync(
-    path.join(bin, 'git'),
-    [
-      '#!/bin/sh',
-      `case " $* " in *" ${trigger} "*)`,
-      `  if [ ! -e '${taken}' ]; then`,
-      `    : > '${taken}'; lock="\${GIT_DIR:-.git}/index.lock"; : > "$lock"`,
-      `    (sleep 0.3; rm -f "$lock") </dev/null >/dev/null 2>&1 &`,
-      '  fi;;',
-      'esac',
-      `exec '${real}' "$@"`,
-      '',
-    ].join('\n'),
-  );
-  chmodSync(path.join(bin, 'git'), 0o755);
-  const PATH = process.env.PATH;
-  process.env.PATH = `${bin}:${PATH}`;
-  return {
-    restore: () => {
-      process.env.PATH = PATH;
-      rmSync(bin, { recursive: true, force: true });
-    },
-  };
 }
 
 const passed = new WeakMap<Store, { ms: number }>();

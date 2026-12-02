@@ -1,7 +1,7 @@
 import type { SessionTasks } from '@pantheon/protocol';
 import { useBoard } from './board';
 import { STREAM_KINDS, type DaemonEvent } from './sync';
-import { useQuery, useRefetchTick, type QueryState } from './workbench-sessions';
+import { sessionParams, useQuery, useRefetchTick, type QueryState } from './workbench-sessions';
 
 const TASK_KINDS: ReadonlySet<string> = new Set([
   'agent.task.started',
@@ -20,7 +20,6 @@ function newest(events: readonly DaemonEvent[], sessionId: string): DaemonEvent 
   return undefined;
 }
 
-const sessionParams = (session_id: string) => ({ session_id });
 const acceptTasks = (value: unknown): SessionTasks | null => {
   const tasks = value as Partial<SessionTasks> | null;
   return typeof tasks?.cursor === 'number' && Array.isArray(tasks.tasks)

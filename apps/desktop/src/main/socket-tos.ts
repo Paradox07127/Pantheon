@@ -2,9 +2,7 @@ import net from 'node:net';
 
 const wrapped = Symbol('ignoresTypeOfServiceEinval');
 
-export function ignoreTypeOfServiceEinval(proto: {
-  setTypeOfService?: (tos: number) => unknown;
-}): void {
+function ignoreTypeOfServiceEinval(proto: { setTypeOfService?: (tos: number) => unknown }): void {
   const original = proto.setTypeOfService;
   if (!original || (original as { [wrapped]?: true })[wrapped]) return;
   const guarded = function (this: unknown, tos: number): unknown {

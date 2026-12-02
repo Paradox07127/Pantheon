@@ -27,6 +27,14 @@ export type EventBody<E = AgentEvent> = E extends AgentEvent
   ? Omit<E, 'key' | 'provider_sequence'>
   : never;
 
+export function realpathOr<T>(target: string, fallback: T): string | T {
+  try {
+    return realpathSync(target);
+  } catch {
+    return fallback;
+  }
+}
+
 export function realTarget(target: string): string {
   const absolute = path.resolve(target);
   try {
@@ -112,7 +120,7 @@ export function validateSessionSpec(spec: SessionSpec, version: string): void {
   ] as const)
     requireThat(supported, 'unsupported_capability', `Cannot honor ${name}`);
 }
-function quote(value: string): string {
+export function quote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 const DEVICE_GROUP = 'pantheon-device-group';
@@ -170,7 +178,6 @@ export async function stopOnDevice(
   ]);
   clearTimeout(wait);
   if (group === undefined) return 'Device process group was not reported';
-  const [command, ...args] = device.remote.plain_transport ?? device.remote.transport;
   const seen = device.seen ?? [];
   const script = `g=${group}
 known=${quote(seen.join('\n'))}
@@ -202,25 +209,15 @@ echo e
 [ -z "$left" ] && exit 0
 printf '%s\\n' "$left" | sed 's/^/s /'
 exit 3`;
-  const { code, output } = await new Promise<{ code: number | null; output: string }>((resolve) => {
-    const child = spawn(command!, [...args, script], {
+  const { code, stdout } = await runOnTransport(
+    device.remote.plain_transport ?? device.remote.transport,
+    script,
+    {
       env: transportEnvironment(device.allowlist),
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    let output = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk: string) => (output += chunk));
-    const timer = setTimeout(() => child.kill('SIGKILL'), Math.max(0, deadline - Date.now()));
-    child.once('error', () => {
-      clearTimeout(timer);
-      resolve({ code: null, output });
-    });
-    child.once('close', (exit) => {
-      clearTimeout(timer);
-      resolve({ code: exit, output });
-    });
-  });
-  const lines = output.split('\n');
+      timeoutMs: Math.max(0, deadline - Date.now()),
+    },
+  );
+  const lines = stdout.split('\n');
   const listed = (tag: string) =>
     lines.filter((line) => line.startsWith(`${tag} `)).map((line) => line.slice(tag.length + 1));
   if (code === 0 || code === 3) {
@@ -306,23 +303,49 @@ async function runOnDevice(
   allowlist: readonly string[],
   deadline: number,
 ): Promise<string | undefined> {
-  const [command, ...args] = remote.plain_transport ?? remote.transport;
-  return new Promise<string | undefined>((resolve) => {
-    const child = spawn(command!, [...args, script], {
+  const { code, stdout } = await runOnTransport(
+    remote.plain_transport ?? remote.transport,
+    script,
+    {
       env: transportEnvironment(allowlist),
-      stdio: ['ignore', 'pipe', 'ignore'],
+      timeoutMs: Math.max(0, deadline - Date.now()),
+    },
+  );
+  return code === 0 ? stdout : undefined;
+}
+export function runOnTransport(
+  transport: string[],
+  script: string,
+  options: { env?: NodeJS.ProcessEnv; timeoutMs: number; input?: Buffer },
+): Promise<{
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  error?: Error;
+}> {
+  const [command, ...args] = transport;
+  return new Promise((resolve) => {
+    const child = spawn(command!, [...args, script], {
+      env: options.env,
+      stdio: [options.input ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     });
-    let text = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk: string) => (text += chunk));
-    const timer = setTimeout(() => child.kill('SIGKILL'), Math.max(0, deadline - Date.now()));
-    child.once('error', () => {
+    child.stdin?.on('error', () => {}).end(options.input);
+    let stdout = '',
+      stderr = '';
+    child.stdout!.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
+    child.stderr!.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      resolve({ code: null, stdout, stderr, timedOut: true });
+    }, options.timeoutMs);
+    child.once('error', (error) => {
       clearTimeout(timer);
-      resolve(undefined);
+      resolve({ code: null, stdout, stderr, timedOut: false, error });
     });
-    child.once('close', (exit) => {
+    child.once('close', (code) => {
       clearTimeout(timer);
-      resolve(exit === 0 ? text : undefined);
+      resolve({ code, stdout, stderr, timedOut: false });
     });
   });
 }

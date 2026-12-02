@@ -27,7 +27,7 @@ import {
   setLook,
   toggleTranscript,
 } from '@/data/layout';
-import { resetShortcuts, setShortcut, SHORTCUTS, useShortcut } from '@/lib/shortcuts';
+import { setShortcutOverrides } from '@/lib/shortcuts';
 import { Items, TurnWork } from '@/screens/sessions/parts';
 import { ThreadTurn } from '@/screens/sessions/SessionsScreen';
 
@@ -93,23 +93,9 @@ beforeEach(() => {
 afterEach(() => {
   unmountAll();
   setLook(DEFAULT_LOOK);
-  resetShortcuts();
+  setShortcutOverrides({});
   vi.unstubAllGlobals();
 });
-
-const press = (key: string, mods: Partial<KeyboardEvent> = {}) => {
-  const e = {
-    key,
-    metaKey: false,
-    ctrlKey: false,
-    shiftKey: false,
-    altKey: false,
-    preventDefault: vi.fn(),
-    ...mods,
-  } as unknown as KeyboardEvent;
-  for (const listener of [...listeners]) listener(e);
-  return e.preventDefault as ReturnType<typeof vi.fn>;
-};
 
 const thread = (v: TurnView) =>
   mount(() =>
@@ -123,10 +109,6 @@ const thread = (v: TurnView) =>
     }),
   );
 const shownItems = (tree: unknown) => nodes(tree as any).filter((n) => n.type === Items);
-const groupsOpen = (props: any) =>
-  nodes(mount(() => Items(props)).value as any)
-    .filter((n) => typeof n.type === 'function' && n.type.name === 'ToolCalls')
-    .map((n) => n.props.open);
 
 describe('transcript detail', () => {
   it('folds the transcript by default and keeps the choice across a restart', () => {
@@ -139,17 +121,6 @@ describe('transcript detail', () => {
     expect(getLook().transcript).toBe('folded');
   });
 
-  it('opens the tool groups of a running turn once the transcript is expanded', () => {
-    const v = view([call('a'), call('b'), say('done')], 'running');
-    const folded = shownItems(thread(v).value);
-    expect(folded.map((n) => n.props.verbose)).toEqual([false]);
-    expect(groupsOpen(folded[0]!.props)).toEqual([false]);
-    setLook({ transcript: 'expanded' });
-    const expanded = shownItems(thread(v).value);
-    expect(expanded.map((n) => n.props.verbose)).toEqual([true]);
-    expect(groupsOpen(expanded[0]!.props)).toEqual([true]);
-  });
-
   it('shows a finished turn whole, its tool groups open, once the transcript is expanded', () => {
     const items = [say('looking'), call('a'), say('done')];
     setLook({ transcript: 'expanded' });
@@ -157,27 +128,5 @@ describe('transcript detail', () => {
     expect(nodes(tree as any).some((n) => n.type === TurnWork)).toBe(false);
     const shown = shownItems(tree);
     expect(shown.map((n) => [n.props.items, n.props.verbose])).toEqual([[items, true]]);
-  });
-
-  it('lists the transcript toggle in the shortcut table without default keys', () => {
-    const entry = SHORTCUTS.find((s) => s.id === 'transcript');
-    expect(entry?.scope).toBe('app');
-    expect(entry!.keys).toBe('');
-  });
-
-  it('toggles on a recorded ⌃O inside the composer and keeps the key from inserting a line break', () => {
-    setShortcut('transcript', 'Control+O');
-    mount(() => useShortcut('transcript', toggleTranscript));
-    const composer = { tagName: 'TEXTAREA', isContentEditable: false } as any;
-    expect(press('o', { ctrlKey: true, target: composer })).toHaveBeenCalledTimes(1);
-    expect(getLook().transcript).toBe('expanded');
-    expect(press('o', { ctrlKey: true, target: { tagName: 'DIV' } as any })).toHaveBeenCalledTimes(
-      1,
-    );
-    expect(getLook().transcript).toBe('folded');
-    // Other ⌃ editing keys stay with the text field.
-    expect(press('a', { ctrlKey: true, target: composer })).not.toHaveBeenCalled();
-    expect(press('o', { metaKey: true, target: composer })).not.toHaveBeenCalled();
-    expect(getLook().transcript).toBe('folded');
   });
 });

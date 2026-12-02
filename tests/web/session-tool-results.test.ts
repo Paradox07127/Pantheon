@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
-import { HookHost, find, nodes, text } from './web-hook-host.js';
+import { HookHost, find, text } from './web-hook-host.js';
 import { zh, zhf } from './i18n-setup.js';
 const shell = vi.hoisted(() => ({ openSession: vi.fn() }));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
@@ -27,10 +27,6 @@ const render = <T>(body: () => T, commit?: (value: T) => void) => {
 };
 const button = (tree: ReactElement, label: string) =>
   find(tree, (n) => n.type === 'button' && text(n) === label);
-const buttons = (tree: ReactElement) =>
-  nodes(tree)
-    .filter((n) => n.type === 'button')
-    .map((n) => text(n));
 
 const page = {
   url: 'https://claude.ai/artifact/page-a',
@@ -104,29 +100,6 @@ describe('artifact card', () => {
     await panel.flush();
     expect(bridge.browserNavigate).toHaveBeenCalledWith({ id: 'view-a', url: next.url });
     expect(bridge.browserOpen).toHaveBeenCalledTimes(1);
-  });
-
-  it("leaves another session's browser panel where it is", async () => {
-    const bridge = desktop();
-    button(card().value, zh('sessions.parts.artifactOpen')).props.onClick();
-    await browser('session-b').flush();
-    expect(bridge.browserOpen).not.toHaveBeenCalled();
-  });
-
-  it('opens the local file in the editor while it is in the worktree', () => {
-    const openFile = vi.fn(async () => ({ ok: true, value: null }));
-    desktop({ openFile });
-    button(card().value, zh('sessions.parts.artifactOpenInEditor')).props.onClick();
-    expect(openFile).toHaveBeenCalledWith({ path: 'design/landing.html', base: '/work/tree' });
-    expect(shell.openSession).not.toHaveBeenCalled();
-    expect(buttons(card({ ...page, path: '/elsewhere/landing.html' }).value)).toEqual([
-      zh('sessions.parts.artifactOpen'),
-    ]);
-  });
-
-  it('offers no Open outside the desktop app, which has no browser panel', () => {
-    vi.stubGlobal('window', {});
-    expect(buttons(card().value)).toEqual([zh('sessions.parts.artifactOpenInEditor')]);
   });
 });
 

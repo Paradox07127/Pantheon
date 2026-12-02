@@ -1,17 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Tip } from '../../components/Tip';
 import { sendProjectCommand, type Receipt } from '../../data/project-read';
-import { currentLocale, t } from '../../i18n';
+import { t } from '../../i18n';
 import type { Availability, Request } from './brief';
-
-export const at = (ms: number) =>
-  new Intl.DateTimeFormat(currentLocale(), {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(ms);
 
 export const Chip = ({ text, tone }: { text: string; tone: string }) => (
   <span className={tone ? `tr-st ${tone}` : 'tr-st'}>{text}</span>

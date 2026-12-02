@@ -5,6 +5,7 @@ import {
   type Principal,
   type Project,
   type Session,
+  isRecord,
 } from '@pantheon/domain';
 import type { McpAppResource, McpStatus, querySchemas } from '@pantheon/protocol';
 import { projectAccess, sessionAdapter, userOnly, type ControlContext } from './context.js';
@@ -96,9 +97,6 @@ const APP_MIME_TYPE = 'text/html;profile=mcp-app';
 const CSP_KEYS = ['connectDomains', 'resourceDomains', 'frameDomains', 'baseUriDomains'] as const;
 const PERMISSION_KEYS = ['camera', 'microphone', 'geolocation', 'clipboardWrite'] as const;
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 export async function mcpAppResource(
   ctx: ControlContext,
   principal: Principal,
@@ -124,8 +122,8 @@ export async function mcpAppResource(
   const item = contents.find((content) => content.mimeType === APP_MIME_TYPE);
   requireThat(item, 'invalid_input', `${input.uri} has no ${APP_MIME_TYPE} content`);
   const html = item.text ?? Buffer.from(item.blob ?? '', 'base64').toString('utf8');
-  const ui = isObject(item._meta?.ui) ? item._meta.ui : {};
-  const csp = isObject(ui.csp) ? ui.csp : {};
+  const ui = isRecord(item._meta?.ui) ? item._meta.ui : {};
+  const csp = isRecord(ui.csp) ? ui.csp : {};
   const domains = Object.fromEntries(
     CSP_KEYS.flatMap((key) => {
       const value = csp[key];
@@ -134,7 +132,7 @@ export async function mcpAppResource(
         : [];
     }),
   );
-  const requested = isObject(ui.permissions) ? ui.permissions : {};
+  const requested = isRecord(ui.permissions) ? ui.permissions : {};
   const permissions = Object.fromEntries(
     PERMISSION_KEYS.flatMap((key) => (key in requested ? [[key, requested[key]]] : [])),
   );

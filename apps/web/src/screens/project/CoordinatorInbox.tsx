@@ -6,13 +6,14 @@ import type {
 } from '@pantheon/domain';
 import type { DeliveryView } from '@pantheon/protocol';
 import { Select } from '../../components/Select';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { runCommand } from '../../data/commands';
-import { failureText, reasonText } from '../../data/needs-you';
+import { failureText, reasonText } from '../../lib/daemon-text';
 import { useProjectQuery, REPOSITORY_KINDS } from '../../data/project-read';
 import { t } from '../../i18n';
 import { useShell } from '../../store';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
 import { DeliveryWatch } from './DeliveryWatch';
 import { DeliveryWriterHandoff } from './DeliveryWriterHandoff';
 import { CoordinatorWake } from './CoordinatorWake';
@@ -44,7 +45,6 @@ const kindText = (kind: DeliveryInboxDecision['kind']) =>
     },
     { kind },
   );
-const when = (at: number) => dayText(at, Date.now(), { time: true });
 
 export function CoordinatorProfile({
   profile,
@@ -238,7 +238,7 @@ export function CoordinatorProfile({
   );
 }
 
-export function CoordinatorDecision({
+function CoordinatorDecision({
   item,
   view,
   locked,
@@ -304,7 +304,7 @@ export function CoordinatorDecision({
         {item.read_at != null
           ? t(
               { id: 'project.coordinator.userRead', defaultMessage: 'Read by you on {at}' },
-              { at: when(item.read_at) },
+              { at: whenText(item.read_at) },
             )
           : t({ id: 'project.coordinator.unread', defaultMessage: 'Unread by you' })}
       </p>
@@ -425,7 +425,7 @@ export function CoordinatorDecision({
               },
               {
                 type: item.resolved_by.kind,
-                at: when(item.resolved_by.at),
+                at: whenText(item.resolved_by.at),
                 receipt: item.resolved_by.command_id,
               },
             )}
@@ -438,7 +438,7 @@ export function CoordinatorDecision({
                 id: 'project.coordinator.superseded',
                 defaultMessage: 'Superseded on {at}. Replacement: {id}.',
               },
-              { at: when(item.superseded_at), id: item.superseded_by ?? '—' },
+              { at: whenText(item.superseded_at), id: item.superseded_by ?? '—' },
             )}
           </p>
         )}
@@ -575,7 +575,7 @@ export function CoordinatorInbox({
               })}
             </button>
           </div>
-          {inbox.error && <Failure error={inbox.error} onRetry={reload} />}
+          {inbox.error && <LoadError message={inbox.error} onRetry={reload} />}
           {!view && !inbox.error && <Skeleton />}
           {view && (
             <>

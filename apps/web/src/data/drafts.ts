@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { reportStorageFailure, writeStorage } from './local-storage';
+import { readStorage, reportStorageFailure, writeStorage } from './local-storage';
 import type { AttachmentMeta, EffortLevel, WorkbenchSession } from '@pantheon/protocol';
 import type { FeedbackItem } from './feedback';
 import type { RoutineInput } from './project-routines';
@@ -111,15 +111,17 @@ function readDraft(raw: string | null): Draft | null {
     if (
       typeof value?.text !== 'string' ||
       !Array.isArray(value.attachments) ||
-      !Array.isArray(value.skills)
+      !Array.isArray(value.skills) ||
+      !Array.isArray(value.refs) ||
+      !Array.isArray(value.github)
     )
       return null;
     return {
       text: value.text,
       attachments: value.attachments,
       skills: value.skills,
-      refs: Array.isArray(value.refs) ? value.refs : [],
-      github: Array.isArray(value.github) ? value.github : [],
+      refs: value.refs,
+      github: value.github,
       ...(Array.isArray(value.comments) ? { comments: value.comments } : {}),
       ...(Array.isArray(value.mentions) ? { mentions: value.mentions } : {}),
       uploading: 0,
@@ -144,7 +146,7 @@ function loadDrafts(): Record<string, Draft> {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      const draft = key?.startsWith(STORED) ? readDraft(localStorage.getItem(key)) : null;
+      const draft = key?.startsWith(STORED) ? readDraft(readStorage(key)) : null;
       if (draft) drafts[key!.slice(STORED.length)] = draft;
     }
   } catch {

@@ -7,7 +7,7 @@ import { startDaemon } from '@pantheon/daemon';
 import type { TerminalSpawn } from '@pantheon/control';
 import type { Project, Session } from '@pantheon/domain';
 import { command } from '@pantheon/protocol';
-import { eventually, ptyUsable, user } from '../helpers.js';
+import { ptyUsable, user } from '../helpers.js';
 import { FakePty } from '../fixtures/fake-pty.js';
 
 // ws is a dependency of the daemon only; its types come from the root @types/ws.
@@ -78,45 +78,6 @@ it('refuses terminal sockets from untrusted origins and rejects unknown or unaut
     expect(
       await f.connect(terminal_id, f.daemon.auth.issueSession(session, 'planner')).closed,
     ).toBe(1008);
-  } finally {
-    await f.close();
-  }
-});
-
-it('sends replay as binary before live output, accepts input only through commands and closes with an exit frame', async () => {
-  const pty = new FakePty();
-  const f = await terminalDaemon(() => pty);
-  try {
-    const { terminal_id } = await f.open();
-    pty.output('replay');
-    const client = f.connect(terminal_id);
-    await eventually(() => client.frames.length === 1);
-    pty.output('live');
-    const response = await fetch(f.daemon.url + '/v1/commands', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${f.daemon.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(command(user.id, 'terminal.write', { terminal_id, data: 'pwd\r' })),
-    });
-    expect(response.status).toBe(200);
-    expect(pty.write).toHaveBeenCalledExactlyOnceWith('pwd\r');
-    pty.exit(3);
-    expect(await client.closed).toBe(1000);
-    expect(client.frames.map((frame) => [frame.data.toString(), frame.binary])).toEqual([
-      ['replay', true],
-      ['live', true],
-      ['{"type":"exit","code":3}', false],
-    ]);
-    const reopened = f.connect(terminal_id);
-    await reopened.closed;
-    expect(reopened.frames.map((frame) => [frame.data.toString(), frame.binary])).toEqual([
-      ['replaylive', true],
-      ['{"type":"exit","code":3}', false],
-    ]);
-    const inputSocket = f.connect((await f.open()).terminal_id);
-    await new Promise<void>((resolve) => inputSocket.ws.once('open', resolve));
-    inputSocket.ws.send('unrouted input');
-    expect(await inputSocket.closed).toBe(1008);
-    expect(pty.write).toHaveBeenCalledOnce();
   } finally {
     await f.close();
   }

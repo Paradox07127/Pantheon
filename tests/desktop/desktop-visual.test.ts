@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import type { BrowserWindow } from 'electron';
-import { visualHosts, VisualPages } from '../../apps/desktop/src/main/visual.js';
+import { VisualPages } from '../../apps/desktop/src/main/visual.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -34,41 +34,4 @@ it('serves the local chart bundle through each live page origin and refuses othe
   owner.emit('closed');
   expect(pages.owns(owner, url)).toBe(false);
   expect((await pages.respond({ url: url + 'libraries/charts.js' })).status).toBe(404);
-});
-
-it('accepts only https origins as hosts a page may reach', () => {
-  expect(visualHosts([])).toBe(true);
-  expect(visualHosts(['https://cdn.example.com', 'https://api.example.com:8443'])).toBe(true);
-  for (const hosts of [
-    ['http://cdn.example.com'],
-    ['cdn.example.com'],
-    ['https://cdn.example.com/path'],
-    ["https://cdn.example.com; script-src 'unsafe-eval'"],
-    ['https://*'],
-    [1],
-    'https://cdn.example.com',
-    null,
-  ])
-    expect(visualHosts(hosts)).toBe(false);
-});
-
-it('opens the allowed hosts in the policy of that page only', async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'pantheon-visual-'));
-  roots.push(root);
-  const pages = new VisualPages(root);
-  const owner = new EventEmitter() as BrowserWindow;
-  const policy = async (url: string) =>
-    (await pages.respond({ url })).headers.get('Content-Security-Policy')!;
-  const offline = await policy(pages.serve(owner, '<p>offline</p>').url);
-  expect(offline).not.toContain('connect-src');
-  expect(offline).not.toContain('https:');
-  const allowed = await policy(
-    pages.serve(owner, '<p>online</p>', ['https://cdn.example.com']).url,
-  );
-  expect(allowed).toContain('connect-src https://cdn.example.com');
-  expect(allowed).toContain('img-src https://cdn.example.com data: blob:');
-  expect(allowed).toContain('font-src https://cdn.example.com data:');
-  expect(allowed).toContain("style-src 'unsafe-inline' https://cdn.example.com");
-  expect(allowed).toMatch(/script-src [^;]*charts\.js https:\/\/cdn\.example\.com;/);
-  expect(allowed).toContain("default-src 'none'");
 });

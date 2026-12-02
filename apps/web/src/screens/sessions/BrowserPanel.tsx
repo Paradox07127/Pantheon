@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, RotateCw } from 'lucide-react';
 import { create } from 'zustand';
 import {
-  command,
-  USER_PRINCIPAL_ID,
   type BrowserBounds,
   type BrowserPage,
   type BrowserRequest,
@@ -11,7 +9,8 @@ import {
   type DesktopBridge,
 } from '@pantheon/protocol';
 import { toast } from '../../components/Toast';
-import { failureText } from '../../data/needs-you';
+import { runCommand, viaBridge } from '../../data/commands';
+import { failureText } from '../../lib/daemon-text';
 import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { useShell } from '../../store';
@@ -95,14 +94,12 @@ export async function answerBrowser(bridge: DesktopBridge, request: BrowserReque
       message: error instanceof Error ? error.message : String(error),
     },
   }));
-  const sent = await bridge
-    .command(
-      command(USER_PRINCIPAL_ID, 'browser.result', {
-        request_id: request.request_id,
-        ...answer,
-      }),
-    )
-    .catch(ipcFailed);
+  const sent = await runCommand(
+    'browser.result',
+    { request_id: request.request_id, ...answer },
+    null,
+    { refresh: false },
+  );
   if (!sent.ok) toast({ title: failureText(sent.error), kind: 'failure' });
 }
 
@@ -164,14 +161,14 @@ export function BrowserPanel({ url = '', sessionId }: { url?: string; sessionId?
     if (!el) return;
     setError(null);
     if (id.current) {
-      const result = await bridge.browserNavigate({ id: id.current, url: target }).catch(ipcFailed);
+      const result = await viaBridge((b) => b.browserNavigate({ id: id.current!, url: target }));
       if (!result.ok) setError(failureText(result.error));
       return;
     }
     const out = opening.current !== null;
     opening.current = target;
     if (out) return;
-    const result = await bridge.browserOpen({ url: target, bounds: placeOf(el) }).catch(ipcFailed);
+    const result = await viaBridge((b) => b.browserOpen({ url: target, bounds: placeOf(el) }));
     const last = opening.current;
     opening.current = null;
     if (!result.ok) return setError(failureText(result.error));
@@ -249,7 +246,7 @@ export function BrowserPanel({ url = '', sessionId }: { url?: string; sessionId?
   const act = async (action: 'browserBack' | 'browserForward' | 'browserReload') => {
     if (!id.current) return;
     setError(null);
-    const result = await bridge[action]({ id: id.current }).catch(ipcFailed);
+    const result = await viaBridge((b) => b[action]({ id: id.current! }));
     if (!result.ok) setError(failureText(result.error));
   };
   const loading = !!page?.loading;

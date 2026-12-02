@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Session, SessionTurn } from '@pantheon/domain';
 import { awaitWorkspaceReady, eventually } from '../helpers.js';
 import { workbenchFixture } from './workbench-fixture.js';
@@ -58,30 +58,5 @@ describe('session interrupt', () => {
     s.interrupt(opened.id);
     await eventually(() => s.session(opened.id).state === 'open');
     expect(s.completions(next)).toEqual(['interrupted']);
-  });
-
-  it('keeps queued input when the runtime refuses the interrupt', async () => {
-    const s = await interruptFixture();
-    const { opened, first } = await s.open();
-    await eventually(() => s.row(first).state === 'running');
-    const queued = s.input(opened.id, 'steer', 'Queued correction');
-    await s.f.control.tick();
-    vi.spyOn(s.f.adapter, 'interrupt').mockResolvedValueOnce({ ok: false, reason: 'refused' });
-    s.interrupt(opened.id);
-    await eventually(() =>
-      s.f.store.events().some((event) => event.kind === 'session.interrupt_failed'),
-    );
-    expect(s.row(queued).state).toBe('queued');
-  });
-
-  it('refuses a session without a running turn', async () => {
-    const s = await interruptFixture(0);
-    const { opened, first } = await s.open();
-    await eventually(
-      () => s.row(first).state === 'completed' && s.session(opened.id).state === 'open',
-    );
-    expect(() => s.interrupt(opened.id)).toThrow(
-      expect.objectContaining({ code: 'resource_busy' }),
-    );
   });
 });

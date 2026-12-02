@@ -1,9 +1,9 @@
+import type { Project } from '@pantheon/domain';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { LoadError } from '../../components/LoadError';
 import { Tabs } from '@base-ui/react/tabs';
 import { Lock as LockIcon, RefreshCw } from 'lucide-react';
 import { createStore } from 'zustand/vanilla';
-import type { BoardSnapshot } from '@pantheon/protocol';
 import { PathText } from '../../components/PathText';
 import { RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { useBoard } from '../../data/board';
@@ -37,13 +37,12 @@ import {
   type Runtime,
 } from '../../data/extensions';
 import { t } from '../../i18n';
-import { failureText, noChanges, runtimeLabel, saveLabel, Section, type Failure } from './parts';
+import { failureText } from '../../lib/daemon-text';
+import { noChanges, runtimeLabel, saveLabel, Section } from './parts';
 import { registerPageHeader } from './settings-header';
 import { useSettingsView } from './view';
 import { EmptyState } from '../../components/EmptyState';
 import './extensions-page.css';
-
-type Project = BoardSnapshot['projects'][number];
 
 const toolsTitle = (runtime: string) =>
   t({ id: 'settings.extensions.tools', defaultMessage: '{runtime} tools' }, { runtime });
@@ -92,7 +91,7 @@ export function ExtensionsPage({ project }: { project: Project }) {
   const runtime = useSettingsView((s) => s.runtime);
   const setRuntime = useSettingsView((s) => s.setRuntime);
   const [drafts, setDrafts] = useState<Partial<Record<Runtime, ExtensionOverrides>>>({});
-  const [failures, setFailures] = useState<Partial<Record<Runtime, Failure>>>({});
+  const [failures, setFailures] = useState<Partial<Record<Runtime, string>>>({});
   const [saving, setSaving] = useState<Runtime | null>(null);
   const sending = useRef(false);
   const [savedAt, setSavedAt] = useState<{
@@ -126,7 +125,7 @@ export function ExtensionsPage({ project }: { project: Project }) {
     );
     sending.current = false;
     setSaving(null);
-    setFailures((f) => ({ ...f, [runtime]: result.ok ? undefined : result.error }));
+    setFailures((f) => ({ ...f, [runtime]: result.ok ? undefined : failureText(result.error) }));
     if (result.ok)
       setSavedAt({ runtime, revision: (result.value as Project).revision ?? revision + 1, draft });
   };
@@ -175,7 +174,7 @@ export function ExtensionsPage({ project }: { project: Project }) {
           </span>
           {failure && (
             <span className="ps-err" role="alert">
-              {failureText(failure)}
+              {failure}
             </span>
           )}
           {changes.length === 0 ? (
@@ -336,21 +335,21 @@ function Entry(props: {
   );
 }
 
-export function McpReconnect({ sessionId, server }: { sessionId: string; server: string }) {
+function McpReconnect({ sessionId, server }: { sessionId: string; server: string }) {
   const [running, setRunning] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const run = async () => {
     setRunning(true);
     setFailure(null);
     const result = await reconnectMcp(sessionId, server);
     setRunning(false);
-    if (!result.ok) setFailure(result.error);
+    if (!result.ok) setFailure(failureText(result.error));
   };
   return (
     <>
       {failure && (
         <span className="ps-err" role="alert">
-          {failureText(failure)}
+          {failure}
         </span>
       )}
       <button

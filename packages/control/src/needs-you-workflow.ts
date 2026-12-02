@@ -1,11 +1,11 @@
-import type { Project } from '@pantheon/domain';
+import type { NeedsYouItem, Project } from '@pantheon/domain';
 import { projectAccess, type ControlContext } from './context.js';
 import { projectBudgetUse, workflowPolicy } from './workflow-policy.js';
-import { action, type NeedsYouDraft, type NeedsYouScope } from './needs-you-item.js';
+import { action, type NeedsYouScope } from './needs-you-item.js';
 
-export function projectBudgetItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouDraft[] {
+export function projectBudgetItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouItem[] {
   const { principal, projectId, removed } = scope;
-  const items: NeedsYouDraft[] = [];
+  const items: NeedsYouItem[] = [];
   for (const project of ctx.store.list<Project>('projects')) {
     if (removed.has(project.id) || (projectId && project.id !== projectId)) continue;
     const use = projectBudgetUse(ctx, project.id);

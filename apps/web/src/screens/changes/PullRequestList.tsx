@@ -4,10 +4,11 @@ import { GitPullRequest } from 'lucide-react';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { EmptyState } from '../../components/EmptyState';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { SessionStateIcon } from '../../components/SessionStateIcon';
 import { useGithubPulls, type GithubItem } from '../../data/github-pulls';
-import { ageText, useNow } from '../../data/needs-you';
+import { ageText, useNow } from '../../lib/time-text';
 import { useConnectionsStatus } from '../../data/runtime-status';
 import { t } from '../../i18n';
 import { sessionRow } from '../sessions/session-groups';
@@ -87,7 +88,7 @@ export function PullRequestList({
   if (!read)
     return panel(
       <div className="chg-main">
-        {pulls.error ? <Failure error={pulls.error} onRetry={pulls.reload} /> : <Skeleton />}
+        {pulls.error ? <LoadError message={pulls.error} onRetry={pulls.reload} /> : <Skeleton />}
       </div>,
     );
   if (read.repo === null)

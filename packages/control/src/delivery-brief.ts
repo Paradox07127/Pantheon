@@ -1,5 +1,5 @@
-import { requireThat, type DeliveryDispatch, type Principal, type Project } from '@pantheon/domain';
-import { projectAccess, type ControlContext } from './context.js';
+import { requireThat, type DeliveryDispatch, type Principal } from '@pantheon/domain';
+import { liveProject, type ControlContext } from './context.js';
 import { readProjectDeliveries } from './delivery.js';
 
 export async function projectDeliveryBrief(
@@ -12,9 +12,7 @@ export async function projectDeliveryBrief(
     'permission_denied',
     'Delivery status requires a user or personal agent',
   );
-  projectAccess(ctx, principal, projectId, 'project.delivery_brief');
-  const project = ctx.store.must<Project>('projects', projectId);
-  requireThat(project.removed_at === undefined, 'not_found', 'Project was removed');
+  const project = liveProject(ctx, principal, projectId, 'project.delivery_brief');
   const asOf = ctx.store.now();
   const limit = 25;
   const views = await readProjectDeliveries(ctx, project, limit + 1);

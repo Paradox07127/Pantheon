@@ -32,7 +32,7 @@ import {
   type Handler,
   type Preparers,
 } from './context.js';
-import { runGit } from './git.js';
+import { nulList, runGit } from './git.js';
 import { changedSinceBase } from './source-git.js';
 import { runtime as admittedRuntime } from './admission.js';
 import { delegableCommand } from './main-agent-command.js';
@@ -54,11 +54,11 @@ import { notifySession, takesNotice } from './session-wake.js';
 import {
   checkWorktreeSession,
   openWorktreeSession,
-  prepareReadyMerge,
   readSessionOpening,
-  stopWorktreeSession,
-  worktreeStatusArgs,
-} from './workbench-session.js';
+} from './workbench-session-create.js';
+import { prepareReadyMerge } from './workbench-merge.js';
+import { stopWorktreeSession } from './workbench-session-stop.js';
+import { worktreeStatusArgs } from './workbench-worktree-reads.js';
 import { runtimeStatus } from './runtime-status.js';
 import { sessionDefaults } from './user-config.js';
 import { projectOverBudget, workflowPolicy } from './workflow-policy.js';
@@ -1126,7 +1126,7 @@ async function atLandedCommit(ctx: ControlContext, sessionId: string): Promise<b
   if (!workspace || !merged) return false;
   const status = await runGit(workspace.path, await worktreeStatusArgs(), undefined, true);
   if (status.exit_code !== 0) return false;
-  const records = status.stdout.toString().split('\0').filter(Boolean);
+  const records = nulList(status.stdout);
   return (
     records.every((record) => record.startsWith('# ')) &&
     records.includes(`# branch.oid ${(JSON.parse(merged.payload) as { to_sha?: string }).to_sha}`)

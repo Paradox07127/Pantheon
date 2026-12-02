@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ExtensionInventory } from '@pantheon/domain';
+import type { ExtensionInventory, Project } from '@pantheon/domain';
 import type { BoardSnapshot, BridgeResult, DesktopBridge, McpStatus } from '@pantheon/protocol';
 import { KNOWN_RUNTIMES, runtimeTraits } from '../components/RuntimeGlyph';
 import { t } from '../i18n';
@@ -7,7 +7,6 @@ import { useBoard } from './board';
 import { runCommand } from './commands';
 import { ipcFailed, NO_BRIDGE, readQuery } from './workbench-sessions';
 
-type Project = BoardSnapshot['projects'][number];
 export type ExtensionOverrides = NonNullable<Project['extension_overrides']>[string];
 
 export type { ExtensionInventory };

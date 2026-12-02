@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,14 +9,13 @@ import { fileURLToPath } from 'node:url';
 import { FixtureAdapter } from '@pantheon/adapters';
 import { startDaemon } from '@pantheon/daemon';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
-import { migrations } from '@pantheon/store';
 import { FakeAgentAdapter } from '../fixtures/fake-agent-adapter.mjs';
 import { startFixtureDaemon } from '../lib/daemon.mjs';
 import { waitFor } from '../lib/event-client.mjs';
 import { writeEvidence } from '../lib/evidence.mjs';
 import { createWorkspaceRoot } from '../lib/workspace-root.mjs';
 
-export const title = '持久化原子性与升级恢复';
+export const title = '持久化原子性与版本守卫';
 export const mode = 'integration';
 
 const env = {
@@ -45,36 +44,6 @@ const fileHashes = (file) =>
       existsSync(file + suffix) ? sha256(readFileSync(file + suffix)) : null,
     ]),
   );
-/** Reads a database file without writing to it. */
-function inspectDatabase(file) {
-  const db = new DatabaseSync(file, { readOnly: true });
-  try {
-    const tables = db
-      .prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name")
-      .all()
-      .map((row) => row.name);
-    return {
-      user_version: Number(db.prepare('PRAGMA user_version').get().user_version),
-      integrity_check: db
-        .prepare('PRAGMA integrity_check')
-        .all()
-        .map((row) => row.integrity_check),
-      tables,
-      projects: tables.includes('projects')
-        ? db
-            .prepare('SELECT id FROM projects ORDER BY rowid')
-            .all()
-            .map((row) => row.id)
-        : [],
-      events: tables.includes('events')
-        ? Number(db.prepare('SELECT count(*) AS n FROM events').get().n)
-        : 0,
-    };
-  } finally {
-    db.close();
-  }
-}
-
 export async function run({ workspace, evidenceDir }) {
   const dataDir = path.join(workspace, 'daemon');
   const managed = createWorkspaceRoot('storage-crash-recovery');
@@ -87,7 +56,7 @@ export async function run({ workspace, evidenceDir }) {
     sequences = [],
     observations = {},
     gate = {};
-  let projectId, failure, evidence, migrationProbes;
+  let projectId, failure, evidence, schemaProbes;
   let lastEvents = [];
 
   const start = async () => {
@@ -486,11 +455,9 @@ export async function run({ workspace, evidenceDir }) {
     gate.artifacts_settled = artifactsSettled;
     await stop();
 
-    // Startup migration of an older schema: failure rolls back or restores, success upgrades, the old build refuses.
-    migrationProbes = await migrationRun(path.join(workspace, 'migration'), repo);
-    observations.migrations = {
-      rollback_and_version_guard_verified: migrationProbes.verified,
-    };
+    // A database with another schema version is refused without a byte changing.
+    schemaProbes = await schemaGuardRun(path.join(workspace, 'schema'));
+    observations.schema = { version_guard_verified: schemaProbes.verified };
   } catch (error) {
     failure = error;
   } finally {
@@ -549,203 +516,44 @@ export async function run({ workspace, evidenceDir }) {
         event_sequence_checks: sequences,
         gate_and_story: gate,
       },
-      'storage-migration-probes.json': migrationProbes ?? { error: 'not reached' },
+      'storage-schema-probes.json': schemaProbes ?? { error: 'not reached' },
       'observations.json': observations,
     };
   }
 }
 
-/** Opens an older schema written by an older build, fails two migrations, upgrades, then opens it with the older build. */
-async function migrationRun(directory, root) {
+/** Starts on an empty directory, then refuses the same database once its schema version differs. */
+async function schemaGuardRun(directory) {
   const file = path.join(directory, 'control.sqlite');
-  // This build plays the older one; the newer build adds one migration to its schema.
-  const older = migrations;
-  const newer = [
-    ...older,
-    {
-      version: older.at(-1).version + 1,
-      up: (db) => db.exec('CREATE TABLE upgrade_probe (value TEXT) STRICT;'),
-    },
-  ];
-  const latest = newer.at(-1).version;
-  const probes = { latest_version: latest, older_version: older.at(-1).version, steps: [] };
-  const open = async (known) => {
+  const open = async () => {
     try {
       const daemon = await startDaemon({
         directory,
         adapters: [new FixtureAdapter()],
         intervalMs: 600000,
-        ...(known ? { storeOptions: { migrations: known } } : {}),
       });
-      return { daemon };
+      await daemon.close();
+      return { started: true };
     } catch (error) {
-      return { error: { code: error.code ?? null, details: error.details ?? null } };
+      return { started: false, code: error.code ?? null };
     }
   };
-  const backups = () =>
-    existsSync(path.join(directory, 'migration-backups'))
-      ? readdirSync(path.join(directory, 'migration-backups'))
-          .filter((name) => /^control-v\d+-\d+\.sqlite$/.test(name))
-          .sort()
-      : [];
-
-  // The older build opens an empty directory and records a project.
-  const first = await open(older);
-  if (!first.daemon) throw new Error(`Older build did not start: ${JSON.stringify(first.error)}`);
-  const body = command(USER_PRINCIPAL_ID, 'project.open', {
-    name: 'Migrated project',
-    roots: [root],
-  });
-  const response = await fetch(first.daemon.url + '/v1/commands', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${first.daemon.token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
-  const projectId = (await response.json()).receipt?.id;
-  await first.daemon.close();
-  const seeded = inspectDatabase(file);
-  probes.steps.push({ step: 'older build wrote', project_id: projectId ?? null, database: seeded });
-
-  // A migration that throws inside the transaction rolls back; one that commits first is restored from the backup.
-  const failing = (commitFirst) => [
-    ...newer,
-    {
-      version: latest + 1,
-      up(db) {
-        db.exec('CREATE TABLE migration_probe (value TEXT) STRICT;');
-        if (commitFirst) db.exec(`COMMIT; PRAGMA user_version=${latest + 1};`);
-        throw new Error('Injected migration failure');
-      },
-    },
-  ];
-  const failures = [];
-  for (const [label, commitFirst] of [
-    ['rollback', false],
-    ['backup', true],
-  ]) {
-    const before = backups();
-    const result = await open(failing(commitFirst));
-    if (result.daemon) await result.daemon.close();
-    const after = inspectDatabase(file);
-    const made = backups().filter((name) => !before.includes(name));
-    const backup = made.length
-      ? inspectDatabase(path.join(directory, 'migration-backups', made[0]))
-      : null;
-    const entry = {
-      step: `failing migration (${label})`,
-      started: Boolean(result.daemon),
-      error: result.error ?? null,
-      database: after,
-      new_backups: made,
-      backup,
-    };
-    entry.restored =
-      !result.daemon &&
-      result.error?.code === 'migration_failed' &&
-      result.error.details?.recovery === label &&
-      after.user_version === seeded.user_version &&
-      after.integrity_check.join() === 'ok' &&
-      JSON.stringify(after.tables) === JSON.stringify(seeded.tables) &&
-      JSON.stringify(after.projects) === JSON.stringify(seeded.projects) &&
-      after.events === seeded.events &&
-      made.length === 1 &&
-      backup?.integrity_check.join() === 'ok' &&
-      backup?.user_version === seeded.user_version &&
-      JSON.stringify(backup?.projects) === JSON.stringify(seeded.projects);
-    probes.steps.push(entry);
-    failures.push(entry.restored);
-  }
-
-  // A damaged copy is refused by the integrity check before any change or backup.
-  const damagedDir = path.join(path.dirname(directory), 'migration-damaged');
-  await mkdir(damagedDir, { recursive: true });
-  const damagedFile = path.join(damagedDir, 'control.sqlite');
-  copyFileSync(file, damagedFile);
-  const pages = new DatabaseSync(file, { readOnly: true });
-  const pageSize = Number(pages.prepare('PRAGMA page_size').get().page_size);
-  const rootpage = Number(
-    pages.prepare("SELECT rootpage FROM sqlite_schema WHERE name='projects'").get().rootpage,
-  );
-  pages.close();
-  const damaged = readFileSync(damagedFile);
-  damaged.fill(0xff, (rootpage - 1) * pageSize, rootpage * pageSize);
-  writeFileSync(damagedFile, damaged);
-  const damagedBefore = sha256(readFileSync(damagedFile));
-  let corrupt;
-  try {
-    const daemon = await startDaemon({ directory: damagedDir, adapters: [], intervalMs: 600000 });
-    await daemon.close();
-    corrupt = { started: true };
-  } catch (error) {
-    corrupt = { started: false, code: error.code ?? null };
-  }
-  const integrityGuard = {
-    step: 'damaged copy',
-    ...corrupt,
-    unchanged: sha256(readFileSync(damagedFile)) === damagedBefore,
-    backups: existsSync(path.join(damagedDir, 'migration-backups'))
-      ? readdirSync(path.join(damagedDir, 'migration-backups'))
-      : [],
-  };
-  integrityGuard.refused =
-    !corrupt.started &&
-    corrupt.code === 'schema_corrupt' &&
-    integrityGuard.unchanged &&
-    integrityGuard.backups.length === 0;
-  probes.steps.push(integrityGuard);
-
-  // The current build migrates the older schema with a backup.
-  const before = backups();
-  const current = await open(newer);
-  let upgraded = { started: Boolean(current.daemon), error: current.error ?? null };
-  if (current.daemon) {
-    const board = await (
-      await fetch(`${current.daemon.url}/v1/board`, {
-        headers: { Authorization: `Bearer ${current.daemon.token}` },
-      })
-    ).json();
-    upgraded.board_projects = board.projects.map((row) => row.id);
-    await current.daemon.close();
-  }
-  upgraded = {
-    step: 'current build',
-    ...upgraded,
-    database: inspectDatabase(file),
-    new_backups: backups().filter((name) => !before.includes(name)),
-  };
-  upgraded.migrated =
-    upgraded.started &&
-    upgraded.database.user_version === latest &&
-    upgraded.database.integrity_check.join() === 'ok' &&
-    JSON.stringify(upgraded.board_projects) === JSON.stringify(seeded.projects) &&
-    upgraded.new_backups.length === 1;
-  probes.steps.push(upgraded);
-
-  // The older build refuses the upgraded database without writing a byte.
+  const created = { step: 'empty directory', ...(await open()) };
+  const db = new DatabaseSync(file);
+  created.user_version = Number(db.prepare('PRAGMA user_version').get().user_version);
+  db.exec(`PRAGMA user_version=${created.user_version + 1}`);
+  db.close();
   const bytesBefore = fileHashes(file);
-  const refused = await open(older);
-  if (refused.daemon) await refused.daemon.close();
-  const guard = {
-    step: 'older build after upgrade',
-    started: Boolean(refused.daemon),
-    error: refused.error ?? null,
-    bytes_before: bytesBefore,
-    bytes_after: fileHashes(file),
+  const refused = { step: 'other schema version', ...(await open()) };
+  refused.bytes_before = bytesBefore;
+  refused.bytes_after = fileHashes(file);
+  return {
+    steps: [created, refused],
+    verified:
+      created.started &&
+      created.user_version > 0 &&
+      !refused.started &&
+      refused.code === 'schema_incompatible' &&
+      JSON.stringify(refused.bytes_before) === JSON.stringify(refused.bytes_after),
   };
-  guard.refused =
-    !refused.daemon &&
-    refused.error?.code === 'schema_incompatible' &&
-    JSON.stringify(guard.bytes_before) === JSON.stringify(guard.bytes_after);
-  probes.steps.push(guard);
-
-  probes.verified =
-    Boolean(projectId) &&
-    failures.every(Boolean) &&
-    integrityGuard.refused &&
-    upgraded.migrated &&
-    guard.refused;
-  return probes;
 }

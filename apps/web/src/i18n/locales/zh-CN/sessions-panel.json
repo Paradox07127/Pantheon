@@ -170,7 +170,6 @@
   "sessions.panel.story.outOfScopeCount": "超出任务 {count}",
   "sessions.panel.story.covered": "解读覆盖 {covered}/{total} hunk",
   "sessions.panel.story.outdated": "提交、任务契约或检查证据已更新",
-  "sessions.panel.story.noContract": "该代任务契约未记录",
   "sessions.panel.story.before": "改动前",
   "sessions.panel.story.after": "改动后",
   "sessions.panel.story.commitEvidence": "此提交的命令证据",

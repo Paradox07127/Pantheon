@@ -1,7 +1,7 @@
 import type { ReviewStrategyEvidenceView } from '@pantheon/domain';
 import { useProjectQuery } from '../../data/project-read';
 import { t } from '../../i18n';
-import { reasonText } from '../../data/needs-you';
+import { reasonText } from '../../lib/daemon-text';
 export type Operation =
   | 'review_strategy.map'
   | 'review_strategy.verify'

@@ -5,9 +5,8 @@ import { DiffCounts } from '../../components/DiffCounts';
 import { StateGlyph } from '../../components/SessionStateIcon';
 import { GraphDiagram } from '../../components/visual/GraphDiagram';
 import { useBoard } from '../../data/board';
-import { useNow } from '../../data/needs-you';
 import { t } from '../../i18n';
-import { durationText } from '../../lib/time-text';
+import { durationText, useNow } from '../../lib/time-text';
 import { useShell } from '../../store';
 import { RowMark } from '../changes/ChangesScreen';
 import { EvidenceMark } from './EvidenceMark';
@@ -31,7 +30,7 @@ import {
 
 const openSession = (sessionId: string) => useShell.getState().openSession(sessionId);
 
-export function MilestoneHead({ group }: { group: PlanGroup }) {
+function MilestoneHead({ group }: { group: PlanGroup }) {
   const count = milestoneCount(group.items);
   return (
     <div className="pj-mh">
@@ -57,7 +56,7 @@ export function MilestoneHead({ group }: { group: PlanGroup }) {
   );
 }
 
-export function ReasonLine({ reason, now }: { reason: PlanReason; now: number }) {
+function ReasonLine({ reason, now }: { reason: PlanReason; now: number }) {
   const stuckSince =
     reason.kind === 'failure' || reason.kind === 'stuck' ? reason.stuckSince : null;
   return (

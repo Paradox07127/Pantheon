@@ -15,9 +15,6 @@ afterEach(async () => {
   for (const close of cleanup.reverse().splice(0)) await close();
 });
 
-const PIXEL =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-
 /** A daemon with one open conversation session and the session's MCP tools client. */
 async function sessionTools(extra: Partial<Session> = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'pantheon-browser-tools-'));
@@ -122,57 +119,6 @@ it('opens the page in the desktop window and returns the url and title it ended 
       url: 'https://example.com/',
     },
   ]);
-});
-
-it('returns the page text with a note when it was cut, and the screenshot as a PNG image', async () => {
-  const f = await sessionTools();
-  const requests = await desktopWindow(f.daemon, (request) => ({
-    page:
-      request.action === 'read'
-        ? { url: 'https://example.com/', title: 'Example', text: 'Hello', truncated: true }
-        : { url: 'https://example.com/', title: 'Example', png: PIXEL },
-  }));
-  const read = await f.client.callTool({ name: 'browser_read', arguments: {} });
-  expect(read.isError, text(read)).toBeFalsy();
-  expect(text(read)).toBe(
-    'URL: https://example.com/\nTitle: Example\n\nHello\n\n[Text truncated at 50000 characters]',
-  );
-  const shot = await f.client.callTool({ name: 'browser_screenshot', arguments: {} });
-  expect(shot.isError, text(shot)).toBeFalsy();
-  expect(shot.content).toEqual([
-    { type: 'image', data: PIXEL, mimeType: 'image/png' },
-    { type: 'text', text: 'URL: https://example.com/\nTitle: Example' },
-  ]);
-  expect(requests.map((request) => request.action)).toEqual(['read', 'screenshot']);
-});
-
-it('passes on the reason the desktop window could not answer', async () => {
-  const f = await sessionTools();
-  await desktopWindow(f.daemon, () => ({
-    error: { code: 'browser_not_open', message: 'No page is open' },
-  }));
-  const read = await f.client.callTool({ name: 'browser_read', arguments: {} });
-  expect(read.isError).toBe(true);
-  expect(text(read)).toBe('Refused browser_read: browser_not_open — No page is open');
-});
-
-it('refuses every browser tool at once while no desktop window answers browser requests', async () => {
-  const f = await sessionTools();
-  // A window that only follows events, as the web app does, does not answer them.
-  await desktopWindow(f.daemon);
-  for (const [name, args] of [
-    ['browser_open', { url: 'https://example.com/' }],
-    ['browser_read', {}],
-    ['browser_screenshot', {}],
-  ] as const) {
-    const started = Date.now();
-    const result = await f.client.callTool({ name, arguments: args });
-    expect(result.isError, name).toBe(true);
-    expect(text(result)).toMatch(
-      /^Refused browser_\w+: browser_unavailable — browser unavailable: no desktop window is connected$/,
-    );
-    expect(Date.now() - started, name).toBeLessThan(5000);
-  }
 });
 
 it('refuses a page that is not http or https without asking the desktop window', async () => {

@@ -1,7 +1,7 @@
+import type { Project } from '@pantheon/domain';
 import { useRef } from 'react';
 import { create } from 'zustand';
 import type {
-  BoardSnapshot,
   BridgeResult,
   ProjectDefaultsRead,
   ProjectSettingKey,
@@ -13,7 +13,6 @@ import { runCommand } from './commands';
 import type { WorkflowPolicy } from './workflow-policy';
 import { readQuery, useQuery, type QueryState } from './workbench-sessions';
 
-type Project = BoardSnapshot['projects'][number];
 export type { ProjectDefaultsRead, ProjectSettingKey };
 export type PolicySettings = ProjectSettingValues['workflow_policy'];
 type SettingOverview<K extends ProjectSettingKey> = Extract<ProjectSettingOverview, { key: K }>;

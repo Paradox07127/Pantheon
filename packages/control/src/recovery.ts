@@ -8,7 +8,7 @@ import {
   type AgentEvent,
 } from '@pantheon/domain';
 import { sessionRole } from '@pantheon/protocol';
-import type { ControlContext } from './context.js';
+import { rollbackTransaction, type ControlContext } from './context.js';
 import { loseSessionApprovals, recoverApprovals } from './approvals.js';
 import { settleReview } from './review.js';
 import { recoverReviewDirectories } from './review-removal.js';
@@ -16,14 +16,15 @@ import { turnDelivery } from './agent.js';
 import { confirmTermination } from './process.js';
 import { recoverChildProcesses } from './child-processes.js';
 import { failWorkbenchTurns, workspaceReady } from './provisioning.js';
-import { discardStopped, recoverGateRuns, rollbackTransaction } from './workbench-session.js';
+import { discardStopped } from './workbench-session-stop.js';
+import { recoverGateRuns } from './workbench-gate-runs.js';
 import { finishRollback, restoreCheckpoint } from './checkpoint.js';
 import { recoverQueuedHandoff, unsnooze } from './session.js';
 import { waitingNotice } from './session-wake.js';
 import { afterSpawnedTurn, tellSpawners } from './conductor.js';
 import { recoverEnvironmentChecks } from './environment-check.js';
 import { reconciledStates } from './non-writer-audit.js';
-import { recoverDeliveryHandoffs } from './delivery-handoff.js';
+import { recoverDeliveryHandoffs } from './delivery-handoff-state.js';
 import {
   recoverCoordinatorBatches,
   restoreUnsentCoordinatorTurn,

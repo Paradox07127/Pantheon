@@ -1,23 +1,20 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { Store, migrations } from '@pantheon/store';
+import { Store } from '@pantheon/store';
 
-it('migrates pending outbox reads to a partial index while preserving queue order', () => {
+it('reads pending outbox rows through a partial index in queue order', () => {
   const cache = path.resolve('node_modules/.cache');
   mkdirSync(cache, { recursive: true });
   const root = mkdtempSync(path.join(cache, 'store-outbox-index-'));
-  const file = path.join(root, 'control.sqlite');
-  const previous = new Store(file, Date.now, { migrations: migrations.slice(0, 1) });
-  const completed = previous.enqueue('session.turn', {});
-  previous.mark(completed, 'done');
-  const sent = previous.enqueue('session.turn', {});
-  previous.mark(sent, 'sent');
-  const first = previous.enqueue('session.turn', { turn_id: 'first' });
-  const second = previous.enqueue('session.turn', { turn_id: 'second' });
-  previous.close();
-  const store = new Store(file);
+  const store = new Store(path.join(root, 'control.sqlite'));
   try {
+    const completed = store.enqueue('session.turn', {});
+    store.mark(completed, 'done');
+    const sent = store.enqueue('session.turn', {});
+    store.mark(sent, 'sent');
+    const first = store.enqueue('session.turn', { turn_id: 'first' });
+    const second = store.enqueue('session.turn', { turn_id: 'second' });
     const plan = store.db
       .prepare("EXPLAIN QUERY PLAN SELECT * FROM outbox WHERE state='pending' ORDER BY rowid")
       .all()

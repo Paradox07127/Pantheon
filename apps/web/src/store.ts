@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import { useBoard } from './data/board';
-import { writeStorage } from './data/local-storage';
+import { readStorage, writeStorage } from './data/local-storage';
 import {
   currentProject,
   readCurrentProjectId,
@@ -39,6 +39,8 @@ interface ShellLocation {
 
 const THEME_KEY = 'pantheon.theme';
 const PLACES_KEY = 'pantheon.projectPlaces';
+export const DELIVERIES_OPEN_KEY = 'pantheon.deliveries.open.';
+export const DELIVERY_SELECTION_KEY = 'pantheon.delivery.selection.';
 const HISTORY_LIMIT = 50;
 const PROJECT_SCREENS: readonly string[] = ['sessions', 'project', 'changes', 'trace', 'memory'];
 
@@ -56,13 +58,13 @@ export function resolveTheme(theme: Theme, prefersDark: boolean): 'light' | 'dar
   return prefersDark ? 'dark' : 'light';
 }
 
-export function startScreen(storedProjectId: string | null): Screen {
+function startScreen(storedProjectId: string | null): Screen {
   return storedProjectId ? 'sessions' : 'projects';
 }
 
 function readPlaces(): Record<string, ProjectPlace> {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(PLACES_KEY) ?? '{}');
+    const value: unknown = JSON.parse(readStorage(PLACES_KEY) ?? '{}');
     return value && typeof value === 'object' ? (value as Record<string, ProjectPlace>) : {};
   } catch {
     return {};
@@ -315,8 +317,8 @@ export const useShell = create<ShellState>((set) => ({
       void window.pantheon?.showInMainWindow({ project_id: projectId, delivery_id: deliveryId });
       return;
     }
-    writeStorage('pantheon.deliveries.open.' + projectId, '1');
-    writeStorage('pantheon.delivery.selection.' + projectId, deliveryId);
+    writeStorage(DELIVERIES_OPEN_KEY + projectId, '1');
+    writeStorage(DELIVERY_SELECTION_KEY + projectId, deliveryId);
     navigate(
       () => ({
         ...restore({ projectId, screen: 'project', sessionId: null }),

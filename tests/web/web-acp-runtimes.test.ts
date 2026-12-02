@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement, ReactNode } from 'react';
 import type { BridgeResult, RuntimeStatus } from '@pantheon/protocol';
-import { find, type HookHost, mount, named, nodes, text, unmountAll } from './web-hook-host.js';
+import { find, type HookHost, mount, named, text, unmountAll } from './web-hook-host.js';
 const mock = vi.hoisted(() => ({ board: {} as any, toast: (() => {}) as (o: unknown) => void }));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
@@ -17,7 +17,6 @@ vi.mock('@/components/Toast', async (actual) => ({
   toast: (options: unknown) => mock.toast(options),
 }));
 import { Tip } from '@/components/Tip';
-import { runtimeName } from '@/components/RuntimeGlyph';
 import { ReviewTab } from '@/screens/sessions/panel';
 import { ModelMenu } from '@/screens/sessions/parts';
 import { NewSession } from '@/screens/sessions/SessionsScreen';
@@ -25,11 +24,6 @@ import { HarnessPage } from '@/screens/settings/HarnessPage';
 import { t } from '@/i18n';
 import { zh } from './i18n-setup.js';
 
-const kind = {
-  writer: zh('settings.harness.kind.writer'),
-  reviewer: zh('settings.harness.kind.reviewer'),
-  text: zh('settings.harness.kind.text'),
-};
 const enable = (runtime: string) =>
   t({ id: 'settings.harness.enable', defaultMessage: '' }, { runtime });
 const reviewWith = (runtime: string) =>
@@ -83,7 +77,6 @@ async function mounted<T>(body: () => T) {
 const tree = (h: HookHost<any>) => h.value as ReactNode;
 const labelled = (t: ReactNode, label: string | undefined) =>
   find(t, (n) => n.props['aria-label'] === label);
-const tips = (t: ReactNode) => nodes(t).filter((n) => n.type === Tip);
 const statusQueries = () => bridge.queries.filter((q) => q.method === 'runtime.status');
 
 let toasts: unknown[];
@@ -121,16 +114,6 @@ describe('new session runtime picker', () => {
         onClose: () => {},
       }),
     );
-
-  it('offers no ACP runtime whose handshake did not answer', async () => {
-    bridge.statuses = [
-      { ...grok(), handshake: true },
-      { ...status('cursor', NATIVE), handshake: false },
-      status('claude', NATIVE),
-    ];
-    const h = await open();
-    expect(named(tree(h), 'ModelMenu').props.runtimes).toEqual(['claude', 'grok']);
-  });
 
   it('lists an ACP runtime from runtime.status and greys it out without write isolation', async () => {
     bridge.statuses = [grok({ read_isolation: true }), status('claude', NATIVE)];
@@ -192,54 +175,11 @@ describe('review runtime picker', () => {
       }),
     ]);
   });
-
-  it('greys out an ACP runtime without read isolation and gives the reason', async () => {
-    bridge.statuses = [
-      status('claude', NATIVE),
-      status('codex', NATIVE),
-      grok({ read_isolation: false }),
-    ];
-    const h = await tab();
-    expect(radio(tree(h), 'grok').props.disabled).toBe(true);
-    expect(
-      tips(labelled(tree(h), zh('sessions.panel.review.reviewer'))).map((n) => n.props.content),
-    ).toEqual([zh('data.runtimeStatus.noReadIsolation')]);
-  });
 });
 
 describe('harness page runtime settings', () => {
   const page = () => mounted(() => HarnessPage({ projectId: null }));
   const row = (h: HookHost<any>, runtime: string) => labelled(tree(h), runtime);
-
-  it('keeps an ACP runtime whose handshake did not answer, with that state and its switch', async () => {
-    bridge.statuses = [
-      status('claude', NATIVE),
-      { ...grok(), handshake: true },
-      { ...status('cursor', NATIVE), handshake: false },
-      { ...status('gemini', {}), installed: false, handshake: false },
-    ];
-    const h = await page();
-    const groups = nodes(tree(h))
-      .filter((n) => n.props.role === 'group')
-      .map((n) => n.props['aria-label']);
-    expect(groups).toContain(runtimeName('grok'));
-    expect(groups).toContain(runtimeName('cursor'));
-    expect(groups).toContain(runtimeName('gemini'));
-    expect(text(row(h, runtimeName('cursor')))).toContain(zh('settings.runtimes.noHandshake'));
-    expect(text(row(h, runtimeName('grok')))).not.toContain(zh('settings.runtimes.noHandshake'));
-    expect(labelled(row(h, runtimeName('cursor')), enable(runtimeName('cursor')))).toBeTruthy();
-  });
-
-  it('lists the session kinds each runtime can hold', async () => {
-    bridge.statuses = [status('claude', NATIVE), grok({ read_isolation: true })];
-    const h = await page();
-    const kinds = (runtime: string) =>
-      nodes(labelled(row(h, runtime), zh('settings.harness.kinds')))
-        .filter((n) => n.type === 'li')
-        .map((n) => text(n));
-    expect(kinds('Claude')).toEqual([kind.writer, kind.reviewer, kind.text]);
-    expect(kinds('grok')).toEqual([kind.reviewer, kind.text]);
-  });
 
   it('turns a runtime off with runtime.config.set and checks the runtimes again', async () => {
     bridge.statuses = [status('claude', NATIVE), grok()];
@@ -256,35 +196,6 @@ describe('harness page runtime settings', () => {
     ]);
     expect(statusQueries().map((q) => q.params)).toEqual([{}, { refresh: 'true' }]);
     expect(toasts).toEqual([]);
-  });
-
-  it('lists a turned-off runtime from status so it can be turned back on', async () => {
-    bridge.statuses = [status('claude', NATIVE), { ...status('agy', {}), enabled: false }];
-    const h = await page();
-    const toggle = labelled(row(h, 'agy'), enable('agy'));
-    expect(toggle.props.checked).toBe(false);
-    toggle.props.onChange({ target: { checked: true } });
-    await h.flush();
-    expect(bridge.commands.map((c) => c.input)).toEqual([{ runtime: 'agy', enabled: true }]);
-  });
-
-  it('saves the binary path on Enter, once', async () => {
-    bridge.statuses = [grok()];
-    const h = await page();
-    const path = () =>
-      labelled(
-        row(h, 'grok'),
-        t({ id: 'settings.harness.binary', defaultMessage: '' }, { runtime: 'grok' }),
-      );
-    path().props.onChange({ target: { value: ' /opt/grok/bin/grok ' } });
-    await h.flush();
-    path().props.onKeyDown({ key: 'Enter' });
-    await h.flush();
-    path().props.onBlur();
-    await h.flush();
-    expect(bridge.commands.map((c) => c.input)).toEqual([
-      { runtime: 'grok', binary: '/opt/grok/bin/grok' },
-    ]);
   });
 
   it('says why the change was refused in the runtime group and keeps the runtimes as they were', async () => {

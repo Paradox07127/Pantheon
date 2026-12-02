@@ -14,10 +14,10 @@ import { inputSchemas, type VisualDrawingPayload } from '@pantheon/protocol';
 import { requestApproval, loseSessionApprovals, resolvePermission } from './approvals.js';
 import { markStaleFindings, recordFinding } from './review.js';
 import { unsnooze } from './session.js';
-import { isRuntimeHeld } from './runtime-status.js';
+import { isRuntimeHeld } from './runtime-hold.js';
 import { recapSession } from './session-recap.js';
 import { afterSpawnedRequest } from './conductor.js';
-import { observeHandoffEvent, recordHandoffTransport } from './delivery-handoff.js';
+import { observeHandoffEvent, recordHandoffTransport } from './delivery-handoff-state.js';
 import { observeCoordinatorEvent, recordCoordinatorTransport } from './delivery-coordinator.js';
 
 export function saveSessionHandle(ctx: ControlContext, handle: SessionHandle): void {

@@ -1,13 +1,15 @@
+import type { Project } from '@pantheon/domain';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { ArrowUp, CircleAlert, Folder } from 'lucide-react';
-import type { BoardSnapshot, ImportCandidate } from '@pantheon/protocol';
+import type { ImportCandidate } from '@pantheon/protocol';
 import { ProjectMonogram } from '../../components/ProjectMonogram';
 import { compareRuntimes, RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
 import { useImportCandidates } from '../../data/import';
-import { ageText, failureText, reasonText, useNow } from '../../data/needs-you';
+import { ageText, useNow } from '../../lib/time-text';
+import { failureText, reasonText } from '../../lib/daemon-text';
 import { nameFromPath, openRejectText } from '../../data/projects';
 import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
@@ -20,7 +22,6 @@ import { useProjectsView } from './view';
 import './project-setup.css';
 import './add-project.css';
 
-type Project = BoardSnapshot['projects'][number];
 type Listing = {
   path: string;
   parent: string | null;
@@ -239,7 +240,7 @@ export function AddProject({ projects, onOpened }: AddProjectProps) {
       'project.open',
       { name: nameFromPath(path), roots: [path] },
       null,
-    ).catch(ipcFailed);
+    );
     if (mine !== opening.current) return;
     setBusy(false);
     if (!result.ok) {

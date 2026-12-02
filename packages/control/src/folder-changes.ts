@@ -5,7 +5,8 @@ import { gitFolderAsync, type ControlContext } from './context.js';
 import { globalExcludes } from './checkpoint.js';
 import { mergeBase } from './merge-preview.js';
 import { commitFolderPaths } from './repo-write.js';
-import { latestEvent } from './needs-you.js';
+import { latestEvent } from './needs-you-item.js';
+import { nulList } from './git.js';
 import { git, loggedFields } from './source-git.js';
 import { stepFiles } from './step-diff.js';
 
@@ -357,7 +358,7 @@ export function recordFolderEdit(
 
 export async function folderDirtyPaths(root: string, untracked: string[]) {
   const tracked = await git(root, ['diff', '--name-only', '--no-renames', '-z', 'HEAD', '--']);
-  return [...new Set([...tracked.split('\0').filter(Boolean), ...untracked])];
+  return [...new Set([...nulList(tracked), ...untracked])];
 }
 
 export async function recoverFolderTurns(ctx: ControlContext) {
@@ -385,7 +386,7 @@ export async function recoverFolderTurns(ctx: ControlContext) {
             '--exclude-standard',
             '-z',
           ]);
-          const paths = await folderDirtyPaths(root, untracked.split('\0').filter(Boolean));
+          const paths = await folderDirtyPaths(root, nulList(untracked));
           legacy = { paths, shared: [] };
           if (head !== base) {
             // Before folder sharing, the open writer owned the entire base..HEAD range.
@@ -397,7 +398,7 @@ export async function recoverFolderTurns(ctx: ControlContext) {
               base,
               head,
             ]);
-            legacy.paths = [...new Set([...paths, ...names.split('\0').filter(Boolean)])];
+            legacy.paths = [...new Set([...paths, ...nulList(names)])];
             legacy.range = { from_sha: base, to_sha: head, include_merged: true };
           }
         }

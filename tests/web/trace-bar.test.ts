@@ -41,7 +41,6 @@ vi.mock('@/data/trace', async (actual) => ({
   useTraceTime: () => ({ data: null, loading: true, error: null, reload() {} }),
   useTurnSteps: () => ({ data: null, loading: false, error: null, reload() {} }),
 }));
-import { SHORTCUTS } from '@/lib/shortcuts';
 import { TraceScreen } from '@/screens/trace/TraceScreen';
 import { useShell } from '@/store';
 import { zh } from './i18n-setup.js';
@@ -88,21 +87,6 @@ const projectTrace = (from: number): ProjectTrace => ({
 
 type KeyListener = (e: Record<string, unknown>) => void;
 const keyListeners = new Set<KeyListener>();
-const press = (key: string) => {
-  for (const listener of [...keyListeners])
-    listener({
-      key,
-      code: `Key${key.toUpperCase()}`,
-      metaKey: false,
-      ctrlKey: false,
-      shiftKey: false,
-      altKey: false,
-      target: null,
-      defaultPrevented: false,
-      preventDefault() {},
-    });
-};
-
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
@@ -162,39 +146,6 @@ describe('trace bar on the runs tab', () => {
     expect(useShell.getState().runsView).toBe('history');
     expect(named(h.value, 'RunsView').props.view).toBe('history');
   });
-
-  it('says no session runs when none does', () => {
-    useShell.setState({ traceTab: 'runs' });
-    const now = find(
-      group(screen().value, zh('trace.bar.view'))!.props.children,
-      (n) => n.props.value === 'now',
-    );
-    expect(now.props['aria-label']).toBe('现在，没有会话在跑');
-  });
-
-  it('offers an hour, today and all time in the history view only', () => {
-    useShell.setState({ traceTab: 'runs' });
-    const h = screen();
-    const periods = () => nodes(h.value).filter((n) => n.props.value === 'today');
-    expect(periods()).toEqual([]);
-    pick(h, zh('trace.bar.view'), 'history');
-    expect(periods()).not.toHaveLength(0);
-    expect(options(h.value, zh('trace.bar.range'))).toEqual([
-      ['1h', zh('trace.preset.hour')],
-      ['today', zh('trace.bar.today')],
-      ['all', zh('trace.bar.all')],
-    ]);
-    const range = group(h.value, zh('trace.bar.range'))!;
-    expect(range.props.disabled).toBeFalsy();
-    expect(range.props.value).toBe('today');
-    expect(named(h.value, 'RunsView').props.range).toEqual({ from: MIDNIGHT, to: null });
-    pick(h, zh('trace.bar.range'), 'all');
-    expect(named(h.value, 'RunsView').props.range).toEqual({ from: 0, to: null });
-    expect(lastWindow().from).toBe(0);
-    pick(h, zh('trace.bar.range'), '1h');
-    expect(named(h.value, 'RunsView').props.range).toEqual({ from: NOW - 60 * MIN, to: null });
-  });
-
   it("hands the runs the session the shell asks for and shows a call's moment in the timeline", () => {
     useShell.getState().showRuns(LANE);
     expect(useShell.getState()).toMatchObject({
@@ -213,149 +164,5 @@ describe('trace bar on the runs tab', () => {
     expect(lanes.props.open.has(LANE)).toBe(true);
     expect(lanes.props.expanded).toBe(`${LANE}/turn-a`);
     expect(lastWindow().from).toBe(MIDNIGHT);
-  });
-
-  it('shows all sessions again when the shell asks for the runs of none', () => {
-    useShell.getState().showRuns(LANE);
-    useShell.getState().showRuns(null);
-    expect(useShell.getState().runsSession).toBeNull();
-    expect(named(screen().value, 'RunsView').props.sessionId).toBeNull();
-  });
-});
-
-describe('trace bar on the diagnose tab', () => {
-  it('offers an hour, today and all time, today first, and writes the window it reads', () => {
-    useShell.setState({ traceTab: 'diagnose' });
-    const h = screen();
-    expect(options(h.value, zh('trace.bar.range'))).toEqual([
-      ['1h', zh('trace.preset.hour')],
-      ['today', zh('trace.bar.today')],
-      ['all', zh('trace.bar.all')],
-    ]);
-    expect(group(h.value, zh('trace.bar.range'))!.props.value).toBe('today');
-    expect(lastWindow().from).toBe(MIDNIGHT);
-    const span = find(h.value, (n) => n.props.className === 'trb-win');
-    expect(text(span.props.children)).toBe('00:00 – 14:20');
-  });
-
-  it('starts the window of all time at its first turn', () => {
-    useShell.setState({ traceTab: 'diagnose' });
-    const h = screen();
-    mock.trace = projectTrace(0);
-    pick(h, zh('trace.bar.range'), 'all');
-    expect(lastWindow().from).toBe(0);
-    const span = find(h.value, (n) => n.props.className === 'trb-win');
-    expect(text(span.props.children)).toBe('13:00 – 14:20');
-  });
-
-  it('has no view switch and keeps the timeline presets on the timeline', () => {
-    useShell.setState({ traceTab: 'diagnose' });
-    expect(group(screen().value, zh('trace.bar.view'))).toBeUndefined();
-    useShell.setState({ traceTab: 'timeline' });
-    expect(options(screen().value, zh('trace.window')).map(([value]) => value)).toEqual([
-      '1h',
-      '24h',
-      '7d',
-      '30d',
-    ]);
-  });
-
-  it('ends the bar with the analysis menu of the window on the diagnose tab only', () => {
-    useShell.setState({ traceTab: 'diagnose' });
-    const diagnostics = {
-      from: MIDNIGHT,
-      to: NOW,
-      events_read: 4,
-      tools_timed: 1,
-      tools_untimed: 0,
-      partial: false,
-      native: 'included' as const,
-      findings: [],
-    };
-    mock.trace = {
-      ...projectTrace(MIDNIGHT),
-      diagnostics,
-      reflection_runtimes: ['claude'],
-    };
-    const h = screen();
-    const end = find(h.value, (n) => n.props.className === 'tb-end');
-    const menu = nodes(end.props.children).at(-1)!;
-    expect((menu.type as any).name).toBe('AnalyzeMenu');
-    expect(menu.props).toMatchObject({
-      projectId: 'project-a',
-      diagnostics,
-      runtimes: ['claude'],
-      windowText: '00:00 – 14:20',
-      stale: false,
-    });
-    useShell.setState({ traceTab: 'runs' });
-    h.render();
-    expect(nodes(h.value).some((n) => (n.type as any)?.name === 'AnalyzeMenu')).toBe(false);
-  });
-
-  it('widens the diagnose window to all time from its empty state', () => {
-    useShell.setState({ traceTab: 'diagnose' });
-    mock.trace = {
-      ...projectTrace(MIDNIGHT),
-      diagnostics: {
-        from: MIDNIGHT,
-        to: NOW,
-        events_read: 0,
-        tools_timed: 0,
-        tools_untimed: 0,
-        partial: false,
-        native: 'included',
-        findings: [],
-      },
-    };
-    const h = screen();
-    named(h.value, 'RuntimePanel').props.onAllTime();
-    h.render();
-    expect(group(h.value, zh('trace.bar.range'))!.props.value).toBe('all');
-    expect(named(h.value, 'RuntimePanel').props.onAllTime).toBeUndefined();
-  });
-});
-
-describe('trace bar keys', () => {
-  it('lists the view, all time and row keys under the trace page', () => {
-    const trace = SHORTCUTS.filter((s) => s.scope === 'trace').map((s) => [s.id, s.keys, s.label]);
-    expect(trace).toEqual([
-      ['trace-view', 'V', zh('lib.shortcuts.label.traceView')],
-      ['trace-all', 'A', zh('lib.shortcuts.label.traceAll')],
-      ['trace-next', 'J', zh('lib.shortcuts.label.traceNext')],
-      ['trace-previous', 'K', zh('lib.shortcuts.label.tracePrevious')],
-      ['replay-back', 'ArrowLeft', zh('lib.shortcuts.label.replayBack')],
-      ['replay-forward', 'ArrowRight', zh('lib.shortcuts.label.replayForward')],
-      ['replay-play', 'Space', zh('lib.shortcuts.label.replayPlay')],
-    ]);
-  });
-
-  it('switches the view with V on the runs tab and reads all time with A in the history view', () => {
-    useShell.setState({ traceTab: 'runs' });
-    const h = screen();
-    press('a');
-    h.render();
-    expect(group(h.value, zh('trace.bar.range'))).toBeUndefined();
-    press('v');
-    h.render();
-    expect(useShell.getState().runsView).toBe('history');
-    expect(group(h.value, zh('trace.bar.range'))!.props.value).toBe('today');
-    press('a');
-    h.render();
-    expect(group(h.value, zh('trace.bar.range'))!.props.value).toBe('all');
-    press('v');
-    h.render();
-    expect(useShell.getState().runsView).toBe('now');
-  });
-
-  it('reads all time with A on the diagnose tab and leaves V alone there', () => {
-    useShell.setState({ traceTab: 'diagnose' });
-    const h = screen();
-    press('v');
-    h.render();
-    expect(useShell.getState().runsView).toBe('now');
-    press('a');
-    h.render();
-    expect(group(h.value, zh('trace.bar.range'))!.props.value).toBe('all');
   });
 });

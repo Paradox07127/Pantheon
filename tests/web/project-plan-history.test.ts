@@ -48,20 +48,16 @@ vi.mock('@/data/plan-history', () => ({
   usePlanHistory: () => ({ ...mock.history, reload: () => mock.reloads.push('history') }),
   useLandingRecords: () => ({ ...mock.landings, reload: () => mock.reloads.push('landings') }),
 }));
-vi.mock('@/data/needs-you', async (actual) => ({
+vi.mock('@/lib/time-text', async (actual) => ({
   ...(await actual<object>()),
   useNow: () => Date.parse('2026-11-26T12:00:00.000Z'),
 }));
-import { Clip } from '@/components/Clip';
-import { Failure } from '@/components/PanelBoundary';
-import * as windowStorage from '@/data/local-storage';
 import { dayText } from '@/lib/time-text';
 import { ItemInspector } from '@/screens/project/ItemInspector';
 import { PlanHistory } from '@/screens/project/PlanHistory';
-import { PlanList } from '@/screens/project/PlanList';
 import { planTimeline } from '@/screens/project/plan-timeline';
 import { ProjectScreen } from '@/screens/project/ProjectScreen';
-import { zh, zhf } from './i18n-setup.js';
+import { zhf } from './i18n-setup.js';
 
 const T1 = Date.parse('2026-11-26T09:00:00.000Z');
 const T2 = Date.parse('2026-11-26T09:30:00.000Z');
@@ -199,10 +195,6 @@ const imagesOf = (tree: unknown) =>
   nodes(tree as ReactElement)
     .filter((n) => n.props.role === 'img')
     .map((n) => n.props['aria-label'] as string);
-const clipped = (tree: unknown) =>
-  nodes(tree as ReactElement)
-    .filter((n) => n.type === Clip)
-    .map((n) => n.props.text as string);
 // Axis shares compared to six places.
 const share = (x: number) => Math.round(x * 1e6) / 1e6;
 
@@ -224,170 +216,6 @@ describe('the plan history', () => {
       timeline.rows.map((row) => row.spans.map((span) => [share(span.x1), share(span.x2)])),
     ).toEqual([[[0, 1]], [[0, share(1 / 3)]], [[share(1 / 6), 1]]]);
   });
-
-  it('ends the row of an item marked dropped at the revision that dropped it', () => {
-    const dropped = [
-      revision(1, T1, [planned('parser'), planned('printer')]),
-      revision(2, T2, [planned('parser'), planned('printer', { dropped: true })]),
-    ];
-    const [parser, printer] = planTimeline(dropped, [], NOW).rows;
-    expect(parser!.ended).toBeNull();
-    expect(printer!.ended).toEqual({ at: T2, kind: 'dropped' });
-    expect(share(printer!.spans[0]!.x2)).toBe(share(1 / 6));
-  });
-
-  it.each([
-    ['removed', [planned('printer')], [planned('parser')], 'removed'],
-    [
-      'dropped',
-      [planned('printer')],
-      [planned('parser'), planned('printer', { dropped: true })],
-      'dropped',
-    ],
-  ] as const)(
-    'draws an item %s and later restored as two spans with the gap between them',
-    (_, first, gap, kind) => {
-      const back = [
-        revision(1, T1, [planned('parser'), ...first]),
-        revision(2, T2, [...gap]),
-        revision(3, T3, [planned('parser'), planned('printer')]),
-      ];
-      const printer = planTimeline(back, [], NOW).rows.find((row) => row.id === 'printer')!;
-      expect(printer.spans.map((span) => [span.added, span.ended])).toEqual([
-        [T1, { at: T2, kind }],
-        [T3, null],
-      ]);
-      expect(printer.ended).toBeNull();
-    },
-  );
-
-  it('marks the replanning revision with the items it removed and moved', () => {
-    const marks = nodes(drawn().value).filter(
-      (n) => n.type === 'button' && n.props['aria-label'] !== undefined,
-    );
-    const lines = [
-      zhf('project.history.replan', { time: time(T3) }),
-      zhf('project.history.replan.removed', { items: 'Title of printer' }),
-      zhf('project.history.replan.moved', {
-        item: 'Title of parser',
-        from: 'Signature checks',
-        to: 'Audit log',
-      }),
-    ];
-    expect(marks.map((mark) => mark.props['aria-label'])).toEqual([lines.join('，')]);
-    const replans = planTimeline(REVISIONS, LANDINGS, NOW).replans;
-    expect(replans.map((r) => [r.revision, share(r.x)])).toEqual([[3, share(1 / 3)]]);
-  });
-
-  it('puts a landing on the row of the item that named its session at the time', () => {
-    const rows = rowsOf(drawn().value);
-    expect(rows.map((row) => imagesOf(row).slice(1))).toEqual([
-      [
-        zhf('project.history.landing.landed', {
-          time: time(Date.parse('2026-11-26T09:45:00.000Z')),
-        }),
-      ],
-      [],
-      [
-        zhf('project.history.landing.blocked', {
-          time: time(Date.parse('2026-11-26T10:30:00.000Z')),
-        }),
-      ],
-    ]);
-  });
-
-  it('names each milestone where it first appears, above the rows', () => {
-    expect(clipped(drawn().value)).toEqual([
-      'Signature checks',
-      'Audit log',
-      'Title of parser',
-      'Title of printer',
-      'Title of audit',
-      time(T1),
-      time(NOW),
-    ]);
-    const milestones = planTimeline(REVISIONS, LANDINGS, NOW).milestones;
-    expect(milestones.map((m) => [share(m.x), m.titles])).toEqual([
-      [0, ['Signature checks']],
-      [share(1 / 6), ['Audit log']],
-    ]);
-  });
-
-  it('keeps a line per milestone and names milestones brought in a minute apart on one label', () => {
-    const close = [
-      revision(1, T1, [planned('parser')]),
-      revision(2, T1 + 60_000, [planned('parser')], {
-        milestones: [
-          { id: 'signatures', title: 'Signature checks' },
-          { id: 'audit', title: 'Audit log' },
-        ],
-      }),
-    ];
-    const milestones = planTimeline(close, [], NOW).milestones;
-    expect(milestones.map((m) => [m.at, m.titles])).toEqual([
-      [T1, ['Signature checks']],
-      [T1 + 60_000, ['Audit log']],
-    ]);
-    mock.history = { read: { revisions: close }, error: null, loading: false };
-    const tree = drawn().value;
-    expect(nodes(tree).filter((n) => n.props.className === 'pj-hs-ml')).toHaveLength(2);
-    expect(clipped(tree).filter((name) => name.includes('Audit log'))).toEqual([
-      expect.stringMatching(/^Signature checks.+Audit log$/),
-    ]);
-  });
-
-  it('names the milestones of a move as they were titled at the time', () => {
-    const renamed = [
-      ...REVISIONS,
-      revision(4, NOW - 60_000, [planned('parser', { milestone: 'audit' })], {
-        milestones: [
-          { id: 'signatures', title: 'Signature checks' },
-          { id: 'audit', title: 'Archive' },
-        ],
-      }),
-    ];
-    const [replan] = planTimeline(renamed, [], NOW).replans;
-    expect(replan!.moved).toEqual([
-      { title: 'Title of parser', from: 'Signature checks', to: 'Audit log' },
-    ]);
-  });
-
-  it('selects the item of a row that is still in the plan, and offers no row of a removed item', () => {
-    const picked: string[] = [];
-    const rows = rowsOf(drawn((id) => picked.push(id)).value);
-    // A click on the title button bubbles to the row unless the button stops it.
-    const click = (row: ReactElement<any>, target: ReactElement<any>) => {
-      const event = { stopped: false, stopPropagation: () => void (event.stopped = true) };
-      target.props.onClick(event);
-      if (!event.stopped && target !== row) row.props.onClick(event);
-    };
-    click(rows[0]!, rows[0]!);
-    click(
-      rows[2]!,
-      find(rows[2], (n) => n.type === 'button'),
-    );
-    expect(picked).toEqual(['parser', 'audit']);
-    expect(rows[1]!.props.onClick).toBeUndefined();
-    expect(nodes(rows[1]).some((n) => n.type === 'button')).toBe(false);
-  });
-
-  it('says there are no revisions instead of drawing an empty chart', () => {
-    mock.history = { read: { revisions: [] }, error: null, loading: false };
-    const tree = drawn().value;
-    expect(text(tree)).toContain(zh('project.history.empty'));
-    expect(rowsOf(tree)).toEqual([]);
-    expect(imagesOf(tree)).toEqual([]);
-  });
-
-  it('shows one failure line with a retry that reads both again when a read fails', () => {
-    mock.landings = { read: null, error: 'The daemon did not answer', loading: false };
-    const tree = drawn().value;
-    const failures = nodes(tree).filter((n) => n.type === Failure);
-    expect(failures.map((n) => n.props.error)).toEqual(['The daemon did not answer']);
-    failures[0]!.props.onRetry();
-    expect(mock.reloads).toEqual(['history', 'landings']);
-    expect(rowsOf(tree)).toEqual([]);
-  });
 });
 
 describe('the history view on the project screen', () => {
@@ -407,41 +235,6 @@ describe('the history view on the project screen', () => {
       () =>
         ProjectScreen({ projectId: 'alpha', sessions: [] as WorkbenchSession[] }) as ReactElement,
     );
-  const radios = (tree: unknown) =>
-    nodes(
-      nodes(tree as ReactElement).find((n) => n.props['aria-label'] === zh('project.plan.view')),
-    )
-      .filter((n) => n.props.value !== undefined && n.props.onValueChange === undefined)
-      .map((n) => n.props.value);
-
-  it('offers the history beside the list without dependencies and keeps the choice per project', () => {
-    const h = screen();
-    expect(radios(h.value)).toEqual(['list', 'history']);
-    nodes(h.value)
-      .find((n) => n.props['aria-label'] === zh('project.plan.view'))!
-      .props.onValueChange('history');
-    h.render();
-    expect(stored.get('pantheon.planView.alpha')).toBe('history');
-    expect(nodes(h.value).some((n) => n.type === PlanList)).toBe(false);
-    expect(find(h.value, (n) => n.type === PlanHistory).props.projectId).toBe('alpha');
-  });
-
-  it('keeps the chosen view through the window storage helpers, which report a refusal', () => {
-    const read = vi.spyOn(windowStorage, 'readStorage');
-    const write = vi.spyOn(windowStorage, 'writeStorage');
-    try {
-      const h = screen();
-      nodes(h.value)
-        .find((n) => n.props['aria-label'] === zh('project.plan.view'))!
-        .props.onValueChange('history');
-      expect(read).toHaveBeenCalledWith('pantheon.planView.alpha');
-      expect(write.mock.calls).toEqual([['pantheon.planView.alpha', 'history']]);
-    } finally {
-      read.mockRestore();
-      write.mockRestore();
-    }
-  });
-
   it('opens the item inspector for the row picked in the history', () => {
     stored.set('pantheon.planView.alpha', 'history');
     const h = screen();

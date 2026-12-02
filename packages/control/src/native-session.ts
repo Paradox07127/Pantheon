@@ -9,7 +9,12 @@ import {
   type Session,
   type SessionSpec,
 } from '@pantheon/domain';
-import { inside, sessionWorkspaceKind, type ControlContext } from './context.js';
+import {
+  inside,
+  nativeSessionsDirectory,
+  sessionWorkspaceKind,
+  type ControlContext,
+} from './context.js';
 import { backendKey, backendProfile } from './user-config.js';
 
 function title(ctx: ControlContext, session: Session): string {
@@ -86,7 +91,7 @@ export function sessionExtensions(
 
 export function managedSessionSpec(ctx: ControlContext, spec: SessionSpec): SessionSpec {
   const session = ctx.store.must<Session>('sessions', spec.platform_session_id);
-  const root = path.resolve(path.dirname(ctx.files.directory), 'native-sessions');
+  const root = nativeSessionsDirectory(ctx);
   const segment = (value: string) => (/^[a-zA-Z0-9_-]+$/.test(value) ? value : hash(value));
   const inPlace = sessionWorkspaceKind(ctx, session) === 'in_place';
   const native_state_dir = inPlace

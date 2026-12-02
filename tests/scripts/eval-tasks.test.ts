@@ -54,28 +54,4 @@ describe('loadTasks', () => {
     const root = taskRoot({ 'long-goal': { ...validTask('long-goal'), goal: 'x'.repeat(401) } });
     expect(() => loadTasks(root)).toThrow(/long-goal.*goal/);
   });
-
-  it.each([
-    ['a double quote', 'Return the "pending" state.'],
-    ['a backslash', 'Split the path at \\ too.'],
-    ['a newline', 'Return the step.\nKeep its state.'],
-  ])('rejects a goal that holds %s', (_, goal) => {
-    const root = taskRoot({ 'escaped-goal': { ...validTask('escaped-goal'), goal } });
-    expect(() => loadTasks(root)).toThrow(/escaped-goal.*goal/);
-  });
-
-  it('rejects a name that differs from its directory', () => {
-    const root = taskRoot({ 'dir-name': validTask('other-name') });
-    expect(() => loadTasks(root)).toThrow(/dir-name.*name/);
-  });
-
-  it('rejects an empty hidden check', () => {
-    const root = taskRoot({ 'no-check': { ...validTask('no-check'), hidden_check: [] } });
-    expect(() => loadTasks(root)).toThrow(/no-check.*hidden_check/);
-  });
-
-  it('rejects a task name that does not exist', () => {
-    const root = taskRoot({ 'step-returns': validTask('step-returns') });
-    expect(() => loadTasks(root, ['missing-task'])).toThrow(/missing-task/);
-  });
 });

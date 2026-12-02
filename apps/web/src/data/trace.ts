@@ -6,14 +6,11 @@ import type {
   ProjectTrace,
   SessionTrace,
 } from '@pantheon/protocol';
-import type { TraceTimeAllocation } from '@pantheon/domain';
+import type { TraceSpan, TraceTimeAllocation } from '@pantheon/domain';
 import { t } from '../i18n';
-import { listedTitle } from '../lib/daemon-text';
+import { listedTitle, failureText } from '../lib/daemon-text';
 import { useBoard } from './board';
-import { failureText } from './needs-you';
 import { readQuery, useQuery, useRefetchTick } from './workbench-sessions';
-
-type TraceSpan = SessionTrace['spans'][number];
 
 const TRACE_PREFIXES = ['session.', 'turn.', 'approval.'];
 const TRACE_KINDS: ReadonlySet<string> = new Set([

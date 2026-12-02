@@ -9,7 +9,6 @@ import { VisualCard } from '../../components/visual/VisualCard';
 import {
   arrangeVisuals,
   pinVisual,
-  refreshVisual,
   refreshVisuals,
   unpinVisual,
   usePinnedVisuals,
@@ -42,7 +41,7 @@ const SIZES: VisualSize[] = ['S', 'M', 'L'];
 const WIDTHS: VisualWidth[] = [4, 6, 8, 12];
 const VISUAL_SPAN: VisualWidth = 6;
 
-export function useDiagrams(projectId: string): DiagramsState {
+function useDiagrams(projectId: string): DiagramsState {
   const read = usePinnedVisuals(projectId);
   const visuals = read.data ?? NO_VISUALS;
   const refreshing = useRefreshing(read.data);
@@ -273,7 +272,7 @@ export function DiagramsGrid({
         <VisualCard
           visual={visual}
           size={visual.pin!.size}
-          onRefresh={() => void refreshVisual(visual).then(setError)}
+          onRefresh={() => void refreshVisuals([visual]).then(setError)}
           redrawable={visual.session_id !== null}
           refreshing={diagrams.refreshing.has(visual.id)}
           redrawSince={diagrams.started.get(visual.id) ?? null}

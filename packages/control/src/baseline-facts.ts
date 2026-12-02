@@ -11,11 +11,9 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import type { ChecklistItem, FolderFacts, ProjectFacts } from '@pantheon/domain';
-import { runGit } from './git.js';
+import { nulList, runGit } from './git.js';
 import { measureCodeDeps } from './code-deps.js';
 import { localDate, midnight } from './time.js';
-
-export type { ChecklistItem, FolderFacts, ProjectFacts };
 
 const FILE_LIMIT = 20_000;
 export const READ_LIMIT = 256 * 1024;
@@ -221,9 +219,7 @@ export function collectTextCounts(roots: { path: string; git: boolean }[]) {
         throw new Error(
           `Cannot count tracked files in ${root.path}: ${listed.error ?? listed.stderr.toString()}`,
         );
-      const files = listed
-        ? listed.stdout.toString().split('\0').filter(Boolean)
-        : scanFiles(root.path).files;
+      const files = listed ? nulList(listed.stdout) : scanFiles(root.path).files;
       return {
         root: root.path,
         files: files.flatMap((relative) => {

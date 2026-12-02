@@ -4,9 +4,8 @@ import { Clock, RefreshCw } from 'lucide-react';
 import type { MemoryDirectory } from '@pantheon/domain';
 import { Equalizer } from '../../components/Equalizer';
 import { RuntimeGlyph } from '../../components/RuntimeGlyph';
-import { useNow } from '../../data/needs-you';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { dayText, useNow } from '../../lib/time-text';
 import './entries-footer.css';
 
 export type DeliverySession = MemoryDirectory['sessions'][number] & { runtime?: string };

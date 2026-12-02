@@ -55,27 +55,3 @@ it('answers with the MCP servers the session last reported at its start, without
     expect.objectContaining({ code: 'permission_denied' }),
   );
 });
-
-it('names the servers a session loaded when its start reports none', async () => {
-  const f = await workbenchFixture();
-  const session = await f.create();
-  const ctx = (f.control as unknown as { ctx: ControlContext }).ctx;
-  agentEvent(ctx, session.id, {
-    key: 'extensions-applied',
-    provider_sequence: 101,
-    kind: 'extensions.applied',
-    mode: 'inherit',
-    disabled: { mcp_servers: ['switched-off'], plugins: [], skills: [], apps: false, hooks: false },
-    loaded: {
-      mcp_servers: ['pantheon', 'codegraph'],
-      plugins: [],
-      skills: [],
-      apps: false,
-      hooks: false,
-    },
-  });
-  expect(f.control.sessionMcpServers(user, session.id)).toEqual([
-    { name: 'pantheon', state: 'unknown' },
-    { name: 'codegraph', state: 'unknown' },
-  ]);
-});

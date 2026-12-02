@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import type { NeedActionKey } from './need-actions';
-import type { NeedsYouItem } from './needs-you';
+import type { NeedsYouItem } from '@pantheon/domain';
 
 export function decisionText(decision: NeedsYouItem['decision']): string | null {
   switch (decision) {

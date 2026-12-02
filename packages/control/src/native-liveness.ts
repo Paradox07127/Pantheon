@@ -33,7 +33,7 @@ function startMicros(value: unknown): number | undefined {
   return Number.isFinite(date) ? date * 1e3 : undefined;
 }
 
-export function nativeSessionHolder(input: NativeLivenessInput): NativeHolder {
+function nativeSessionHolder(input: NativeLivenessInput): NativeHolder {
   if (input.runtime !== 'claude') return { state: 'unknown' };
   const folder = path.join(input.claudeHome, 'sessions');
   let names: string[];

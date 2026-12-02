@@ -87,6 +87,5 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # The reproducibility test clones the full history; the local gate runs it.
       - name: Unit and integration tests
-        run: pnpm exec vitest run --shard=${{ matrix.shard }}/3 --exclude tests/acceptance/acceptance-reproducibility.test.ts
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/3

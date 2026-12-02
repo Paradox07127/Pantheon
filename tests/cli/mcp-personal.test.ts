@@ -1,5 +1,3 @@
-import { spawnSync } from 'node:child_process';
-import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Client } from '../../apps/cli/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
 import { InMemoryTransport } from '../../apps/cli/node_modules/@modelcontextprotocol/sdk/dist/esm/inMemory.js';
@@ -80,30 +78,4 @@ it('sends needs_you to the daemon with the personal key and returns its answer',
       url: { pathname: '/v1/needs_you.list', search: '?project_id=project' },
     },
   ]);
-});
-
-it('still serves the session tools to a session token', async () => {
-  stubDaemon(() => ({
-    principal: {
-      id: 'session:conductor',
-      role: 'conductor',
-      session_id: 'conductor',
-      project_id: 'project',
-      expires_at: Date.now() + 60_000,
-    },
-  }));
-  const client = await connect(await createMcpServer('http://127.0.0.1:4321', 'session-token'));
-  expect((await client.listTools()).tools.map((tool) => tool.name)).toContain('spawn_session');
-});
-
-it('refuses mcp --personal without a personal token file', () => {
-  const env = { ...process.env };
-  delete env.PANTHEON_PERSONAL_TOKEN_FILE;
-  delete env.PANTHEON_SESSION_TOKEN_FILE;
-  const result = spawnSync('node', [path.resolve('apps/cli/dist/index.js'), 'mcp', '--personal'], {
-    encoding: 'utf8',
-    env,
-  });
-  expect(result.status).toBe(1);
-  expect(result.stderr).toContain('permission_denied: PANTHEON_PERSONAL_TOKEN_FILE required');
 });

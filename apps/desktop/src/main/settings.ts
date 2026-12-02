@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { DesktopBridge } from '@pantheon/protocol';
+import type { ShellPrefs } from '@pantheon/protocol';
 import { replaceFile } from '@pantheon/protocol/paths';
 import { LOCALE_CHOICES, type LocaleChoice } from './locales.js';
 
@@ -22,7 +22,6 @@ export function readLocale(settingsFile: string): LocaleChoice {
   return LOCALE_CHOICES.find((choice) => choice === locale) ?? 'system';
 }
 
-export type ShellPrefs = Required<Parameters<DesktopBridge['setShellPrefs']>[0]>;
 const SHELL_PREFS: readonly (keyof ShellPrefs)[] = [
   'keep_running_on_close',
   'show_tray_icon',

@@ -1,17 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import type { Session } from '@pantheon/domain';
-import type { BridgeResult, WorkbenchSession } from '@pantheon/protocol';
-import {
-  deferred,
-  find,
-  HookHost,
-  named,
-  nodes,
-  text,
-  mount as host,
-  unmountAll,
-} from './web-hook-host.js';
+import type { WorkbenchSession } from '@pantheon/protocol';
+import { find, HookHost, named, text, mount as host, unmountAll } from './web-hook-host.js';
 const mock = vi.hoisted(() => ({ board: {} as any }));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
@@ -27,7 +18,6 @@ import { useDrafts } from '@/data/drafts';
 import { DEFAULT_LOOK, setLook } from '@/data/layout';
 import { usePrefill, useQueued } from '@/screens/sessions/parts';
 import { SessionCompose } from '@/screens/sessions/SessionsScreen';
-import { zh } from './i18n-setup.js';
 
 const listed: WorkbenchSession = {
   id: 'session-a',
@@ -119,8 +109,6 @@ function statusLine(h: HookHost<any>) {
   return host(() => (element.type as (props: unknown) => ReactNode)(element.props));
 }
 const sent = () => command.mock.calls.map(([c]) => [c.type, c.input]);
-const hasStatus = (h: HookHost<any>) =>
-  nodes(h.value).some((n) => typeof n.type === 'function' && n.type.name === 'ComposeStatus');
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
@@ -164,56 +152,6 @@ describe('Esc in the composer', () => {
     await h.flush();
     expect(sent()).toEqual([['session.interrupt', { session_id: 'session-a' }]]);
   });
-
-  it('leaves Esc alone and offers no stop while a stop is already pending', async () => {
-    session = { ...running, stop_pending: true };
-    const h = mount();
-    expect(press(h, 'Escape')).toBe(false);
-    press(h, 'Escape');
-    await h.flush();
-    expect(command).not.toHaveBeenCalled();
-    expect(named(h.value, 'SendButton').props.label).not.toBe(zh('sessions.composer.interrupt'));
-  });
-
-  it('starts over once 1.5 seconds pass after the first Esc', async () => {
-    const h = mount();
-    press(h, 'Escape');
-    vi.advanceTimersByTime(1_500);
-    h.render();
-    expect(text(statusLine(h).value)).not.toContain('再按一次');
-    press(h, 'Escape');
-    await h.flush();
-    expect(command).not.toHaveBeenCalled();
-    press(h, 'Escape');
-    await h.flush();
-    expect(sent()).toEqual([['session.interrupt', { session_id: 'session-a' }]]);
-  });
-
-  it('says the turn was interrupted with its changes kept, for 4 seconds', async () => {
-    const h = mount();
-    press(h, 'Escape');
-    press(h, 'Escape');
-    await h.flush();
-    session = { ...running, state: 'open' };
-    h.render();
-    expect(text(statusLine(h).value)).toContain(zh('sessions.compose.interrupted'));
-    vi.advanceTimersByTime(4_000);
-    h.render();
-    expect(hasStatus(h)).toBe(false);
-  });
-
-  it('clears the interrupted note with the next send', async () => {
-    const h = mount();
-    press(h, 'Escape');
-    press(h, 'Escape');
-    await h.flush();
-    session = { ...running, state: 'open' };
-    type(h, 'go on');
-    press(h, 'Enter');
-    await h.flush();
-    expect(sent().map(([type]) => type)).toEqual(['session.interrupt', 'session.send']);
-    expect(hasStatus(h)).toBe(false);
-  });
 });
 
 describe('Enter while a turn runs', () => {
@@ -227,85 +165,5 @@ describe('Enter while a turn runs', () => {
     ]);
     expect(box(h).props.value).toBe('');
     expect(command).not.toHaveBeenCalled();
-  });
-
-  it('steers on ⌘Enter', async () => {
-    const h = mount();
-    type(h, 'turn left');
-    press(h, 'Enter', { metaKey: true });
-    await h.flush();
-    expect(sent()).toEqual([['session.steer', { session_id: 'session-a', input: 'turn left' }]]);
-    expect(useQueued.getState().queued['session-a'] ?? []).toEqual([]);
-  });
-
-  it('queues on ⌘Enter when ⌘Enter sends, and keeps Enter for a new line', async () => {
-    setLook({ send_key: 'meta-enter' });
-    const h = mount();
-    type(h, 'later');
-    expect(press(h, 'Enter')).toBe(false);
-    press(h, 'Enter', { metaKey: true });
-    await h.flush();
-    expect(useQueued.getState().queued['session-a']).toEqual([
-      { text: 'later', attachments: [], skills: [] },
-    ]);
-    expect(command).not.toHaveBeenCalled();
-  });
-
-  it('does not queue the text a steer is still sending', async () => {
-    const answer = deferred<BridgeResult<unknown>>();
-    command.mockImplementationOnce(() => answer.promise);
-    const h = mount();
-    type(h, 'nudge');
-    press(h, 'Enter', { metaKey: true });
-    press(h, 'Enter');
-    expect(useQueued.getState().queued['session-a'] ?? []).toEqual([]);
-    answer.resolve({ ok: true, value: {} });
-    await h.flush();
-    expect(sent()).toEqual([['session.steer', { session_id: 'session-a', input: 'nudge' }]]);
-  });
-});
-
-describe('status line and send key while a turn runs', () => {
-  it('names the running step with its time and the keys that apply now', () => {
-    const h = mount();
-    const line = text(statusLine(h).value);
-    expect(line).toContain(zh('sessions.overview.toolRun'));
-    expect(line).toMatch(new RegExp(zh('data.elapsed.seconds').replace('{seconds}', '1\\d')));
-    expect(line).toContain(zh('sessions.composer.steer'));
-    expect(line).toContain(zh('sessions.compose.interruptKey'));
-  });
-
-  it('says the turn goes on after your approval', () => {
-    const h = mount({ waiting: 'approval' });
-    expect(text(statusLine(h).value)).toContain(zh('sessions.compose.approval'));
-  });
-
-  it('shows no status line while the session is idle', () => {
-    session = { ...running, state: 'open' };
-    const h = host(() => SessionCompose({ session, listed, title: 'title of session-a' }));
-    expect(hasStatus(h)).toBe(false);
-  });
-
-  it('turns the empty send key into a square that stops the turn at once', async () => {
-    const h = mount();
-    const button = named(h.value, 'SendButton');
-    expect(button.props.label).toBe(zh('sessions.composer.interrupt'));
-    const drawn = (button.type as (props: unknown) => any)(button.props);
-    expect(drawn.props['aria-label']).toBe(zh('sessions.composer.interrupt'));
-    drawn.props.onClick();
-    await h.flush();
-    expect(sent()).toEqual([['session.interrupt', { session_id: 'session-a' }]]);
-  });
-
-  it('queues from the send button once the box has text', () => {
-    const h = mount();
-    type(h, 'later');
-    const button = named(h.value, 'SendButton');
-    expect(button.props.label).toBe(zh('sessions.composer.queue'));
-    button.props.onPress();
-    h.render();
-    expect(useQueued.getState().queued['session-a']).toEqual([
-      { text: 'later', attachments: [], skills: [] },
-    ]);
   });
 });

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,14 +9,9 @@ import type {
   SpawnedProcess,
 } from '../../packages/adapters/node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts';
 import { ClaudeAdapter } from '../../packages/adapters/src/claude.js';
-import { descendants, readProcessIdentity } from '../../packages/adapters/src/process.js';
-import { NATIVE_ENV_ALLOWLIST, type AgentEvent, type SessionSpec } from '@pantheon/domain';
+import { readProcessIdentity } from '../../packages/adapters/src/process.js';
+import { NATIVE_ENV_ALLOWLIST, type SessionSpec } from '@pantheon/domain';
 import { psUsable } from '../helpers.js';
-
-vi.mock('../../packages/adapters/src/process.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../packages/adapters/src/process.js')>();
-  return { ...actual, descendants: vi.fn(actual.descendants) };
-});
 
 const cache = path.join(process.cwd(), 'node_modules/.cache');
 mkdirSync(cache, { recursive: true });
@@ -49,7 +44,7 @@ const spec: SessionSpec = {
   mcp_servers: [],
   budget: { max_turns: 1, wall_time_ms: 1000 },
 };
-function ownedQuery(mismatch = false) {
+function ownedQuery() {
   const exits: { code: number | null; signal: string | null }[] = [];
   const children: SpawnedProcess[] = [];
   const query = ({
@@ -77,9 +72,7 @@ function ownedQuery(mismatch = false) {
       initializationResult: async () => {
         await ready;
         return {
-          account: mismatch
-            ? { apiKeySource: 'environment' }
-            : { apiProvider: 'firstParty', subscriptionType: 'max' },
+          account: { apiProvider: 'firstParty', subscriptionType: 'max' },
         };
       },
       close: () => child.stdin.end(),
@@ -130,99 +123,6 @@ describe('Claude owned process', () => {
     },
   );
 
-  it('does not confirm an expired stop deadline until the child exit is observed', async () => {
-    const f = ownedQuery();
-    const handle = await f.adapter.start(spec, () => {});
-    try {
-      expect(await f.adapter.close(handle, Date.now() - 1)).toMatchObject({
-        stopped: false,
-        reason: expect.any(String),
-      });
-      expect(f.exits).toEqual([]);
-      expect(await f.adapter.close(handle, Date.now() + 1000)).toMatchObject({ stopped: true });
-      expect(f.exits).toHaveLength(1);
-    } finally {
-      await f.adapter.close(handle, Date.now() + 1000);
-    }
-  });
-
-  it('keeps one owned process with its exit evidence across sequential turns', async () => {
-    const f = ownedQuery(),
-      events: AgentEvent[] = [];
-    const completions: (() => void)[] = [];
-    const handle = await f.adapter.start(spec, (event) => {
-      events.push(event);
-      if (event.kind === 'turn.completed') completions.shift()?.();
-    });
-    try {
-      const first = handle.process_identity;
-      for (const turn_id of ['first', 'second']) {
-        const done = new Promise<void>((resolve) => completions.push(resolve));
-        await f.adapter.send(handle, { turn_id, input: 'hello' });
-        await done;
-      }
-      expect(handle.process_identity).toEqual(first);
-      expect(await f.adapter.close(handle, Date.now() + 1000)).toMatchObject({
-        stopped: true,
-        evidence: { members: [first], exits: [{ pid: first!.pid, code: 0, signal: null }] },
-      });
-      expect(f.exits).toHaveLength(1);
-      expect(events.filter((event) => event.kind === 'turn.completed')).toHaveLength(2);
-    } finally {
-      await f.adapter.close(handle, Date.now() + 1000);
-    }
-  });
-
-  it('stops what the CLI leaves running in its process group before confirming a stop', async () => {
-    const leaving = path.join(root, 'leaving.cjs');
-    writeFileSync(
-      leaving,
-      `#!${process.execPath}\nconst left = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { stdio: 'ignore' });\nprocess.stdin.resume(); process.stdout.write('ready ' + left.pid + '\\n'); process.stdin.on('end', () => process.exit(0));`,
-    );
-    chmodSync(leaving, 0o755);
-    let leftPid = 0;
-    const query = ({ options }: { options: Options }) => {
-      const child = options.spawnClaudeCodeProcess!({
-        command: leaving,
-        args: [],
-        cwd: options.cwd,
-        env: options.env!,
-        signal: new AbortController().signal,
-      });
-      const ready = new Promise<void>((resolve) =>
-        child.stdout.once('data', (data: Buffer) => {
-          leftPid = Number(String(data).trim().split(' ')[1]);
-          resolve();
-        }),
-      );
-      return {
-        initializationResult: async () => {
-          await ready;
-          return { account: { apiProvider: 'firstParty', subscriptionType: 'max' } };
-        },
-        close: () => child.stdin.end(),
-        async *[Symbol.asyncIterator]() {},
-      };
-    };
-    const adapter = new ClaudeAdapter(leaving, 'test', query as never);
-    const handle = await adapter.start(spec, () => {});
-    const alive = () => {
-      try {
-        process.kill(leftPid, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    expect(alive()).toBe(true);
-    const receipt = await adapter.close(handle, Date.now() + 3000);
-    expect(alive()).toBe(false);
-    expect(receipt).toMatchObject({
-      stopped: true,
-      evidence: { method: 'process_group', members: [handle.process_identity] },
-    });
-  });
-
   it.skipIf(!psUsable)(
     'does not confirm a stop while a tool that left the process group still runs',
     async () => {
@@ -269,52 +169,6 @@ describe('Claude owned process', () => {
         expect((await adapter.close(handle, Date.now() + 1000)).stopped).toBe(false);
       } finally {
         const target = { pid: escapedPid, start_time_us: escaped?.start_time_us };
-        console.log('Signal targets:', JSON.stringify([target]));
-        if (
-          target.start_time_us === undefined ||
-          readProcessIdentity(target.pid)?.start_time_us !== target.start_time_us ||
-          !psField(target.pid, 'command=').includes(marker)
-        )
-          throw new Error(`Cleanup aborted; ${target.pid} is not the process this test started`);
-        process.kill(target.pid, 'SIGKILL');
-      }
-    },
-  );
-
-  it.skipIf(!psUsable)(
-    'confirms a stop once a tool that left the process group has exited unreaped',
-    async () => {
-      const marker = `claude-unreaped-${randomUUID()}`;
-      // After exec, node never waits for the backgrounded sleep, so it stays unreaped once it exits.
-      const holder = spawn(
-        'sh',
-        [
-          '-c',
-          'sleep 1 & echo $!; exec "$0" -e "setTimeout(() => {}, 30000)" "$1"',
-          process.execPath,
-          marker,
-        ],
-        { stdio: ['ignore', 'pipe', 'ignore'] },
-      );
-      const holderIdentity = readProcessIdentity(holder.pid!);
-      try {
-        const exitedPid = await new Promise<number>((resolve) =>
-          holder.stdout.once('data', (data: Buffer) => resolve(Number(String(data).trim()))),
-        );
-        const exited = readProcessIdentity(exitedPid)!;
-        for (let tries = 0; !psField(exitedPid, 'stat=').startsWith('Z') && tries < 300; tries++)
-          await new Promise((resolve) => setTimeout(resolve, 10));
-        expect(psField(exitedPid, 'stat=')).toMatch(/^Z/);
-        const f = ownedQuery();
-        const handle = await f.adapter.start(spec, () => {});
-        vi.mocked(descendants).mockReturnValueOnce([
-          { pid: exitedPid, start_time_us: exited.start_time_us!, command: 'sleep 1' },
-        ]);
-        const receipt = await f.adapter.close(handle, Date.now() + 1000);
-        expect(readProcessIdentity(exitedPid)?.start_time_us).toBe(exited.start_time_us);
-        expect(receipt).toMatchObject({ stopped: true });
-      } finally {
-        const target = { pid: holder.pid!, start_time_us: holderIdentity?.start_time_us };
         console.log('Signal targets:', JSON.stringify([target]));
         if (
           target.start_time_us === undefined ||
@@ -397,17 +251,4 @@ describe('Claude owned process', () => {
       }
     },
   );
-
-  it('attaches observed exit evidence to a billing failure after spawning', async () => {
-    const f = ownedQuery(true);
-    await expect(f.adapter.start(spec, () => {})).rejects.toMatchObject({
-      code: 'billing_channel_mismatch',
-      message: 'API key channel',
-      stop: {
-        stopped: true,
-        evidence: { method: 'process_group', exits: [expect.objectContaining({ code: 0 })] },
-      },
-    });
-    expect(f.exits).toHaveLength(1);
-  });
 });

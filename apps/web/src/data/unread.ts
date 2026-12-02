@@ -38,7 +38,7 @@ function load(projectId: string): SeenRecords | null {
   }
 }
 
-export function seenRecords(projectId: string | null): SeenRecords | null {
+function seenRecords(projectId: string | null): SeenRecords | null {
   if (!projectId) return null;
   if (!known.has(projectId)) known.set(projectId, load(projectId));
   return known.get(projectId)!;

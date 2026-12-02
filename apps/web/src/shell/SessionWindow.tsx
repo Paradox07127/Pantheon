@@ -6,7 +6,8 @@ import { SessionStateIcon, sessionStateLabel } from '../components/SessionStateI
 import { Toasts } from '../components/Toast';
 import { useBoard } from '../data/board';
 import { useEventHistory } from '../data/logs';
-import { failureText, useNeedsYou } from '../data/needs-you';
+import { failureText } from '../lib/daemon-text';
+import { useNeedsYou } from '../data/needs-you';
 import { WATCH_CHANNEL, type WatchWord } from '../data/notice-tiers';
 import { useSessionList } from '../data/workbench-sessions';
 import { t } from '../i18n';

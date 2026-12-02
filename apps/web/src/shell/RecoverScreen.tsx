@@ -3,7 +3,7 @@ import { Copy, Folder, RefreshCw } from 'lucide-react';
 import { StateGlyph, type GlyphName } from '../components/SessionStateIcon';
 import { toast } from '../components/Toast';
 import { useBoard } from '../data/board';
-import { failureText } from '../data/needs-you';
+import { failureText } from '../lib/daemon-text';
 import type { SyncStatus } from '../data/sync';
 import { t } from '../i18n';
 import { copyText } from '../lib/clipboard';

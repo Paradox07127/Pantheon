@@ -5,7 +5,6 @@ import { sessionTasks } from './session-tasks.js';
 export const QUIET_MS = 2 * 60_000;
 export const STALL_MS = 10 * 60_000;
 export const HUNG_CALL_MS = 3 * STALL_MS;
-export const BACKGROUND_LONG_MS = HUNG_CALL_MS;
 
 export const PROGRESS_KINDS = [
   'turn.running',
@@ -117,5 +116,5 @@ export const backgroundTasks = (ctx: ControlContext, sessionId: string): Backgro
 
 export const longBackground = (ctx: ControlContext, sessionId: string): BackgroundTask[] =>
   backgroundTasks(ctx, sessionId).filter(
-    (task) => ctx.store.now() - task.started_at >= BACKGROUND_LONG_MS,
+    (task) => ctx.store.now() - task.started_at >= HUNG_CALL_MS,
   );

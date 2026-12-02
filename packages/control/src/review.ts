@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { realpathOr } from '@pantheon/adapters';
 import path from 'node:path';
 import {
   DomainError,
@@ -18,6 +19,7 @@ import {
 import { inputSchemas, type Command, type RuntimeStatus } from '@pantheon/protocol';
 import { readBoundedSync, textLimit } from './files.js';
 import { runtime } from './admission.js';
+import { realTarget } from '@pantheon/adapters';
 import {
   insert,
   inside,
@@ -25,7 +27,6 @@ import {
   projectAccess,
   projectFolder,
   projectFolders,
-  resolvedPath,
   revision,
   sessionPrincipal,
   userOnly,
@@ -194,7 +195,7 @@ export function requireNoRunningReviewer(
   requireThat(!duplicate, 'resource_busy', 'A requested reviewer is already reviewing this worker');
 }
 
-function reviewsSinceLanding(
+export function reviewsSinceLanding(
   ctx: ControlContext,
   sessionId: string,
   reviews = ctx.store.list<Review>('reviews'),
@@ -263,11 +264,7 @@ function verdictRefusal(ctx: ControlContext, reviews: Review[]): string | undefi
   return `report_ready is refused. Review ${rejection.review_id} has a fail verdict from ${rejection.runtime}. ${next}`;
 }
 
-export function openBlockingFinding(ctx: ControlContext, sessionId: string) {
-  return firstBlockingFinding(ctx, reviewsSinceLanding(ctx, sessionId));
-}
-
-function firstBlockingFinding(
+export function firstBlockingFinding(
   ctx: ControlContext,
   reviews: Review[],
 ): { review: Review; finding: ReviewFinding } | undefined {
@@ -375,10 +372,7 @@ export function projectAtRoot(
   named: string,
   action: string,
 ) {
-  let root = '';
-  try {
-    root = realpathSync(named);
-  } catch {}
+  const root = realpathOr(named, '');
   const project = ctx.store
     .list<Project>('projects')
     .find((candidate) => candidate.removed_at === undefined && candidate.roots.includes(root));
@@ -861,16 +855,15 @@ export function reviewerDirectory(
   reviewId: string,
   sessionId: string,
 ): string {
-  if (!ctx.workspaceRoot)
-    return path.resolve(path.dirname(ctx.files.directory), 'reviews', reviewId, sessionId);
+  if (!ctx.workspaceRoot) return path.resolve(ctx.dataDirectory, 'reviews', reviewId, sessionId);
   const folder =
     projectFolders(ctx, projectId).find((candidate) =>
       existsSync(path.join(candidate, 'reviews', reviewId)),
     ) ?? projectFolder(ctx, projectId);
-  return resolvedPath(path.join(folder, 'reviews', reviewId, sessionId));
+  return realTarget(path.join(folder, 'reviews', reviewId, sessionId));
 }
 
-export function reviewerRuntime(
+function reviewerRuntime(
   ctx: ControlContext,
   projectId: string,
   writerRuntime: string,

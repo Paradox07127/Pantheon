@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import type { DeliveryDispatch } from '@pantheon/domain';
 import type { DeliveryView } from '@pantheon/protocol';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { runCommand } from '../../data/commands';
-import { failureText, reasonText } from '../../data/needs-you';
+import { failureText, reasonText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
 import { ReviewReceipt } from './BranchReview';
 import { StateGlyph } from '../../components/SessionStateIcon';
 import { Steps, Who, lifecycle } from './delivery-visuals';
 import { versionLabel } from './DeliveryContract';
+import { shortSha } from '../../data/format';
 
 export function DeliveryDispatches({
   view,
@@ -74,7 +76,7 @@ export function DeliveryDispatches({
       <header>
         <h3 className="pj-h2">{title}</h3>
       </header>
-      {error && <Failure error={error} onRetry={retry} />}
+      {error && <LoadError message={error} onRetry={retry} />}
       {!rows && !error && <Skeleton />}
       {rows && canQueue && (
         <>
@@ -90,7 +92,7 @@ export function DeliveryDispatches({
           </p>
           <div className="pj-rf-row">
             <code title={(view.base_sha ?? '') + '..' + (view.head_sha ?? '')}>
-              {view.base_sha?.slice(0, 8)}…{view.head_sha?.slice(0, 8)}
+              {view.base_sha && shortSha(view.base_sha)}…{view.head_sha && shortSha(view.head_sha)}
             </code>
             <span>{versionLabel(version)}</span>
             <button
@@ -144,7 +146,7 @@ export function DeliveryDispatches({
                 </b>
                 <Who runtime={row.reviewer} />
                 <code className="dv-sha" title={row.base_sha + '..' + row.head_sha}>
-                  {row.base_sha.slice(0, 8)}…{row.head_sha.slice(0, 8)}
+                  {shortSha(row.base_sha)}…{shortSha(row.head_sha)}
                 </code>
                 <span>{versionLabel(row.contract_version)}</span>
               </div>

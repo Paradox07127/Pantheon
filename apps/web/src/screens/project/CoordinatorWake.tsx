@@ -5,14 +5,15 @@ import type {
   DeliveryCoordinatorRuntimeView,
 } from '@pantheon/domain';
 import { Select } from '../../components/Select';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { runCommand } from '../../data/commands';
-import { failureText, reasonText } from '../../data/needs-you';
+import { failureText, reasonText } from '../../lib/daemon-text';
 import { useProjectQuery } from '../../data/project-read';
 import { useShell } from '../../store';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { DAY, localInputText, whenText } from '../../lib/time-text';
 import { Digest } from './delivery-visuals';
 
 const wakes = new Set([
@@ -39,12 +40,6 @@ const valid = (v: unknown) =>
   Array.isArray(v.batches) &&
   'runtimes' in v &&
   Array.isArray(v.runtimes);
-const day = 86400000;
-const stamp = (at: number) => dayText(at, Date.now(), { time: true });
-const localDate = (at: number) => {
-  const d = new Date(at);
-  return new Date(at - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
 const minutes = (s: string) =>
   /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? Number(s.slice(0, 2)) * 60 + Number(s.slice(3)) : NaN;
 const clock = (n: number | undefined) =>
@@ -143,7 +138,7 @@ export function CoordinatorWake({
     interval >= 5 &&
     interval <= 3600 &&
     expiry > Date.now() &&
-    expiry <= Date.now() + 7 * day;
+    expiry <= Date.now() + 7 * DAY;
   const polling =
     !!data?.batches.some(
       (b) => b.state === 'queued' || b.state === 'sending' || b.state === 'delivered',
@@ -161,7 +156,7 @@ export function CoordinatorWake({
         binding: binding.generation,
         scope: coordinator.scope_generation,
         revision: policy?.revision ?? null,
-        deadline: localDate(Date.now() + day),
+        deadline: localInputText(Date.now() + DAY),
         count: String(policy?.max_turns_per_day ?? 1),
         interval: String(policy?.min_interval_seconds ?? 300),
         start: clock(policy?.quiet_start_utc),
@@ -248,7 +243,7 @@ export function CoordinatorWake({
           {t({ id: 'project.coordinator.refreshWake', defaultMessage: 'Refresh wake receipts' })}
         </button>
       </div>
-      {read.error && <Failure error={read.error} onRetry={read.reload} />}
+      {read.error && <LoadError message={read.error} onRetry={read.reload} />}
       {!data && !read.error && <Skeleton />}
       {data && (
         <>
@@ -277,7 +272,7 @@ export function CoordinatorWake({
                     id: 'project.coordinator.bound',
                     defaultMessage: 'Session binding v{generation}, created {at}',
                   },
-                  { generation: binding.generation, at: stamp(binding.created_at) },
+                  { generation: binding.generation, at: whenText(binding.created_at) },
                 )}
               </p>
               <div className="pj-rf-row">
@@ -381,7 +376,7 @@ export function CoordinatorWake({
                   revision: policy.revision,
                   count: policy.max_turns_per_day,
                   interval: policy.min_interval_seconds,
-                  at: stamp(policy.expires_at),
+                  at: whenText(policy.expires_at),
                 },
               )}
               {policy.quiet_start_utc != null &&
@@ -445,8 +440,8 @@ export function CoordinatorWake({
                 <input
                   type="datetime-local"
                   className="inp"
-                  min={localDate(Date.now())}
-                  max={localDate(Date.now() + 7 * day)}
+                  min={localInputText(Date.now())}
+                  max={localInputText(Date.now() + 7 * DAY)}
                   value={draft.deadline}
                   onChange={(e) => setDraft({ ...draft, deadline: e.target.value })}
                 />
@@ -548,7 +543,7 @@ export function CoordinatorWake({
                     defaultMessage: 'Queued {at}, binding v{binding}, policy v{policy}.',
                   },
                   {
-                    at: stamp(b.created_at),
+                    at: whenText(b.created_at),
                     binding: b.binding_generation,
                     policy: b.policy_revision,
                   },
@@ -561,7 +556,7 @@ export function CoordinatorWake({
                       id: 'project.handoff.sent',
                       defaultMessage: 'Native send attempted on {date}',
                     },
-                    { date: stamp(b.sent_at) },
+                    { date: whenText(b.sent_at) },
                   )}
                 </p>
               )}
@@ -572,7 +567,7 @@ export function CoordinatorWake({
                       id: 'project.handoff.received',
                       defaultMessage: 'Runtime confirmed receipt on {date}',
                     },
-                    { date: stamp(b.delivered_at) },
+                    { date: whenText(b.delivered_at) },
                   )}
                 </p>
               )}
@@ -583,7 +578,7 @@ export function CoordinatorWake({
                       id: 'project.coordinator.ack',
                       defaultMessage: 'Coordinator acknowledged the batch on {at}.',
                     },
-                    { at: stamp(b.acknowledged_at) },
+                    { at: whenText(b.acknowledged_at) },
                   )}
                 </p>
               )}

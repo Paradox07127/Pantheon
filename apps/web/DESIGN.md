@@ -80,7 +80,6 @@ Read this before changing `apps/web/src`. Tokens live in `src/index.css`: the sh
 - Default keys only for frequent actions and these keys: navigation, new and send, the palette, switching sessions (⌘1 to ⌘9), list keys, interrupting the turn (⌘.), the model menu (⇧⌘M), the overview (⌘I), attaching files (⌘U) and the shortcut sheet (?). Every other action has `keys: ''` and is reached from a menu or the command palette; the user can record keys for it.
 - A new feature gets default keys only once the action exists; its entry joins the registry and the guard together.
 - Key hints stay hidden until ⌘ (Ctrl off macOS) has been held for 400ms (`src/lib/held-keys.ts` sets `data-cmd` on the body). Put `<KeyHint id="…" />` (`src/components/Shortcuts.tsx`) inside the control; it writes the entry's current keys. The one exception is the search button in `WindowControls`, which always shows the palette's keys.
-- Guard: `tests/web/shortcut-defaults.test.ts`.
 
 ## Motion
 
@@ -91,7 +90,7 @@ Read this before changing `apps/web/src`. Tokens live in `src/index.css`: the sh
 - Infinite loops only on decorative elements that hold no control.
 - Reduced motion follows the motion choice in Appearance: no stylesheet rule uses `prefers-reduced-motion`. `applyLook` (`src/data/layout.ts`) sets `data-motion` to `reduced` when the choice says so, or, when it is "system", when the system asks for it (`useSystemReducedMotion` in `src/data/theme.ts`). `.pt[data-motion=reduced]` stops animations and keeps fades and colour changes. Scripted motion, such as smooth scrolling, asks `reducedMotion()` (`src/lib/motion.ts`).
 - The "Status animation" setting sets `data-state-motion` (`applySessionDisplay` in `src/data/session-display.ts`): `waiting` stops the status icons' loops except those of items waiting on you, `off` stops those too.
-- Guards: `tests/web/web-motion-css.test.ts`, `tests/web/web-motion.test.ts`, `tests/web/web-shell-tokens.test.ts`, `tests/web/web-css-classes.test.ts`, `tests/web/web-interaction-states.test.ts`.
+- Guards: `tests/web/web-motion-css.test.ts`, `tests/web/web-shell-tokens.test.ts`, `tests/web/web-css-classes.test.ts`.
 
 ## Review
 

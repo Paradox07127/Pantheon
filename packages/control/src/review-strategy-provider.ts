@@ -9,6 +9,7 @@ import {
   realpathSync,
   statSync,
 } from 'node:fs';
+import { realpathOr } from '@pantheon/adapters';
 import path from 'node:path';
 import {
   canonical,
@@ -89,13 +90,7 @@ export function reviewStrategyProviderConfig(roots: readonly string[]): Config {
     try {
       config.pinnedSigner = issuer(
         config.publicKey,
-        roots.map((root) => {
-          try {
-            return realpathSync(root);
-          } catch {
-            return path.resolve(root);
-          }
-        }),
+        roots.map((root) => realpathOr(root, path.resolve(root))),
       ).signer_hash;
     } catch {}
   }

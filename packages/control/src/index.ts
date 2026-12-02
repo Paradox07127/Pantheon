@@ -9,7 +9,6 @@ import { advanceDeliveryDispatches, projectDeliveryDispatches } from './delivery
 import { deliveryHandoffCandidates } from './delivery-handoff.js';
 import { advanceDeliveryHandoffs } from './delivery-handoff.js';
 import { advanceDeliveryWatches } from './delivery-watch.js';
-import { deliveryWatchRead } from './delivery-watch-state.js';
 import { queueCoordinatorTurn, queueHandoffTurn } from './session.js';
 import { deliveryRead, projectDeliveries } from './delivery.js';
 import { permissionRules } from './approvals.js';
@@ -19,7 +18,6 @@ import {
   memoryRead,
   memoryItem,
   memoryGraph,
-  memoryDocument,
   memoryTurn,
   memorySessionTurns,
   memoryRecent,
@@ -57,9 +55,9 @@ import {
   type querySchemas,
 } from '@pantheon/protocol';
 import { Store, ArtifactFiles } from '@pantheon/store';
+import { realTarget } from '@pantheon/adapters';
 import {
   inside,
-  resolvedPath,
   projectAccess,
   sessionPrincipal,
   sessionAction,
@@ -117,25 +115,22 @@ import {
 import { projectIntroRead } from './project-intro.js';
 import { filesList, filesRead, sessionToolImage, symbolsSearch } from './workspace-files.js';
 import { prepareRollback, readTurnDiff } from './checkpoint.js';
+import { addAttachment } from './workbench-turn-spec.js';
 import {
-  addAttachment,
   filesSearch,
-  projectGatesHistory,
-  projectHead,
-  sessionCreatePreview,
+  projectTimeline,
+  sessionPreflight,
+  sessionToolActivity,
+} from './workbench-session-views.js';
+import { projectGatesHistory, sessionGates, sessionGatesHistory } from './workbench-gate-runs.js';
+import { projectHead, readSessionDiff } from './workbench-worktree-reads.js';
+import {
   isPreparedSessionCommand,
   prepareSessionCommand,
   prepareSessionModels,
-  prefetchMergeReads,
-  prefetchWorktreeReads,
-  projectTimeline,
-  readSessionDiff,
-  sessionGates,
-  sessionGatesHistory,
-  sessionPreflight,
-  sessionList,
-  sessionToolActivity,
-} from './workbench-session.js';
+} from './workbench-session-create.js';
+import { prefetchMergeReads } from './workbench-merge.js';
+import { prefetchWorktreeReads, sessionList } from './workbench-session-list.js';
 import { sessionTasks } from './session-tasks.js';
 import {
   projectHeatmap,
@@ -145,7 +140,6 @@ import {
   projectCollab,
   traceProjects,
   traceTime,
-  toolCalls,
   projectTraceStats,
 } from './trace-view.js';
 import type { TraceIndex } from './trace-index.js';
@@ -304,20 +298,20 @@ export class Control extends EventEmitter {
     super();
     this.terminals = new Terminals(store, options.terminalSpawn);
     const workspaceRoot =
-      options.workspaceRoot === undefined ? undefined : resolvedPath(options.workspaceRoot);
+      options.workspaceRoot === undefined ? undefined : realTarget(options.workspaceRoot);
     const managedWorkspaceRoots =
       workspaceRoot === undefined
         ? []
         : [
             ...new Set([
               workspaceRoot,
-              ...(options.formerWorkspaceRoots ?? []).map((root) => resolvedPath(root)),
+              ...(options.formerWorkspaceRoots ?? []).map((root) => realTarget(root)),
             ]),
           ];
     for (const root of managedWorkspaceRoots) {
       requireThat(
-        !inside(resolvedPath(path.dirname(files.directory)), root) &&
-          (store.file === ':memory:' || !inside(resolvedPath(path.dirname(store.file)), root)),
+        !inside(realTarget(path.dirname(files.directory)), root) &&
+          (store.file === ':memory:' || !inside(realTarget(path.dirname(store.file)), root)),
         'scope_violation',
         'Workspace root cannot be inside the data directory',
       );
@@ -327,6 +321,7 @@ export class Control extends EventEmitter {
     this.ctx = {
       store,
       files,
+      dataDirectory: path.dirname(files.directory),
       reviewStrategyProvider: reviewStrategyProviderConfig(
         process.env.PANTHEON_RSI_PUBLIC_KEY
           ? [
@@ -728,9 +723,6 @@ export class Control extends EventEmitter {
   memoryRecent(principal: Principal, projectId: string, limit: number) {
     return memoryRecent(this.ctx, principal, projectId, limit);
   }
-  memoryDocument(principal: Principal, projectId: string) {
-    return memoryDocument(this.ctx, principal, projectId);
-  }
   projectRead(principal: Principal, projectId: string): unknown {
     return projectRead(this.ctx, principal, projectId);
   }
@@ -851,9 +843,6 @@ export class Control extends EventEmitter {
   traceTime(principal: Principal, projectId: string, laneKey?: string, from?: string, to?: string) {
     return traceTime(this.ctx, principal, projectId, laneKey, from, to);
   }
-  toolCalls(principal: Principal, projectId: string, command?: string, limit = 50) {
-    return toolCalls(this.ctx, principal, projectId, command, limit);
-  }
   projectTraceStats(principal: Principal, projectId: string, since: number, until: number) {
     return projectTraceStats(this.ctx, principal, projectId, since, until);
   }
@@ -895,9 +884,6 @@ export class Control extends EventEmitter {
   }
   projectDeliveryDispatches(principal: Principal, projectId: string) {
     return projectDeliveryDispatches(this.ctx, principal, projectId);
-  }
-  deliveryWatchRead(principal: Principal, id: string) {
-    return deliveryWatchRead(this.ctx, principal, id);
   }
   projectReviewExperiments(principal: Principal, projectId: string) {
     return projectReviewExperiments(this.ctx, principal, projectId);
@@ -1054,12 +1040,6 @@ export class Control extends EventEmitter {
     const models = await adapter.models(project.roots[0] ?? personalAgentFolder(this.ctx));
     this.ctx.runtimeModels.set(`${project.id}:${runtime}`, models);
     return models;
-  }
-  sessionCreatePreview(
-    principal: Principal,
-    input: ReturnType<(typeof querySchemas)['session.create.preview']['parse']>,
-  ) {
-    return sessionCreatePreview(this.ctx, principal, input);
   }
   permissionRules(principal: Principal, projectId: string) {
     return permissionRules(this.ctx, principal, projectId);

@@ -8,22 +8,10 @@ const SELF = relative(ROOT, fileURLToPath(import.meta.url))
   .split(sep)
   .join('/');
 
-// workbench-session.ts, NeedsPopover.tsx, need-actions.ts, panel.tsx: another change owns them.
 // MemoryOrigin, ProjectReadState: declaration files of other modules name them.
 const ALLOWED = [
-  'packages/control/src/workbench-session.ts WORKBENCH_TURN_MS',
-  'packages/control/src/workbench-session.ts prefetchedPaths',
-  'packages/control/src/workbench-session.ts discardSession',
-  'packages/control/src/workbench-session.ts readMergeStates',
-  'packages/control/src/workbench-session.ts admitMerge',
-  'packages/control/src/workbench-session.ts SessionOpening',
-  'packages/control/src/workbench-session.ts changeModel',
   'packages/domain/src/memory.ts MemoryOrigin',
-  'apps/web/src/components/NeedsPopover.tsx needsGlyph',
-  'apps/web/src/data/need-actions.ts CONTINUE_INPUT',
-  'apps/web/src/data/need-actions.ts needSession',
   'apps/web/src/data/project-read.ts ProjectReadState',
-  'apps/web/src/screens/sessions/panel.tsx storyByText',
 ];
 
 function sourceFiles(dir: string): string[] {

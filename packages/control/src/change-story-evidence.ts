@@ -23,7 +23,6 @@ export function storyContext(ctx: ControlContext, session: Session, commit: stri
   return {
     goal: sessionGoal(ctx, session),
     acceptance: [],
-    contract_available: true,
     checks: {
       state: !run
         ? 'none'

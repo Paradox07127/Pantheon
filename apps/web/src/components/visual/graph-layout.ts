@@ -1,5 +1,6 @@
 import type { ELK, ElkNode } from 'elkjs/lib/elk-api';
 import type { VisualContent } from '@pantheon/domain';
+import { textWidth } from './mermaid-layout';
 
 type DrawnSpec = Extract<VisualContent, { kind: 'graph' }>['spec'];
 export type NodeShape = 'decision' | 'start' | 'end';
@@ -67,9 +68,6 @@ const GAP = 16;
 const LAYER_GAP = 40;
 const LABEL_CLEAR = 4;
 const LABEL_END = 10;
-
-const textWidth = (text: string, size: number, narrow: number): number =>
-  [...text].reduce((width, c) => width + (c.charCodeAt(0) > 0x2e7f ? size : narrow), 0);
 
 const DETAIL_LINE = 16;
 const STATUS_DOT = 8 + 4;

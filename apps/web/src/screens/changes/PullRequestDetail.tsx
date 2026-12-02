@@ -3,20 +3,21 @@ import type { GithubReviewDecision, WorkbenchSession } from '@pantheon/protocol'
 import { ArrowUpRight, Check, CircleDot, GitPullRequest, Minus, User, X } from 'lucide-react';
 import { Clip } from '../../components/Clip';
 import { DiffCounts } from '../../components/DiffCounts';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { SessionStateIcon } from '../../components/SessionStateIcon';
 import { Tip } from '../../components/Tip';
 import { toast } from '../../components/Toast';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
 import { useGithubPullDetail, type GithubPullDetail } from '../../data/github-pulls';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { elapsedText } from '../../data/transcript';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
 import { useShell } from '../../store';
 import { sessionRow } from '../sessions/session-groups';
-import { fail } from '../sessions/shared';
 import { tellState } from './tell-model';
 
 type Check = GithubPullDetail['checks'][number];
@@ -99,7 +100,7 @@ const reviewPrompt = (pull: GithubPullDetail, threads: readonly Thread[]) =>
     ),
   ].join('\n');
 
-const openLink = (url: string) => void window.pantheon?.openLink(url).catch(fail);
+const openLink = (url: string) => void window.pantheon?.openLink(url).catch(ipcFailed);
 
 function ThreadCard({ thread }: { thread: Thread }) {
   return (
@@ -156,7 +157,11 @@ export function PullRequestDetail({
       <aside className="chg-insp" aria-label={label}>
         {head}
         <div className="chg-insp-b">
-          {detail.error ? <Failure error={detail.error} onRetry={detail.reload} /> : <Skeleton />}
+          {detail.error ? (
+            <LoadError message={detail.error} onRetry={detail.reload} />
+          ) : (
+            <Skeleton />
+          )}
         </div>
       </aside>
     );

@@ -1,9 +1,8 @@
-import type { BoardSnapshot, BridgeResult } from '@pantheon/protocol';
+import type { Project } from '@pantheon/domain';
+import type { BridgeResult } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { runCommand } from './commands';
-import { failureText, reasonText } from './needs-you';
-
-type Project = BoardSnapshot['projects'][number];
+import { failureText, reasonText } from '../lib/daemon-text';
 
 export function visibleProjects<T extends Pick<Project, 'removed_at' | 'kind'>>(
   projects: readonly T[],

@@ -8,17 +8,10 @@ import {
   type Entity,
   type Landing,
   type NeedsYouItem,
-  type Project,
   type Review,
 } from '@pantheon/domain';
 import { inputSchemas } from '@pantheon/protocol';
-import {
-  projectAccess,
-  revision,
-  userOnly,
-  type ControlContext,
-  type Handlers,
-} from './context.js';
+import { liveProject, revision, userOnly, type ControlContext, type Handlers } from './context.js';
 import { type NeedsYouScope } from './needs-you-item.js';
 import { passingReviewers } from './review-verdict.js';
 
@@ -203,9 +196,7 @@ export const deliveryAttentionHandlers: Handlers = {
       'A direct user must read delivery attention',
     );
     const input = inputSchemas['delivery.attention.read'].parse(c.input);
-    projectAccess(ctx, p, input.project_id, c.type);
-    const project = ctx.store.must<Project>('projects', input.project_id);
-    requireThat(project.removed_at === undefined, 'not_found', 'The project was removed');
+    const project = liveProject(ctx, p, input.project_id, c.type);
     const d = ctx.store.must<Delivery>('deliveries', input.delivery_id);
     requireThat(
       d.project_id === project.id,

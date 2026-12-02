@@ -1,3 +1,4 @@
+import type { Session } from '@pantheon/domain';
 import { useState } from 'react';
 import { create } from 'zustand';
 import { ChevronDown, FileText, Folder, GitBranch, Laptop } from 'lucide-react';
@@ -9,12 +10,13 @@ import { useDevices } from '../../data/devices';
 import { useSessionMcpServers } from '../../data/extensions';
 import { useFactsRead } from '../../data/facts-read';
 import { useFeedback } from '../../data/feedback';
-import { writeStorage } from '../../data/local-storage';
+import { readStorage, writeStorage } from '../../data/local-storage';
+import { nameFromPath } from '../../data/projects';
 import { contextShare } from '../../data/logs';
 import { useRuntimeStatus } from '../../data/runtime-status';
 import { useSessionDisplay } from '../../data/session-display';
 import { subagentCall, toolLabel } from '../../data/tool-calls';
-import { elapsedText, toolDuration, toolState, type Session } from '../../data/transcript';
+import { elapsedText, toolDuration, toolState } from '../../data/transcript';
 import { useSessionGates, useSessionPreflight } from '../../data/session-panel';
 import { useSessionDiff } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
@@ -52,7 +54,7 @@ export const BRANCH = '';
 
 export const useChangedFile = create<Record<string, string>>()(() => ({}));
 
-export function showChangedFile(sessionId: string, path: string): void {
+function showChangedFile(sessionId: string, path: string): void {
   useChangedFile.setState({ [sessionId]: path });
   useTurnScope.getState().set(sessionId, BRANCH);
 }
@@ -168,12 +170,8 @@ export function SessionCard(props: {
   const { turns, usage } = useThreadTurns(props.sessionId);
   const display = useSessionDisplay();
   const [folded, setFolded] = useState(() => {
-    try {
-      const stored = localStorage.getItem(foldKey(props.sessionId));
-      return stored ? stored === 'folded' : display.overview === 'folded';
-    } catch {
-      return display.overview === 'folded';
-    }
+    const stored = readStorage(foldKey(props.sessionId));
+    return stored ? stored === 'folded' : display.overview === 'folded';
   });
   const plan = planSteps(turns);
   const done = plan?.filter((step) => step.status === 'completed').length ?? 0;
@@ -356,7 +354,7 @@ export function SessionCard(props: {
                   }}
                 >
                   <FileText className="ov-ic" aria-hidden="true" />
-                  <span className="ov-cut">{file.path.split('/').pop()}</span>
+                  <span className="ov-cut">{nameFromPath(file.path)}</span>
                 </button>
               </li>
             ))}

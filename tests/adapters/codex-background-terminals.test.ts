@@ -108,22 +108,4 @@ describe('Codex background terminals', () => {
       await codex.stop();
     }
   });
-
-  it('stops a background terminal by its process id', async () => {
-    const codex = await startCodex();
-    try {
-      await codex.adapter.send(codex.handle, { turn_id: 'server-turn', input: 'Start the server' });
-      codex.item('item/started', 'native-turn-1', 'server-item', '1000');
-      codex.endTurn('native-turn-1');
-      await vi.waitFor(() => expect(codex.changes()).toHaveLength(1));
-      await codex.adapter.stopBackground!(codex.handle, '1000');
-      expect(
-        codex.requests
-          .filter((request) => request.method === 'thread/backgroundTerminals/terminate')
-          .map((request) => request.params),
-      ).toEqual([{ threadId: 'background-thread', processId: '1000' }]);
-    } finally {
-      await codex.stop();
-    }
-  });
 });

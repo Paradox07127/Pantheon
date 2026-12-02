@@ -2,7 +2,8 @@ import { existsSync, lstatSync, realpathSync, rmdirSync, rmSync } from 'node:fs'
 import os from 'node:os';
 import path from 'node:path';
 import type { Session, Workspace } from '@pantheon/domain';
-import { managedRootOf, resolvedPath, type ControlContext } from './context.js';
+import { realTarget } from '@pantheon/adapters';
+import { managedRootOf, type ControlContext } from './context.js';
 import { deleteCheckpoints } from './checkpoint.js';
 import { runGit } from './git.js';
 import { deleteSyncRefs, removeRemoteWorkspace } from './remote-workspace.js';
@@ -37,7 +38,7 @@ async function removeOnce(ctx: ControlContext, workspaceId: string, jobId: strin
   if (workspace.owner !== 'none') return skip();
   let target: string;
   try {
-    target = resolvedPath(workspace.path);
+    target = realTarget(workspace.path);
   } catch {
     return skip();
   }

@@ -11,12 +11,12 @@ import type {
 } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { EmptyState } from '../../components/EmptyState';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
-import { useMidnights } from '../../data/needs-you';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { useProjectQuery } from '../../data/project-read';
 import { t } from '../../i18n';
 import { tokenText } from '../../lib/number-text';
-import { dayText, durationText } from '../../lib/time-text';
+import { dayText, durationText, useMidnights } from '../../lib/time-text';
 import { useShell } from '../../store';
 import { ROLE_LABEL, roleBars, roleColor } from '../project/usage-model';
 import './status-review.css';
@@ -46,7 +46,7 @@ const RANGES: { range: ReviewRange; label: string }[] = [
   },
 ];
 
-export function reviewWindow(range: ReviewRange, now: number): { from: number; to: number } {
+function reviewWindow(range: ReviewRange, now: number): { from: number; to: number } {
   const day = new Date(now);
   const at = (days: number) =>
     new Date(day.getFullYear(), day.getMonth(), day.getDate() + days).getTime();
@@ -305,7 +305,7 @@ export function StatusReview({
           <X aria-hidden="true" />
         </button>
       </div>
-      {status.error && <Failure error={status.error} onRetry={status.reload} />}
+      {status.error && <LoadError message={status.error} onRetry={status.reload} />}
       {read === null ? (
         !status.error && <Skeleton />
       ) : (
@@ -368,7 +368,7 @@ export function StatusReview({
           {(approved.error || proposals.length > 0) && (
             <section className="rcp-s" aria-label={settingsName}>
               <h3>{settingsName}</h3>
-              {approved.error && <Failure error={approved.error} onRetry={approved.reload} />}
+              {approved.error && <LoadError message={approved.error} onRetry={approved.reload} />}
               {chosen && (
                 <>
                   <RadioGroup<string>
@@ -393,7 +393,7 @@ export function StatusReview({
                     ))}
                   </RadioGroup>
                   {compare.error ? (
-                    <Failure error={compare.error} onRetry={compare.reload} />
+                    <LoadError message={compare.error} onRetry={compare.reload} />
                   ) : compare.read === null ? (
                     <Skeleton />
                   ) : (

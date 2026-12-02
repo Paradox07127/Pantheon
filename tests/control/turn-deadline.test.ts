@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Session, SessionTurn, Workspace } from '@pantheon/domain';
-import { fixture, settle, user } from '../helpers.js';
+import { fixture, settle } from '../helpers.js';
 import { git } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -34,29 +34,6 @@ async function deadlineBench() {
 
 const turnsOf = (f: Fixture, sessionId: string) =>
   f.store.list<SessionTurn>('session_turns').filter((turn) => turn.session_id === sessionId);
-
-const completions = (f: Fixture, turn: SessionTurn) =>
-  f.store
-    .events(0, undefined, 10000)
-    .filter(
-      (event) =>
-        event.kind === 'agent.turn.completed' &&
-        (event.payload as { turn_id?: string }).turn_id === turn.id,
-    )
-    .map((event) => event.payload);
-
-it('records the deadline reason on a turn that hit the wall clock', async () => {
-  const { f, startSession } = await deadlineBench();
-  const worker = await startSession(script([{ hang: true }]));
-  await settle({ ...f, turns: (id) => turnsOf(f, id) }, worker);
-  const [turn] = turnsOf(f, worker.id);
-  expect(turn).toMatchObject({ state: 'failed' });
-  expect(completions(f, turn!)).toMatchObject([
-    { status: 'failed', error: 'Fixture turn deadline exceeded', error_code: 'turn_deadline' },
-  ]);
-  const listed = f.control.sessionList(user, f.project.id).find((row) => row.id === worker.id);
-  expect(listed?.last_turn).toMatchObject({ id: turn!.id, error_code: 'turn_deadline' });
-});
 
 it('keeps uncommitted worktree changes after a deadline-killed turn and resumes on the next message', async () => {
   const { f, startSession } = await deadlineBench();

@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectHeatmap } from '@pantheon/protocol';
 import { t } from '../../i18n';
-import { Empty, useSize } from '../../components/ChartParts';
+import { EmptyState } from '../../components/EmptyState';
+import { useSize } from '../../components/ChartParts';
 import {
   dayLabel,
   dayName,
@@ -53,8 +54,9 @@ export function Heatmap({
   };
   if (grid.lanes.length === 0 && grid.commits.every((c) => c.count === 0))
     return (
-      <Empty
-        text={t(
+      <EmptyState
+        inline
+        title={t(
           {
             id: 'trace.heat.empty',
             defaultMessage:
@@ -186,8 +188,9 @@ export function HourHeatmap({
   };
   if (grid.hours.every((d) => d.cells.every((c) => c.calls === 0 && c.errors === 0)))
     return (
-      <Empty
-        text={t(
+      <EmptyState
+        inline
+        title={t(
           {
             id: 'trace.hours.empty',
             defaultMessage:

@@ -1,10 +1,4 @@
 {
-  "daemon.nextStep.mergeStuck": "用户检查卡住的合并，必要时取消它。",
-  "daemon.nextStep.stopUnconfirmed": "会话的进程没有确认已停止；用户确认进程已停，或重试停止。",
-  "daemon.nextStep.workspaceReconciling": "工作区准备被 daemon 重启打断，Git 进程是否已停止无法确认；用户对账：确认工作区没有仍在运行的 Git 进程后，再丢弃这个会话。",
-  "daemon.nextStep.usageLimitReached": "额度重置后接着这个会话做，或把它分叉到另一个运行时。",
-  "daemon.nextStep.sessionTurnStalled": "打开会话，看它停在了哪里。",
-  "daemon.nextStep.backgroundTaskLong": "会话的一个后台命令或后台 agent 已运行 30 分钟；用户停掉它，或等它结束。",
   "daemon.session.baselineTitle": "摸底 {time}",
   "daemon.fastMode.cooldown": "冷却中，暂时按标准速度",
   "daemon.fastMode.free": "免费方案不能用",

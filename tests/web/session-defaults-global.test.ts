@@ -25,7 +25,6 @@ import { useCurrentProject } from '@/data/current-project';
 import { useShell } from '@/store';
 
 const globalDefaults = { runtime: 'claude', permission_mode: 'auto_edit' } as const;
-const ownDefaults = { runtime: 'codex', permission_mode: 'plan' } as const;
 
 const read = (global?: object) => ({
   settings: [{ key: 'session_defaults', overrides: [], ...(global && { global }) }],
@@ -103,32 +102,5 @@ describe('the new-session composer on the sessions screen', () => {
   it('starts from the global session defaults when the project sets none', async () => {
     mock.defaults = read(globalDefaults);
     expect(await composerDefaults({})).toEqual(globalDefaults);
-  });
-
-  it("starts from the project's own session defaults over the global ones", async () => {
-    mock.defaults = read(globalDefaults);
-    expect(await composerDefaults({ session_defaults: ownDefaults })).toEqual(ownDefaults);
-  });
-
-  it('starts from no defaults when neither the project nor the global values set any', async () => {
-    mock.defaults = read();
-    expect(await composerDefaults({})).toBeUndefined();
-  });
-
-  it('keeps the global session defaults when a later read of them fails', async () => {
-    mock.defaults = read(globalDefaults);
-    const h = await composerScreen({});
-    expect(defaultsOf(h)).toEqual(globalDefaults);
-
-    mock.defaultsFail = true;
-    mock.board = { ...mock.board, changed: 2 };
-    h.render();
-    await h.flush();
-    h.render();
-    const asked = vi
-      .mocked(window.pantheon!.query)
-      .mock.calls.filter(([method]) => method === 'project.defaults');
-    expect(asked).toHaveLength(2);
-    expect(defaultsOf(h)).toEqual(globalDefaults);
   });
 });

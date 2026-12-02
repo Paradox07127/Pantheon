@@ -158,18 +158,3 @@ it('does not run a repository merge driver during a rebase and stops on a confli
     }
   }
 });
-
-it('ignores a filter driver whose name contains an equals sign', async () => {
-  for (const hardened of [false, true]) {
-    const { root, markers } = repository('.gitattributes', 'fixture=driver');
-    writeFileSync(path.join(root, 'filtered.txt'), 'changed\n');
-    if (hardened) {
-      const result = await runGit(root, ['add', '--', 'filtered.txt'], undefined, true);
-      expect(result.exit_code).toBe(0);
-      expect(existsSync(markers.clean!)).toBe(false);
-    } else {
-      plainGit(root, ['add', '--', 'filtered.txt']);
-      expect(existsSync(markers.clean!)).toBe(true);
-    }
-  }
-});

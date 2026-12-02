@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
+import type { NeedsYouItem } from '@pantheon/domain';
 import type { BoardSnapshot, WaitingSession, WorkbenchSession } from '@pantheon/protocol';
 import { useBoard } from '../data/board';
 import { useFactsRefreshOnOpen } from '../data/facts-read';
-import type { NeedsYouItem } from '../data/needs-you';
 import { badgeCount, useNotices, waitsForAnswer } from '../data/notifications';
 import { sessionTitle } from '../data/transcript';
 import { t } from '../i18n';

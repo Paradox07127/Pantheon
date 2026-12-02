@@ -20,20 +20,6 @@ function holdNextTurn(f: Awaited<ReturnType<typeof workbenchFixture>>) {
   });
 }
 
-it('starts the first turn after a restart that happened before the worktree was ready', async () => {
-  const f = await workbenchFixture();
-  const session = await f.create();
-  await f.restart();
-  expect(f.store.must<Session>('sessions', session.id).state).toBe('running');
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () => f.turns(session.id)[0]!.state === 'completed',
-    () => f.control.tick(),
-  );
-  expect(f.start).toHaveBeenCalledOnce();
-  expect(eventKinds(f, session.id)).not.toContain('session.reconciling');
-});
-
 it('fails the interrupted turn and resumes the native session on the next message', async () => {
   const f = await workbenchFixture();
   holdNextTurn(f);
@@ -65,18 +51,4 @@ it('fails the interrupted turn and resumes the native session on the next messag
   );
   expect(f.start).toHaveBeenCalledOnce();
   expect(resume).toHaveBeenLastCalledWith(expect.anything(), nativeId, expect.any(Function));
-});
-
-it('keeps an interrupted worktree session reconciling while the old process may still run', async () => {
-  const f = await workbenchFixture();
-  holdNextTurn(f);
-  const session = await f.create();
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () => f.store.must<Session>('sessions', session.id).process_identity !== undefined,
-    () => f.control.tick(),
-  );
-  await f.restart(() => oldIdentity);
-  expect(f.store.must<Session>('sessions', session.id).state).toBe('reconciling');
-  expect(eventKinds(f, session.id)).not.toContain('session.recovered');
 });

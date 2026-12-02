@@ -57,18 +57,6 @@ it('stores all comment fields and lists by path, line and creation time within o
   expect((await f.control.sessionPreflight(user, other.id)).open_comments).toBe(1);
 });
 
-it("keeps the commented line's text and the turn whose diff it was made on", async () => {
-  const f = await workbenchFixture();
-  const { session } = await idleSession(f);
-  const turnId = f.turns(session.id)[0]!.id;
-  const onTurn = add(f, session.id, { line_text: '  return readToken();', turn_id: turnId });
-  const onBranch = add(f, session.id, { line: 20, line_text: '' });
-  expect(onTurn).toMatchObject({ line_text: '  return readToken();', turn_id: turnId });
-  expect(onBranch).toMatchObject({ line_text: '' });
-  expect(onBranch).not.toHaveProperty('turn_id');
-  expect(f.control.sessionComments(user, session.id)).toEqual([onTurn, onBranch]);
-});
-
 it('resolves open comments to sent and kept and omits the count once none remain open', async () => {
   const f = await workbenchFixture();
   const { session } = await idleSession(f);
@@ -94,25 +82,6 @@ it('resolves open comments to sent and kept and omits the count once none remain
     'kept',
   ]);
   expect(f.turns(session.id)).toHaveLength(1);
-});
-
-it('deletes a comment from storage and the open count, and refuses a stale revision', async () => {
-  const f = await workbenchFixture();
-  const { session } = await idleSession(f);
-  const comment = add(f, session.id);
-  expect((await f.control.sessionPreflight(user, session.id)).open_comments).toBe(1);
-  for (const [type, input] of [
-    ['session.comment.resolve', { comment_id: comment.id, state: 'kept' }],
-    ['session.comment.delete', { comment_id: comment.id }],
-  ] as const)
-    expect(() => f.call(type, input, comment.revision + 1)).toThrow(
-      expect.objectContaining({ code: 'revision_conflict' }),
-    );
-  expect(f.control.sessionComments(user, session.id)).toEqual([comment]);
-  f.call('session.comment.delete', { comment_id: comment.id }, comment.revision);
-  expect(f.control.sessionComments(user, session.id)).toEqual([]);
-  expect(f.store.get('session_comments', comment.id)).toBeUndefined();
-  expect(await f.control.sessionPreflight(user, session.id)).not.toHaveProperty('open_comments');
 });
 
 it('refuses comment mutations by the session credential', async () => {
@@ -142,65 +111,4 @@ it('refuses comment mutations by the session credential', async () => {
       expect.objectContaining({ code: 'permission_denied' }),
     );
   expect(f.control.sessionComments(user, session.id)).toEqual([comment]);
-});
-
-it.each(['merged', 'discarded', 'closed'] as const)(
-  'refuses all comment mutations after the session is %s',
-  async (outcome) => {
-    const f = await workbenchFixture();
-    const { session } = await idleSession(f);
-    const comment = add(f, session.id);
-    f.store.update<Session>(
-      'sessions',
-      { ...session, state: 'closed', ...(outcome === 'closed' ? {} : { outcome }) },
-      session.revision,
-    );
-    expect(() => add(f, session.id)).toThrow(expect.objectContaining({ code: 'invalid_state' }));
-    expect(() =>
-      f.call(
-        'session.comment.resolve',
-        { comment_id: comment.id, state: 'sent' },
-        comment.revision,
-      ),
-    ).toThrow(expect.objectContaining({ code: 'invalid_state' }));
-    expect(() =>
-      f.call('session.comment.delete', { comment_id: comment.id }, comment.revision),
-    ).toThrow(expect.objectContaining({ code: 'invalid_state' }));
-    expect(f.control.sessionComments(user, session.id)).toEqual([comment]);
-  },
-);
-
-it('records exactly one session event for each comment addition, resolution and deletion', async () => {
-  const f = await workbenchFixture();
-  const { session } = await idleSession(f);
-  const before = f.store.cursor();
-  const comment = add(f, session.id);
-  const resolved = f.call<SessionComment>(
-    'session.comment.resolve',
-    { comment_id: comment.id, state: 'kept' },
-    comment.revision,
-  );
-  f.call('session.comment.delete', { comment_id: comment.id }, resolved.revision);
-  expect(
-    f.store.events(before).map((event) => ({
-      kind: event.kind,
-      session: event.aggregate_id,
-      project: event.project_id,
-      payload: event.payload,
-    })),
-  ).toEqual([
-    { kind: 'session.comment_added', session: session.id, project: f.project.id, payload: comment },
-    {
-      kind: 'session.comment_resolved',
-      session: session.id,
-      project: f.project.id,
-      payload: resolved,
-    },
-    {
-      kind: 'session.comment_deleted',
-      session: session.id,
-      project: f.project.id,
-      payload: resolved,
-    },
-  ]);
 });

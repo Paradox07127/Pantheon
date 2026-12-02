@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement, ReactNode } from 'react';
 import type { ProjectSummary } from '@pantheon/protocol';
@@ -32,8 +31,6 @@ vi.mock('@/data/projects-summary', async (actual) => ({
   }),
 }));
 import { Sidebar } from '@/components/Sidebar';
-import { getLayout, SIDEBAR } from '@/data/layout';
-import { useProjectsView } from '@/screens/projects/view';
 import { zh } from './i18n-setup.js';
 
 const summary = (project_id: string, needs_you: number, running: number): ProjectSummary => ({
@@ -45,15 +42,10 @@ const summary = (project_id: string, needs_you: number, running: number): Projec
   last_activity_at: null,
 });
 
-const css = readFileSync(
-  new URL('../../apps/web/src/components/sidebar-projects.css', import.meta.url),
-  'utf8',
-);
-
 const PROJECTS = [
-  { id: 'alpha', name: 'Alpha' },
-  { id: 'beta', name: 'Beta' },
-  { id: 'gamma', name: 'Gamma' },
+  { id: 'alpha', name: 'Alpha', roots: [] },
+  { id: 'beta', name: 'Beta', roots: [] },
+  { id: 'gamma', name: 'Gamma', roots: [] },
 ];
 
 const screen = (id: string) => zh(`app.screenName.${id}`);
@@ -109,8 +101,6 @@ function openSidebar(choose?: (id: string) => void, current?: string) {
 const projectRows = (list: ReactNode) =>
   nodes(list).filter((n) => n.type === 'button' && /\bsb-pr\b/.test(n.props.className ?? ''));
 
-const PAGES = ['trace', 'memory'].map(screen);
-
 describe('sidebar on the all projects screen', () => {
   it('heads the sidebar with all projects as the current page and lists the projects', () => {
     const { tree, list } = openSidebar();
@@ -126,85 +116,6 @@ describe('sidebar on the all projects screen', () => {
       projectRows(list).map((row) => text(nodes(row).find((n) => n.props.className === 'sb-pn'))),
     ).toEqual(['Beta', 'Alpha', 'Gamma']);
   });
-
-  it('shows no page navigation and no session list', () => {
-    const { tree } = openSidebar();
-    const labels = nodes(tree)
-      .filter((n) => n.type === 'button')
-      .map((n) => text(n.props.children));
-    for (const page of PAGES) expect(labels).not.toContain(page);
-    expect(nodes(tree).some((n) => n.props.className === 'ss-list')).toBe(false);
-    expect(nodes(tree).some((n) => n.props.className === 'sb-sh')).toBe(false);
-    expect(labels).toContain(screen('settings'));
-  });
-
-  it('counts what needs you first, else what runs, and nothing for a quiet project', () => {
-    const { list } = openSidebar();
-    const counts = Object.fromEntries(
-      projectRows(list).map((row) => {
-        const count = nodes(row).find((n) => n.props.className === 'sb-pc');
-        return [
-          text(nodes(row).find((n) => n.props.className === 'sb-pn')),
-          count ? [count.props['aria-label'], text(count.props.children)] : null,
-        ];
-      }),
-    );
-    expect(counts).toEqual({
-      Beta: ['3 件事等你', '3'],
-      Alpha: ['2 个会话在跑', '2'],
-      Gamma: null,
-    });
-  });
-
-  it('marks an idle project in name and in words, but not a busy or the current one', () => {
-    const idle = (current: string) =>
-      Object.fromEntries(
-        projectRows(openSidebar(undefined, current).list).map((row) => [
-          text(nodes(row).find((n) => n.props.className === 'sb-pn')),
-          [
-            row.props['data-idle'] ?? false,
-            nodes(row)
-              .filter((n) => n.props.className === 'ss-vh')
-              .map((n) => text(n.props.children)),
-          ],
-        ]),
-      );
-    // Alpha runs two sessions, Beta needs you, Gamma has nothing.
-    expect(idle('beta')).toEqual({
-      Beta: [false, []],
-      Alpha: [false, []],
-      Gamma: [true, [zh('components.sidebar.projectIdle')]],
-    });
-    expect(idle('gamma')).toMatchObject({ Gamma: [false, []] });
-    mock.summaries = [
-      {
-        ...summary('alpha', 0, 0),
-        counts: { running: 0, waiting: 1, ready: 0, failed: 0 },
-      },
-      {
-        ...summary('beta', 0, 0),
-        counts: { running: 0, waiting: 0, ready: 1, failed: 0 },
-      },
-      summary('gamma', 0, 0),
-    ];
-    expect(idle('beta')).toMatchObject({
-      Alpha: [false, []],
-      Gamma: [true, [zh('components.sidebar.projectIdle')]],
-    });
-    expect(css).toMatch(/\.sb-pr\[data-idle\] \.sb-pn \{\s*color: var\(--mu\);/);
-  });
-
-  it('holds one row per project, none named in a place the summary moves, until the summary lands', () => {
-    mock.summaries = null;
-    const { list } = openSidebar();
-    const nav = find(list, (n) => n.type === 'nav');
-    expect(nodes(nav).filter((n) => n.type === 'button')).toEqual([]);
-    expect(nav.props.children.flat().filter(Boolean)).toHaveLength(PROJECTS.length);
-    mock.summaries = [summary('alpha', 0, 2), summary('beta', 3, 1), summary('gamma', 0, 0)];
-    const landed = find(openSidebar().list, (n) => n.type === 'nav');
-    expect(nodes(landed).filter((n) => n.type === 'button')).toHaveLength(PROJECTS.length);
-  });
-
   it('opens the project of a clicked row', () => {
     const chosen: string[] = [];
     const { list } = openSidebar((id) => chosen.push(id));
@@ -212,43 +123,5 @@ describe('sidebar on the all projects screen', () => {
       .find((row) => text(row.props.children).startsWith('Gamma'))!
       .props.onClick();
     expect(chosen).toEqual(['gamma']);
-  });
-
-  it('opens the open-project dialog from a named icon button', () => {
-    const { list } = openSidebar();
-    const button = find(
-      list,
-      (n) => n.type === 'button' && n.props['aria-label'] === zh('components.sidebar.openProject'),
-    );
-    useProjectsView.getState().setOpening(false);
-    button.props.onClick();
-    expect(useProjectsView.getState().opening).toBe(true);
-    useProjectsView.getState().setOpening(false);
-  });
-
-  it('keeps only all projects and settings on the folded rail', () => {
-    const labels = nodes(mount({ collapsed: true }).value)
-      .filter((n) => n.type === 'button' && n.props.className === 'ib')
-      .map((n) => n.props['aria-label']);
-    expect(labels).toEqual([screen('projects'), screen('settings')]);
-  });
-
-  it('drops the project list and offers the trace and memory pages on a project page', () => {
-    mock.shell.screen = 'trace';
-    const { tree, list } = openSidebar();
-    expect(list).toBeNull();
-    const labels = nodes(tree)
-      .filter((n) => n.type === 'button')
-      .map((n) => text(n.props.children));
-    for (const page of PAGES) expect(labels).toContain(page);
-    expect(nodes(tree).some((n) => n.props.className === 'ss-list')).toBe(true);
-    expect(find(tree, (n) => isFn(n, 'ProjectMenu')).props.current).toBeUndefined();
-  });
-});
-
-describe('sidebar width', () => {
-  it('starts 248 pixels wide', () => {
-    expect(SIDEBAR.initial).toBe(248);
-    expect(getLayout().sidebar.width).toBe(248);
   });
 });

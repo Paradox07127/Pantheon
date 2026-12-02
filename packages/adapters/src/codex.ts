@@ -27,6 +27,7 @@ import {
   type RuntimeModel,
   type ApprovalQuestion,
   type BackgroundTask,
+  isRecord,
 } from '@pantheon/domain';
 import {
   CLIENT_INFO,
@@ -496,18 +497,15 @@ type ToolEvent =
   | Omit<Extract<AgentEvent, { kind: 'tool.started' }>, 'key' | 'provider_sequence'>
   | Omit<Extract<AgentEvent, { kind: 'tool.completed' }>, 'key' | 'provider_sequence'>;
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 type McpToolInfo = { resource_uri?: string; visibility?: string[] };
 type McpTools = Map<string, Map<string, McpToolInfo>>;
 
 function listedTools(tools: unknown): Map<string, McpToolInfo> {
   const listed = new Map<string, McpToolInfo>();
-  for (const tool of isObject(tools) ? Object.values(tools) : []) {
-    if (!isObject(tool) || typeof tool.name !== 'string') continue;
-    const meta = isObject(tool._meta) ? tool._meta : {};
-    const ui = isObject(meta.ui) ? meta.ui : {};
+  for (const tool of isRecord(tools) ? Object.values(tools) : []) {
+    if (!isRecord(tool) || typeof tool.name !== 'string') continue;
+    const meta = isRecord(tool._meta) ? tool._meta : {};
+    const ui = isRecord(meta.ui) ? meta.ui : {};
     const uri = typeof ui.resourceUri === 'string' ? ui.resourceUri : meta['ui/resourceUri'];
     listed.set(tool.name, {
       ...(typeof uri === 'string' && uri.startsWith('ui://') ? { resource_uri: uri } : {}),
@@ -525,7 +523,7 @@ function itemApp(
 ): { server: string; resource_uri: string } | undefined {
   if (typeof item.server !== 'string') return;
   const uri = [
-    isObject(item.mcpAppUi) ? item.mcpAppUi.resourceUri : undefined,
+    isRecord(item.mcpAppUi) ? item.mcpAppUi.resourceUri : undefined,
     item.mcpAppResourceUri,
     typeof item.tool === 'string'
       ? tools?.get(item.server)?.get(item.tool)?.resource_uri
@@ -540,9 +538,9 @@ const CODEX_MAX_LINE = 64 * 1024 * 1024;
 function appResult(
   item: Record<string, unknown>,
 ): NonNullable<Extract<AgentEvent, { kind: 'tool.completed' }>['app_result']> | undefined {
-  const result = isObject(item.result) ? item.result : undefined;
+  const result = isRecord(item.result) ? item.result : undefined;
   const error =
-    isObject(item.error) && typeof item.error.message === 'string' ? item.error.message : undefined;
+    isRecord(item.error) && typeof item.error.message === 'string' ? item.error.message : undefined;
   const failed = item.status === 'failed' || !!item.error;
   if (!result && error === undefined) return;
   const base = result
@@ -554,7 +552,7 @@ function appResult(
   const full = {
     ...base,
     ...(result?.structuredContent != null ? { structuredContent: result.structuredContent } : {}),
-    ...(isObject(result?._meta) ? { _meta: result._meta } : {}),
+    ...(isRecord(result?._meta) ? { _meta: result._meta } : {}),
   };
   if (JSON.stringify(full).length <= APP_RESULT_LIMIT) return full;
   return JSON.stringify(base).length <= APP_RESULT_LIMIT ? base : undefined;
@@ -623,8 +621,8 @@ export function toolOutputOutcome(output: unknown): { text: string; ok?: boolean
     structured = JSON.parse(text);
   } catch {}
   if (
-    isObject(structured) &&
-    isObject(structured.metadata) &&
+    isRecord(structured) &&
+    isRecord(structured.metadata) &&
     typeof structured.metadata.exit_code === 'number'
   )
     return { text, ok: structured.metadata.exit_code === 0 };
@@ -1486,18 +1484,18 @@ export class CodexAdapter implements HarnessAdapter {
       uri,
       ...(origin ? { originCallId: origin } : {}),
     });
-    if (!isObject(raw) || !Array.isArray(raw.contents))
+    if (!isRecord(raw) || !Array.isArray(raw.contents))
       throw new Error('Codex returned an invalid MCP resource');
     return {
       contents: raw.contents.map((item: unknown) => {
-        if (!isObject(item) || typeof item.uri !== 'string')
+        if (!isRecord(item) || typeof item.uri !== 'string')
           throw new Error('Codex returned an invalid MCP resource item');
         return {
           uri: item.uri,
           ...(typeof item.mimeType === 'string' ? { mimeType: item.mimeType } : {}),
           ...(typeof item.text === 'string' ? { text: item.text } : {}),
           ...(typeof item.blob === 'string' ? { blob: item.blob } : {}),
-          ...(isObject(item._meta) ? { _meta: item._meta } : {}),
+          ...(isRecord(item._meta) ? { _meta: item._meta } : {}),
         };
       }),
     };
@@ -1518,13 +1516,13 @@ export class CodexAdapter implements HarnessAdapter {
       },
       null,
     );
-    if (!isObject(raw) || !Array.isArray(raw.content))
+    if (!isRecord(raw) || !Array.isArray(raw.content))
       throw new Error('Codex returned an invalid MCP tool result');
     return {
       content: raw.content,
       ...(raw.structuredContent != null ? { structuredContent: raw.structuredContent } : {}),
       ...(typeof raw.isError === 'boolean' ? { isError: raw.isError } : {}),
-      ...(isObject(raw._meta) ? { _meta: raw._meta } : {}),
+      ...(isRecord(raw._meta) ? { _meta: raw._meta } : {}),
     };
   }
   async findMcpTool(
@@ -1546,10 +1544,10 @@ export class CodexAdapter implements HarnessAdapter {
         },
         60_000,
       );
-      if (!isObject(raw) || !Array.isArray(raw.data))
+      if (!isRecord(raw) || !Array.isArray(raw.data))
         throw new Error('Codex returned an invalid MCP status page');
       for (const entry of raw.data as unknown[])
-        if (isObject(entry) && entry.name === server)
+        if (isRecord(entry) && entry.name === server)
           for (const [name, info] of listedTools(entry.tools)) tools.set(name, info);
       cursor = typeof raw.nextCursor === 'string' ? raw.nextCursor : undefined;
     } while (cursor);

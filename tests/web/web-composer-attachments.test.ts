@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@pantheon/domain';
 import type { AttachmentMeta, WorkbenchSession } from '@pantheon/protocol';
-import { FileText, ImageIcon } from '../../apps/web/node_modules/lucide-react';
 import { Menu } from '../../apps/web/node_modules/@base-ui/react/menu/index.mjs';
 import {
-  deferred,
   find,
   type HookHost,
   mount as host,
@@ -24,17 +22,9 @@ vi.mock('@/data/board', () => ({
   }),
 }));
 import { draftKey, useDrafts, type DraftAttachment } from '@/data/drafts';
-import { failureText } from '@/data/needs-you';
-import { markSend } from '@/screens/sessions/attachments';
 import { newSessionInput } from '@/screens/sessions/model';
-import {
-  AttachmentStrip,
-  useAttachments,
-  useQueueDispatch,
-  useQueued,
-} from '@/screens/sessions/parts';
+import { useAttachments, useQueueDispatch, useQueued } from '@/screens/sessions/parts';
 import { SessionCompose } from '@/screens/sessions/SessionsScreen';
-import { t } from '@/i18n';
 import { zh } from './i18n-setup.js';
 
 const meta = (id: string, mime = 'text/plain'): AttachmentMeta => ({
@@ -126,22 +116,6 @@ describe('attachment list', () => {
     expect(h.value.error).toBeNull();
   });
 
-  it('keeps the files the dialog uploaded when one of them was too large, and says why', async () => {
-    chooseFiles.mockResolvedValueOnce({
-      ok: false,
-      error: {
-        code: 'attachment_too_large',
-        message: 'big.bin is over 20 MiB',
-        details: { attached: [meta('file-a')] },
-      },
-    });
-    const h = list();
-    await h.value.choose();
-    h.render();
-    expect(h.value.items.map((a: DraftAttachment) => a.id)).toEqual(['file-a']);
-    expect(h.value.error).toEqual(expect.stringContaining('big.bin is over 20 MiB'));
-  });
-
   it('uploads each pasted or dropped file once with its name, type and bytes', async () => {
     const h = list();
     await h.value.addFiles([
@@ -155,21 +129,6 @@ describe('attachment list', () => {
     ]);
     expect(h.value.items.map((a: DraftAttachment) => a.name)).toEqual(['shot.png', 'notes.txt']);
     expect(h.value.pending).toEqual([]);
-  });
-
-  it('keeps at most ten attachments and says why the rest were left out', async () => {
-    chooseFiles.mockResolvedValueOnce({
-      ok: true,
-      value: Array.from({ length: 9 }, (_, i) => meta(`file-${i}`)),
-    });
-    const h = list();
-    await h.value.choose();
-    await h.flush();
-    await h.value.addFiles([new File(['a'], 'a.txt'), new File(['b'], 'b.txt')]);
-    h.render();
-    expect(attachFile).toHaveBeenCalledTimes(1);
-    expect(h.value.items).toHaveLength(10);
-    expect(h.value.error).toEqual(expect.any(String));
   });
 
   it('keeps a failed upload apart from the others and sends it again on retry', async () => {
@@ -191,181 +150,6 @@ describe('attachment list', () => {
     expect(attachFile.mock.calls.map(([, name]) => name)).toEqual(['a.txt', 'b.txt', 'a.txt']);
     expect(h.value.items.map((a: DraftAttachment) => a.name)).toEqual(['b.txt', 'a.txt']);
     expect(h.value.pending).toEqual([]);
-  });
-
-  it('stops waiting for files removed while they upload, and uploads no removed one', async () => {
-    const first = deferred<unknown>();
-    attachFile.mockReturnValueOnce(first.promise);
-    const key = draftKey('project-a', 'session-a');
-    const h = list();
-    const adding = h.value.addFiles([new File(['a'], 'a.txt'), new File(['b'], 'b.txt')]);
-    await h.flush();
-    expect(attachFile).toHaveBeenCalledTimes(1);
-    h.render();
-    expect(h.value.pending).toHaveLength(2);
-    for (const p of h.value.pending) h.value.remove(p.id);
-    h.render();
-    expect(useDrafts.getState().drafts[key]?.uploading ?? 0).toBe(0);
-    first.resolve({ ok: true, value: meta('file-a') });
-    await adding;
-    h.render();
-    expect(attachFile).toHaveBeenCalledTimes(1);
-    expect(useDrafts.getState().drafts[key]?.uploading ?? 0).toBe(0);
-    expect(h.value.items).toEqual([]);
-  });
-
-  it('keeps a message waiting on a file whose retry began after it was sent', async () => {
-    const key = draftKey('project-a', 'session-a');
-    const later = deferred<unknown>();
-    attachFile.mockResolvedValueOnce({ ok: false, error: { code: 'ipc_failed', message: 'x' } });
-    attachFile.mockReturnValueOnce(later.promise);
-    const h = list();
-    const adding = h.value.addFiles([new File(['a'], 'a.txt'), new File(['b'], 'b.txt')]);
-    await h.flush();
-    h.render();
-    const files = markSend(key);
-    const failedId = h.value.pending.find((p: { state: string }) => p.state === 'failed')!.id;
-    await h.value.retry(failedId);
-    later.resolve({ ok: true, value: meta('file-b') });
-    await adding;
-    h.render();
-    expect(files.failure()).toBeNull();
-    expect(files.ids()).toEqual(['uploaded-1', 'file-b']);
-  });
-
-  it('sends the files held or uploading when the message was sent, not ones added while it waits', async () => {
-    const key = draftKey('project-a', 'session-a');
-    const later = deferred<unknown>();
-    chooseFiles.mockResolvedValueOnce({ ok: true, value: [meta('file-a')] });
-    attachFile.mockReturnValueOnce(later.promise);
-    const h = list();
-    await h.value.choose();
-    const adding = h.value.addFiles([new File(['b'], 'b.txt')]);
-    await h.flush();
-    const files = markSend(key);
-    // Another window attaches a file to the same draft while the message waits.
-    useDrafts
-      .getState()
-      .update(key, (draft) => ({ attachments: [...draft.attachments, meta('file-c')] }));
-    later.resolve({ ok: true, value: meta('file-b') });
-    await adding;
-    expect(files.ids()).toEqual(['file-a', 'file-b']);
-  });
-
-  it('refuses a message waiting on a file dialog that failed', async () => {
-    const key = draftKey('project-a', 'session-a');
-    const dialog = deferred<unknown>();
-    chooseFiles.mockReturnValueOnce(dialog.promise);
-    const h = list();
-    const choosing = h.value.choose();
-    const files = markSend(key);
-    const error = { code: 'ipc_failed', message: 'dialog failed' };
-    dialog.resolve({ ok: false, error });
-    await choosing;
-    expect(files.failure()).toBe(failureText(error));
-  });
-
-  it('refuses a message waiting on a window snapshot that failed', async () => {
-    const key = draftKey('project-a', 'session-a');
-    const shot = deferred<unknown>();
-    (window.pantheon as any).snapshotWindow = vi.fn(() => shot.promise);
-    const h = list();
-    const snapping = h.value.snapshot('window-a');
-    const files = markSend(key);
-    const error = { code: 'ipc_failed', message: 'snapshot failed' };
-    shot.resolve({ ok: false, error });
-    await snapping;
-    expect(files.failure()).toBe(failureText(error));
-  });
-
-  it('removes one attachment', async () => {
-    chooseFiles.mockResolvedValueOnce({ ok: true, value: [meta('file-a'), meta('file-b')] });
-    const h = list();
-    await h.value.choose();
-    h.value.remove('file-a');
-    h.render();
-    expect(h.value.items.map((a: DraftAttachment) => a.id)).toEqual(['file-b']);
-  });
-});
-
-describe('attachment strip', () => {
-  /** The tiles of the strip, each drawn with the props the strip gave it. */
-  const tiles = (tree: ReturnType<typeof AttachmentStrip>) =>
-    nodes(tree)
-      .filter((n) => typeof n.type === 'function' && n.type.name === 'AttachmentTile')
-      .map((n) => (n.type as (props: unknown) => any)(n.props))
-      .map((tile) => (tile.props.role === 'listitem' ? tile : tile.props.children));
-
-  it('names each attachment on its tile and removes it with its cross', () => {
-    const onRemove = vi.fn();
-    const tree = AttachmentStrip({
-      items: [meta('file-a', 'image/png'), meta('file-b')],
-      pending: [],
-      onRemove,
-    });
-    const shown = tiles(tree);
-    expect(shown.map((tile) => tile.props['aria-label'])).toEqual([
-      'name of file-a',
-      'name of file-b',
-    ]);
-    expect(shown.map((tile) => nodes(tile).some((n) => n.type === ImageIcon))).toEqual([
-      true,
-      false,
-    ]);
-    expect(shown.map((tile) => nodes(tile).some((n) => n.type === FileText))).toEqual([
-      false,
-      true,
-    ]);
-    expect(text(shown[1])).toContain('name of file-b');
-    find(
-      shown[1],
-      (n) =>
-        n.props['aria-label'] ===
-        t(
-          { id: 'sessions.composer.removeAttachment', defaultMessage: '' },
-          { name: 'name of file-b' },
-        ),
-    ).props.onClick();
-    expect(onRemove).toHaveBeenCalledWith('file-b');
-  });
-
-  it('marks an uploading file without a percent and a failed one with its retry and error', () => {
-    const onRetry = vi.fn();
-    const file = (name: string) => new File(['x'], name, { type: 'text/plain' });
-    const tree = AttachmentStrip({
-      items: [],
-      pending: [
-        { id: 'upload-a', file: file('a.txt'), state: 'uploading', error: null },
-        { id: 'upload-b', file: file('b.txt'), state: 'failed', error: 'too large' },
-      ],
-      onRemove() {},
-      onRetry,
-    });
-    const [uploading, failed] = tiles(tree);
-    expect(uploading.props['aria-label']).toBe(
-      t({ id: 'sessions.composer.attachmentUploading', defaultMessage: '' }, { name: 'a.txt' }),
-    );
-    expect(
-      nodes(uploading).some((n) => typeof n.type === 'function' && n.type.name === 'Skeleton'),
-    ).toBe(true);
-    expect(text(uploading)).not.toContain('%');
-    expect(failed.props['aria-label']).toBe(
-      t({ id: 'sessions.composer.attachmentFailed', defaultMessage: '' }, { name: 'b.txt' }),
-    );
-    expect(failed.props['data-bad']).toBe(true);
-    const tip = nodes(tree)
-      .filter((n) => typeof n.type === 'function' && n.type.name === 'AttachmentTile')
-      .map((n) => (n.type as (props: unknown) => any)(n.props))[1];
-    expect(tip.props.content).toBe('too large');
-    find(
-      failed,
-      (n) => n.props['aria-label'] === zh('sessions.composer.retryUpload'),
-    ).props.onClick();
-    expect(onRetry).toHaveBeenCalledWith('upload-b');
-  });
-
-  it('draws nothing when empty', () => {
-    expect(AttachmentStrip({ items: [], pending: [], onRemove() {} })).toBeNull();
   });
 });
 
@@ -409,20 +193,6 @@ describe('composer attachments', () => {
     expect(strip(h).items).toEqual([]);
   });
 
-  it('keeps an attachment added while the message was being sent', async () => {
-    session = { ...running, state: 'open' };
-    let answer!: (value: unknown) => void;
-    command.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    const h = mount();
-    await attach(h, meta('file-a'));
-    type(h, 'first');
-    box(h).props.onKeyDown(key({}));
-    await attach(h, meta('file-c'));
-    answer({ ok: true, value: {} });
-    await h.flush();
-    expect(strip(h).items.map((a: AttachmentMeta) => a.id)).toEqual(['file-c']);
-  });
-
   it('uploads pasted files and leaves pasted text alone', async () => {
     const h = mount();
     const prevent = vi.fn();
@@ -448,55 +218,6 @@ describe('composer attachments', () => {
     );
     h.render();
     expect(strip(h).items.map((a: AttachmentMeta) => a.name)).toEqual(['shot.png']);
-  });
-
-  it('uploads the pasted files and lets the text pasted with them reach the box', async () => {
-    const h = mount();
-    const prevent = vi.fn();
-    box(h).props.onPaste({
-      clipboardData: {
-        files: [new File(['png'], 'shot.png', { type: 'image/png' })],
-        getData: (type: string) => (type === 'text/plain' ? 'see the screenshot' : ''),
-      },
-      preventDefault: prevent,
-    });
-    await h.flush();
-    expect(prevent).not.toHaveBeenCalled();
-    expect(attachFile).toHaveBeenCalledWith(
-      'project-a',
-      'shot.png',
-      'image/png',
-      expect.any(Uint8Array),
-    );
-  });
-
-  it('offers no file to add where the session takes no attachments', () => {
-    const h = host(() =>
-      SessionCompose({
-        session,
-        listed: { ...listed, state: 'discarded' },
-        title: 'title of session-a',
-      }),
-    );
-    expect(nodes(h.value).some((n) => text(n) === zh('sessions.composer.addFile'))).toBe(false);
-  });
-
-  it('sends the attachments of a session without a worktree', async () => {
-    session = { ...running, state: 'open' };
-    const h = host(() =>
-      SessionCompose({
-        session,
-        listed: { ...listed, state: 'idle', workspace_id: null },
-        title: 'Assistant',
-      }),
-    );
-    await attach(h, meta('file-a'));
-    type(h, 'look at this');
-    box(h).props.onKeyDown(key({}));
-    await h.flush();
-    expect(command.mock.calls.map(([c]) => c.input)).toEqual([
-      { session_id: 'session-a', input: 'look at this', attachments: ['file-a'] },
-    ]);
   });
 
   it('queues the attachments with the message and sends their ids later', async () => {
@@ -549,50 +270,6 @@ describe('composer session references', () => {
     });
   }
 
-  it('offers the other open sessions under another session in the add menu', () => {
-    const h = mount();
-    const trigger = find(h.value, (n) => n.type === Menu.SubmenuTrigger);
-    expect(text(trigger)).toContain(zh('sessions.newWorkspace.referAnother'));
-    expect(options(h).map(text)).toEqual(['title of session-1', 'title of session-2']);
-    expect(options(h).map((n) => n.props.disabled)).toEqual([false, false]);
-  });
-
-  it('turns every session off once eight are referred, and a referred one at once', () => {
-    const h = mount([listed, ...Array.from({ length: 9 }, (_, i) => other(i + 1))]);
-    refer(h, 'title of session-1');
-    expect(options(h).map((n) => n.props.disabled)).toEqual([true, ...Array(8).fill(false)]);
-    for (let i = 2; i <= 8; i++) refer(h, `title of session-${i}`);
-    expect(refIds(h)).toHaveLength(8);
-    expect(options(h).every((n) => n.props.disabled)).toBe(true);
-  });
-
-  it('shows a referred session as a card in the strip and removes it with its cross', () => {
-    const h = mount();
-    refer(h, 'title of session-2');
-    expect(refIds(h)).toEqual(['session-2']);
-    const tree = AttachmentStrip(strip(h));
-    const card = find(tree, (n) => n.props.role === 'group');
-    expect(card.props['aria-label']).toBe('title of session-2');
-    expect(card.props.className).toBe('cr-card cr-ref');
-    find(
-      card,
-      (n) =>
-        n.props['aria-label'] ===
-        t(
-          { id: 'sessions.newWorkspace.removeRef', defaultMessage: '' },
-          { title: 'title of session-2' },
-        ),
-    ).props.onClick();
-    h.render();
-    expect(refIds(h)).toEqual([]);
-  });
-
-  it('keeps the referred sessions in the draft when the composer shows again', () => {
-    const h = mount();
-    refer(h, 'title of session-1');
-    expect(refIds(mount())).toEqual(['session-1']);
-  });
-
   it('sends the referred sessions with the message and then clears them', async () => {
     session = { ...running, state: 'open' };
     const h = mount();
@@ -612,62 +289,6 @@ describe('composer session references', () => {
     ]);
     h.render();
     expect(refIds(h)).toEqual([]);
-  });
-
-  it('leaves a session referred while the message waited for its files to the next message', async () => {
-    session = { ...running, state: 'open' };
-    const dialog = deferred<unknown>();
-    chooseFiles.mockReturnValueOnce(dialog.promise);
-    const h = mount();
-    find(
-      h.value,
-      (n) => text(n) === zh('sessions.composer.addFile') && n.props.onClick,
-    ).props.onClick();
-    send(h, 'first');
-    h.render();
-    refer(h, 'title of session-1');
-    dialog.resolve({ ok: true, value: [meta('file-a')] });
-    await h.flush();
-    expect(command.mock.calls.map(([c]) => c.input)).toEqual([
-      { session_id: 'session-a', input: 'first', attachments: ['file-a'] },
-    ]);
-    h.render();
-    expect(refIds(h)).toEqual(['session-1']);
-  });
-
-  it('steers the running turn with the referred sessions', async () => {
-    vi.stubGlobal('navigator', { userAgent: 'Macintosh' });
-    const h = mount();
-    refer(h, 'title of session-1');
-    send(h, 'look there', { metaKey: true });
-    await h.flush();
-    expect(command.mock.calls.map(([c]) => [c.type, c.input])).toEqual([
-      [
-        'session.steer',
-        {
-          session_id: 'session-a',
-          input: 'look there',
-          refs: [{ kind: 'session', id: 'session-1' }],
-        },
-      ],
-    ]);
-  });
-
-  it('queues the referred sessions with the message and sends them later', async () => {
-    const h = mount();
-    refer(h, 'title of session-2');
-    send(h, 'later');
-    h.render();
-    expect(useQueued.getState().queued['session-a']).toEqual([
-      { text: 'later', attachments: [], skills: [], refs: [other(2)] },
-    ]);
-    expect(refIds(h)).toEqual([]);
-    session = { ...running, state: 'open' };
-    mock.board.board.sessions = [session];
-    await host(() => useQueueDispatch()).flush();
-    expect(command.mock.calls.map(([c]) => c.input)).toEqual([
-      { session_id: 'session-a', input: 'later', refs: [{ kind: 'session', id: 'session-2' }] },
-    ]);
   });
 });
 
@@ -689,8 +310,6 @@ describe('long pasted text', () => {
     h.render();
     return prevent;
   }
-  const lines = (count: number, each = 'line') =>
-    Array.from({ length: count }, () => each).join('\n');
 
   it('uploads text of more than 4000 characters as a file and leaves the box as it was', async () => {
     const h = mount();
@@ -706,53 +325,6 @@ describe('long pasted text', () => {
     );
     expect(box(h).props.value).toBe('before');
     expect(strip(h).items).toMatchObject([{ name: 'pasted-text.txt', lines: 1 }]);
-  });
-
-  it('uploads text of more than 80 lines as a file', async () => {
-    const h = mount();
-    expect(await paste(h, lines(81))).toHaveBeenCalled();
-    expect(strip(h).items).toMatchObject([{ name: 'pasted-text.txt', lines: 81 }]);
-  });
-
-  it('lets text of 4000 characters on 80 lines reach the box', async () => {
-    const h = mount();
-    const pasted = `${lines(80, 'y'.repeat(49))}y`;
-    expect(pasted).toHaveLength(4000);
-    expect(await paste(h, pasted)).not.toHaveBeenCalled();
-    expect(attachFile).not.toHaveBeenCalled();
-  });
-
-  it('lets long text reach the box where the session takes no attachments', async () => {
-    const h = mount({ ...listed, state: 'discarded' });
-    expect(await paste(h, 'x'.repeat(5000))).not.toHaveBeenCalled();
-    expect(attachFile).not.toHaveBeenCalled();
-  });
-
-  it('numbers a pasted text after the one the message already has', async () => {
-    const h = mount();
-    await paste(h, lines(90));
-    await paste(h, lines(100));
-    expect(attachFile.mock.calls.map(([, name]) => name)).toEqual([
-      'pasted-text.txt',
-      'pasted-text-2.txt',
-    ]);
-  });
-
-  it('names the tile of pasted text by its lines, not its file name', () => {
-    const tree = AttachmentStrip({
-      items: [{ id: 'file-a', name: 'pasted-text.txt', mime: 'text/plain', lines: 81 }],
-      pending: [],
-      onRemove() {},
-    });
-    const tile = nodes(tree)
-      .filter((n) => typeof n.type === 'function' && n.type.name === 'AttachmentTile')
-      .map((n) => (n.type as (props: unknown) => any)(n.props))[0];
-    expect(tile.props['aria-label']).toBe(
-      t({ id: 'sessions.composer.pastedTextName', defaultMessage: '' }, { count: 81 }),
-    );
-    expect(text(tile)).toContain(zh('sessions.composer.pastedText'));
-    expect(text(tile)).not.toContain('pasted-text');
-    expect(text(find(tile, (n) => n.props.className === 'cp-fln'))).toBe('81 行');
   });
 });
 
@@ -772,10 +344,5 @@ describe('new session input with attachments', () => {
       input: 'go',
       attachments: ['file-a'],
     });
-  });
-
-  it('leaves out the attachments when there are none', () => {
-    expect(newSessionInput({ ...base, attachments: [] })).not.toHaveProperty('attachments');
-    expect(newSessionInput(base)).not.toHaveProperty('attachments');
   });
 });

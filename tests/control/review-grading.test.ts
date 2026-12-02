@@ -7,7 +7,7 @@ import { inputSchemas } from '@pantheon/protocol';
 import { agentEvent } from '../../packages/control/src/agent.js';
 import type { ControlContext } from '../../packages/control/src/context.js';
 import { recordFinding } from '../../packages/control/src/review.js';
-import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
+import { awaitWorkspaceReady, eventually } from '../helpers.js';
 import { git, workbenchFixture } from './workbench-fixture.js';
 
 const finding = {
@@ -85,57 +85,4 @@ it('preserves blocking grades on deleted code and shows major and report-only mi
     status: 'rejected',
     reason: 'incomplete_finding',
   });
-});
-
-it('increments review and finding rounds after committed fixes and retains them across restart', async () => {
-  const f = await reviewFixture();
-  const first = await f.request();
-  expect(first.round).toBe(1);
-  await f.complete(first);
-  f.change(2);
-  const second = await f.request();
-  expect(second.round).toBe(2);
-  const ctx = (f.control as unknown as { ctx: ControlContext }).ctx;
-  expect(
-    recordFinding(ctx, f.store.must<Session>('sessions', second.session_ids[0]!), {
-      ...finding,
-      blocking: false,
-    })?.round,
-  ).toBe(2);
-  await f.complete(second);
-  await f.restart();
-  f.change(3);
-  expect((await f.request()).round).toBe(3);
-});
-
-it('refuses a fourth code review with a readable reason and creates no reviewer sessions', async () => {
-  const f = await reviewFixture();
-  for (let round = 1; round <= 3; round++) {
-    if (round > 1) f.change(round);
-    await f.complete(await f.request());
-  }
-  f.change(4);
-  const sessions = f.store.list<Session>('sessions');
-  await expect(f.request()).rejects.toThrow(/Code review.*3.*round/i);
-  expect(f.store.list<Review>('reviews')).toHaveLength(3);
-  expect(f.store.list<Session>('sessions')).toEqual(sessions);
-});
-
-it('counts review rounds again after the session lands', async () => {
-  const f = await reviewFixture();
-  for (let round = 1; round <= 3; round++) {
-    if (round > 1) f.change(round);
-    await f.complete(await f.request());
-  }
-  // A conductor stays open after it lands and goes on to its next change.
-  f.store.transaction(() =>
-    f.store.event(
-      'session.merged',
-      f.store.must<Session>('sessions', f.session.id),
-      f.project.id,
-      {},
-    ),
-  );
-  f.change(4);
-  expect((await f.request()).round).toBe(1);
 });

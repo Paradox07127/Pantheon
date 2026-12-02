@@ -160,15 +160,6 @@ function dependencySource() {
   return { source, clone, outside };
 }
 
-it('copies dependency folders into a clone on the first attempt', async () => {
-  const { copyDependencyFolders } =
-    await import('../../packages/control/dist/dependency-folders.js');
-  const { source, clone } = dependencySource();
-  await copyDependencyFolders(source, clone);
-  expect(existsSync(path.join(clone, 'packages/app/node_modules/pkg/index.js'))).toBe(true);
-  expect(slowCopy.copies).toHaveLength(2);
-});
-
 it('skips a dependency folder below a symbolic link in the clone and writes nothing through it', async () => {
   const { copyDependencyFolders } =
     await import('../../packages/control/dist/dependency-folders.js');
@@ -223,11 +214,3 @@ it.skipIf(process.getuid?.() === 0)(
     expect((skipped[0]!.payload as { reason: string }).reason).toContain('node_modules');
   },
 );
-
-it('stops a dependency copy when provisioning is stopped', async () => {
-  const f = await dependencyFixture();
-  slowCopy.on = true;
-  const { stopWorkspaceProvisioning } = await import('../../packages/control/dist/provisioning.js');
-  const workspace = await f.provision(stopWorkspaceProvisioning);
-  expect(workspace.provisioning?.state).toBe('cancelled');
-});

@@ -3,9 +3,10 @@ import { FileDiff, GitCommitHorizontal, GitMerge, History, X } from 'lucide-reac
 import type { RepoCommit, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { useCopyButton } from '../../components/IdText';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { shortSha } from '../../data/format';
-import { ageText, useNow } from '../../data/needs-you';
+import { ageText, useNow } from '../../lib/time-text';
 import { useRepoCommitAfter, useRepoCommitDiff, useRepoLog } from '../../data/repo';
 import { t } from '../../i18n';
 import { HunkLines } from '../../components/HunkLines';
@@ -159,7 +160,7 @@ export function CommitDetail({
             </dl>
           </>
         ) : own.error ? (
-          <Failure error={own.error} onRetry={own.reload} />
+          <LoadError message={own.error} onRetry={own.reload} />
         ) : (
           <Skeleton />
         )}
@@ -207,7 +208,7 @@ export function CommitDetail({
               </span>
             )
           ) : diff.error ? (
-            <Failure error={diff.error} onRetry={diff.reload} />
+            <LoadError message={diff.error} onRetry={diff.reload} />
           ) : (
             <Skeleton />
           )}
@@ -246,7 +247,7 @@ export function CommitDetail({
       ) : (
         after.error && (
           <div className="chg-foot">
-            <Failure error={after.error} onRetry={after.reload} />
+            <LoadError message={after.error} onRetry={after.reload} />
           </div>
         )
       )}

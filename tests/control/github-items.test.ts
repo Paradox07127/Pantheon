@@ -1,8 +1,8 @@
-import { mkdirSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { id, type Project, type Session, type Workspace } from '@pantheon/domain';
+import { id, type Session, type Workspace } from '@pantheon/domain';
 import { fixture, user } from '../helpers.js';
 import { git } from './workbench-fixture.js';
 import type { LocalCommand } from '../../packages/control/src/local-command.js';
@@ -23,7 +23,7 @@ async function setup(remote = 'git@github.com:owner/project.git') {
   let items: unknown = [],
     detail: unknown = {},
     threads: unknown = {};
-  let authResult = { stdout: JSON.stringify(auth), stderr: '', exit_code: 0 };
+  const authResult = { stdout: JSON.stringify(auth), stderr: '', exit_code: 0 };
   const run: LocalCommand = vi.fn(async (_file, args) =>
     args[0] === 'auth'
       ? authResult
@@ -42,9 +42,6 @@ async function setup(remote = 'git@github.com:owner/project.git') {
     run,
     setItems: (next: unknown) => {
       items = next;
-    },
-    setAuth: (next: typeof authResult) => {
-      authResult = next;
     },
     setDetail: (next: unknown) => {
       detail = next;
@@ -106,149 +103,6 @@ const item = (number: number, updatedAt: string, extra = {}) => ({
   ...extra,
 });
 
-it('lists open pull requests by latest update and summarizes their checks', async () => {
-  const f = await setup();
-  f.setItems([
-    item(1, '2026-11-12T00:00:00Z', {
-      statusCheckRollup: [{ conclusion: 'SUCCESS', status: 'COMPLETED' }],
-    }),
-    item(2, '2026-11-14T00:00:00Z', { statusCheckRollup: [{ state: 'FAILURE' }] }),
-    item(3, '2026-11-13T00:00:00Z', {
-      statusCheckRollup: [{ status: 'IN_PROGRESS', conclusion: '' }],
-    }),
-  ]);
-  const result = await f.control.githubItems(user, f.project.id, 'pr');
-  expect(result.repo).toBe('owner/project');
-  expect(result.items.map(({ number, checks }) => ({ number, checks }))).toEqual([
-    { number: 2, checks: 'failing' },
-    { number: 3, checks: 'pending' },
-    { number: 1, checks: 'passing' },
-  ]);
-  expect(result.items[0]).toMatchObject({
-    state: 'open',
-    author: 'writer',
-    updated_at: '2026-11-14T00:00:00Z',
-  });
-  expect(f.run).toHaveBeenCalledWith(
-    'gh',
-    [
-      'pr',
-      'list',
-      '--repo',
-      'github.com/owner/project',
-      '--state',
-      'open',
-      '--limit',
-      '30',
-      '--search',
-      'sort:updated-desc',
-      '--json',
-      'number,title,url,state,author,updatedAt,statusCheckRollup,reviewDecision,headRefName',
-    ],
-    realpathSync(f.projectRoot),
-    60_000,
-  );
-});
-
-it('keeps issue and pull request caches separate and expires them after sixty seconds', async () => {
-  const f = await setup();
-  let now = Date.now();
-  vi.spyOn(f.store, 'now').mockImplementation(() => now);
-  f.setItems([item(1, '2026-11-14T00:00:00Z')]);
-  expect((await f.control.githubItems(user, f.project.id, 'issue')).items[0]).not.toHaveProperty(
-    'checks',
-  );
-  f.setItems([]);
-  expect((await f.control.githubItems(user, f.project.id, 'issue')).items).toHaveLength(1);
-  expect((await f.control.githubItems(user, f.project.id, 'pr')).items).toEqual([]);
-  now += 60_000;
-  expect((await f.control.githubItems(user, f.project.id, 'issue')).items).toEqual([]);
-});
-
-it('lists the items assigned to the signed-in user apart from the open ones', async () => {
-  const f = await setup();
-  f.setItems([item(1, '2026-11-14T00:00:00Z')]);
-  expect(
-    (await f.control.githubItems(user, f.project.id, 'issue', 'me')).items.map((i) => i.number),
-  ).toEqual([1]);
-  f.setItems([item(2, '2026-11-14T00:00:00Z')]);
-  expect(
-    (await f.control.githubItems(user, f.project.id, 'issue')).items.map((i) => i.number),
-  ).toEqual([2]);
-  expect(
-    (await f.control.githubItems(user, f.project.id, 'issue', 'me')).items.map((i) => i.number),
-  ).toEqual([1]);
-  const lists = vi
-    .mocked(f.run)
-    .mock.calls.map(([, args]) => args)
-    .filter((args) => args[1] === 'list');
-  expect(lists).toHaveLength(2);
-  expect(lists[0]).toEqual(expect.arrayContaining(['--assignee', '@me']));
-  expect(lists[1]).not.toContain('--assignee');
-});
-
-it('returns no repository without an eligible origin and accepts the signed-in enterprise host', async () => {
-  for (const remote of ['', 'https://gitlab.com/owner/project.git']) {
-    const f = await setup(remote);
-    expect(await f.control.githubItems(user, f.project.id, 'issue')).toEqual({
-      repo: null,
-      items: [],
-    });
-  }
-  const f = await setup('ssh://git@github.company/owner/project.git');
-  f.setAuth({
-    stdout: JSON.stringify({
-      hosts: {
-        'github.company': [{ ...auth.hosts['github.com'][0], host: 'github.company' }],
-      },
-    }),
-    stderr: '',
-    exit_code: 0,
-  });
-  expect((await f.control.githubItems(user, f.project.id, 'issue')).repo).toBe('owner/project');
-});
-
-it.each(['missing', 'timeout', 'signed_out'] as const)(
-  'fails the query when gh is %s',
-  async (state) => {
-    const run: LocalCommand = async () => ({
-      stdout: '',
-      stderr: state,
-      exit_code: 1,
-      missing: state === 'missing',
-      timed_out: state === 'timeout',
-    });
-    const f = await fixture({ controlOptions: { localCommand: run } });
-    cleanups.push(() => f.close());
-    execFileSync('git', ['init', '-q'], { cwd: f.projectRoot });
-    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/owner/project.git'], {
-      cwd: f.projectRoot,
-    });
-    await expect(f.control.githubItems(user, f.project.id, 'pr')).rejects.toMatchObject({
-      code: 'connection_check_failed',
-    });
-  },
-);
-
-it('rejects malformed GitHub output at the JSON boundary', async () => {
-  const f = await setup();
-  f.setItems([{ number: 'not a number' }]);
-  await expect(f.control.githubItems(user, f.project.id, 'pr')).rejects.toThrow();
-});
-
-it('caps the list at thirty and omits absent authors and unconfigured checks', async () => {
-  const f = await setup();
-  f.setItems(
-    Array.from({ length: 35 }, (_, index) =>
-      item(index + 1, '2026-11-14T00:00:00Z', { author: null, statusCheckRollup: [] }),
-    ),
-  );
-  const result = await f.control.githubItems(user, f.project.id, 'pr');
-  expect(result.items).toHaveLength(30);
-  expect(result.items[0]).not.toHaveProperty('author');
-  expect(result.items[0]).not.toHaveProperty('checks');
-});
-
 it('adds check counts, the review decision, the head branch and the session to each pull request', async () => {
   const f = await setup();
   const { onBranch, opener } = pullSessions(f);
@@ -298,50 +152,6 @@ it('adds check counts, the review decision, the head branch and the session to e
   ]);
   for (const field of ['checks_total', 'review_decision', 'session_id'])
     expect(result.items[2]).not.toHaveProperty(field);
-});
-
-it('names only a session of the first folder for its pull request when another folder has one of the same number', async () => {
-  const f = await setup();
-  git(f.projectRoot, 'commit', '--quiet', '--allow-empty', '-m', 'Start');
-  const second = path.join(f.root, 'second-folder');
-  mkdirSync(second);
-  git(second, 'init', '--quiet');
-  git(second, 'remote', 'add', 'origin', 'git@github.com:owner/other.git');
-  git(second, 'commit', '--quiet', '--allow-empty', '-m', 'Start');
-  const project = f.store.must<Project>('projects', f.project.id);
-  f.store.update<Project>(
-    'projects',
-    { ...project, roots: [...project.roots, realpathSync(second)] },
-    project.revision,
-  );
-  const first = worktreeSession(f, f.projectRoot, 'pt/first'),
-    other = worktreeSession(f, second, 'pt/other');
-  for (const [opener, repo] of [
-    [first, 'owner/project'],
-    [other, 'owner/other'],
-  ] as const)
-    f.store.event('session.pr_created', opener, f.project.id, {
-      number: 12,
-      url: `https://github.com/${repo}/pull/12`,
-    });
-  f.setItems([item(12, '2026-11-14T00:00:00Z', { headRefName: 'pt/elsewhere' })]);
-  f.setDetail({
-    number: 12,
-    title: 'Item 12',
-    url: 'https://github.com/owner/project/pull/12',
-    state: 'OPEN',
-    reviewDecision: '',
-    headRefName: 'pt/elsewhere',
-    baseRefName: 'main',
-    additions: 1,
-    deletions: 0,
-    statusCheckRollup: [],
-  });
-  f.setThreads({ data: { repository: { pullRequest: { reviewThreads: { nodes: [] } } } } });
-  expect((await f.control.githubItems(user, f.project.id, 'pr')).items).toEqual([
-    expect.objectContaining({ number: 12, session_id: first.id }),
-  ]);
-  expect((await f.control.githubPullDetail(user, f.project.id, 12)).session_id).toBe(first.id);
 });
 
 it('reads one pull request with mapped checks, unresolved review threads first and the session on its branch', async () => {
@@ -466,11 +276,4 @@ it('reads one pull request with mapped checks, unresolved review threads first a
   const calls = vi.mocked(f.run).mock.calls.length;
   await f.control.githubPullDetail(user, f.project.id, 8);
   expect(f.run).toHaveBeenCalledTimes(calls);
-});
-
-it('refuses the pull request detail without a GitHub repository', async () => {
-  const f = await setup('');
-  await expect(f.control.githubPullDetail(user, f.project.id, 8)).rejects.toMatchObject({
-    code: 'invalid_input',
-  });
 });

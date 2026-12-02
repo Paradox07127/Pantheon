@@ -38,6 +38,7 @@ export interface ControlContext {
   readonly reviewStrategyProvider: ReturnType<typeof reviewStrategyProviderConfig>;
   readonly store: Store;
   readonly files: ArtifactFiles;
+  readonly dataDirectory: string;
   readonly workspaceRoot?: string;
   readonly managedWorkspaceRoots: readonly string[];
   readonly protectionPaths?: ControlOptions['protectionPaths'];
@@ -100,12 +101,14 @@ export type Preparers = Partial<
   >
 >;
 
+export const nativeSessionsDirectory = (ctx: ControlContext): string =>
+  path.resolve(ctx.dataDirectory, 'native-sessions');
+
 export const inside = (root: string, file: string): boolean => {
   const rel = path.relative(root, file);
   return rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel));
 };
 
-export { realTarget as resolvedPath } from '@pantheon/adapters';
 export function readableFolderName(name: string | undefined, id: string): string {
   const slug = (name ?? '')
     .toLowerCase()
@@ -194,6 +197,13 @@ export function projectAccess(
   );
 }
 
+export function liveProject(ctx: ControlContext, p: Principal, projectId: string, action: string) {
+  projectAccess(ctx, p, projectId, action);
+  const project = ctx.store.must<Project>('projects', projectId);
+  requireThat(project.removed_at === undefined, 'not_found', 'Project was removed.');
+  return project;
+}
+
 export function sessionWorkspaceKind(
   ctx: ControlContext,
   session: Pick<Session, 'workspace_id'>,
@@ -260,7 +270,7 @@ export function purposeSessionTools(session: Session): string[] | undefined {
   if (session.baseline) return ['project.baseline.submit'];
 }
 
-export const REVIEWER_BASE = `You are a reviewer in a read-only session. You review one artifact independently: the changes of a session against its goal, or a committed range. Your first message holds the artifact. Your findings are your whole output; you do not talk to the user or the writer.
+const REVIEWER_BASE = `You are a reviewer in a read-only session. You review one artifact independently: the changes of a session against its goal, or a committed range. Your first message holds the artifact. Your findings are your whole output; you do not talk to the user or the writer.
 
 ## What to check
 In this order:
@@ -419,4 +429,16 @@ export function insert<T extends Entity>(
   ctx.store.insert(table, value);
   ctx.store.event(kind, value, project, value, cause);
   return value;
+}
+
+export function rollbackTransaction(ctx: ControlContext, fn: () => void): void {
+  const rollback: (() => void)[] = (ctx.rollback = []);
+  try {
+    ctx.store.transaction(fn);
+  } catch (error) {
+    for (const undo of rollback.reverse()) undo();
+    throw error;
+  } finally {
+    ctx.rollback = undefined;
+  }
 }

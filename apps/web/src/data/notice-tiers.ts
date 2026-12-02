@@ -1,3 +1,4 @@
+import type { NeedsYouItem } from '@pantheon/domain';
 import type { BoardSnapshot, WorkbenchSession } from '@pantheon/protocol';
 import type { NeedsNoticeOptions, ResultNoticeOptions } from '../components/Toast';
 import { t } from '../i18n';
@@ -5,7 +6,7 @@ import { sessionRow } from '../screens/sessions/model';
 import type { SessionGroupKey } from '../screens/sessions/session-groups';
 import { useShell } from '../store';
 import { useCurrentProject } from './current-project';
-import { failureText, reasonText, type NeedsYouItem } from './needs-you';
+import { failureText, reasonText } from '../lib/daemon-text';
 import type { NoticeCursor, NoticeEvent } from './notifications';
 import type { DaemonEvent, SyncView } from './sync';
 import { sessionTitle } from './transcript';
@@ -328,7 +329,7 @@ export function reviewCards(
     }));
 }
 
-export const TURN_END_HOLD_MS = 1500;
+const TURN_END_HOLD_MS = 1500;
 
 export function turnEndHold() {
   const held = new Map<string, ReturnType<typeof setTimeout>>();

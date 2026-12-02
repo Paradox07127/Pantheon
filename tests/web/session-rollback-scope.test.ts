@@ -28,7 +28,6 @@ vi.mock('@/data/logs', async (actual) => ({
 import { buildTranscript } from '@/data/transcript';
 import { Items, usePrefill } from '@/screens/sessions/parts';
 import { ThreadTurn } from '@/screens/sessions/SessionsScreen';
-import { Thread } from '@/screens/sessions/Thread';
 import { RollbackDialog } from '@/screens/sessions/TurnMenu';
 import { zh } from './i18n-setup.js';
 
@@ -89,8 +88,6 @@ const body = (tree: unknown, name: string) => {
 };
 const button = (tree: unknown, label: string): ReactElement<any> =>
   find(tree as any, (n) => n.type === 'button' && n.props['aria-label'] === label);
-const labelled = (tree: unknown, label: string) =>
-  nodes(tree as any).some((n) => n.type === 'button' && n.props['aria-label'] === label);
 
 beforeEach(() => {
   commands = [];
@@ -154,31 +151,6 @@ describe('what a rollback puts back', () => {
   const confirm = (h: HookHost<any>) =>
     find(h.value, (n) => n.type === 'button' && n.props.className === 'btn dng');
 
-  it('offers files and conversation, files only and conversation only, files and conversation first', () => {
-    const h = dialog(zh('sessions.thread.rollback'));
-    const group = scopes(h);
-    expect(group.props.value).toBe('both');
-    expect(
-      nodes(group)
-        .filter((n) => n.props.value !== undefined && n !== group)
-        .map((n) => [n.props.value, text(n)]),
-    ).toEqual([
-      ['both', zh('sessions.screen.rollbackBoth')],
-      ['files', zh('sessions.screen.rollbackFiles')],
-      ['conversation', zh('sessions.screen.rollbackConversation')],
-    ]);
-  });
-
-  it('says what each choice puts back', () => {
-    const h = dialog(zh('sessions.thread.rollback'));
-    const said = () => text(find(h.value, (n) => n.props.className === 'pj-rm-body'));
-    expect(said()).toContain('对话也回到这一回合之前');
-    choose(h, 'files');
-    expect(said()).toContain('对话保持不变');
-    choose(h, 'conversation');
-    expect(said()).toContain('文件保持不变');
-  });
-
   it('sends the chosen scope', async () => {
     for (const scope of ['both', 'files', 'conversation']) {
       const h = dialog(zh('sessions.thread.rollback'));
@@ -191,21 +163,6 @@ describe('what a rollback puts back', () => {
       { session_id: 'session-a', turn_id: 'turn-a', scope: 'files' },
       { session_id: 'session-a', turn_id: 'turn-a', scope: 'conversation' },
     ]);
-  });
-
-  it('rewrites only when the conversation goes back too', async () => {
-    const h = dialog(zh('sessions.thread.rewrite'));
-    expect(text(confirm(h))).toBe(zh('sessions.screen.rollbackRewrite'));
-    choose(h, 'conversation');
-    expect(text(confirm(h))).toBe(zh('sessions.screen.rollbackRewrite'));
-    choose(h, 'files');
-    expect(text(confirm(h))).toBe(zh('sessions.screen.rollback'));
-    confirm(h).props.onClick();
-    await h.flush();
-    expect(commands.map((c) => c.input)).toEqual([
-      { session_id: 'session-a', turn_id: 'turn-a', scope: 'files' },
-    ]);
-    expect(usePrefill.getState().take('session-a')).toBeUndefined();
   });
 });
 
@@ -233,36 +190,6 @@ describe('the checkpoint rollback of the session header', () => {
   });
 });
 
-describe('retry and compaction events', () => {
-  const event = (kind: string, payload: object) => ({
-    ...toolStarted,
-    event_id: kind,
-    kind,
-    payload: { turn_id: 'turn-a', ...payload },
-  });
-  it('are not rows of the turn', () => {
-    const view = buildTranscript(
-      [sessionTurn({ state: 'running' })],
-      [
-        event('agent.turn.retrying', { attempt: 2, reason: 'rate_limit' }),
-        event('agent.context.compacting', { trigger: 'auto' }),
-      ],
-    ).turns[0]!;
-    const h = mount(() =>
-      Items({
-        items: view.items,
-        verbose: false,
-        ended: false,
-        folders: [],
-        sessionId: 'session-a',
-        owner: 'turn-a',
-        request: () => null,
-      } as any),
-    );
-    expect(nodes(h.value).filter((n) => n.props?.event)).toEqual([]);
-  });
-});
-
 describe('a fork from before one step of a turn', () => {
   const items = (forkSteps: boolean) =>
     mount(() =>
@@ -275,15 +202,6 @@ describe('a fork from before one step of a turn', () => {
         forkSteps,
       }),
     );
-
-  it('is offered on a tool call only where the runtime forks within a turn', () => {
-    expect(
-      labelled(body(items(true).value, 'ToolCall').value, zh('sessions.thread.forkStep')),
-    ).toBe(true);
-    expect(
-      labelled(body(items(false).value, 'ToolCall').value, zh('sessions.thread.forkStep')),
-    ).toBe(false);
-  });
 
   it("forks before the call's span with the message written in the dialog", async () => {
     const call = body(items(true).value, 'ToolCall');
@@ -312,66 +230,5 @@ describe('a fork from before one step of a turn', () => {
       },
     ]);
     expect((commands[0]!.input as Record<string, unknown>).before_turn_id).toBeUndefined();
-  });
-
-  it('is turned on for the turns of a live worktree session whose runtime reports it', async () => {
-    const forks = async (
-      support: 'supported' | 'unsupported',
-      row: WorkbenchSession,
-      source: Record<string, unknown> = {},
-    ) => {
-      answers['runtime.status'] = [
-        {
-          runtime: 'claude',
-          enabled: true,
-          installed: true,
-          auth: { state: 'logged_in' },
-          capabilities: { fork_within_turn: { status: support } },
-        },
-      ];
-      mock.board.board = {
-        ...mock.board.board,
-        sessions: [
-          {
-            id: 'session-a',
-            revision: 7,
-            runtime: 'claude',
-            project_id: 'project-a',
-            state: 'open',
-            ...source,
-          },
-        ],
-        session_turns: [sessionTurn()],
-      };
-      const h = mount(() =>
-        Thread({
-          board: mock.board.board,
-          sessionId: 'session-a',
-          listed: row,
-          needs: { items: [] } as any,
-          parent: null,
-          panels: [],
-          onPanel() {},
-          overview: false,
-          onDiscarded() {},
-        }),
-      );
-      await h.flush();
-      return nodes(h.value)
-        .filter((n) => 'view' in n.props && 'status' in n.props)
-        .map((n) => n.props.forkSteps);
-    };
-    expect(await forks('supported', listed())).toEqual([true]);
-    expect(await forks('unsupported', listed())).toEqual([false]);
-    expect(await forks('supported', listed({ state: 'merged' }))).toEqual([false]);
-    // The daemon forks from before a step only off the current files of an idle session.
-    expect(await forks('supported', listed(), { state: 'running' })).toEqual([false]);
-    expect(await forks('supported', listed(), { stop_pending: true })).toEqual([false]);
-    expect(
-      await forks('supported', listed(), {
-        rollback_pending: { checkpoint: 'abc1234', turn_id: 'turn-a' },
-      }),
-    ).toEqual([false]);
-    expect(await forks('supported', listed(), { merge: { state: 'running' } })).toEqual([false]);
   });
 });

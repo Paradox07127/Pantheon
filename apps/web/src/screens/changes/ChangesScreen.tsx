@@ -13,7 +13,8 @@ import type { WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { DiffCounts } from '../../components/DiffCounts';
 import { EmptyState } from '../../components/EmptyState';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { GateMark, StateGlyph, type GlyphName } from '../../components/SessionStateIcon';
 import { TopBar } from '../../components/TopBar';
@@ -31,7 +32,7 @@ import {
 } from '../../data/changes';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { useSessionGates } from '../../data/session-panel';
 import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
@@ -281,7 +282,7 @@ export function ChangesScreen({
       <Tabs.Panel className="chg" value={filter} data-inspector={opened ? '' : undefined}>
         <div className="chg-main">
           <QualityStrip projectId={projectId} onOpenLanding={openLanding} landingIds={landingIds} />
-          {read.error && <Failure error={read.error} onRetry={read.reload} />}
+          {read.error && <LoadError message={read.error} onRetry={read.reload} />}
           {rows === null ? (
             !read.error && <Skeleton />
           ) : rows.length === 0 ? (
@@ -568,7 +569,7 @@ export function ChangeDetails({
             )}
             {review.data && <ReviewGuide review={review.data} sessionId={sessionId} />}
             {!review.data && review.error && (
-              <Failure error={review.error} onRetry={review.reload} />
+              <LoadError message={review.error} onRetry={review.reload} />
             )}
             {!review.data && !review.error && <Skeleton />}
             {(rejection
@@ -614,7 +615,7 @@ export function ChangeDetails({
   );
 }
 
-export function ReviewGuide({
+function ReviewGuide({
   review,
   sessionId,
 }: {

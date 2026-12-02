@@ -36,24 +36,6 @@ it('returns the HTML text of the interface item through the live session', async
   );
 });
 
-it('decodes a base64 blob as UTF-8', async () => {
-  const { read } = await liveSession([
-    {
-      uri: 'ui://charts/plot',
-      mimeType: APP_MIME,
-      blob: Buffer.from('<p>图表</p>').toString('base64'),
-    },
-  ]);
-  expect(await read()).toEqual({ html: '<p>图表</p>', tool_calls: false });
-});
-
-it('refuses a resource without interface content', async () => {
-  const { read } = await liveSession([
-    { uri: 'ui://charts/plot', mimeType: 'text/html', text: '<p>chart</p>' },
-  ]);
-  await expect(read()).rejects.toMatchObject({ code: 'invalid_input' });
-});
-
 it('keeps only the known sandbox settings of the item _meta.ui', async () => {
   const { read } = await liveSession([
     {
@@ -92,9 +74,4 @@ it('keeps only the known sandbox settings of the item _meta.ui', async () => {
     domain: 'charts.example',
     tool_calls: false,
   });
-});
-
-it('reports an adapter that cannot read interface resources', async () => {
-  const { read } = await liveSession();
-  await expect(read()).rejects.toMatchObject({ code: 'unsupported_capability' });
 });

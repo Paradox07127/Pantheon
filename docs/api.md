@@ -115,7 +115,6 @@ daemon 只监听 `127.0.0.1`。客户端有桌面端(`apps/desktop`,经 preload 
 
 - `approval.respond { approval_id, decision: "approve_project" }` stores the approval's `rule` in `Project.permission_rules: { rule, session_id, added_at }[]`. `Approval.project_rule_supported` and `NeedsYouItem.binding.project_rule_supported` tell the page whether this answer is available. Later matching approvals record `answered_by_rule` in `approval.approved`; they receive a one-call runtime answer, so each use remains in history. Rules stay dormant in plan mode and read-only reviews.
 - Claude supports its existing tool and Bash rule keys. Codex supports its existing MCP server/tool keys; file-change approvals retain their current answers, and escalated command approvals remain denied by the adapter. ACP has no reusable rule key and retains its current answers. The fixture adapter supports rule keys for tests.
-- `permission.rule.add { project_id, rule, session_id }` lets only the user store a project permission rule with its source session and the current `added_at`, recording `project.rule_allowed`; an existing rule returns the project unchanged without another event.
 - `GET permission.rules { project_id }` returns `{ rule, session_id, session_title?, added_at }[]`, newest first. A removed source session leaves the rule and session ID intact. `permission.rule.remove { project_id, rule }` removes that rule and returns the updated project.
 - `GET project.branches { project_id, root? }` returns `{ name, sha, commit_time, checked_out }[]`: local branches ordered by commit time descending, capped at 200. `root` defaults to the first project folder and must identify a project root. Times are Unix milliseconds.
 - `repo.log`, `repo.commit_after`, `repo.blame` and `repo.file_history` return `session_id` or `landing_id` when the corresponding session merge or branch landing included the commit. Each landing records up to its 1,000 newest commits. Older landings and landings whose commits could not be listed attribute only their recorded tip.
@@ -128,7 +127,6 @@ daemon 只监听 `127.0.0.1`。客户端有桌面端(`apps/desktop`,经 preload 
 ## Trace queries
 
 - `project.trace` preserves its lane, statistics and segment fields. Its turns also return `tokens` (including `cache_read` when reported) and `cost_usd` when available. `session.trace` already returns these on turn spans, and already exposes reported tool `exit_code` and positive `retry_count`. Cache reads remain named `tokens.cache_read`; absent cost or cache data is not estimated.
-- `tool.calls {project_id, command?, limit?}` returns `ToolCall[]`, newest start first, with unknown starts last. The limit is 1–200, default 50. Rows contain `session_id`, `session_title`, `turn_id`, `span_id`, `tool_name`, `start`, `status`, and optional `input_summary`, `duration_ms`, `exit_code`, `retry_count`. External sessions use their native lane key as `session_id`. Summaries contain at most 200 characters; the case-sensitive substring filter matches tool names or complete retained command lines. Retries count consecutive identical calls in the same turn, each started after the preceding failed result; zero is omitted.
 - `project.timeline` adds `queued` while messages await execution, and `ready` after a successful turn completes for review. Running turns and permission waits take precedence over queued messages. `ready` does not certify Git cleanliness or merge eligibility; merge admission still checks those separately.
 - `trace.time` keeps its project allocation and adds `by_lane`, keyed by trace lane key, when no `lane_key` is supplied. Each value is an allocation over the same window and observations; the project wall time remains a union, so lane wall times may overlap.
 - `project.trace.stats {project_id, since, until}` accepts an inclusive epoch-millisecond range. It returns `turn_duration_p50_ms`, `turn_duration_p95_ms`, `tool_duration_p50_ms`, `tool_duration_p95_ms`, `cache_read_share` and `failed_tool_calls`. Samples start in the range and have a recorded end; tools include subagent calls and prefer runtime-reported durations. Each pair of percentiles is absent with fewer than five timed samples; the median averages the middle pair and p95 uses nearest rank. Cache share divides reported cache reads by input tokens for turns that report cache reads, falling back to model-call totals when turn usage is absent; it is absent without such input. Failure counts include only tool and subagent spans, not failed turns. Existing percentiles in the `stats` objects inside `project.trace` remain available with their original sample rules.
@@ -204,12 +202,10 @@ Runtime sign-in remains exclusively in `runtime.status`.
 
 ## Project settings
 
-All settings writes require the user. `workflow.policy.reset` uses the policy row's revision
-(or `null` before one exists); the other settings commands use the project revision.
+All settings writes require the user and use the project revision.
 `revision_conflict` rejects stale writes, and `permission_denied` rejects agent writes.
 
-- `workflow.policy` returns `defaults` alongside the current settings. Reset restores all settings,
-  including budgets, and records changed parameters in a new policy version.
+- `workflow.policy` returns `defaults` alongside the current settings.
 - `project.read.project.session_defaults` is present only when the project has its own defaults.
   `project.sessionDefaults.clear` removes it. The existing composer/runtime defaults then apply.
   `writer` and `reviewer` are optional `{runtime, model?, effort?}` choices; omitting them keeps
@@ -330,7 +326,6 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 |---|---|---|
 | `permission.globalRule.add` | `rule`: string |  |
 | `permission.globalRule.remove` | `rule`: string |  |
-| `permission.rule.add` | `project_id`: string<br>`rule`: string<br>`session_id`: string |  |
 | `permission.rule.remove` | `project_id`: string<br>`rule`: string |  |
 
 ### personal
@@ -440,7 +435,6 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 
 | type | input | MCP 工具 |
 |---|---|---|
-| `project.resident.instructions.set` | `project_id`: string<br>`instructions`: string |  |
 | `project.resident.set` | `project_id`: string<br>`session_id`: string \| null |  |
 
 ### project.routine
@@ -596,7 +590,6 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 
 | type | input | MCP 工具 |
 |---|---|---|
-| `workflow.policy.reset` | `project_id`: string |  |
 | `workflow.policy.set` | `project_id`: string<br>`gate_on_fail?`: "retry" \| "stop" \| null<br>`gate_runner?`: "daemon" \| "session" \| null<br>`max_spawned?`: integer \| null<br>`runtime_parallel?`: object \| null<br>`task_size?`: "small" \| "medium" \| "large" \| null<br>`verify_timing?`: "each_session" \| "before_landing" \| null<br>`kind_routes?`: object[] \| null<br>`main_agent_commands?`: boolean<br>`main_agent_tools?`: ("draw" \| "memory")[]<br>`project_budget?`: object \| null |  |
 
 ### workspace
@@ -617,7 +610,6 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | `connections.status` | `refresh?`: string |
 | `delivery.handoff.candidates` | `delivery_id`: string |
 | `delivery.read` | `delivery_id`: string |
-| `delivery.watch.read` | `watch_id`: string |
 | `device.list` | `refresh?`: string |
 | `device.probe` | `id`: string |
 | `device.ssh_hosts` | — |
@@ -630,7 +622,6 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | `import.candidates` | — |
 | `mcp.app.resource` | `session_id`: string<br>`server`: string<br>`uri`: string |
 | `mcp.status` | `project_id`: string<br>`runtime`: string<br>或<br>`session_id`: string |
-| `memory.document` | `project_id`: string |
 | `memory.graph` | `project_id`: string<br>`memory_id?`: string<br>`state?`: "active" \| "draft" \| "archived" \| "all"<br>`kind?`: "decision" \| "report" \| "note" \| "file" \| "url" \| "session" \| ("decision" \| "report" \| "note" \| "file" \| "url" \| "session")[]<br>`tag?`: string \| string[]<br>`q?`: string<br>`task_id?`: object<br>`lead_session_id?`: object<br>`project_only?`: object<br>`origin?`: object<br>`milestone_id?`: object<br>`keep?`: string<br>`depth?`: integer<br>`max_nodes?`: integer<br>`include_tags?`: boolean \| "true" \| "false" |
 | `memory.item` | `project_id`: string<br>`memory_id`: string |
 | `memory.read` | `project_id`: string<br>`state?`: "active" \| "draft" \| "archived" \| "all"<br>`kind?`: "decision" \| "report" \| "note"<br>`tag?`: string \| string[]<br>`q?`: string<br>`task_id?`: object<br>`lead_session_id?`: object<br>`project_only?`: object<br>`origin?`: object<br>`milestone_id?`: object<br>`limit?`: integer<br>`cursor?`: string |
@@ -693,7 +684,6 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | `runtime.status` | `refresh?`: string |
 | `session.activity` | `session_id`: string |
 | `session.comments` | `session_id`: string |
-| `session.create.preview` | `project_id`: string<br>`workspace?`: "worktree" \| "in_place" \| "auto"<br>`from?`: object \| object |
 | `session.diff` | `session_id`: string |
 | `session.gates` | `session_id`: string |
 | `session.gates.history` | `session_id`: string<br>`limit?`: integer |
@@ -710,7 +700,6 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | `session.trace` | `project_id`: string<br>`lane_key`: string<br>`turn?`: string |
 | `session.turn_diff` | `session_id`: string<br>`turn_id`: string |
 | `symbols.search` | `project_id`: string<br>`session_id?`: string<br>`q`: string |
-| `tool.calls` | `project_id`: string<br>`command?`: string<br>`limit?`: integer |
 | `trace.time` | `project_id`: string<br>`lane_key?`: string<br>`from?`: string<br>`to?`: string |
 | `workflow.policy` | `project_id`: string |
 | `workspace.stale` | `project_id`: string |

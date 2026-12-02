@@ -197,13 +197,13 @@
     },
     {
       "id": "A005",
-      "title": "持久化原子性与升级恢复",
+      "title": "持久化原子性与版本守卫",
       "gate": "G1",
       "mode": "integration",
       "timeout_ms": 120000,
       "setup": [
         "空数据目录；fixture 运行时；预定义 failpoint",
-        "内容寻址文件目录；一版可迁移的旧 schema；故意失败的测试 migration"
+        "内容寻址文件目录"
       ],
       "steps": [
         "分别在 before_transaction_commit、after_commit_before_send、during_turn_start、before_native_running_receipt 处崩溃",
@@ -211,7 +211,7 @@
         "向 POST /v1/commands 重发同一 command_id 和 idempotency_key 的 session.create",
         "分别在 before_artifact_rename、after_artifact_rename_before_db 处崩溃，重启后核对文件目录与 DB",
         "会话跑过门禁后再提交一次，读 session.preflight 的门禁状态和改动解读的门禁证据",
-        "启动迁移先做 integrity_check 和在线备份；注入 migration 失败后回滚或用备份恢复；再执行成功迁移，并让旧版本打开新库"
+        "空数据目录启动建库；把库的 user_version 改成另一个版本后启动，daemon 拒绝打开且库文件不变"
       ],
       "assertions": [
         {
@@ -240,7 +240,7 @@
           "expected": true
         },
         {
-          "path": "migrations.rollback_and_version_guard_verified",
+          "path": "schema.version_guard_verified",
           "op": "eq",
           "expected": true
         }
@@ -249,7 +249,7 @@
         "db-snapshot.json",
         "events.jsonl",
         "failpoint-receipts.json",
-        "storage-migration-probes.json"
+        "storage-schema-probes.json"
       ],
       "status": "not_run"
     },

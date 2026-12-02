@@ -5,7 +5,7 @@ import type { RuntimeDiagnostics } from '@pantheon/domain';
 import { MenuGroup, MenuRadioGroup, MenuRadioItem, MenuSeparator } from '../../components/Menu';
 import { RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { runCommand } from '../../data/commands';
-import { reasonText } from '../../data/needs-you';
+import { reasonText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
 import { useShell } from '../../store';
 import './diagnose.css';

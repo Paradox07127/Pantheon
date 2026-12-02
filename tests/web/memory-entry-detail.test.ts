@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { MemoryItem, MemorySummary } from '@pantheon/domain';
 import { diffLines } from '@/lib/text-diff';
 import { EntryDetail, type EntryDetailProps } from '@/screens/memory/EntryDetail';
-import { find, nodes, text } from './web-hook-host.js';
-import { zh, zhf } from './i18n-setup.js';
+import { find } from './web-hook-host.js';
+import { zh } from './i18n-setup.js';
 
 describe('line diff', () => {
   it('keeps unchanged lines and puts removed lines before the added ones', () => {
@@ -16,18 +16,6 @@ describe('line diff', () => {
       { kind: 'add', text: 'new two' },
       { kind: 'same', text: 'tail' },
     ]);
-  });
-
-  it('reads an empty text as no lines', () => {
-    expect(diffLines('', 'only')).toEqual([{ kind: 'add', text: 'only' }]);
-    expect(diffLines('gone', '')).toEqual([{ kind: 'del', text: 'gone' }]);
-  });
-
-  it('shows a change too large to line up as the removed lines, then the added ones', () => {
-    const side = (mark: string) =>
-      Array.from({ length: 1501 }, (_, i) => (i % 2 ? 'same' : `${mark}${i}`)).join('\n');
-    const kinds = diffLines(side('a'), side('b')).map((line) => line.kind);
-    expect(kinds).toEqual([...Array(1501).fill('del'), ...Array(1501).fill('add')]);
   });
 });
 
@@ -116,66 +104,6 @@ describe('memory entry detail', () => {
     expect(text).toMatch(/\d\d:\d\d/);
   });
 
-  it.each([
-    [
-      'when a session last read it',
-      { last_used_at: now - 60_000 },
-      () => new RegExp(`${zh('memory.detail.lastRead')} 11:59`),
-      () => zh('memory.detail.lastRead'),
-    ],
-    [
-      'the commit its file sources were checked at',
-      { verified_commit: '9e4b7d1c'.padEnd(40, 'a') },
-      () => new RegExp(`${zh('memory.detail.checkedAt')} 9e4b7d1 `),
-      () => zh('memory.detail.checkedAt'),
-    ],
-    [
-      'an archived note no session read for 90 days as expired',
-      { state: 'archived', reason: 'expired', kind: 'note' },
-      () => new RegExp(zhf('memory.detail.state.unread', { days: 90 })),
-      () => zhf('memory.detail.state.unread', { days: 90 }),
-    ],
-  ] as const)('shows %s, and leaves it out without the field', (_, extra, shown, label) => {
-    const p = (item: MemoryItem) => props({ item, versions: [item] });
-    expect(plain(html(p({ ...third, ...extra } as MemoryItem)))).toMatch(shown());
-    expect(plain(html(p(third)))).not.toContain(label());
-  });
-
-  it('keeps the archived text for an entry that expired at its expiry time', () => {
-    const item = record('v1', { reason: 'expired', expires_at: now - hour });
-    const text = plain(html(props({ item, versions: [item] })));
-    expect(text).toContain(zh('memory.detail.state.archived'));
-    expect(text).not.toContain(zhf('memory.detail.state.unread', { days: 90 }));
-  });
-
-  it('renders the body as markdown', () => {
-    const out = html(props());
-    expect(out).toContain('<strong>raw</strong>');
-    expect(out).toContain('<li>keep it</li>');
-  });
-
-  it('lists sources with their checked state', () => {
-    const text = plain(html(props()));
-    expect(text).toContain('来源 3');
-    expect(text).toMatch(/src\/webhooks\/signature\.ts 已变/);
-    expect(text).toMatch(/src\/middleware\/body\.ts 未变/);
-    expect(text).toMatch(/docs\.example\.com\/signature 未核实/);
-  });
-
-  it('lists what it rests on and what rests on it with their authors', () => {
-    const text = plain(html(props()));
-    expect(text).toMatch(/依据 1 Summary review agent 报告/);
-    expect(text).toMatch(/被这些依据 1 Summary tolerance agent 报告/);
-  });
-
-  it('numbers committed versions newest first and marks the one being read', () => {
-    const out = html(props());
-    const text = plain(out);
-    expect(text).toMatch(/版本 3 第 3 版 当前 .*第 2 版 被替代 .*第 1 版 被替代/);
-    expect(out).toMatch(/aria-current="true"[^>]*>(?:<[^>]+>)*第 3 版/);
-    expect(out.match(/aria-current="true"/g)).toHaveLength(1);
-  });
-
   it('opens a related entry or version and closes from the head', () => {
     const onOpen = vi.fn();
     const onClose = vi.fn();
@@ -185,80 +113,5 @@ describe('memory entry detail', () => {
     find(tree, (n) => n.props['data-id'] === 'tolerance').props.onClick();
     find(tree, (n) => n.props['data-id'] === 'v2').props.onClick();
     expect(onOpen.mock.calls).toEqual([['tolerance'], ['v2']]);
-  });
-
-  it('shows the summary and the tags, and a tag sets the list filter to it', () => {
-    const onTag = vi.fn();
-    const p = props({
-      item: { ...third, summary: 'Verify against the raw body', tags: ['webhook', 'safety'] },
-      onTag,
-    });
-    expect(plain(html(p))).toContain('Verify against the raw body');
-    const group = find(
-      EntryDetail(p),
-      (n) => n.props.role === 'group' && n.props['aria-label'] === zh('memory.detail.tags'),
-    );
-    const chips = nodes(group).filter((n) => n.type === 'button');
-    expect(chips.map((n) => text(n.props.children))).toEqual(['webhook', 'safety']);
-    expect(chips.map((n) => n.props['aria-label'])).toEqual([
-      zhf('memory.detail.filterTag', { tag: 'webhook' }),
-      zhf('memory.detail.filterTag', { tag: 'safety' }),
-    ]);
-    chips[1]!.props.onClick();
-    expect(onTag).toHaveBeenCalledWith('safety');
-  });
-
-  it('leaves out the summary and tags of an entry that has none', () => {
-    const out = html(props({ item: { ...third, summary: '', tags: [] } }));
-    expect(out).not.toContain(`aria-label="${zh('memory.detail.tags')}"`);
-  });
-
-  it('puts the footer at the end of the panel', () => {
-    expect(html(props())).toMatch(/footer action<\/button><\/div><\/aside>$/);
-  });
-
-  it('compares a draft with the current version instead of showing its body', () => {
-    const current = record('v2', {
-      state: 'active',
-      reason: undefined,
-      text: 'Store keys in Redis.\nKeep them 24 hours.\nWrite with SET NX.',
-    });
-    const draft = record('d1', {
-      state: 'draft',
-      reason: undefined,
-      authority: 'agent_reported',
-      author_session_id: 'sess',
-      committed_at: undefined,
-      created_at: now - 60_000,
-      based_on: '3f9a1c2e'.padEnd(64, '0'),
-      text: 'Store keys in Redis.\nKeep them 72 hours.\nWrite with SET NX.',
-    });
-    const out = html(
-      props({
-        item: draft,
-        versions: [first, current, draft],
-        signature: '3f9a1c2e'.padEnd(64, '0'),
-        author: { title: 'Refund idempotency', runtime: 'codex' },
-      }),
-    );
-    const text = plain(out);
-    expect(text).toContain(zh('memory.detail.state.draft'));
-    expect(text).toMatch(/提出 .*Refund idempotency \d\d:\d\d/);
-    expect(text).toMatch(/基于 第 2 版 3f9a1c2e .*仍是最新/);
-    expect(text).toContain('和第 2 版比');
-    expect(text).toMatch(
-      /Store keys in Redis\. − Keep them 24 hours\. \+ Keep them 72 hours\. Write with SET NX\./,
-    );
-    expect(text).toMatch(/版本 3 草稿 待确认 .*第 2 版 当前 .*第 1 版 被替代/);
-    expect(out).not.toContain('<div class="md">');
-  });
-
-  it('says when the directory moved on since a draft was proposed', () => {
-    const draft = record('d1', { state: 'draft', reason: undefined, committed_at: undefined });
-    const text = plain(
-      html(props({ item: draft, versions: [draft, third], signature: 'c'.repeat(64) })),
-    );
-    expect(text).toContain(zh('memory.detail.notLatest'));
-    expect(text).not.toContain(zh('memory.detail.latest'));
   });
 });

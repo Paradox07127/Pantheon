@@ -42,7 +42,10 @@ import {
   type NotificationTarget,
   type RendererCrash,
   type StaleWorkspaces,
+  type VoiceEvent,
   type WaitingSession,
+  type WindowContext,
+  type WindowRequest,
 } from '@pantheon/protocol';
 import {
   replaceFile,
@@ -97,7 +100,7 @@ import { visualHosts, VisualPages } from './visual.js';
 import { AppPages } from './mcp-app.js';
 import { shellPath } from './shell-env.js';
 import { cliInstallOffered, installCli } from './cli-install.js';
-import { readVoiceLocale, VoiceRecognizer, type VoiceEvent } from './voice.js';
+import { readVoiceLocale, VoiceRecognizer } from './voice.js';
 import { createIpc } from './ipc.js';
 import { closeBrowser, forgetBrowser, handleBrowser, invalidBrowserInput } from './browser-view.js';
 import { countBitmap, countLabel, readWaitingSessions } from './badge.js';
@@ -151,8 +154,6 @@ import {
   type PantheonLink,
   type ThemeSource,
   type WindowColours,
-  type WindowContext,
-  type WindowRequest,
   type ZoomStep,
 } from './window.js';
 import {

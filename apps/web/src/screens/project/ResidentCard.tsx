@@ -1,15 +1,14 @@
 import { useState } from 'react';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
-import { Failure } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
 import { Skeleton } from '../../components/Skeleton';
 import { shortId } from '../../data/format';
-import { ageText, useNow } from '../../data/needs-you';
 import { sendProjectCommand } from '../../data/project-read';
 import type { ProjectResident } from '../../data/project-resident';
 import { t } from '../../i18n';
 import { tokenText } from '../../lib/number-text';
-import { dayText } from '../../lib/time-text';
+import { dayText, ageText, useNow } from '../../lib/time-text';
 import { useShell } from '../../store';
 import { sessionRow } from '../sessions/model';
 
@@ -97,7 +96,7 @@ export function ResidentCard({
           </button>
         )}
       </div>
-      {resident.error && <Failure error={resident.error} onRetry={resident.reload} />}
+      {resident.error && <LoadError message={resident.error} onRetry={resident.reload} />}
       {failed && (
         <div className="pj-cerr" role="alert">
           {failed}

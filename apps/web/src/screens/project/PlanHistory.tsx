@@ -1,13 +1,12 @@
 import { useMemo, type CSSProperties } from 'react';
 import type { ProjectPlanView } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
-import { Failure } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
 import { Tip } from '../../components/Tip';
-import { useNow } from '../../data/needs-you';
 import { useLandingRecords, usePlanHistory } from '../../data/plan-history';
 import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
-import { dayText } from '../../lib/time-text';
+import { dayText, useNow } from '../../lib/time-text';
 import {
   milestoneLabels,
   planTimeline,
@@ -124,8 +123,8 @@ export function PlanHistory({
         <h2 className="pj-h2">{title}</h2>
       </div>
       {error && (
-        <Failure
-          error={error}
+        <LoadError
+          message={error}
           onRetry={() => {
             history.reload();
             landings.reload();

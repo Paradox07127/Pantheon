@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DecisionForUser, DecisionsForUser } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { useBoard } from './board';
-import { useMidnights } from './needs-you';
+import { useMidnights } from '../lib/time-text';
 import { useProjectQuery } from './project-read';
 import type { DaemonEvent } from './sync';
 import { readQuery } from './workbench-sessions';
@@ -44,7 +44,7 @@ export function useDecisionsForUser(projectId: string | null, range: DecisionRan
   );
 }
 
-export function newestDecision(events: readonly DaemonEvent[]): number {
+function newestDecision(events: readonly DaemonEvent[]): number {
   for (let i = events.length - 1; i >= 0; i--)
     if (DECISION_KINDS.has(events[i]!.kind)) return events[i]!.sequence;
   return 0;

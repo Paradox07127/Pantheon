@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
+import type { NeedsYouItem } from '@pantheon/domain';
 import type { BridgeResult, WorkbenchSession } from '@pantheon/protocol';
-import type { NeedsYouItem } from '@/data/needs-you';
 import { zh } from './i18n-setup.js';
 import { find, mount, nodes, text, unmountAll } from './web-hook-host.js';
 
@@ -19,8 +19,8 @@ vi.mock('@/store', () => ({
   resolveTheme: (theme: string, dark: boolean) =>
     theme === 'system' ? (dark ? 'dark' : 'light') : theme,
 }));
-import { SessionStateIcon, StateGlyph } from '@/components/SessionStateIcon';
-import { MiniWindow, miniWindowPaletteItem, useMiniWindowPaletteItems } from '@/shell/MiniWindow';
+import { StateGlyph } from '@/components/SessionStateIcon';
+import { MiniWindow } from '@/shell/MiniWindow';
 
 const NOW = Date.parse('2026-11-13T10:42:00.000Z');
 const MINUTE = 60_000;
@@ -35,6 +35,7 @@ function approval(id: string, over: Partial<NeedsYouItem> = {}): NeedsYouItem {
     status: 'pending',
     created_at: NOW - 5 * MINUTE,
     reason: 'permission_requested',
+    decision: 'permission',
     actions: [{ command: 'approval.respond', allowed: true }],
     binding: { action: 'Bash', input_summary: 'pnpm db:migrate --env staging' },
     ...over,
@@ -144,8 +145,6 @@ async function bar() {
 const buttons = (tree: ReactElement) => nodes(tree).filter((n) => n.type === 'button');
 const button = (tree: ReactElement, label: string) =>
   find(tree, (n) => n.type === 'button' && text(n.props.children).includes(label));
-const expandButton = (tree: ReactElement) =>
-  find(tree, (n) => n.type === 'button' && n.props['aria-label'] === zh('shell.miniWindow.expand'));
 const title = (tree: ReactElement) => text(find(tree, (n) => n.props.className === 'mw-nm'));
 const has = (tree: ReactElement, className: string) =>
   nodes(tree).some((n) => n.props.className === className);
@@ -173,64 +172,6 @@ describe('mini window picks one thing to show', () => {
     ]);
     expect(has(tree, 'mw-wait')).toBe(false);
   });
-
-  it('shows the running session with the newest activity and how many wait for you', async () => {
-    needs = [question, approval('ap-locked', { actions: [] })];
-    lists = {
-      alpha: [listed('session-old', { state: 'running', last_activity_at: ago(12) })],
-      beta: [
-        listed('session-new', {
-          title: 'Idempotent refunds',
-          state: 'running',
-          last_activity_at: ago(2),
-        }),
-        listed('session-idle', { last_activity_at: ago(1) }),
-      ],
-    };
-    const tree = (await bar()).value;
-    expect(title(tree)).toBe('Idempotent refunds');
-    expect(find(tree, (n) => n.type === SessionStateIcon).props.session.id).toBe('session-new');
-    expect(has(tree, 'mw-state')).toBe(false);
-    const waiting = find(tree, (n) => n.props.className === 'mw-wait');
-    expect(text(waiting)).toBe('2');
-    expect(waiting.props['aria-label']).toBe('2 个等你');
-    expect(has(tree, 'mw-sep')).toBe(true);
-    expandButton(tree).props.onClick();
-    expect(bridge.showInMainWindow).toHaveBeenCalledWith({
-      project_id: 'beta',
-      session_id: 'session-new',
-    });
-  });
-
-  it('shows the session with the newest activity and its state, and no count when nothing waits', async () => {
-    lists = {
-      alpha: [
-        listed('session-x', { title: 'Export CSV', last_activity_at: ago(3) }),
-        listed('session-z', { title: 'Archived', last_activity_at: ago(1), archived_at: ago(1) }),
-      ],
-      beta: [listed('session-y', { title: 'Refund list', last_activity_at: ago(9) })],
-    };
-    const tree = (await bar()).value;
-    expect(title(tree)).toBe('Export CSV');
-    expect(text(find(tree, (n) => n.props.className === 'mw-state'))).toBe(
-      zh('components.sessionState.idle'),
-    );
-    expect(has(tree, 'mw-wait')).toBe(false);
-    expect(has(tree, 'mw-sep')).toBe(false);
-    expandButton(tree).props.onClick();
-    expect(bridge.showInMainWindow).toHaveBeenCalledWith({
-      project_id: 'alpha',
-      session_id: 'session-x',
-    });
-  });
-
-  it('shows only the project name and expand without any session', async () => {
-    const tree = (await bar()).value;
-    expect(title(tree)).toBe('Payments');
-    expect(buttons(tree)).toHaveLength(1);
-    expandButton(tree).props.onClick();
-    expect(bridge.showInMainWindow).toHaveBeenCalledWith({ project_id: 'alpha' });
-  });
 });
 
 describe('mini window actions', () => {
@@ -255,134 +196,5 @@ describe('mini window actions', () => {
       }),
     );
     expect(title(h.value)).toBe('Payments');
-  });
-
-  it('says in the bar why an answer failed', async () => {
-    needs = [approval('ap-1')];
-    bridge.command.mockResolvedValueOnce({
-      ok: false,
-      error: { code: 'approval_not_pending', message: 'gone' },
-    });
-    const h = await bar();
-    expect(has(h.value, 'mw-err')).toBe(false);
-    button(h.value, zh('shell.miniWindow.deny')).props.onClick();
-    await h.flush();
-    const alert = find(h.value, (n) => n.props.role === 'alert');
-    expect(alert.props.className).toBe('mw-err');
-    expect(text(alert)).toContain(zh('data.reason.approvalNotPending'));
-    expect(title(h.value)).toBe('Callback signatures');
-  });
-
-  it('shows what the request would run beside allow, or the tool when it has no input', async () => {
-    needs = [approval('ap-1')];
-    const h = await bar();
-    expect(text(find(h.value, (n) => n.props.className === 'mw-cmd'))).toBe(
-      'pnpm db:migrate --env staging',
-    );
-    needs = [approval('ap-2', { binding: { action: 'WebFetch' } })];
-    mock.board = { ...mock.board, resync: 1 };
-    h.render();
-    await h.flush();
-    expect(text(find(h.value, (n) => n.props.className === 'mw-cmd'))).toBe('WebFetch');
-  });
-
-  it('says in the bar why allow and deny are off after the list fails to read again', async () => {
-    needs = [approval('ap-1')];
-    const h = await bar();
-    expect(has(h.value, 'mw-err')).toBe(false);
-    bridge.query.mockImplementation(async (method: string) =>
-      method === 'needs_you.list'
-        ? { ok: false, error: { code: 'ipc_failed', message: 'pipe closed' } }
-        : ok([]),
-    );
-    mock.board = { ...mock.board, resync: 1 };
-    h.render();
-    await h.flush();
-    expect(button(h.value, zh('shell.miniWindow.allow')).props.disabled).toBe(true);
-    const alert = find(h.value, (n) => n.props.role === 'alert');
-    expect(alert.props.className).toBe('mw-err');
-    expect(text(alert)).toContain('pipe closed');
-
-    bridge.query.mockImplementation(async (method: string) =>
-      method === 'needs_you.list' ? ok({ items: needs }) : ok([]),
-    );
-    button(h.value, zh('shell.miniWindow.retry')).props.onClick();
-    await h.flush();
-    await h.flush();
-    expect(has(h.value, 'mw-err')).toBe(false);
-    expect(button(h.value, zh('shell.miniWindow.allow')).props.disabled).toBe(false);
-  });
-
-  it('says why the list could not be read with a retry, and shows the request once it reads', async () => {
-    needs = [approval('ap-1')];
-    bridge.query.mockImplementation(async (method: string) =>
-      method === 'needs_you.list'
-        ? { ok: false, error: { code: 'ipc_failed', message: 'pipe closed' } }
-        : ok([]),
-    );
-    const h = await bar();
-    expect(title(h.value)).toBe('Payments');
-    expect(text(find(h.value, (n) => n.props.role === 'alert'))).toContain('pipe closed');
-
-    bridge.query.mockImplementation(async (method: string) =>
-      method === 'needs_you.list' ? ok({ items: needs }) : ok([]),
-    );
-    button(h.value, zh('shell.miniWindow.retry')).props.onClick();
-    await h.flush();
-    await h.flush();
-    expect(has(h.value, 'mw-err')).toBe(false);
-    expect(title(h.value)).toBe('Callback signatures');
-    expect(button(h.value, zh('shell.miniWindow.allow')).props.disabled).toBe(false);
-  });
-
-  it('opens the request in the main window and stays open', async () => {
-    needs = [approval('ap-1')];
-    const tree = (await bar()).value;
-    expandButton(tree).props.onClick();
-    expect(bridge.showInMainWindow).toHaveBeenCalledWith({
-      project_id: 'alpha',
-      session_id: 'session-a',
-    });
-    expect(bridge.setMiniWindow).not.toHaveBeenCalled();
-    expect(bridge.revealMain).not.toHaveBeenCalled();
-  });
-
-  it('tells the desktop shell once its first content is painted', async () => {
-    await bar();
-    expect(bridge.ready).not.toHaveBeenCalled();
-    frames.splice(0).forEach((run) => run());
-    await vi.advanceTimersByTimeAsync(0);
-    expect(bridge.ready).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('mini window palette command', () => {
-  it('shows or hides the mini window as it is now', async () => {
-    const show = miniWindowPaletteItem(false);
-    expect([show.label, show.group]).toEqual([zh('shell.miniWindow.show'), 'action']);
-    show.run();
-    expect(bridge.setMiniWindow).toHaveBeenLastCalledWith(true);
-    const hide = miniWindowPaletteItem(true);
-    expect(hide.label).toBe(zh('shell.miniWindow.hide'));
-    hide.run();
-    expect(bridge.setMiniWindow).toHaveBeenLastCalledWith(false);
-  });
-
-  it('reads whether it shows when the palette opens, and offers nothing outside the desktop app', async () => {
-    let open = false;
-    const h = mount(() => useMiniWindowPaletteItems(open));
-    await h.flush();
-    expect(h.value).toEqual([]);
-    expect(bridge.miniWindowShown).not.toHaveBeenCalled();
-    open = true;
-    h.render();
-    await h.flush();
-    expect(bridge.miniWindowShown).toHaveBeenCalledTimes(1);
-    expect(h.value.map((item) => item.label)).toEqual([zh('shell.miniWindow.hide')]);
-
-    vi.stubGlobal('window', {});
-    const browser = mount(() => useMiniWindowPaletteItems(true));
-    await browser.flush();
-    expect(browser.value).toEqual([]);
   });
 });

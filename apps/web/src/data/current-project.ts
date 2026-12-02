@@ -1,9 +1,8 @@
+import type { Project } from '@pantheon/domain';
 import { create } from 'zustand';
 import type { BoardSnapshot } from '@pantheon/protocol';
 import { reportStorageFailure, writeStorage } from './local-storage';
 import { visibleProjects } from './projects';
-
-type Project = BoardSnapshot['projects'][number];
 
 const CURRENT_PROJECT_KEY = 'pantheon.currentProject';
 

@@ -1,4 +1,4 @@
-import { toolCommand, toolFiles, toolInputSummary, reportedToolTokens } from '@pantheon/adapters';
+import { toolFiles, toolInputSummary, reportedToolTokens } from '@pantheon/adapters';
 import {
   requireThat,
   canonical,
@@ -21,7 +21,6 @@ import type {
   SessionTrace,
   TitledTraceLane,
   TraceStats,
-  ToolCall,
   ProjectTraceStats,
 } from '@pantheon/protocol';
 import { createHash } from 'node:crypto';
@@ -32,7 +31,8 @@ import { localDate, midnight } from './time.js';
 import type { TraceProject } from './trace-index.js';
 import { runtimeDiagnostics } from './runtime-findings.js';
 import { reflectionRuntimes, runtimeReviewHistory } from './runtime-review.js';
-import { baselineStart, TURN_ENDS } from './workbench-session.js';
+import { baselineStart } from './workbench-session-list.js';
+import { TURN_ENDS } from './lifecycle-events.js';
 import { allocationOf, laneEvents, TIME_EVENTS } from './trace-time.js';
 
 const SCAN_MS = 300;
@@ -841,67 +841,6 @@ export async function projectCollab(
     }
   }
   return result;
-}
-
-export async function toolCalls(
-  ctx: ControlContext,
-  p: Principal,
-  projectId: string,
-  command?: string,
-  limit = 50,
-): Promise<ToolCall[]> {
-  projectAccess(ctx, p, projectId, 'project.read');
-  ctx.store.must<Project>('projects', projectId);
-  await scan(ctx);
-  const matches =
-    command === undefined ? undefined : ctx.trace?.matchingCommands(projectId, command);
-  const recorded = new Map<string, Set<string>>();
-  if (command !== undefined)
-    for (const event of ctx.store.kindEvents(projectId, ['agent.tool.started'])) {
-      const payload = event.payload as ToolPayload;
-      if (!toolCommand(payload.input)?.includes(command)) continue;
-      const ids = recorded.get(event.aggregate_id) ?? new Set<string>();
-      ids.add(payload.tool_call_id);
-      recorded.set(event.aggregate_id, ids);
-    }
-  return projectLanes(ctx, projectId)
-    .flatMap(({ lane, spans }) =>
-      spans
-        .filter(isTool)
-        .filter(
-          (span) =>
-            command === undefined ||
-            span.name.includes(command) ||
-            matches?.get(lane.key)?.has(span.id) ||
-            recorded.get(lane.key)?.has(span.id),
-        )
-        .map((span): ToolCall => ({
-          session_id: lane.key,
-          session_title: lane.title,
-          turn_id: span.turn,
-          span_id: span.id,
-          tool_name: span.name,
-          ...(span.input_summary !== undefined
-            ? { input_summary: span.input_summary }
-            : span.files?.length
-              ? { input_summary: Array.from(span.files.join(', ')).slice(0, 200).join('') }
-              : {}),
-          start: span.start,
-          ...(span.duration_ms !== undefined
-            ? { duration_ms: span.duration_ms }
-            : span.start !== null && span.end !== null
-              ? { duration_ms: span.end - span.start }
-              : {}),
-          status: span.status,
-          ...(span.exit_code !== undefined ? { exit_code: span.exit_code } : {}),
-          ...(span.retry_count !== undefined ? { retry_count: span.retry_count } : {}),
-        })),
-    )
-    .sort(
-      (a, b) =>
-        (b.start ?? -Infinity) - (a.start ?? -Infinity) || a.span_id.localeCompare(b.span_id),
-    )
-    .slice(0, limit);
 }
 
 const cacheReadShare = (

@@ -7,7 +7,7 @@ import { useQuery, useRefetchTick } from './workbench-sessions';
 
 const SUMMARY_PREFIXES = ['session.', 'turn.', 'workspace.', 'approval.', 'project.'];
 
-export const changesSummary = (kind: string): boolean =>
+const changesSummary = (kind: string): boolean =>
   SUMMARY_PREFIXES.some((prefix) => kind.startsWith(prefix)) || touchesNeedsYou(kind);
 
 function newest(events: readonly DaemonEvent[]): DaemonEvent | undefined {

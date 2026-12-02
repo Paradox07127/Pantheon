@@ -31,7 +31,9 @@ import {
   type Principal,
 } from '@pantheon/domain';
 import { inputSchemas, type Command } from '@pantheon/protocol';
-import { checkRuntimeConnection, isRuntimeHeld, updateRuntimeQuota } from './runtime-status.js';
+import { checkRuntimeConnection, updateRuntimeQuota } from './runtime-status.js';
+import { isRuntimeHeld } from './runtime-hold.js';
+import { realTarget } from '@pantheon/adapters';
 import {
   revision,
   projectAccess,
@@ -41,7 +43,6 @@ import {
   insert,
   projectFolder,
   projectFolders,
-  resolvedPath,
   sessionMcp,
   purposeSessionInstructions,
   purposeSessionTools,
@@ -93,7 +94,8 @@ import { projectOverBudget } from './workflow-policy.js';
 import { backgroundTasks } from './progress.js';
 import { afterSpawnedTurn, dropReadyAfterEndedTurn } from './conductor.js';
 import { personalKeyId } from './personal-scope.js';
-import { claimDeliveryHandoff, recordHandoffTransport } from './delivery-handoff.js';
+import { claimDeliveryHandoff } from './delivery-handoff.js';
+import { recordHandoffTransport } from './delivery-handoff-state.js';
 import { claimCoordinatorBatch, recordCoordinatorTransport } from './delivery-coordinator.js';
 import { advanceDeliveryInbox } from './delivery-inbox.js';
 import {
@@ -101,10 +103,9 @@ import {
   applyPermissionMode,
   applyFastMode,
   applyUltracode,
-  autoMergeAfterTurn,
-  turnExtras,
-  workbenchSessionSpec,
 } from './workbench-session.js';
+import { autoMergeAfterTurn } from './workbench-merge.js';
+import { turnExtras, workbenchSessionSpec } from './workbench-turn-spec.js';
 
 type EndedTurnState = Exclude<SessionTurn['state'], 'queued' | 'running'>;
 
@@ -846,7 +847,7 @@ export const sessionHandlers: Handlers = {
   },
 };
 
-export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resumed = false) {
+function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resumed = false) {
   const eventKey = resumed ? id() : initial.id;
   const connectors = JSON.stringify(
     ctx.store.must<Session>('sessions', initial.session_id).enabled_user_connectors,
@@ -1572,16 +1573,16 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
       ? reviewerDirectory(ctx, session.project_id, session.review_id, session.id)
       : undefined;
     const analysisRoot = session.delivery_coordinator
-      ? path.join(ctx.workspaceRoot ?? path.dirname(ctx.files.directory), 'delivery-coordinator')
+      ? path.join(ctx.workspaceRoot ?? ctx.dataDirectory, 'delivery-coordinator')
       : path.join(ctx.workspaceRoot ?? os.tmpdir(), 'runtime-analysis');
     const analysisPath =
       session.runtime_review || session.delivery_coordinator
-        ? resolvedPath(path.join(analysisRoot, session.id))
+        ? realTarget(path.join(analysisRoot, session.id))
         : undefined;
     if (analysisPath) {
       if (session.delivery_coordinator)
         requireThat(
-          inside(ctx.workspaceRoot ?? path.dirname(ctx.files.directory), analysisPath),
+          inside(ctx.workspaceRoot ?? ctx.dataDirectory, analysisPath),
           'scope_violation',
           'Coordinator directory outside managed data.',
         );
@@ -1670,12 +1671,11 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
                           .map((other) => other.path),
                         ...reviewsRoots(ctx),
                       ]
-                        .map((other) => resolvedPath(other))
+                        .map((other) => realTarget(other))
                         .filter((other) =>
                           project.roots.every(
                             (root) =>
-                              !inside(other, resolvedPath(root)) &&
-                              !inside(resolvedPath(root), other),
+                              !inside(other, realTarget(root)) && !inside(realTarget(root), other),
                           ),
                         ),
                     }).map(({ path, deny }) => ({ path, deny })),
@@ -2127,4 +2127,17 @@ export function personalAgentFolder(ctx: ControlContext): string {
   const folder = path.join(ctx.workspaceRoot ?? os.tmpdir(), 'personal-agent');
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   return folder;
+}
+
+export function sessionEnded(ctx: ControlContext, sessionId: string): boolean {
+  const session = ctx.store.must<Session>('sessions', sessionId);
+  return (
+    !session.stop_pending &&
+    !session.process_identity &&
+    !['running', 'reconciling'].includes(session.state) &&
+    ![...ctx.handles.values()].some((handle) => handle.platform_session_id === sessionId) &&
+    !ctx.store
+      .list<SessionTurn>('session_turns')
+      .some((turn) => turn.session_id === sessionId && ['queued', 'running'].includes(turn.state))
+  );
 }

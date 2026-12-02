@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { SessionRecap } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
-import { reasonText } from '../data/needs-you';
+import { reasonText } from '../lib/daemon-text';
 import { t } from '../i18n';
 import './state-icon.css';
 

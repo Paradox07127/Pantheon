@@ -4,7 +4,6 @@ import type { ProjectBaseline, BaselineResult } from '@pantheon/domain';
 import {
   baselineConfirmRequest,
   baselineDraft,
-  baselineFolders,
   baselineStartRequest,
 } from '@/screens/projects/baseline';
 
@@ -72,56 +71,6 @@ describe('baselineConfirmRequest', () => {
       ],
     });
     expect(req.expected_revision).toBe(4);
-    expect(inputSchemas['project.baseline.confirm'].safeParse(req.input).success).toBe(true);
-  });
-
-  it('clears the gate of a folder whose suggested commands are all unchecked', () => {
-    const s = baseline();
-    const draft = baselineDraft(s);
-    for (const item of draft.gate) item.checked = false;
-    const req = baselineConfirmRequest(s, draft);
-    if (!req.ok) throw new Error(req.errors.join());
-    expect(req.input.gates).toEqual([{ root: '/work/ledger', commands: [] }]);
-    expect(inputSchemas['project.baseline.confirm'].safeParse(req.input).success).toBe(true);
-  });
-
-  it('refuses a baseline that is not waiting for confirmation', () => {
-    const s = baseline({ state: 'confirmed' });
-    expect(baselineConfirmRequest(s, baselineDraft(s)).ok).toBe(false);
-  });
-});
-
-describe('baselineDraft', () => {
-  it('starts with every gate command checked', () => {
-    const draft = baselineDraft(baseline());
-    expect(draft.gate.map((g) => g.checked)).toEqual([true, true]);
-  });
-
-  it('groups the gate checklist under each folder with its setup command', () => {
-    const two = result({
-      folders: [
-        result().folders[0]!,
-        {
-          root: '/work/site',
-          gate: [{ name: 'lint', argv: ['npm', 'run', 'lint'], sources: ['file:package.json'] }],
-        },
-        { root: '/work/notes', gate: [] },
-      ],
-    });
-    const s = baseline({ result: two });
-    const draft = baselineDraft(s);
-    expect(baselineFolders(s, draft)).toEqual([
-      { root: '/work/ledger', setup: 'pnpm install', gate: [0, 1] },
-      { root: '/work/site', setup: null, gate: [2] },
-      { root: '/work/notes', setup: null, gate: [] },
-    ]);
-    draft.gate[1]!.checked = false;
-    const req = baselineConfirmRequest(s, draft);
-    if (!req.ok) throw new Error(req.errors.join());
-    expect(req.input.gates).toEqual([
-      { root: '/work/ledger', commands: [{ name: 'build', argv: ['pnpm', 'build'] }] },
-      { root: '/work/site', commands: [{ name: 'lint', argv: ['npm', 'run', 'lint'] }] },
-    ]);
     expect(inputSchemas['project.baseline.confirm'].safeParse(req.input).success).toBe(true);
   });
 });

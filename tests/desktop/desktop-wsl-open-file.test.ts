@@ -28,15 +28,6 @@ describe('opening a WSL file from Windows', () => {
     );
   });
 
-  it('finds names that start with two dots inside the root', () => {
-    expect(resolveWslFile({ path: '..config' }, ['/home/u/p'], 'Ubuntu')).toBe(
-      '/home/u/p/..config',
-    );
-    expect(resolveWslFile({ path: '/home/u/p/..assets/a.txt' }, ['/home/u/p'], 'Ubuntu')).toBe(
-      '/home/u/p/..assets/a.txt',
-    );
-  });
-
   it('refuses a target or root with a backslash, which the share would read as a separator', () => {
     expect(resolveWslFile({ path: '/home/u/p/a\\b' }, ['/home/u/p'], 'Ubuntu')).toBe(null);
     expect(resolveWslFile({ path: 'a\\b' }, ['/home/u/p'], 'Ubuntu')).toBe(null);

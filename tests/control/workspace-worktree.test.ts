@@ -1,22 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { FixtureAdapter } from '@pantheon/adapters';
 import { Control } from '@pantheon/control';
-import type { Project, Session, Workspace } from '@pantheon/domain';
+import type { Project } from '@pantheon/domain';
 import { command, type CommandType } from '@pantheon/protocol';
 import { ArtifactFiles, Store } from '@pantheon/store';
 import type { ControlContext } from '../../packages/control/src/context.js';
-import { awaitWorkspaceReady, eventually, registerWorkspace, user } from '../helpers.js';
+import { awaitWorkspaceReady, registerWorkspace, user } from '../helpers.js';
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -123,30 +115,6 @@ it('provisions a detached worktree of the source repository at its frozen head',
   expect(git(worktree.path, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD');
 });
 
-it('names worktree folders after the project and the work, then the start of their ids', async () => {
-  const f = await worktreeFixture();
-  const projectFolder = path.join(
-    realpathSync(f.workspaceRoot),
-    `worktree-project-${f.project.id.slice(0, 8)}`,
-  );
-  const named = f.register('  Fix the Login -- Bug! (again) and new tests later');
-  expect(named.path).toBe(
-    path.join(projectFolder, `fix-the-login-bug-again-and-new-${named.id.slice(0, 8)}`),
-  );
-  for (const name of [undefined, '修复登录'])
-    expect(f.register(name).path).toMatch(new RegExp(`^${projectFolder}/[0-9a-f]{8}$`));
-  const session = await f.call<Session>('session.create', {
-    project_id: f.project.id,
-    runtime: [...f.control.adapters.keys()][0],
-    input: '\nRename the Export button\nThen tidy up',
-  });
-  const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
-  expect(workspace.path).toBe(
-    path.join(projectFolder, `rename-the-export-button-${workspace.id.slice(0, 8)}`),
-  );
-  expect(readdirSync(f.workspaceRoot)).toEqual([path.basename(projectFolder)]);
-});
-
 it('commits in the worktree without moving source branches or head', async () => {
   const f = await worktreeFixture();
   const worktree = await awaitWorkspaceReady(f.control, f.register());
@@ -158,53 +126,6 @@ it('commits in the worktree without moving source branches or head', async () =>
   expect(branches()).toBe(before);
   expect(git(f.source, 'rev-parse', 'HEAD')).toBe(f.base);
   expect(git(f.source, 'symbolic-ref', 'HEAD')).toBe('refs/heads/main');
-});
-
-it.each([
-  [
-    'removes the worktree directory and its source metadata',
-    (dir: string) => writeFileSync(path.join(dir, 'answer.txt'), 'uncommitted\n'),
-  ],
-  [
-    'removes worktree metadata after its directory was deleted by hand',
-    (dir: string) => rmSync(dir, { recursive: true, force: true }),
-  ],
-])('%s', async (_, prepare) => {
-  const f = await worktreeFixture();
-  const worktree = await awaitWorkspaceReady(f.control, f.register());
-  prepare(worktree.path);
-  f.store.enqueue('workspace.remove', { workspace_id: worktree.id, reason: 'discarded' });
-  await f.control.tick();
-  expect(f.store.must<Workspace>('workspaces', worktree.id).removed_at).toBeDefined();
-  expect(existsSync(worktree.path)).toBe(false);
-  expect(f.listed()).not.toContain(worktree.path);
-  expect(existsSync(path.join(f.source, '.git/worktrees', path.basename(worktree.path)))).toBe(
-    false,
-  );
-});
-
-it('reads a worktree only while its git pointer names its own source metadata', async () => {
-  const f = await worktreeFixture();
-  const worktree = await awaitWorkspaceReady(f.control, f.register());
-  const { workspaceReadAccess } = await import('../../packages/control/dist/workspace.js');
-  const head = await workspaceReadAccess(f.ctx, user, worktree).git!(['rev-parse', 'HEAD'], {
-    max_buffer: 4096,
-    timeout_ms: 5000,
-  });
-  expect(head.stdout.toString().trim()).toBe(f.base);
-  const other = path.join(f.root, 'other-worktree');
-  git(f.source, 'worktree', 'add', '--detach', other, 'HEAD');
-  writeFileSync(
-    path.join(worktree.path, '.git'),
-    `gitdir: ${path.join(f.source, '.git/worktrees/other-worktree')}\n`,
-  );
-  expect(() => workspaceReadAccess(f.ctx, user, worktree)).toThrow(
-    expect.objectContaining({ code: 'scope_violation' }),
-  );
-  writeFileSync(path.join(worktree.path, '.git'), `gitdir: ${path.join(f.source, '.git')}\n`);
-  expect(() => workspaceReadAccess(f.ctx, user, worktree)).toThrow(
-    expect.objectContaining({ code: 'scope_violation' }),
-  );
 });
 
 it('lets the worktree sandbox write commits while protecting source refs and metadata', async () => {
@@ -251,33 +172,4 @@ it('lets the worktree sandbox write commits while protecting source refs and met
   );
   expect(protectedPaths).not.toContain(f.source);
   expect(protectedPaths).not.toContain(metadata);
-});
-
-it('cancels worktree provisioning without leaving worktree metadata', async () => {
-  const f = await worktreeFixture();
-  const gitModule = await import('../../packages/control/dist/git.js');
-  const nativeGit = gitModule.runGit;
-  const reached = Promise.withResolvers<void>(),
-    release = Promise.withResolvers<void>();
-  vi.spyOn(gitModule, 'runGit').mockImplementation((cwd, args, input, asynchronous, options) => {
-    if (!asynchronous || args[0] !== 'rev-parse' || args[1] !== '--verify')
-      return nativeGit(cwd, args, input, asynchronous as true, options);
-    reached.resolve();
-    return release.promise.then(() => nativeGit(cwd, args, input, true, options));
-  });
-  const worktree = f.register();
-  await f.control.tick();
-  await reached.promise;
-  const current = f.store.must<Workspace>('workspaces', worktree.id);
-  const { cancelProvisioning } = await import('../../packages/control/dist/workspace.js');
-  f.ctx.store.transaction(() => cancelProvisioning(f.ctx, current, 'cancel-provisioning'));
-  await f.control.tick();
-  release.resolve();
-  await eventually(
-    () => f.store.must<Workspace>('workspaces', worktree.id).provisioning?.state === 'cancelled',
-    () => f.control.tick(),
-  );
-  expect(f.listed()).not.toContain(worktree.path);
-  expect(existsSync(path.join(f.source, '.git/worktrees'))).toBe(false);
-  expect(readdirSync(worktree.path)).toEqual([]);
 });

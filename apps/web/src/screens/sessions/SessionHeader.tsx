@@ -24,8 +24,8 @@ import {
   Undo2,
   type LucideIcon,
 } from 'lucide-react';
-import type { SessionTurn } from '@pantheon/domain';
-import type { BridgeResult, WorkbenchSession } from '@pantheon/protocol';
+import type { Session, SessionTurn } from '@pantheon/domain';
+import type { BridgeResult, LoginRuntime, WorkbenchSession } from '@pantheon/protocol';
 import { DiffCounts } from '../../components/DiffCounts';
 import {
   GateMark,
@@ -42,17 +42,17 @@ import { toast } from '../../components/Toast';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
 import { useFactsRead } from '../../data/facts-read';
-import { failureText, useNow } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { useSessionDisplay } from '../../data/session-display';
 import { useSessionGates } from '../../data/session-panel';
-import { type Session } from '../../data/transcript';
 import { useSessionTrace } from '../../data/trace';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { copyText } from '../../lib/clipboard';
 import { listText } from '../../lib/list-text';
 import { revealText } from '../../lib/platform-text';
 import { shortcutKeys, useShortcut } from '../../lib/shortcuts';
-import { durationText } from '../../lib/time-text';
+import { durationText, useNow } from '../../lib/time-text';
 import { useShell } from '../../store';
 import { tokenText } from '../../lib/number-text';
 import { laneStats } from '../trace/model';
@@ -82,7 +82,6 @@ import {
   baselineDiscard,
   discardDescription,
   discardKind,
-  fail,
   FIT_MENU,
   menuEntry,
   useSessionMenu,
@@ -252,18 +251,18 @@ export function SessionHeader({
       'session.rename',
       { session_id: session.id, title: draft },
       session.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     saving.current = false;
     setBusy(false);
     if (result.ok) setEditing(false);
     else setError(failureText(result.error));
   }
 
-  async function logIn(runtime: 'claude' | 'codex') {
+  async function logIn(runtime: LoginRuntime) {
     const bridge = window.pantheon;
     if (!bridge) return;
     setError(null);
-    const result = await bridge.runtimeLogin(runtime).catch(fail);
+    const result = await bridge.runtimeLogin(runtime).catch(ipcFailed);
     if (!result.ok) setError(failureText(result.error));
   }
 
@@ -656,7 +655,7 @@ function RemotePull({
     setBusy(true);
     setError(null);
     const result = await runCommand('session.reconnect', { session_id: sessionId }, null).catch(
-      fail,
+      ipcFailed,
     );
     setBusy(false);
     if (!result.ok)
@@ -808,7 +807,7 @@ const OPEN_ACTIONS: readonly {
     },
     open: (_bridge, w) =>
       copyText(w.path).then((copied): BridgeResult<unknown> =>
-        copied ? { ok: true, value: null } : fail(new Error('Clipboard unavailable')),
+        copied ? { ok: true, value: null } : ipcFailed(new Error('Clipboard unavailable')),
       ),
   },
 ];
@@ -832,7 +831,7 @@ function OpenItems({
     const bridge = window.pantheon;
     if (!workspace || !bridge) return;
     onError(null);
-    const result = await action.open(bridge, workspace).catch(fail);
+    const result = await action.open(bridge, workspace).catch(ipcFailed);
     if (!result.ok) onError(failureText(result.error));
   };
   return OPEN_ACTIONS.map((action) =>
@@ -947,7 +946,7 @@ export function MoreMenu(props: {
   const [creating, setCreating] = useState(false);
   const openPull = async (url: string) => {
     clearError();
-    const result = await window.pantheon?.openLink(url).catch(fail);
+    const result = await window.pantheon?.openLink(url).catch(ipcFailed);
     if (result && !result.ok) setPullError(failureText(result.error));
   };
   const createPull = async () => {
@@ -955,7 +954,7 @@ export function MoreMenu(props: {
     setPullError(null);
     setCreating(true);
     const result = await runCommand('github.pr.create', { session_id: s.id }, null)
-      .catch(fail)
+      .catch(ipcFailed)
       .finally(() => setCreating(false));
     if (!result.ok) {
       setPullError(failureText(result.error));

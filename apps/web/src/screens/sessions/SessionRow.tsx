@@ -29,9 +29,9 @@ import {
 import { KeyHint } from '../../components/Shortcuts';
 import { type ModelsState } from '../../data/runtime-models';
 import { elapsedText } from '../../data/transcript';
-import { currentLocale, t } from '../../i18n';
+import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
-import { durationText } from '../../lib/time-text';
+import { clockDayText, durationText } from '../../lib/time-text';
 import { shortcutMatches } from '../../lib/shortcuts';
 import { useShell } from '../../store';
 import { tokenText } from '../../lib/number-text';
@@ -166,17 +166,6 @@ function Avatar({ session, unread = false }: { session: WorkbenchSession; unread
   );
 }
 
-function openedText(s: WorkbenchSession, now: number): string {
-  const at = Date.parse(s.created_at);
-  const today = new Date(at).toDateString() === new Date(now).toDateString();
-  return new Intl.DateTimeFormat(currentLocale(), {
-    ...(today ? {} : { month: 'short', day: 'numeric' }),
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(at);
-}
-
 export function SessionRowButton(props: {
   session: WorkbenchSession;
   on: boolean;
@@ -271,7 +260,7 @@ export function SessionRowButton(props: {
 
 const CONTEXT_TONE = { none: '--run', ac2: '--run', wait: '--wait', bad: '--bad' };
 
-export function SessionPreview(props: {
+function SessionPreview(props: {
   session: WorkbenchSession;
   now: number;
   models?: ModelsState;
@@ -415,7 +404,7 @@ export function SessionPreview(props: {
                 id: 'sessions.sidebar.preview.forkedFrom',
                 defaultMessage: 'Forked from {source}, {time}',
               },
-              { source: props.source, time: openedText(s, props.now) },
+              { source: props.source, time: clockDayText(Date.parse(s.created_at), props.now) },
             ),
           ] as [string, ReactNode],
         ]

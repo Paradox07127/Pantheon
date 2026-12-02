@@ -7,13 +7,15 @@ import type {
   TitleBarOverlay,
   Task,
 } from 'electron';
-import { ZOOM_FACTORS, type DesktopBridge, type MenuAction } from '@pantheon/protocol';
+import {
+  ZOOM_FACTORS,
+  type DesktopBridge,
+  type MenuAction,
+  type WindowPlace,
+  type WindowRequest,
+} from '@pantheon/protocol';
 import { replaceFile } from '@pantheon/protocol/paths';
 import { menuText } from './locales.js';
-
-export type WindowContext = ReturnType<DesktopBridge['windowContext']>;
-export type WindowRequest = Parameters<DesktopBridge['openWindow']>[0];
-export type WindowPlace = Parameters<DesktopBridge['showInMainWindow']>[0];
 
 interface WindowState {
   x?: number;

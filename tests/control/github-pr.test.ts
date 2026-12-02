@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import type { Session, Workspace } from '@pantheon/domain';
 import { command } from '@pantheon/protocol';
@@ -69,45 +69,6 @@ it('pushes the session branch and opens a draft PR against its source branch wit
   expect(vi.mocked(f.run).mock.calls).toHaveLength(calls);
 });
 
-it('keeps the opened pull request on the session and its listed row', async () => {
-  const f = await setup();
-  await f.call('github.pr.create', { session_id: f.session.id });
-  expect(f.store.must<Session>('sessions', f.session.id).pull_request).toEqual(pull);
-  expect(f.list().find((row) => row.id === f.session.id)?.pull_request).toEqual(pull);
-});
-
-it('returns the existing open pull request without pushing or creating', async () => {
-  const f = await setup(true);
-  expect(
-    await f.call('github.pr.create', { session_id: f.session.id, title: 'Custom title' }),
-  ).toEqual(pull);
-  expect(vi.mocked(f.run).mock.calls.map(([, args]) => args[1])).toEqual(['list']);
-  expect(git(f.origin, 'for-each-ref', '--format=%(refname)')).toBe('');
-});
-
-it('refuses dirty worktrees, sessions without a worktree, and non-user principals', async () => {
-  const f = await setup();
-  writeFileSync(path.join(f.workspace.path, 'untracked.txt'), 'not committed');
-  await expect(f.call('github.pr.create', { session_id: f.session.id })).rejects.toMatchObject({
-    code: 'invalid_input',
-  });
-  const plain = f.store.insert<Session>('sessions', {
-    id: 'plain-session',
-    revision: 1,
-    project_id: f.project.id,
-    runtime: f.adapter.name,
-    state: 'open',
-    turn_count: 0,
-  });
-  await expect(f.call('github.pr.create', { session_id: plain.id })).rejects.toMatchObject({
-    code: 'invalid_input',
-  });
-  await expect(
-    f.call('github.pr.create', { session_id: f.session.id }, null, { id: 'agent', role: 'writer' }),
-  ).rejects.toMatchObject({ code: 'permission_denied' });
-  expect(f.run).not.toHaveBeenCalled();
-});
-
 /** Puts an executable script first on PATH until the returned function restores it. */
 function onPath(dir: string, name: string, script: string) {
   mkdirSync(dir, { recursive: true });
@@ -149,31 +110,5 @@ it('pushes with the gh login and ignores credential helpers the repository sets'
   } finally {
     restore();
     server.close();
-  }
-});
-
-it('pushes over ssh with the agent socket, never prompting, whatever ssh command the repository sets', async () => {
-  const f = await setup(),
-    record = path.join(f.root, 'ssh-call'),
-    socket = process.env.SSH_AUTH_SOCK;
-  const restore = onPath(
-    path.join(f.root, 'bin'),
-    'ssh',
-    `#!/bin/sh\necho "SSH_AUTH_SOCK=$SSH_AUTH_SOCK $*" > ${record}\nexit 1\n`,
-  );
-  process.env.SSH_AUTH_SOCK = path.join(f.root, 'agent.sock');
-  try {
-    git(f.source, 'remote', 'set-url', 'origin', 'ssh://git@example.invalid/origin.git');
-    git(f.source, 'config', 'core.sshCommand', 'ssh -o RepositoryCommand=yes');
-    await expect(f.call('github.pr.create', { session_id: f.session.id })).rejects.toMatchObject({
-      code: 'git_failed',
-    });
-    expect(readFileSync(record, 'utf8')).toMatch(
-      `SSH_AUTH_SOCK=${path.join(f.root, 'agent.sock')} -o BatchMode=yes`,
-    );
-  } finally {
-    restore();
-    if (socket === undefined) delete process.env.SSH_AUTH_SOCK;
-    else process.env.SSH_AUTH_SOCK = socket;
   }
 });

@@ -24,7 +24,7 @@ import {
   type RepoWorkingDiffFile,
 } from '@pantheon/protocol';
 import { inside, projectAccess, userOnly, type ControlContext, type Handler } from './context.js';
-import { runGit } from './git.js';
+import { nulList, runGit } from './git.js';
 import { listedFiles } from './landing-diff.js';
 import {
   BOUND,
@@ -36,7 +36,7 @@ import {
   userGit,
   type UserGitResult,
 } from './source-git.js';
-import { forgetStatusReads } from './workbench-session.js';
+import { forgetStatusReads } from './workbench-worktree-reads.js';
 
 const UNDO_MS = 10 * 60 * 1000;
 const LITERAL = '--literal-pathspecs';
@@ -83,7 +83,6 @@ const ASSUME_UNCHANGED = 0x8000,
   INTENT_TO_ADD = 0x20000000,
   SKIP_WORKTREE = 0x40000000;
 
-const listed = (output: string) => output.split('\0').filter(Boolean);
 const entryPath = (entry: string) => entry.slice(entry.indexOf('\t') + 1);
 
 async function stateOf(root: string, file: string): Promise<string> {
@@ -115,7 +114,7 @@ async function saved(
 }
 
 function backupsDirectory(ctx: ControlContext): string {
-  return path.join(path.dirname(ctx.files.directory), 'discard-backups');
+  return path.join(ctx.dataDirectory, 'discard-backups');
 }
 
 export function recoverDiscardBackups(ctx: ControlContext): void {
@@ -192,7 +191,7 @@ async function selectedFiles(root: string, paths: string[]) {
     entries.push(entry!);
     flags.set(entryPath(entry!), parseInt(hex!, 16));
   }
-  const tracked = new Set([...flags.keys(), ...listed(tree)]);
+  const tracked = new Set([...flags.keys(), ...nulList(tree)]);
   const selected = new Set(paths);
   for (const file of tracked)
     requireThat(selected.has(file), 'invalid_input', 'Select individual files');
@@ -289,7 +288,7 @@ async function discard(ctx: ControlContext, root: string, projectId: string, pat
     '--',
     ...paths,
   ]);
-  const removed = listed(untracked).filter((file) => !tracked.has(file));
+  const removed = nulList(untracked).filter((file) => !tracked.has(file));
   const files = await savedFiles(ctx, root, [...tracked, ...removed]);
   let removing = 0;
   try {
@@ -489,7 +488,7 @@ export async function commitFolderPaths(
       const parent = (await git(root, ['rev-parse', 'HEAD'])).trim();
       await run(['read-tree', parent]);
       const staged = new Set(
-        listed(
+        nulList(
           await git(root, [
             LITERAL,
             'diff',
@@ -510,7 +509,7 @@ export async function commitFolderPaths(
       const removing = paths.filter((file) => !present.has(file));
       if (adding.length) await run(['add', '--', ...adding]);
       if (removing.length) await run(['update-index', '--force-remove', '--', ...removing]);
-      const changed = listed(
+      const changed = nulList(
         await run(['diff', '--cached', '--name-only', '--no-renames', '-z', parent, '--']),
       );
       if (!changed.length) return;
@@ -715,7 +714,7 @@ export async function repoWorkingDiff(
       );
       requireThat(counted.ok, 'workspace_read_failed', counted.output);
       const stats = new Map(numstatFiles(counted.stdout).map((file) => [file.path, file] as const));
-      for (const file of listed(untracked)) {
+      for (const file of nulList(untracked)) {
         const stat = stats.get(file);
         files.push({
           path: file,

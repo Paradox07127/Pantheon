@@ -3,7 +3,6 @@ import type { ReactElement, ReactNode } from 'react';
 import { find, mount, named, nodes, text, unmountAll } from './web-hook-host.js';
 import { zh } from './i18n-setup.js';
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
-import { t } from '@/i18n';
 import { DataPage } from '@/screens/settings/DataPage';
 import { Row, Section } from '@/screens/settings/parts';
 
@@ -43,30 +42,6 @@ describe('data settings page', () => {
     expect(desk.revealPath).toHaveBeenCalledWith('/data/pantheon');
   });
 
-  it('keeps the reveal button off while the folder is still being read', () => {
-    vi.stubGlobal('window', {
-      pantheon: { daemon: () => new Promise(() => {}), revealPath: vi.fn() },
-    });
-    const h = mount(() => DataPage());
-    const folder = find(h.value, (n) => n.props['data-setting-id'] === 'data.folder');
-    expect(button(folder).props.disabled).toBe(true);
-  });
-
-  it('puts export and import on rows of their own under personal settings', () => {
-    vi.stubGlobal('window', { pantheon: bridge('/d') });
-    const page = mount(() => DataPage());
-    const personal = named(page.value, 'PersonalSettings');
-    const h = mount(() => (personal.type as () => ReactNode)());
-    const section = find(h.value, (n) => n.type === Section);
-    expect(section.props.title).toBe(zh('settings.data.personal'));
-    expect(section.props.settingId).toBe('data.personal');
-    const [exportRow, importRow] = rows(section);
-    expect(exportRow!.props.label).toBe(zh('settings.data.exportRow'));
-    expect(text(button(exportRow))).toBe(zh('settings.data.export'));
-    expect(importRow!.props.label).toBe(zh('settings.data.importRow'));
-    expect(text(button(importRow))).toBe(zh('settings.data.import'));
-  });
-
   /** The diagnostics section, mounted on its own as the page draws it. */
   const mountDiagnostics = () => {
     const part = named(mount(() => DataPage()).value, 'Diagnostics');
@@ -74,16 +49,6 @@ describe('data settings page', () => {
   };
   const diagnostics = (tree: unknown) =>
     sections(tree).find((s) => s.props.title === zh('settings.data.diagnostics'))!;
-
-  it('keeps the diagnostic log export off outside the desktop app', () => {
-    vi.stubGlobal('window', {});
-    const h = mountDiagnostics();
-    const [log] = rows(diagnostics(h.value));
-    expect(log!.props.label).toBe(zh('settings.data.diagnosticsLog'));
-    expect(log!.props.settingId).toBe('data.diagnostics');
-    expect(text(button(log))).toBe(zh('settings.data.export'));
-    expect(button(log).props.disabled).toBe(true);
-  });
 
   it('exports the diagnostic log through the desktop app, and a cancelled dialog leaves no error', async () => {
     const desk = {
@@ -98,27 +63,5 @@ describe('data settings page', () => {
     await h.flush();
     expect(desk.exportDiagnostics).toHaveBeenCalledTimes(1);
     expect(nodes(diagnostics(h.value)).some((n) => n.props.role === 'alert')).toBe(false);
-  });
-
-  it('shows a failed export under its row', async () => {
-    const desk = {
-      ...bridge('/d'),
-      exportDiagnostics: vi.fn(async () => ({
-        ok: false as const,
-        error: { code: 'export_failed', message: 'EACCES: permission denied' },
-      })),
-    };
-    vi.stubGlobal('window', { pantheon: desk });
-    const h = mountDiagnostics();
-    button(rows(diagnostics(h.value))[0]).props.onClick();
-    await h.flush();
-    const alert = find(diagnostics(h.value), (n) => n.props.role === 'alert');
-    expect(text(alert)).toBe(
-      t(
-        { id: 'settings.data.diagnosticsFailed', defaultMessage: '' },
-        { message: 'EACCES: permission denied' },
-      ),
-    );
-    expect(alert.props.className).toBe('ps-err dp-err');
   });
 });

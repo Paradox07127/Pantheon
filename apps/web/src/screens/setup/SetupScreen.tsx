@@ -5,7 +5,7 @@ import { Equalizer } from '../../components/Equalizer';
 import { compareRuntimes, RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { KeyHint } from '../../components/Shortcuts';
 import { TopBar } from '../../components/TopBar';
-import { useNow } from '../../data/needs-you';
+import { useNow } from '../../lib/time-text';
 import { finishSetup, useSetupDone } from '../../data/personal-settings';
 import {
   listedRuntime,

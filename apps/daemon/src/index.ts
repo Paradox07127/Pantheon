@@ -147,7 +147,6 @@ export interface DaemonOptions {
   heartbeatMs?: number;
   now?: () => number;
   failpoint?: (name: string) => void;
-  storeOptions?: ConstructorParameters<typeof Store>[2];
   userConfigDir?: string;
   mcpEntry?: string;
   runtimeStatusMs?: number;
@@ -304,7 +303,7 @@ export async function startDaemon(options: DaemonOptions) {
     rmSync(sessionTokens, { recursive: true, force: true });
     mkdirSync(sessionTokens, { mode: 0o700 });
     const file = path.join(directory, 'control.sqlite');
-    const openedStore = (store = new Store(file, options.now, options.storeOptions));
+    const openedStore = (store = new Store(file, options.now));
     const token = randomBytes(32).toString('base64url');
     const registry = (auth = new AuthRegistry(token, openedStore.now));
     const personalKeys = path.join(directory, 'personal-keys');
@@ -567,7 +566,6 @@ export async function startDaemon(options: DaemonOptions) {
       'memory.turn': (p, i) => control.memoryTurn(p, i.session_id, i.turn_id),
       'memory.session_turns': (p, i) => control.memorySessionTurns(p, i.session_id),
       'memory.recent': (p, i) => control.memoryRecent(p, i.project_id, i.limit),
-      'memory.document': (p, i) => control.memoryDocument(p, i.project_id),
       'project.read': (p, i) => control.projectRead(p, i.project_id),
       'project.overlap': (p, i) => control.projectOverlap(p, i.project_id),
       'session.thread': (p, i) => control.sessionThread(p, i.session_id),
@@ -601,7 +599,6 @@ export async function startDaemon(options: DaemonOptions) {
       'session.trace': (p, i) => control.sessionTrace(p, i.project_id, i.lane_key, i.turn),
       'session.step_diff': (p, i) => control.sessionStepDiff(p, i.session_id, i.turn_id, i.span_id),
       'project.collab': (p, i) => control.projectCollab(p, i.project_id, i.since, i.until),
-      'tool.calls': (p, i) => control.toolCalls(p, i.project_id, i.command, i.limit),
       'project.trace.stats': (p, i) => control.projectTraceStats(p, i.project_id, i.since, i.until),
       'trace.time': (p, i) => control.traceTime(p, i.project_id, i.lane_key, i.from, i.to),
       'project.heatmap': (p, i) => control.projectHeatmap(p, i.project_id, i.days),
@@ -610,7 +607,6 @@ export async function startDaemon(options: DaemonOptions) {
       'session.reviews': (p, i) => control.sessionReviews(p, i.session_id),
       'review.read': (p, i) => control.reviewRead(p, i.review_id),
       'delivery.read': (p, i) => control.deliveryRead(p, i.delivery_id),
-      'delivery.watch.read': (p, i) => control.deliveryWatchRead(p, i.watch_id),
       'delivery.handoff.candidates': (p, i) => control.deliveryHandoffCandidates(p, i.delivery_id),
       'project.delivery_coordinator': (p, i) => control.projectDeliveryCoordinator(p, i.project_id),
       'project.delivery_dispatches': (p, i) => control.projectDeliveryDispatches(p, i.project_id),
@@ -671,7 +667,6 @@ export async function startDaemon(options: DaemonOptions) {
       'project.branches': (p, i) => control.projectBranches(p, i.project_id, i.root),
       'workspace.stale': (p, i) => control.workspaceStale(p, i.project_id),
       'project.head': (p, i) => control.projectHead(p, i.project_id),
-      'session.create.preview': (p, i) => control.sessionCreatePreview(p, i),
       'files.search': (p, i) => control.filesSearch(p, i.project_id, i.session_id, i.q),
       'files.list': (p, i) => control.filesList(p, i.project_id, i.session_id, i.path),
       'files.read': (p, i) => control.filesRead(p, i.project_id, i.session_id, i.path),

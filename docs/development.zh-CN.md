@@ -41,7 +41,7 @@ pnpm build && pnpm exec vitest run
 pnpm build && pnpm exec vitest run tests/control/<文件>.test.ts
 ```
 
-- `pnpm test` 先构建，再跑除 `tests/acceptance/acceptance-reproducibility.test.ts`(约 56 秒)以外的全部测试。
+- `pnpm test` 先构建，再跑全部测试。
 - 第二条命令跑全部测试。
 - 第三条命令跑一个测试文件。
 - 测试从构建产物导入包。改了源码后先 `pnpm build`。
@@ -58,7 +58,7 @@ pnpm build && pnpm exec vitest run tests/control/<文件>.test.ts
 | `tests/daemon/`     | HTTP 和 WebSocket 服务               |
 | `tests/desktop/`    | Electron 壳和打包脚本                |
 | `tests/protocol/`   | schema 和生成的接口表                |
-| `tests/store/`      | SQLite 存储和迁移                    |
+| `tests/store/`      | SQLite 存储                          |
 | `tests/web/`        | Web 界面，含 i18n catalog 守卫       |
 | `tests/scripts/`    | 脚本的单元测试                       |
 | `tests/acceptance/` | 产品验收 driver、场景、fixture 和库  |
@@ -136,7 +136,7 @@ xcrun notarytool store-credentials pantheon-notary --key <AuthKey.p8> --key-id <
 | ------------------- | ---------------------------------------------------- |
 | `packages/domain`   | 对象类型、`DomainError`、纯函数                      |
 | `packages/protocol` | 命令和查询的 schema、MCP 工具表、路径                |
-| `packages/store`    | SQLite 状态、事件、outbox、迁移                      |
+| `packages/store`    | SQLite 状态、事件、outbox                            |
 | `packages/adapters` | Claude、Codex、ACP 和 fixture 适配器，能力报告，预检 |
 | `packages/control`  | 工作台后端：命令、会话、worktree、门禁、合并、恢复   |
 | `apps/daemon`       | HTTP 和 WebSocket 服务                               |

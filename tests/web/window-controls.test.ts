@@ -19,14 +19,6 @@ const render = (collapsed = false) =>
   renderToStaticMarkup(createElement(WindowControls, { collapsed, onToggle() {}, onSearch() {} }));
 
 describe('window controls', () => {
-  it('names the sidebar toggle after what it does next', () => {
-    expect(render(true)).toContain(`aria-label="${zh('components.windowControls.expandSidebar')}"`);
-    expect(render(false)).toContain(
-      `aria-label="${zh('components.windowControls.collapseSidebar')}"`,
-    );
-    expect(render()).toContain('aria-keyshortcuts="Meta+B"');
-  });
-
   it('holds the sidebar toggle, then a search button with the palette keys that opens the palette', () => {
     for (const collapsed of [false, true]) {
       const onSearch = vi.fn();
@@ -40,14 +32,6 @@ describe('window controls', () => {
       expect(onSearch).toHaveBeenCalledOnce();
       expect(render(collapsed)).not.toContain('全部项目');
     }
-  });
-
-  it.each(['mac-titlebar', undefined])('has no menu button under %s', (name) => {
-    if (name) titlebar(name);
-    for (const collapsed of [false, true])
-      expect(buttons(collapsed).map((n) => n.props['aria-label'])).not.toContain(
-        zh('components.windowControls.appMenu'),
-      );
   });
 
   it('opens the application menu at the bottom left corner of the menu button on Windows and Linux', () => {

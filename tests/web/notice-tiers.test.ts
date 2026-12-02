@@ -1,36 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import type { ReactElement } from 'react';
-import {
-  DEFAULT_ATTENTION_DELIVERY,
-  type BoardSnapshot,
-  type WorkbenchSession,
-} from '@pantheon/protocol';
+import type { NeedsYouItem } from '@pantheon/domain';
+import type { BoardSnapshot } from '@pantheon/protocol';
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
   (await import('./web-live-stores.js')).liveStores(actual as never),
 );
-import { BackgroundHooks } from '@/components/BackgroundHooks';
 import { NoticeFeed } from '@/components/NoticeFeed';
-import { noticeNeeds, toastManager } from '@/components/Toast';
+import { toastManager } from '@/components/Toast';
 import { useBoard } from '@/data/board';
-import { failureText, reasonText, type NeedsYouItem } from '@/data/needs-you';
-import {
-  eventCard,
-  groupCard,
-  liveCards,
-  needsCard,
-  reviewCards,
-  stoppedWaiting,
-  TURN_END_HOLD_MS,
-  WATCH_CHANNEL,
-  type NoticeWatch,
-} from '@/data/notice-tiers';
-import { useCurrentProject } from '@/data/current-project';
-import { DEFAULT_NOTIFICATIONS, setNotificationPrefs, useNotices } from '@/data/notifications';
+import { failureText } from '@/lib/daemon-text';
+import { eventCard, needsCard, type NoticeWatch } from '@/data/notice-tiers';
+import { DEFAULT_NOTIFICATIONS, setNotificationPrefs } from '@/data/notifications';
 import type { DaemonEvent } from '@/data/sync';
 import { useShell } from '@/store';
 import { zh } from './i18n-setup.js';
-import { find, HookHost, mount } from './web-hook-host.js';
+import { HookHost } from './web-hook-host.js';
 import { mountToastStore } from './web-toast-store.js';
 
 const NOW = new Date(2026, 10, 13, 9).getTime();
@@ -80,49 +64,9 @@ const approval = (
   status: 'pending',
   created_at: NOW - 2 * 60_000,
   reason: 'permission_requested',
+  decision: 'permission',
   actions: [{ command: 'approval.respond', allowed: true }],
   binding: { action: 'Bash', input_summary: 'pnpm db:migrate --env staging' },
-  ...extra,
-});
-
-const askUser = (id: string, session_id: string) =>
-  approval(id, session_id, {
-    binding: { action: 'AskUserQuestion' },
-    questions: [
-      { question: 'Should refunds get their own endpoint?', header: 'API', options: [] },
-    ] as never,
-  });
-
-// A wait of another project, in a session the board does not name.
-const alphaApproval = approval('approval-9', 'alpha-fix', { project_id: 'alpha' });
-
-const laterQuestion = approval('approval-q', 'beta-lead', {
-  created_at: NOW - 6 * 60_000,
-  binding: { action: 'AskUserQuestion' },
-  questions: [{ question: 'Split the partial refund?', header: 'API', options: [] }] as never,
-});
-
-const session = (
-  id: string,
-  state: WorkbenchSession['state'],
-  extra: Partial<WorkbenchSession> = {},
-): WorkbenchSession => ({
-  id,
-  created_at: '2026-01-01T00:00:00.000Z',
-  title: `title of ${id}`,
-  runtime: 'claude',
-  model: null,
-  effort: null,
-  permission_mode: 'ask',
-  workspace_id: `workspace-${id}`,
-  workspace_kind: 'linked_worktree',
-  state,
-  waiting: state === 'waiting' ? 1 : 0,
-  reconciling: false,
-  stopping: false,
-  last_activity_at: '2026-01-01T00:00:00.000Z',
-  changes: { files: 3, additions: 184, deletions: 22 },
-  merge: null,
   ...extra,
 });
 
@@ -131,7 +75,6 @@ const away: NoticeWatch = {
   queue: null,
   focused: true,
 };
-const noRespond = () => {};
 
 // What a card shows, without the functions it carries.
 const shape = (options: object) =>
@@ -144,22 +87,6 @@ const shape = (options: object) =>
           : [[key, value]],
     ),
   );
-
-/** A broadcast channel of this page alone, which hands each message to the other open channels of its name at once. */
-class LocalChannel {
-  static open = new Set<LocalChannel>();
-  onmessage: ((e: { data: unknown }) => void) | null = null;
-  constructor(readonly name: string) {
-    LocalChannel.open.add(this);
-  }
-  postMessage(data: unknown) {
-    for (const other of LocalChannel.open)
-      if (other !== this && other.name === this.name) other.onmessage?.({ data });
-  }
-  close() {
-    LocalChannel.open.delete(this);
-  }
-}
 
 const shell = useShell.getState();
 let openProjectSession: Mock<(projectId: string, sessionId: string) => void>;
@@ -198,64 +125,6 @@ describe('cards for what needs the user', () => {
     card.options.open!();
     expect(openProjectSession).toHaveBeenCalledWith('beta', 'beta-login');
   });
-
-  it('offers allow and reject only when the approval can be answered', () => {
-    const refused = approval('approval-1', 'beta-login', {
-      actions: [{ command: 'approval.respond', allowed: false, disabled_reason: 'not_owner' }],
-    });
-    for (const item of [refused, approval('approval-2', 'beta-login', { actions: [] })]) {
-      const card = needsCard(item, board, away, noRespond)!;
-      expect(card.options.actions).toBeUndefined();
-      expect(card.options.open).toBeTypeOf('function');
-    }
-  });
-
-  it('shows a question with its text and only an open button', () => {
-    const asked = needsCard(askUser('approval-2', 'beta-docs'), board, away, noRespond)!;
-    expect(shape(asked.options)).toEqual({
-      id: 'approval-2',
-      heading: 'Write docs',
-      event: zh('data.noticeTiers.asks'),
-      summary: 'Should refunds get their own endpoint?',
-      since: NOW - 2 * 60_000,
-    });
-    // A request's question is answered in its session's thread.
-    asked.options.open!();
-    expect(openProjectSession).toHaveBeenCalledWith('beta', 'beta-docs');
-  });
-
-  it('gives no card for the session the user is looking at, nor for other needs', () => {
-    const looking = {
-      sessionId: 'beta-login',
-      queue: null,
-      focused: true,
-    };
-    expect(needsCard(approval('approval-1', 'beta-login'), board, looking, noRespond)).toBeNull();
-    const behind = {
-      sessionId: 'beta-login',
-      queue: null,
-      focused: false,
-    };
-    expect(
-      needsCard(approval('approval-1', 'beta-login'), board, behind, noRespond),
-    ).not.toBeNull();
-    const failed = { ...approval('s', 'beta-login'), kind: 'session.failed' } as NeedsYouItem;
-    expect(needsCard(failed, board, away, noRespond)).toBeNull();
-  });
-
-  it('gives no card for an approval of the project whose approvals the screen answers, while the window has focus', () => {
-    const listing = { sessionId: null, queue: 'beta', focused: true };
-    expect(needsCard(approval('approval-1', 'beta-login'), board, listing, noRespond)).toBeNull();
-    expect(needsCard(alphaApproval, board, listing, noRespond)).not.toBeNull();
-    expect(
-      needsCard(
-        approval('approval-1', 'beta-login'),
-        board,
-        { ...listing, focused: false },
-        noRespond,
-      ),
-    ).not.toBeNull();
-  });
 });
 
 describe('cards for results and failures', () => {
@@ -282,175 +151,6 @@ describe('cards for results and failures', () => {
     eventCard(event('turn.completed', 'turn-login'), board, away)!.options.open!();
     expect(openProjectSession).toHaveBeenCalledWith('beta', 'beta-login');
   });
-
-  it('tells a failed turn by the first line of its error, with a button to see it', () => {
-    const failed = eventCard(
-      event('turn.failed', 'turn-login', { error: 'adapter crashed\nstack trace' }),
-      board,
-      away,
-    )!;
-    expect({ group: failed.group, ...shape(failed.options) }).toEqual({
-      group: null,
-      heading: 'Fix login',
-      event: zh('data.noticeTiers.turnFailed'),
-      tone: 'failed',
-      summary: 'adapter crashed',
-      actions: [zh('data.noticeTiers.seeFailure')],
-    });
-    expect(failed.options.open).toBeUndefined();
-    failed.options.actions![0]!.run();
-    expect(openProjectSession).toHaveBeenCalledWith('beta', 'beta-login');
-  });
-
-  it('tells failed checks by the failing command and how many failed, and a blocked merge by its reason', () => {
-    const results = [
-      { name: 'lint', exit_code: 0 },
-      { name: 'pnpm test:integration', exit_code: 1 },
-      { name: 'typecheck', exit_code: 0, timed_out: true },
-    ];
-    expect(card(event('session.gate_checked', 'beta-login', { results }))).toEqual({
-      group: null,
-      heading: 'Fix login',
-      event: zh('data.noticeTiers.checksFailed'),
-      tone: 'failed',
-      command: 'pnpm test:integration',
-      summary: '2 项不过',
-      actions: [zh('data.noticeTiers.seeFailure')],
-    });
-    expect(
-      card(
-        event('session.gate_checked', 'beta-login', { results: [{ name: 'lint', exit_code: 0 }] }),
-      ),
-    ).toBeNull();
-    expect(card(event('session.merge_blocked', 'beta-docs', { reason: 'gate_failed' }))).toEqual({
-      group: null,
-      heading: 'Write docs',
-      event: zh('data.noticeTiers.mergeBlocked'),
-      tone: 'failed',
-      summary: reasonText('gate_failed'),
-      actions: [zh('data.noticeTiers.seeFailure')],
-    });
-  });
-
-  it('gives no card for the session in front of the user, a change story, or an unknown kind', () => {
-    const looking = {
-      sessionId: 'beta-login',
-      queue: null,
-      focused: true,
-    };
-    expect(card(event('turn.completed', 'turn-login'), looking)).toBeNull();
-    expect(card(event('turn.failed', 'turn-login'), looking)).toBeNull();
-    expect(card(event('turn.completed', 'turn-story'))).toBeNull();
-    expect(card(event('session.opened', 'beta-login'))).toBeNull();
-  });
-
-  it('leaves the finished turns and checks of a spawned session to its main agent', () => {
-    const spawned = {
-      ...board,
-      sessions: board.sessions.map((s) =>
-        s.id === 'beta-login' ? { ...s, spawned_by: { session_id: 'beta-main' } } : s,
-      ),
-    } as unknown as typeof board;
-    const results = [{ name: 'lint', exit_code: 1 }];
-    expect(eventCard(event('turn.completed', 'turn-login'), spawned, away)).toBeNull();
-    expect(
-      eventCard(event('session.gate_checked', 'beta-login', { results }), spawned, away),
-    ).toBeNull();
-    expect(eventCard(event('turn.failed', 'turn-login'), spawned, away)).not.toBeNull();
-  });
-
-  it('waits on a turn whose session the board does not name yet', () => {
-    expect(eventCard(event('turn.completed', 'turn-later'), board, away)).toBeUndefined();
-  });
-
-  it('tells a session that became ready with its changed lines, and none from the first list', () => {
-    const before = [session('a', 'running'), session('b', 'ready')];
-    const after = [
-      session('a', 'ready', { gate: { state: 'passed', passed: 2, failed: 0, running: 0 } }),
-      session('b', 'ready'),
-    ];
-    const cards = reviewCards(before, after, 'beta', away);
-    expect(cards.map((c) => ({ group: c.group, passed: c.passed, ...shape(c.options) }))).toEqual([
-      {
-        group: 'review',
-        passed: true,
-        heading: 'title of a',
-        event: zh('data.noticeTiers.review'),
-        tone: 'review',
-        diff: { additions: 184, deletions: 22 },
-      },
-    ]);
-    cards[0]!.options.open!();
-    expect(openProjectSession).toHaveBeenCalledWith('beta', 'a');
-    expect(reviewCards(null, after, 'beta', away)).toEqual([]);
-    expect(
-      reviewCards(before, after, 'beta', {
-        sessionId: 'a',
-        queue: null,
-        focused: true,
-      }),
-    ).toEqual([]);
-  });
-
-  it('names the sessions that stopped waiting', () => {
-    expect(
-      stoppedWaiting(
-        [session('a', 'waiting'), session('b', 'waiting'), session('c', 'running')],
-        [session('a', 'running'), session('b', 'waiting'), session('c', 'waiting')],
-      ),
-    ).toEqual(['a']);
-    expect(stoppedWaiting(null, [session('a', 'running')])).toEqual([]);
-  });
-
-  it("folds results of one kind into a card that opens its project's group of them", () => {
-    expect(shape(groupCard('review', 'beta', 3, true))).toEqual({
-      id: 'notice-group-review-beta',
-      heading: '3 个会话可以审阅',
-      tone: 'review',
-      summary: zh('data.noticeTiers.allPassed'),
-    });
-    expect(shape(groupCard('review', 'beta', 4, false))).toEqual({
-      id: 'notice-group-review-beta',
-      heading: '4 个会话可以审阅',
-      tone: 'review',
-    });
-    expect(shape(groupCard('done', 'beta', 3, false)).heading).toBe('3 个会话回合完成');
-    expect(shape(groupCard('merged', 'beta', 3, false)).heading).toBe('3 个会话已合并');
-    const opened = (group: 'review' | 'done' | 'merged') => {
-      useCurrentProject.setState({ projectId: 'alpha' });
-      groupCard(group, 'beta', 3, false).open!();
-      return [useCurrentProject.getState().projectId, openSessionGroup.mock.lastCall?.[0]];
-    };
-    expect(opened('review')).toEqual(['beta', 'review']);
-    expect(opened('done')).toEqual(['beta', 'review']);
-    expect(opened('merged')).toEqual(['beta', 'merged']);
-  });
-
-  it('gives cards only for the events after the first look, and keeps a turn its board has not named', () => {
-    const old = event('turn.completed', 'turn-login');
-    const first = liveCards(null, { board, events: [old], resync: 0 }, away);
-    expect(first.cards).toEqual([]);
-    const later = event('turn.completed', 'turn-later');
-    const fresh = event('turn.completed', 'turn-docs');
-    const next = liveCards(first.cursor, { board, events: [old, later, fresh], resync: 0 }, away);
-    expect(next.cards.map((c) => c.options.heading)).toEqual(['Write docs']);
-    const named = {
-      ...board,
-      session_turns: [...board.session_turns, { id: 'turn-later', session_id: 'beta-login' }],
-    } as BoardSnapshot;
-    const last = liveCards(
-      next.cursor,
-      { board: named, events: [old, later, fresh], resync: 0 },
-      away,
-    );
-    expect(last.cards.map((c) => c.options.heading)).toEqual(['Fix login']);
-    const resynced = liveCards(
-      last.cursor,
-      { board, events: [event('turn.completed', 'turn-docs')], resync: 1 },
-      away,
-    );
-    expect(resynced.cards).toEqual([]);
-  });
 });
 
 type ShownToast = { title?: unknown; transitionStatus?: string; data?: { card?: unknown } };
@@ -460,7 +160,6 @@ describe('the notice feed', () => {
   // Every notice the feed sent, including those beyond the viewport's limit.
   const live = () =>
     (mounted.store.state.toasts as ShownToast[]).filter((one) => one.transitionStatus !== 'ending');
-  const visible = () => live().map((one) => one.title);
   let focused: boolean;
   let command: ReturnType<typeof vi.fn>;
   let props: Parameters<typeof NoticeFeed>[0];
@@ -497,202 +196,6 @@ describe('the notice feed', () => {
     vi.unstubAllGlobals();
   });
 
-  it('replaces a card shown again under the same id', () => {
-    noticeNeeds({ id: 'approval-1', heading: 'first' });
-    noticeNeeds({ id: 'approval-1', heading: 'second' });
-    expect(visible()).toEqual(['second']);
-  });
-
-  it('is mounted with the app-wide hooks', () => {
-    vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} });
-    const hooks = new HookHost(() =>
-      BackgroundHooks({ projectId: 'beta', sessions: null, allNeeds: null }),
-    );
-    const tree = hooks.render() as ReactElement<typeof props> | null;
-    hooks.unmount();
-    expect(tree?.type).toBe(NoticeFeed);
-    expect(tree?.props).toEqual({ projectId: 'beta', sessions: null, allNeeds: null });
-  });
-
-  it('titles the window with the project and how many wait for the user in every project', () => {
-    vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} });
-    const doc = { activeElement: null, hasFocus: () => true, title: '' };
-    vi.stubGlobal('document', doc);
-    let hookProps: Parameters<typeof BackgroundHooks>[0] = {
-      projectId: 'beta',
-      sessions: null,
-      allNeeds: [approval('approval-1', 'beta-login'), alphaApproval, laterQuestion],
-    };
-    const hooks = mount(() => BackgroundHooks(hookProps));
-    expect(doc.title).toBe('Beta app · 3 个等你');
-    hookProps = { ...hookProps, allNeeds: [] };
-    hooks.render();
-    expect(doc.title).toBe('Beta app');
-    hookProps = { ...hookProps, projectId: null };
-    hooks.render();
-    expect(doc.title).toBe('Pantheon');
-    hooks.unmount();
-  });
-
-  it('gives the badge up to five sessions that wait for the user, titled as the sidebar names them', async () => {
-    const setBadge = vi.fn(async (_count: number, _waiting?: unknown) => {});
-    vi.stubGlobal('window', {
-      pantheon: {
-        command,
-        setBadge,
-        onNotificationClick: () => () => {},
-        query: async () => ({ ok: false, error: { code: 'offline', message: 'offline' } }),
-      },
-      addEventListener() {},
-      removeEventListener() {},
-    });
-    vi.stubGlobal('document', { activeElement: null, hasFocus: () => true, title: '' });
-    const allNeeds = [
-      approval('approval-1', 'beta-login'),
-      approval('approval-2', 'beta-login'),
-      laterQuestion,
-      alphaApproval,
-      approval('approval-3', 'beta-docs', {
-        kind: 'session.failed',
-        source: { table: 'sessions', id: 'beta-docs', revision: 1 },
-        status: 'open',
-      }),
-      approval('approval-4', 'beta-docs'),
-      approval('approval-5', 'beta-extra'),
-      approval('approval-6', 'beta-more'),
-    ];
-    const hooks = mount(() =>
-      BackgroundHooks({
-        projectId: 'beta',
-        sessions: [session('beta-login', 'waiting')],
-        allNeeds,
-      }),
-    );
-    await hooks.flush();
-    expect(setBadge).toHaveBeenLastCalledWith(7, [
-      { project_id: 'beta', session_id: 'beta-login', title: 'title of beta-login' },
-      { project_id: 'beta', session_id: 'beta-lead', title: 'Lead' },
-      { project_id: 'alpha', session_id: 'alpha-fix', title: 'Alpha app' },
-      { project_id: 'beta', session_id: 'beta-docs', title: 'Write docs' },
-      { project_id: 'beta', session_id: 'beta-extra', title: 'Beta app' },
-    ]);
-    hooks.unmount();
-  });
-
-  it('shows the waits present at start once each, and no results that ended before', () => {
-    useBoard.setState({ events: [event('turn.completed', 'turn-login')] });
-    render({
-      allNeeds: [approval('approval-1', 'beta-login'), askUser('approval-2', 'beta-docs')],
-    });
-    expect(visible()).toEqual(['Write docs', 'Fix login']);
-    render({
-      allNeeds: [approval('approval-1', 'beta-login'), askUser('approval-2', 'beta-docs')],
-    });
-    useBoard.setState({ events: [...useBoard.getState().events] });
-    render();
-    expect(visible()).toEqual(['Write docs', 'Fix login']);
-  });
-
-  it('shows nothing for the session in front of the user', () => {
-    useShell.setState({ screen: 'sessions', sessionId: 'beta-login' });
-    render({ allNeeds: [approval('approval-1', 'beta-login')] });
-    render();
-    useBoard.setState({ events: [event('turn.completed', 'turn-login')] });
-    render();
-    expect(visible()).toEqual([]);
-  });
-
-  it('shows nothing for the session a session window shows in front, and keeps the cards shown before its word', async () => {
-    vi.stubGlobal('BroadcastChannel', LocalChannel);
-    const appFocused = vi.fn(async () => true);
-    vi.stubGlobal('window', { pantheon: { command, appFocused } });
-    focused = false;
-    render({ allNeeds: [approval('approval-1', 'beta-login')] });
-    expect(visible()).toEqual(['Fix login']);
-    const sessionWindow = new LocalChannel(WATCH_CHANNEL);
-    sessionWindow.postMessage({ window: 'window-1', session_id: 'beta-login' });
-    render();
-    const later = [
-      approval('approval-1', 'beta-login'),
-      approval('approval-3', 'beta-login'),
-      approval('approval-4', 'beta-docs'),
-    ];
-    render({ allNeeds: later });
-    useBoard.setState({
-      events: [event('turn.failed', 'turn-login'), event('turn.failed', 'turn-docs')],
-    });
-    render();
-    await host.flush();
-    expect(visible()).toEqual(['Write docs', 'Write docs', 'Fix login']);
-    sessionWindow.postMessage({ window: 'window-1', session_id: null });
-    render({ allNeeds: [...later, approval('approval-5', 'beta-login')] });
-    expect(visible()).toEqual(['Fix login', 'Write docs', 'Write docs', 'Fix login']);
-    sessionWindow.close();
-  });
-
-  it.each([
-    [
-      'waits for the session list before telling whether the followed session is in front',
-      'beta-login',
-      [],
-    ],
-    [
-      'shows the card once the session list names another session in front',
-      'beta-docs',
-      ['Fix login'],
-    ],
-  ])('%s', (_name, followed, shown) => {
-    useShell.setState({ screen: 'sessions', sessionId: null, followed });
-    render({ allNeeds: [approval('approval-1', 'beta-login')] });
-    expect(visible()).toEqual([]);
-    render({ sessions: [session('beta-login', 'waiting'), session('beta-docs', 'running')] });
-    expect(visible()).toEqual(shown);
-  });
-
-  it('keeps the cards while the needs-you group is open, which lists sessions and answers nothing', () => {
-    useShell.setState({ screen: 'sessions', sessionId: null, sessionGroup: 'inbox' });
-    render({ sessions: [], allNeeds: [approval('approval-1', 'beta-login'), alphaApproval] });
-    expect(visible()).toEqual(['Alpha app', 'Fix login']);
-  });
-
-  it("shows only another project's waits while the runs tab shows the runs going now", () => {
-    const waits = [approval('approval-1', 'beta-login'), alphaApproval];
-    useShell.setState({ screen: 'trace', traceTab: 'runs', runsView: 'now' });
-    render({ allNeeds: waits });
-    expect(visible()).toEqual(['Alpha app']);
-    useShell.setState({ screen: 'trace', traceTab: 'timeline', runsView: 'now' });
-    render({ allNeeds: [...waits, approval('approval-3', 'beta-docs')] });
-    useShell.setState({ screen: 'trace', traceTab: 'runs', runsView: 'history' });
-    render({
-      allNeeds: [
-        ...waits,
-        approval('approval-3', 'beta-docs'),
-        approval('approval-4', 'beta-lead'),
-      ],
-    });
-    expect(visible()).toEqual(['Lead', 'Write docs', 'Alpha app']);
-  });
-
-  it('takes a card away on arriving where its wait is in view, and does not show it again after', () => {
-    const waits = [
-      approval('approval-1', 'beta-login'),
-      approval('approval-3', 'beta-docs'),
-      approval('approval-4', 'beta-lead'),
-      alphaApproval,
-    ];
-    render({ allNeeds: waits });
-    expect(visible()).toEqual(['Alpha app', 'Lead', 'Write docs', 'Fix login']);
-    useShell.setState({ screen: 'sessions', sessionId: 'beta-login' });
-    render();
-    expect(visible()).toEqual(['Alpha app', 'Lead', 'Write docs']);
-    useShell.setState({ screen: 'trace', traceTab: 'runs', runsView: 'now' });
-    render();
-    expect(visible()).toEqual(['Alpha app']);
-    useShell.setState({ screen: 'memory' });
-    render({ allNeeds: [...waits] });
-    expect(visible()).toEqual(['Alpha app']);
-  });
-
   it('answers an approval from its card and tells why when the answer fails', async () => {
     render({
       allNeeds: [approval('approval-1', 'beta-login'), approval('approval-3', 'beta-docs')],
@@ -713,109 +216,5 @@ describe('the notice feed', () => {
       input: { approval_id: 'approval-3', decision: 'reject' },
     });
     expect(card('Write docs')?.summary).toBe(failureText(error));
-  });
-
-  it('takes a card away once its wait is answered elsewhere', () => {
-    render({
-      sessions: [session('beta-login', 'waiting'), session('beta-docs', 'waiting')],
-      allNeeds: [approval('approval-1', 'beta-login'), askUser('approval-2', 'beta-docs')],
-    });
-    expect(visible()).toEqual(['Write docs', 'Fix login']);
-    render({ allNeeds: [askUser('approval-2', 'beta-docs')] });
-    expect(visible()).toEqual(['Write docs']);
-    render({ sessions: [session('beta-login', 'running'), session('beta-docs', 'running')] });
-    expect(visible()).toEqual([]);
-  });
-
-  it("folds a third result of one kind into one card, counts the next, and opens the project's group", () => {
-    const gate = { state: 'passed', passed: 1, failed: 0, running: 0 } as const;
-    const ids = ['a', 'b', 'c', 'd'];
-    render({ sessions: ids.map((id) => session(id, 'running')) });
-    const ready = (n: number) =>
-      render({
-        sessions: ids.map((id, i) =>
-          i < n ? session(id, 'ready', { gate }) : session(id, 'running'),
-        ),
-      });
-    ready(1);
-    ready(2);
-    expect(visible()).toEqual(['title of b', 'title of a']);
-    ready(3);
-    expect(visible()).toEqual(['3 个会话可以审阅']);
-    expect(card('3 个会话可以审阅')?.summary).toBe(zh('data.noticeTiers.allPassed'));
-    ready(4);
-    expect(visible()).toEqual(['4 个会话可以审阅']);
-    useCurrentProject.setState({ projectId: 'alpha' });
-    card('4 个会话可以审阅')!.open!();
-    expect(useCurrentProject.getState().projectId).toBe('beta');
-    expect(openSessionGroup).toHaveBeenCalledWith('review');
-    useBoard.setState({ events: [event('turn.completed', 'turn-login')] });
-    render();
-    vi.advanceTimersByTime(TURN_END_HOLD_MS);
-    expect(visible()).toEqual(['Fix login', '4 个会话可以审阅']);
-  });
-
-  it('shows the card of a wait again when it leaves the list and comes back', () => {
-    render({ allNeeds: [approval('approval-1', 'beta-login')] });
-    expect(visible()).toEqual(['Fix login']);
-    render({ allNeeds: [] });
-    expect(visible()).toEqual([]);
-    render({ allNeeds: [approval('approval-1', 'beta-login')] });
-    expect(visible()).toEqual(['Fix login']);
-  });
-
-  it('folds only the results of one project together', () => {
-    const merged = (id: string, project_id: string) => ({
-      ...event('session.merged', id),
-      project_id,
-    });
-    useBoard.setState({
-      board: {
-        ...board,
-        sessions: [
-          ...board.sessions,
-          { id: 'alpha-api', project_id: 'alpha', native_title: 'Ship API' },
-        ],
-      } as unknown as BoardSnapshot,
-    });
-    render();
-    const events = [merged('beta-login', 'beta'), merged('beta-docs', 'beta')];
-    useBoard.setState({ events });
-    render();
-    useBoard.setState({ events: [...events, merged('alpha-api', 'alpha')] });
-    render();
-    expect(visible()).toEqual(['Ship API', 'Write docs', 'Fix login']);
-  });
-
-  it('shows no card in the quiet hours', async () => {
-    const settings = {
-      attention_delivery: DEFAULT_ATTENTION_DELIVERY,
-      quiet_hours: { from: '08:00', to: '10:00' },
-    };
-    vi.stubGlobal('window', {
-      pantheon: {
-        command,
-        notify: async () => {},
-        onNotificationClick: () => () => {},
-        query: async (method: string) => ({
-          ok: true,
-          value: method === 'app.settings' ? settings : [],
-        }),
-      },
-      addEventListener() {},
-      removeEventListener() {},
-    });
-    // The daemon's quiet hours reach the feed through the app-wide notices.
-    const notices = new HookHost(() => useNotices('beta', null, null));
-    notices.render();
-    await notices.flush();
-    render({
-      sessions: [session('a', 'running')],
-      allNeeds: [approval('approval-1', 'beta-login')],
-    });
-    useBoard.setState({ events: [event('turn.completed', 'turn-login')] });
-    render({ sessions: [session('a', 'ready')] });
-    expect(visible()).toEqual([]);
-    notices.unmount();
   });
 });

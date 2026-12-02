@@ -1,20 +1,23 @@
 import { useState, type DragEvent } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { ChevronRight, Folder } from 'lucide-react';
-import type {
-  BridgeResult,
-  DesktopBridge,
-  ImportCandidate,
-  RuntimeStatus,
+import {
+  LOGIN_RUNTIMES,
+  type BridgeResult,
+  type DesktopBridge,
+  type ImportCandidate,
+  type LoginRuntime,
+  type RuntimeStatus,
 } from '@pantheon/protocol';
 import { compareRuntimes, RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { Skeleton } from '../../components/Skeleton';
 import { Tip } from '../../components/Tip';
+import { viaBridge } from '../../data/commands';
 import { useImportCandidates } from '../../data/import';
-import { failureText, useNow } from '../../data/needs-you';
+import { useNow } from '../../lib/time-text';
+import { failureText } from '../../lib/daemon-text';
 import { nameFromPath } from '../../data/projects';
 import { offeredRuntimes, unavailableReason, useRuntimeStatus } from '../../data/runtime-status';
-import { ipcFailed, NO_BRIDGE } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { keyText, shortcutKeys } from '../../lib/shortcuts';
 import {
@@ -25,8 +28,6 @@ import {
   useFolderImport,
 } from './ImportFolders';
 import './welcome.css';
-
-const LOGINS = ['claude', 'codex'] as const;
 
 const INSTALL_GUIDES: Readonly<Record<string, string>> = {
   claude: 'https://docs.anthropic.com/en/docs/claude-code/setup',
@@ -189,17 +190,14 @@ function RuntimeRows() {
   const { read, refresh } = useRuntimeStatus();
   const [actionError, setActionError] = useState<string | null>(null);
 
-  async function viaBridge(call: (bridge: DesktopBridge) => Promise<BridgeResult<unknown>>) {
+  async function act(call: (bridge: DesktopBridge) => Promise<BridgeResult<unknown>>) {
     setActionError(null);
-    const bridge = window.pantheon;
-    const result: BridgeResult<unknown> = bridge
-      ? await call(bridge).catch(ipcFailed)
-      : { ok: false, error: NO_BRIDGE };
+    const result = await viaBridge(call);
     if (!result.ok) setActionError(failureText(result.error));
   }
 
-  async function login(runtime: (typeof LOGINS)[number]) {
-    await viaBridge((bridge) => bridge.runtimeLogin(runtime));
+  async function login(runtime: LoginRuntime) {
+    await act((bridge) => bridge.runtimeLogin(runtime));
     refresh();
   }
 
@@ -236,7 +234,7 @@ function RuntimeRows() {
                 aria-hidden="true"
               />
             </span>
-            {runtimeState(s, login, (url) => void viaBridge((bridge) => bridge.openLink(url)))}
+            {runtimeState(s, login, (url) => void act((bridge) => bridge.openLink(url)))}
           </li>
         ))}
       </ul>
@@ -251,14 +249,14 @@ function RuntimeRows() {
 
 function runtimeState(
   status: RuntimeStatus,
-  onLogin: (runtime: (typeof LOGINS)[number]) => void,
+  onLogin: (runtime: LoginRuntime) => void,
   onGuide: (url: string) => void,
 ) {
   const why = unavailableReason(status);
   const login =
     status.installed &&
     status.auth.state === 'logged_out' &&
-    LOGINS.find((r) => r === status.runtime);
+    LOGIN_RUNTIMES.find((r) => r === status.runtime);
   const guide = !status.installed && INSTALL_GUIDES[status.runtime];
   return (
     <span className="wel-st">

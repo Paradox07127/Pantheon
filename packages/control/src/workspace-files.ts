@@ -26,15 +26,10 @@ import type {
   SessionToolImage,
   SymbolsSearchResult,
 } from '@pantheon/protocol';
-import {
-  inside,
-  projectAccess,
-  resolvedPath,
-  sessionWorkspaceKind,
-  type ControlContext,
-} from './context.js';
+import { realTarget } from '@pantheon/adapters';
+import { inside, projectAccess, sessionWorkspaceKind, type ControlContext } from './context.js';
 import { artifactLimit } from './files.js';
-import { runGit } from './git.js';
+import { nulList, runGit } from './git.js';
 import { protectionListWithoutWorkspace } from './protection.js';
 
 const MEDIA: Record<string, string> = {
@@ -110,7 +105,7 @@ function workspacePath({ root, unreadable }: WorkspaceScope, relative: string): 
     'invalid_input',
     'Path must be relative to the workspace',
   );
-  const file = resolvedPath(path.resolve(root, relative));
+  const file = realTarget(path.resolve(root, relative));
   requireThat(inside(root, file), 'invalid_input', 'Path must stay inside the workspace');
   requireThat(
     !unreadable.some((entry) => inside(entry, file)),
@@ -136,12 +131,7 @@ function checkOpened(root: string, file: string, fd: number, unreadable: string[
   );
 }
 
-export function openInside(
-  root: string,
-  file: string,
-  flags: number,
-  unreadable: string[] = [],
-): number {
+function openInside(root: string, file: string, flags: number, unreadable: string[] = []): number {
   const fd = openSync(file, flags);
   try {
     checkOpened(root, file, fd, unreadable);
@@ -352,7 +342,7 @@ async function workspaceSymbols(scope: WorkspaceScope, q: string): Promise<Symbo
     true,
   );
   requireThat(listed.exit_code === 0, 'workspace_read_failed', 'Files could not be listed');
-  const files = [...new Set(listed.stdout.toString().split('\0').filter(Boolean))];
+  const files = [...new Set(nulList(listed.stdout))];
   const symbols: SymbolsSearchResult['symbols'] = [];
   const needle = q.toLowerCase();
   const mentioned = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');

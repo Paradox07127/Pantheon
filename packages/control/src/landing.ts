@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { nativeEnvironment } from '@pantheon/adapters';
+import { nativeEnvironment, realpathOr } from '@pantheon/adapters';
 import {
   DomainError,
   hash,
@@ -22,13 +22,13 @@ import {
   runValidationCommand,
   type ValidationResult,
 } from './validation-executor.js';
-import { gitFailure, retryingIndexLock, runGit } from './git.js';
+import { gitFailure, nulList, retryingIndexLock, runGit } from './git.js';
 import { git, type GitCall } from './source-git.js';
 import { isAncestor } from './merge-preview.js';
 import { workflowPolicy } from './workflow-policy.js';
 import { recordGateSignals } from './signals.js';
 import { onDevice } from './remote-workspace.js';
-import { forgetWorktreeReads } from './workbench-session.js';
+import { forgetWorktreeReads } from './workbench-worktree-reads.js';
 
 export type GateCommands = NonNullable<Project['gates']>[string];
 export type LandingProgress = NonNullable<NonNullable<Session['merge']>['landing']>;
@@ -232,7 +232,7 @@ export function gitOperationInProgress(gitDir: string) {
   }
 }
 
-export const AGENT_CONFIGURATION = ['.claude', '.codex', '.mcp.json'];
+const AGENT_CONFIGURATION = ['.claude', '.codex', '.mcp.json'];
 
 async function changedPaths(cwd: string, parent: string, candidate: string): Promise<string[]> {
   const fields = (
@@ -335,7 +335,7 @@ async function blobIds(
     {},
     STEP,
   );
-  for (const entry of listed.split('\0').filter(Boolean)) {
+  for (const entry of nulList(listed)) {
     const tab = entry.indexOf('\t');
     const [mode, , id] = entry.slice(0, tab).split(' ');
     ids[entry.slice(tab + 1)] = `${mode} ${id}`;
@@ -415,7 +415,7 @@ async function cloneCandidate(
     : undefined;
 }
 
-async function runChecked(
+export async function runChecked(
   ctx: ControlContext,
   owner: GateRunner,
   key: string,
@@ -440,7 +440,6 @@ async function runChecked(
     });
   return result;
 }
-export { runChecked as runCandidateCommand };
 
 export async function checkGates(
   ctx: ControlContext,
@@ -562,14 +561,6 @@ function savedGateResults(
   return row?.results ? (JSON.parse(row.results) as GateResults) : undefined;
 }
 
-function realRoot(root: string): string {
-  try {
-    return realpathSync(root);
-  } catch {
-    return root;
-  }
-}
-
 type BaselineResult = Pick<GateResults[number], 'name' | 'tests'>;
 
 const BASELINE_RECORDS = 50;
@@ -588,7 +579,7 @@ export function recordGateBaseline(
     .map(({ name, tests }) => (tests ? { name, tests } : { name }));
   if (counted.length)
     ctx.store.event('project.gate_baseline', entity, projectId, {
-      root: realRoot(root),
+      root: realpathOr(root, root),
       branch,
       results: counted,
     });
@@ -607,7 +598,7 @@ export function droppedTests(
       .statement(
         "SELECT payload->'$.results' AS results FROM events INDEXED BY events_project_kind WHERE project_id=? AND kind='project.gate_baseline' AND payload->>'$.root'=? AND payload->>'$.branch'=? ORDER BY sequence DESC LIMIT ?",
       )
-      .all(projectId, realRoot(root), branch, BASELINE_RECORDS) as { results: string }[]
+      .all(projectId, realpathOr(root, root), branch, BASELINE_RECORDS) as { results: string }[]
   ).map((row) => JSON.parse(row.results) as BaselineResult[]);
   for (const [index, result] of results.entries()) {
     const same = (gate: BaselineResult) => gate.name === result.name,

@@ -95,7 +95,7 @@ printf '\\n%s\\n' '${MANIFEST_SEPARATOR}'
 cat "$1/user.token"
 `;
 
-export const parseManifestOutput = (
+const parseManifestOutput = (
   stdout: string,
 ): { manifest: { url: string; token_file: string; pid: number }; token: string } => {
   const at = stdout.lastIndexOf(`\n${MANIFEST_SEPARATOR}\n`);
@@ -146,7 +146,7 @@ const mimes: Record<string, string> = {
 export const attachmentMime = (file: string): string =>
   mimes[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
 
-export const ownsDaemon = (command: string, repo: string, directory: string): boolean =>
+const ownsDaemon = (command: string, repo: string, directory: string): boolean =>
   startedAs(command, `node ${path.join(repo, 'apps/daemon/dist/main.js')} --data-dir ${directory}`);
 
 const startedAs = (command: string, line: string): boolean =>
@@ -155,7 +155,7 @@ const startedAs = (command: string, line: string): boolean =>
 const wslLine = ({ root, data }: WslRuntime): string =>
   `${path.posix.join(root, 'node/bin/node')} ${path.posix.join(root, 'daemon/dist/main.js')} --data-dir ${data}`;
 
-export const wslOwns = (command: string, runtime: WslRuntime): boolean => {
+const wslOwns = (command: string, runtime: WslRuntime): boolean => {
   const base = path.posix.dirname(runtime.root);
   const version = command.startsWith(`${base}/`)
     ? command.slice(base.length + 1).split('/', 1)[0]!

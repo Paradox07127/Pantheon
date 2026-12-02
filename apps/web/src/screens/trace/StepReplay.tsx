@@ -1,3 +1,4 @@
+import type { TraceSpan } from '@pantheon/domain';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LoadError } from '../../components/LoadError';
 import { Pause, Play, Undo2 } from 'lucide-react';
@@ -19,7 +20,7 @@ import { listedTitle } from '../../lib/daemon-text';
 import { shortcutKeys, shortcutMatches } from '../../lib/shortcuts';
 import { ContextRing } from '../../components/ContextRing';
 import { tokenText } from '../../lib/number-text';
-import type { ReplaySpeed, TraceSpan } from './model';
+import type { ReplaySpeed } from './model';
 import { ReplayKeys, useReplayKeys } from './Replay';
 import { EmptyState } from '../../components/EmptyState';
 import './step-replay.css';

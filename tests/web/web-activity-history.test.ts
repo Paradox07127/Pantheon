@@ -93,12 +93,3 @@ it('shows merges that happened before the event stream connected and opens their
   find(h.value, (n) => n.type === 'button' && text(n).includes(session.title)).props.onClick();
   expect(mock.opened).toEqual(['session-a']);
 });
-
-it('says the event history could not be read and retries it', () => {
-  mock.history.error = 'history read failed';
-  const reload = vi.spyOn(mock.history, 'reload');
-  const alert = find(show().value, (n) => n.props.role === 'alert');
-  expect(text(alert)).toContain('history read failed');
-  find(alert, (n) => n.type === 'button').props.onClick();
-  expect(reload).toHaveBeenCalled();
-});

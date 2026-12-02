@@ -77,7 +77,7 @@ function record(id: ShortcutId, scope: ShortcutScope, e: KeyboardEvent) {
   edit({ recording: null, conflict: holder ? { id, keys, holder } : null });
 }
 
-export function ShortcutList() {
+function ShortcutList() {
   useShortcutOverrides();
   return SCOPES.map((scope) => {
     const entries = SHORTCUTS.filter((s) => s.scope === scope);

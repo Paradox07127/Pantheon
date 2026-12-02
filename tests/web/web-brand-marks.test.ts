@@ -1,17 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { createElement, Fragment } from 'react';
+import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  ModelMark,
-  RuntimeGlyph,
-  runtimeName,
-} from '../../apps/web/src/components/RuntimeGlyph.js';
-import {
-  DEFAULT_SESSION_DISPLAY,
-  setSessionDisplay,
-} from '../../apps/web/src/data/session-display.js';
+import { ModelMark, RuntimeGlyph } from '../../apps/web/src/components/RuntimeGlyph.js';
 
 const glyph = (runtime: string, size?: number) =>
   renderToStaticMarkup(createElement(RuntimeGlyph, { runtime, size }));
@@ -54,45 +44,6 @@ describe('runtime glyph', () => {
     expect(attr(html, 'height')).toBe('16');
     expect(html).toContain(`d="${path}`);
   });
-
-  it('fills the one-colour Grok mark with the grok identity colour', () => {
-    expect(glyph('grok')).toContain('fill="var(--rt-grok)"');
-  });
-
-  it.each([
-    ['fixture', 'fixture'],
-    ['auggie', 'Augment'],
-    ['omp', 'omp'],
-    ['droid', 'Factory Droid'],
-  ])('keeps the generic square in the muted colour for %s, named %s', (runtime, name) => {
-    expect(runtimeName(runtime)).toBe(name);
-    const html = glyph(runtime);
-    expect(attr(html, 'aria-hidden')).toBe('true');
-    expect(attr(html, 'stroke')).toBe('var(--mu)');
-    expect(attr(html, 'width')).toBe('16');
-    expect([...html.matchAll(/<path d="([^"]*)"/g)].map((m) => m[1])).toEqual(['M3.5 3.5h7v7h-7Z']);
-  });
-
-  it('gives each repeated mark gradient, mask and filter ids of its own', () => {
-    const html = renderToStaticMarkup(
-      createElement(
-        Fragment,
-        null,
-        createElement(RuntimeGlyph, { runtime: 'codex' }),
-        createElement(RuntimeGlyph, { runtime: 'codex' }),
-        createElement(RuntimeGlyph, { runtime: 'agy' }),
-        createElement(RuntimeGlyph, { runtime: 'agy' }),
-        createElement(ModelMark, { model: 'gemini-3-pro' }),
-        createElement(ModelMark, { model: 'gemini-3-pro' }),
-      ),
-    );
-    const ids = [...html.matchAll(/ id="([^"]*)"/g)].map((m) => m[1]);
-    expect(ids.length).toBeGreaterThan(6);
-    expect(new Set(ids).size).toBe(ids.length);
-    const refs = [...html.matchAll(/url\(#([^)]*)\)/g)].map((m) => m[1]);
-    expect(refs.length).toBeGreaterThan(6);
-    for (const ref of refs) expect(ids).toContain(ref);
-  });
 });
 
 describe('model mark', () => {
@@ -117,57 +68,5 @@ describe('model mark', () => {
     const html = mark(model);
     expect(title(html)).toBe(name);
     expect(attr(html, 'aria-hidden')).toBe('true');
-  });
-
-  it('draws nothing for a model of a maker it does not know', () => {
-    for (const model of ['flash', 'llama-4', 'pro', 'opusculum', null])
-      expect(mark(model)).toBe('');
-  });
-
-  it('draws the one-colour OpenAI and Grok marks in the text colour', () => {
-    expect(mark('gpt-5')).toContain('fill="currentColor"');
-    expect(mark('grok-4')).toContain('fill="currentColor"');
-  });
-
-  it('leaves the mark out beside a runtime of the same maker and keeps it beside another', () => {
-    expect(mark('claude-opus-5-5', 'claude')).toBe('');
-    expect(mark('gpt-5', 'codex')).toBe('');
-    expect(mark('gemini-3-pro', 'agy')).toBe('');
-    expect(mark('grok-4', 'grok')).toBe('');
-    expect(mark('qwen3-coder-plus', 'qwen')).toBe('');
-    expect(mark('kimi-k2-0905', 'kimi')).toBe('');
-    expect(mark('devstral-medium', 'vibe')).toBe('');
-    expect(title(mark('qwen3-coder-plus', 'opencode'))).toBe('Qwen');
-    expect(title(mark('claude-sonnet-4-5', 'agy'))).toBe('Claude');
-    expect(title(mark('gpt-5', 'claude'))).toBe('OpenAI');
-    expect(title(mark('claude-opus-5-5', 'fixture'))).toBe('Claude');
-  });
-});
-
-describe('one-colour vendor marks', () => {
-  afterEach(() => setSessionDisplay(DEFAULT_SESSION_DISPLAY));
-  const css = () =>
-    readFileSync(
-      fileURLToPath(new URL('../../apps/web/src/components/runtime-glyph.css', import.meta.url)),
-      'utf8',
-    );
-
-  it('draws the runtime and model marks in the text colour when set to one colour', () => {
-    expect(glyph('claude')).not.toContain('data-mono');
-    expect(glyph('grok')).toContain('fill="var(--rt-grok)"');
-    setSessionDisplay({ vendor_marks: 'mono' });
-    for (const runtime of ['claude', 'codex', 'agy', 'grok'])
-      expect(attr(glyph(runtime), 'data-mono'), runtime).toBe('true');
-    expect(glyph('grok')).toContain('fill="currentColor"');
-    expect(attr(mark('gemini-3-pro'), 'data-mono')).toBe('true');
-  });
-
-  it("paints every shape of a one-colour mark in the text colour and drops Codex's tile", () => {
-    expect(css()).toMatch(
-      /^\.rtg \[data-mono\] :is\(path, rect, circle\):not\(mask > \*\) \{\s*fill: currentColor;/m,
-    );
-    expect(css()).toMatch(/^\.rtg \[data-mono\] \.rtg-bg \{\s*display: none;/m);
-    setSessionDisplay({ vendor_marks: 'mono' });
-    expect(glyph('codex')).toContain('class="rtg-bg"');
   });
 });

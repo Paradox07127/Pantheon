@@ -4,9 +4,8 @@ import { rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import type { DesktopBridge } from '@pantheon/protocol';
+import type { VoiceEvent } from '@pantheon/protocol';
 
-export type VoiceEvent = Parameters<Parameters<DesktopBridge['voiceStart']>[1]>[0];
 type VoiceListener = (event: VoiceEvent) => void;
 type ErrorCode = Extract<VoiceEvent, { type: 'error' }>['code'];
 
@@ -27,7 +26,7 @@ export function readVoiceLocale(value: unknown): string | null {
 const fraction = (value: unknown): value is number =>
   typeof value === 'number' && value >= 0 && value <= 1;
 
-export function readVoiceLine(line: string): VoiceEvent | null {
+function readVoiceLine(line: string): VoiceEvent | null {
   let value: unknown;
   try {
     value = JSON.parse(line);

@@ -41,7 +41,7 @@ pnpm build && pnpm exec vitest run
 pnpm build && pnpm exec vitest run tests/control/<file>.test.ts
 ```
 
-- `pnpm test` builds and runs all tests except `tests/acceptance/acceptance-reproducibility.test.ts` (about 56 seconds).
+- `pnpm test` builds and runs all tests.
 - The second command runs all tests.
 - The third command runs one test file.
 - Tests import the packages from the build output. Run `pnpm build` after you change the source.
@@ -58,7 +58,7 @@ Put a new test in `tests/<area>/`. Import the shared helpers from `tests/helpers
 | `tests/daemon/`     | HTTP and WebSocket service                                 |
 | `tests/desktop/`    | Electron shell and packaging script                        |
 | `tests/protocol/`   | Schemas and the generated API tables                       |
-| `tests/store/`      | SQLite store and migrations                                |
+| `tests/store/`      | SQLite store                                               |
 | `tests/web/`        | Web interface, including the i18n catalog guard            |
 | `tests/scripts/`    | Unit tests of the scripts                                  |
 | `tests/acceptance/` | Product acceptance driver, scenarios, fixtures and library |
@@ -136,7 +136,7 @@ The [usage guide](usage.md#install) gives the run-time needs of each platform.
 | ------------------- | ------------------------------------------------------------------------- |
 | `packages/domain`   | Object types, `DomainError`, pure functions                               |
 | `packages/protocol` | Command and query schemas, MCP tool table, paths                          |
-| `packages/store`    | SQLite state, events, outbox, migrations                                  |
+| `packages/store`    | SQLite state, events, outbox                                              |
 | `packages/adapters` | Claude, Codex, ACP and fixture adapters, capability report, preflight     |
 | `packages/control`  | Workbench back end: commands, sessions, worktrees, gates, merge, recovery |
 | `apps/daemon`       | HTTP and WebSocket service                                                |

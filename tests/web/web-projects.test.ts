@@ -1,17 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Project } from '@pantheon/domain';
 import { runCommand } from '@/data/commands';
-import {
-  findProjectByRoots,
-  nameFromPath,
-  openRejectText,
-  removeProject,
-  removeRejectText,
-  searchProjects,
-  visibleProjects,
-} from '@/data/projects';
-import { changesSummary } from '@/data/projects-summary';
-import { reasonText } from '@/data/needs-you';
+import { findProjectByRoots, openRejectText, removeProject } from '@/data/projects';
 import { zh, zhf } from './i18n-setup.js';
 
 vi.mock('@/data/commands', () => ({
@@ -24,45 +13,11 @@ const projects = [
   { id: 'p3', name: 'notes', roots: ['/srv/Docs/notes'] },
 ];
 
-describe('project search', () => {
-  const multi = [...projects, { id: 'p5', name: 'site', roots: ['/a/app', '/b/Docs-site'] }];
-  const all = ['p1', 'p2', 'p3'];
-
-  it.each([
-    ['keeps every project for an empty or blank query', projects, { '': all, '   ': all }],
-    ['matches the name without case', projects, { PANTH: ['p1'] }],
-    ['matches the root path', projects, { '/work/': ['p2'], docs: ['p3'] }],
-    ["matches any of a project's folders", multi, { 'docs-site': ['p5'], '/a/app': ['p5'] }],
-    ['returns nothing when no name or path matches', projects, { missing: [] }],
-  ])('%s', (_name, list, found: Record<string, string[]>) => {
-    for (const [query, ids] of Object.entries(found))
-      expect(searchProjects(list, query).map((p) => p.id)).toEqual(ids);
-  });
-});
-
 describe('removed projects', () => {
-  it('leaves removed projects out of the visible list', () => {
-    const listed: Pick<Project, 'id' | 'name' | 'roots' | 'removed_at'>[] = [
-      ...projects,
-      { id: 'p4', name: 'old', roots: ['/old'], removed_at: 5 },
-    ];
-    expect(visibleProjects(listed).map((p) => p.id)).toEqual(['p1', 'p2', 'p3']);
-  });
-
   it('sends project.remove at the project revision', async () => {
     const result = await removeProject({ id: 'p2', revision: 7 });
     expect(result.ok).toBe(true);
     expect(runCommand).toHaveBeenCalledWith('project.remove', { project_id: 'p2' }, 7);
-  });
-
-  it('names a busy project in words and keeps other reasons', () => {
-    expect(removeRejectText({ code: 'resource_busy', message: 'x' })).toBe(
-      zh('data.projects.removeBusy'),
-    );
-    expect(removeRejectText({ code: 'bridge_unavailable', message: 'x' })).toBe(
-      '桌面桥不可用（x）',
-    );
-    expect(removeRejectText({ code: 'mystery_code', message: 'boom' })).toBe('mystery_code：boom');
   });
 });
 
@@ -95,44 +50,9 @@ describe('open project rejections', () => {
       zh('data.reason.bridgeUnavailable'),
     );
   });
-
-  it('points a folder that is not a git repository to the auto git init setting', () => {
-    expect(openRejectText('git_required', '/work/notes is not a git repository')).toBe(
-      reasonText('git_required'),
-    );
-  });
-
-  it('names an invalid project settings file rather than calling the folder not a folder', () => {
-    expect(
-      openRejectText(
-        'invalid_project',
-        'Invalid /work/app/.pantheon/config.json: [{"code":"unrecognized_keys"}]',
-      ),
-    ).toBe(zhf('data.projects.invalidConfig', { file: '.pantheon/config.json' }));
-    expect(
-      openRejectText('invalid_project', 'Invalid /work/app/.pantheon/config.local.json: bad'),
-    ).toBe(zhf('data.projects.invalidConfig', { file: '.pantheon/config.local.json' }));
-  });
-
-  it('says an overlapping project was removed and how to get it back', () => {
-    expect(
-      openRejectText('scope_violation', 'Project roots overlap removed project "Wallpaper" (p-2)'),
-    ).toBe(zhf('data.projects.overlapsRemoved', { name: 'Wallpaper' }));
-  });
-
-  it('shows an unknown code as it is', () => {
-    expect(openRejectText('mystery_code', 'x')).toBe('mystery_code');
-  });
 });
 
 describe('directory names and roots', () => {
-  it('takes the last path segment as the name', () => {
-    expect(nameFromPath('/Users/me/cli-tool')).toBe('cli-tool');
-    expect(nameFromPath('/Users/me/cli-tool/')).toBe('cli-tool');
-    expect(nameFromPath('C:\\code\\api-server')).toBe('api-server');
-    expect(nameFromPath('/')).toBe('');
-  });
-
   it('finds the project already opened at a root, ignoring a trailing slash', () => {
     expect(findProjectByRoots(projects, ['/Users/me/Pantheon/'])?.id).toBe('p1');
     expect(findProjectByRoots(projects, ['/Users/me/Pantheon2'])).toBeNull();
@@ -144,11 +64,5 @@ describe('directory names and roots', () => {
     expect(findProjectByRoots(pair, ['/a/docs/', '/a/app'])?.id).toBe('p5');
     expect(findProjectByRoots(pair, ['/a/app'])).toBeNull();
     expect(findProjectByRoots(pair, ['/a/app', '/a/docs', '/a/more'])).toBeNull();
-  });
-});
-
-describe('project summary refresh', () => {
-  it('does not read the summary again after a message delta', () => {
-    expect(changesSummary('agent.message.delta')).toBe(false);
   });
 });

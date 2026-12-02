@@ -1,5 +1,6 @@
 import type { ProjectGateRun, SessionGateRun } from '@pantheon/protocol';
 import { t } from '../i18n';
+import { shortSha } from '../data/format';
 
 export const GATE_RUNS = 30;
 
@@ -76,7 +77,7 @@ export function gateTracker(runs: readonly GateRun[]): { columns: TrackRun[]; ro
     session_title: run.session_title,
     landing_id: run.landing_id,
     branch: run.branch,
-    commit: run.commit.slice(0, 7),
+    commit: shortSha(run.commit),
     finished_at: run.finished_at,
   }));
   const rows = names.map(([key, name]) => {

@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Menu } from '@base-ui/react/menu';
+import type { Project } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import {
   BookOpen,
@@ -28,9 +29,12 @@ import {
 import { useBoard } from '../data/board';
 import { useProjectChanges } from '../data/changes';
 import { runCommand } from '../data/commands';
-import { writeStorage } from '../data/local-storage';
+import { readStorage, writeStorage } from '../data/local-storage';
 import { saveLayout, setLayout, SIDEBAR, sidebarDrag, useLayout } from '../data/layout';
-import { failureText, useNow, type NeedsYouState } from '../data/needs-you';
+import { useNow } from '../lib/time-text';
+import { failureText } from '../lib/daemon-text';
+import type { NeedsYouState } from '../data/needs-you';
+import { searchProjects } from '../data/projects';
 import { projectIdle, sortProjects, useProjectsSummary } from '../data/projects-summary';
 import { useRuntimeModels } from '../data/runtime-models';
 import { markRead, markUnread, useUnread } from '../data/unread';
@@ -99,11 +103,7 @@ export function useSidebarLayout() {
 const VIEW_KEY = 'pantheon.sessionView.';
 
 function loadView(projectId: string | null): SessionListView {
-  try {
-    return readSessionView(projectId ? localStorage.getItem(VIEW_KEY + projectId) : null);
-  } catch {
-    return readSessionView(null);
-  }
+  return readSessionView(projectId ? readStorage(VIEW_KEY + projectId) : null);
 }
 
 function useSessionView(projectId: string | null) {
@@ -307,16 +307,6 @@ function ViewMenu({
   );
 }
 
-interface Project {
-  id: string;
-  name: string;
-}
-
-export function matchProjects<P extends Project>(projects: readonly P[], query: string): P[] {
-  const q = query.trim().toLowerCase();
-  return projects.filter((p) => p.name.toLowerCase().includes(q));
-}
-
 const CONNECTION = {
   get live() {
     return t({ id: 'components.sidebar.connectionLive', defaultMessage: 'Connected' });
@@ -349,7 +339,7 @@ function Connection({ side }: { side: 'top' | 'right' }) {
 }
 
 interface ProjectMenuProps {
-  projects: readonly Project[];
+  projects: readonly Pick<Project, 'id' | 'name' | 'roots'>[];
   currentProjectId: string | null;
   onChooseProject: (project_id: string) => void;
   attention: number | null;
@@ -370,7 +360,7 @@ function ProjectMenu({
   const [query, setQuery] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const { openSettings, setScreen } = useShell.getState();
-  const shown = matchProjects(projects, query);
+  const shown = searchProjects(projects, query);
   return (
     <Menu.Root onOpenChangeComplete={(open) => (open ? input.current?.focus() : setQuery(''))}>
       <Menu.Trigger
@@ -465,7 +455,7 @@ function ProjectList({
   currentProjectId,
   onChooseProject,
 }: {
-  projects: readonly Project[];
+  projects: readonly Pick<Project, 'id' | 'name' | 'roots'>[];
   currentProjectId: string | null;
   onChooseProject: (project_id: string) => void;
 }) {
@@ -558,7 +548,7 @@ function ProjectList({
 
 interface SidebarProps {
   layout: ReturnType<typeof useSidebarLayout>;
-  projects: readonly Project[];
+  projects: readonly Pick<Project, 'id' | 'name' | 'roots'>[];
   currentProjectId: string | null;
   onChooseProject: (project_id: string) => void;
   list: ReturnType<typeof useSessionList>;

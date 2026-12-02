@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Select } from '@base-ui/react/select';
 import { Check, ChevronDown, MessageSquare, User, X } from 'lucide-react';
-import type { ReviewFinding, SessionComment } from '@pantheon/domain';
+import type { ReviewFinding, Session, SessionComment } from '@pantheon/domain';
 import type { BoardSnapshot, BridgeResult, WorkbenchSession } from '@pantheon/protocol';
 import { DiffCounts } from '../../components/DiffCounts';
 import { DiffFiles, lineOf, type DiffNote } from '../../components/DiffReview';
@@ -11,7 +11,7 @@ import { runtimeName } from '../../components/RuntimeGlyph';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
 import { useFeedback, type FeedbackItem } from '../../data/feedback';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import {
   addComment,
   deleteComment,
@@ -19,9 +19,8 @@ import {
   restoreComment,
   useSessionComments,
 } from '../../data/session-comments';
-import { type Session } from '../../data/transcript';
 import { useSessionGatesHistory, useSessionReviews } from '../../data/session-panel';
-import { useTurnDiff } from '../../data/workbench-sessions';
+import { ipcFailed, useTurnDiff } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { useShell } from '../../store';
 import {
@@ -50,7 +49,7 @@ import { FilesPanel } from './FilesPanel';
 import { askFix, ChecksTab, MergeBar, PlanTab, ReviewTab, StoryTab } from './panel';
 import { ThreadTrace, useThreadTurns } from './trace';
 import { MonitorPanel } from './MonitorPanel';
-import { discardKind, fail, NO_FEEDBACK, readFailed } from './shared';
+import { discardKind, NO_FEEDBACK, readFailed } from './shared';
 import { useTurnScope } from './TurnMenu';
 import { checkpointed, MoreMenu, OpenMenu, PANELS } from './SessionHeader';
 import { PanelBoundary } from '../../components/PanelBoundary';
@@ -194,7 +193,7 @@ export function SessionInspector(props: {
     if (busy) return false;
     setBusy(true);
     setError(null);
-    const result = await runCommand(type, input, props.session?.revision ?? null).catch(fail);
+    const result = await runCommand(type, input, props.session?.revision ?? null).catch(ipcFailed);
     setBusy(false);
     if (!result.ok) setError({ at: 'checks', text: failureText(result.error) });
     return result.ok;
@@ -221,7 +220,7 @@ export function SessionInspector(props: {
       'review.finding.resolve',
       { review_id: review.id, finding_id: finding.id, outcome },
       review.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setBusy(false);
     if (result.ok) reviews.reload();
     else setError({ at: 'changes', text: failureText(result.error) });

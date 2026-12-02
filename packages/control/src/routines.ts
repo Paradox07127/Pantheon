@@ -21,7 +21,7 @@ import { inheritedEnvAllowlist } from './native-session.js';
 import { notifySession } from './session-wake.js';
 import { cancelTimer, scheduleTimer, timerHandlers } from './timers.js';
 import { runValidationCommand } from './validation-executor.js';
-import { afterCommit } from './workbench-session.js';
+import { afterCommit } from './workbench-session-common.js';
 import { projectOverBudget } from './workflow-policy.js';
 
 const MINUTE = 60_000;
@@ -42,7 +42,7 @@ function nextClock(time: string, after: number): number {
   return on(0) > after ? on(0) : on(1);
 }
 
-export function nextRun(routine: RoutineSchedule, after: number): number {
+function nextRun(routine: RoutineSchedule, after: number): number {
   const due =
     routine.every_ms === undefined ? nextClock(routine.at, after) : after + routine.every_ms;
   return routine.active_hours && !withinHours(routine.active_hours, due)

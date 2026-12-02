@@ -1,3 +1,4 @@
+import type { TraceSpan } from '@pantheon/domain';
 import {
   Bot,
   Brain,
@@ -13,7 +14,6 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import type { SessionTrace } from '@pantheon/protocol';
 import { LoadError } from '../../components/LoadError';
 import { StateGlyph, type GlyphName } from '../../components/SessionStateIcon';
 import { toast } from '../../components/Toast';
@@ -21,7 +21,8 @@ import { useEventHistory } from '../../data/logs';
 import type { DaemonEvent } from '../../data/sync';
 import { toolLabel, toolOutputText } from '../../data/tool-calls';
 import { elapsedText } from '../../data/transcript';
-import { currentLocale, t } from '../../i18n';
+import { t } from '../../i18n';
+import { clockText } from '../../lib/time-text';
 import { useShell } from '../../store';
 import { copyText } from '../../lib/clipboard';
 import { tokenText, usdText } from '../../lib/number-text';
@@ -29,8 +30,6 @@ import { json } from '../sessions/parts';
 import { callVerb, type CallVerb } from './call-rows';
 import type { RunCall } from './run-tree';
 import './call-detail.css';
-
-type TraceSpan = SessionTrace['spans'][number];
 
 const CALL_STATUS: Record<RunCall['status'], string> = {
   get running() {
@@ -104,14 +103,6 @@ function callKind(call: RunCall): { Icon: LucideIcon; name: string } {
   const kind = KIND[callVerb(call.kind, call.name)];
   return { Icon: kind.Icon, name: kind.name ?? toolLabel(call.name, undefined).title };
 }
-
-const clock = (at: number) =>
-  new Intl.DateTimeFormat(currentLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).format(at);
 
 const CROSS = String.fromCodePoint(0x2717);
 const crossed = (text: string) =>
@@ -246,11 +237,15 @@ export function CallDetail({
         </div>
         <div className="cell">
           <span className="cap">{t({ id: 'runtime.call.start', defaultMessage: 'Start' })}</span>
-          <span className="cd-v cd-at">{call.start === null ? NONE : clock(call.start)}</span>
+          <span className="cd-v cd-at">
+            {call.start === null ? NONE : clockText(call.start, { seconds: true })}
+          </span>
         </div>
         <div className="cell">
           <span className="cap">{t({ id: 'runtime.call.end', defaultMessage: 'End' })}</span>
-          <span className="cd-v cd-at">{call.end === null ? NONE : clock(call.end)}</span>
+          <span className="cd-v cd-at">
+            {call.end === null ? NONE : clockText(call.end, { seconds: true })}
+          </span>
         </div>
         <div className="cell">
           <span className="cap">

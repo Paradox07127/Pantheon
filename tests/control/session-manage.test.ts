@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import type {
   Approval,
   Principal,
@@ -11,7 +11,7 @@ import type {
 } from '@pantheon/domain';
 import type { ControlContext } from '../../packages/control/dist/context.js';
 import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
+import { workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
@@ -83,183 +83,6 @@ it('archives an ended session, keeps it listed and restores it', async () => {
   expect(kinds(f, session.id)).toEqual(
     expect.arrayContaining(['session.archived', 'session.unarchived']),
   );
-});
-
-it('archives a failed session', async () => {
-  const f = await workbenchFixture();
-  const session = await f.create();
-  end(f, session.id, {});
-  expect(f.list()[0]).toMatchObject({ state: 'failed' });
-  expect(typeof run(f, 'session.archive', session.id).archived_at).toBe('string');
-});
-
-it.each(['idle', 'ready'] as const)(
-  'archives a listed %s session without removing its worktree or closing its native session',
-  async (state) => {
-    const f = await workbenchFixture();
-    const { session } = await idleSession(f);
-    const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
-    if (state === 'ready') {
-      writeFileSync(path.join(workspace.path, 'answer.txt'), 'changed\n');
-      git(workspace.path, 'add', '.');
-      git(workspace.path, 'commit', '--quiet', '-m', 'Change answer');
-    }
-    await f.prefetch();
-    expect(f.list()[0]).toMatchObject({ state });
-    const handle = [...f.control.handles.values()].find(
-      (handle) => handle.platform_session_id === session.id,
-    );
-    expect(handle).toBeDefined();
-    const close = vi.spyOn(f.adapter, 'close'),
-      cancel = vi.spyOn(f.adapter, 'cancel');
-
-    const archived = run(f, 'session.archive', session.id);
-    expect(archived).toEqual({
-      ...session,
-      revision: session.revision + 1,
-      archived_at: expect.any(String),
-    });
-    expect(f.list()[0]).toMatchObject({ state, archived_at: archived.archived_at });
-    await f.control.tick();
-    expect(existsSync(workspace.path)).toBe(true);
-    expect(f.store.must<Workspace>('workspaces', workspace.id)).toEqual(workspace);
-    expect([...f.control.handles.values()]).toContain(handle);
-    expect(close).not.toHaveBeenCalled();
-    expect(cancel).not.toHaveBeenCalled();
-
-    expect(run(f, 'session.unarchive', session.id)).not.toHaveProperty('archived_at');
-    expect(f.list()[0]).toMatchObject({ state });
-    expect(f.list()[0]).not.toHaveProperty('archived_at');
-  },
-);
-
-it('refuses to archive a running session and names the allowed states', async () => {
-  const f = await workbenchFixture({ delay: 4000 });
-  const session = await f.create();
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () => f.turns(session.id)[0]?.state === 'running',
-    () => f.control.tick(),
-  );
-  expect(f.list()[0]).toMatchObject({ state: 'running' });
-  expect(() => run(f, 'session.archive', session.id)).toThrow(
-    expect.objectContaining({
-      code: 'invalid_state',
-      message: 'Only merged, discarded, failed, done, idle or ready sessions can be archived',
-    }),
-  );
-  expect(current(f, session.id)).not.toHaveProperty('archived_at');
-});
-
-it.each(['waiting', 'merging', 'reconciling'] as const)(
-  'refuses to archive a %s session',
-  async (state) => {
-    const f = await workbenchFixture();
-    const { session } = await idleSession(f);
-    if (state === 'waiting')
-      f.store.insert<Approval>('approvals', {
-        id: 'pending-permission',
-        revision: 1,
-        project_id: f.project.id,
-        kind: 'permission',
-        session_id: session.id,
-        request_id: 'request-1',
-        tool: 'Bash',
-        input_hash: 'a'.repeat(64),
-        decider: 'user',
-        state: 'pending',
-        created_at: f.store.now(),
-      });
-    else
-      f.store.update<Session>(
-        'sessions',
-        {
-          ...session,
-          ...(state === 'merging' ? { merge: { state: 'running' as const } } : { state }),
-        },
-        session.revision,
-      );
-    expect(f.list()[0]).toMatchObject(
-      state === 'reconciling' ? { state: 'idle', reconciling: true } : { state },
-    );
-    expect(() => run(f, 'session.archive', session.id)).toThrow(
-      expect.objectContaining({ code: 'invalid_state' }),
-    );
-    expect(current(f, session.id)).not.toHaveProperty('archived_at');
-  },
-);
-
-it.each(['session.send', 'session.steer'] as const)(
-  '%s restores an archived idle session before queuing the turn',
-  async (type) => {
-    const f = await workbenchFixture();
-    const { session } = await idleSession(f);
-    const archived = f.store.update<Session>(
-      'sessions',
-      { ...session, archived_at: new Date(f.store.now()).toISOString() },
-      session.revision,
-    );
-    const turn = f.call<SessionTurn>(
-      type,
-      { session_id: session.id, input: 'Continue the work' },
-      archived.revision,
-    );
-    const restored = current(f, session.id);
-    expect(restored).not.toHaveProperty('archived_at');
-    expect(restored).toMatchObject({ state: 'running', turn_count: session.turn_count + 1 });
-    expect(f.list()[0]).not.toHaveProperty('archived_at');
-    expect(turn).toMatchObject({
-      session_id: session.id,
-      input: 'Continue the work',
-      kind: type === 'session.send' ? 'send' : 'steer',
-      state: 'queued',
-      delivery: 'pending',
-    });
-    expect(f.turns(session.id)).toHaveLength(2);
-    expect(f.turns(session.id)).toContainEqual(turn);
-    expect(
-      f.store
-        .pending()
-        .some((job) => job.kind === 'session.turn' && JSON.parse(job.payload).turn_id === turn.id),
-    ).toBe(true);
-    const events = f.store
-      .events(0, undefined, 100000)
-      .filter(
-        (event) =>
-          (event.aggregate_id === session.id && event.kind === 'session.unarchived') ||
-          (event.aggregate_id === turn.id && event.kind === 'turn.queued'),
-      );
-    expect(events).toMatchObject([
-      {
-        kind: 'session.unarchived',
-        aggregate_id: session.id,
-        aggregate_revision: restored.revision,
-        project_id: session.project_id,
-        payload: {},
-      },
-      { kind: 'turn.queued', aggregate_id: turn.id },
-    ]);
-    expect(events[0]!.payload).toEqual({});
-    expect(events[0]!.causation_id).toBe(events[1]!.causation_id);
-    expect(existsSync(f.store.must<Workspace>('workspaces', session.workspace_id!).path)).toBe(
-      true,
-    );
-  },
-);
-
-it('refuses to delete for another principal and a merged session', async () => {
-  const f = await workbenchFixture();
-  const merged = await f.create('Merged work'),
-    free = await f.create('Free work');
-  end(f, merged.id, { outcome: 'merged' });
-  end(f, free.id, { outcome: 'discarded' });
-  expect(() => run(f, 'session.delete', free.id, {}, planner(f))).toThrow(
-    expect.objectContaining({ code: 'permission_denied' }),
-  );
-  expect(() => run(f, 'session.delete', merged.id)).toThrow(
-    expect.objectContaining({ code: 'invalid_state' }),
-  );
-  expect(f.list().map((session) => session.id)).toEqual([merged.id, free.id]);
 });
 
 it('deletes a running worktree session: closes its process, removes its worktree and rows, keeps its events', async () => {

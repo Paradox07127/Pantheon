@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BridgeResult, SignalIssues } from '@pantheon/protocol';
-import { failureText } from './needs-you';
+import { failureText } from '../lib/daemon-text';
 import { useProjectQuery } from './project-read';
 import { readQuery } from './workbench-sessions';
 

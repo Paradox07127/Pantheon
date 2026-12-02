@@ -3,8 +3,10 @@ import { PreviewCard } from '@base-ui/react/preview-card';
 import type { ProjectTrace } from '@pantheon/protocol';
 import type { DaemonEvent } from '../../data/sync';
 import { t } from '../../i18n';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
-import { Empty, useSize } from '../../components/ChartParts';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
+import { EmptyState } from '../../components/EmptyState';
+import { useSize } from '../../components/ChartParts';
 import { durationText } from '../../lib/time-text';
 import { EventGlyph, eventWords } from './ActivityList';
 import { EventCard, eventClock, laneOf, turnAt } from './LaneOverlay';
@@ -97,11 +99,14 @@ export function EventTable({
         </span>
       </div>
       {error ? (
-        <Failure error={error} onRetry={onRetry} />
+        <LoadError message={error} onRetry={onRetry} />
       ) : rows === null ? (
         <Skeleton />
       ) : rows.length === 0 ? (
-        <Empty text={t({ id: 'trace.events.empty', defaultMessage: 'No events in this window' })} />
+        <EmptyState
+          inline
+          title={t({ id: 'trace.events.empty', defaultMessage: 'No events in this window' })}
+        />
       ) : (
         <div className="tlo-es" ref={measure} onScroll={(e) => setTop(e.currentTarget.scrollTop)}>
           <ul className="tlo-el" style={{ height: count * EVENT_ROW_PX }}>

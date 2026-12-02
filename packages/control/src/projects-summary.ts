@@ -4,7 +4,7 @@ import { projectAccess, type ControlContext } from './context.js';
 import { needsYou } from './needs-you.js';
 import { cursorId, landedSince, projectBrief, type SeenCursor } from './project-brief.js';
 import { midnight } from './time.js';
-import { sessionList } from './workbench-session.js';
+import { sessionList } from './workbench-session-list.js';
 
 const COUNTED: Record<string, keyof ProjectSummary['counts']> = {
   starting: 'running',

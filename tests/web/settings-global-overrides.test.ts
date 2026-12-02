@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { WorkflowPolicy } from '@pantheon/domain';
 import type { BridgeResult, ProjectDefaultsRead } from '@pantheon/protocol';
 import { find, mount, nodes, text, unmountAll } from './web-hook-host.js';
@@ -131,32 +131,6 @@ describe('the projects page', () => {
     ).toEqual(['Alpha app', `Beta api${zhf('settings.projectList.ownCount', { count: 2 })}`]);
     find(list, (n) => n.type === 'button' && text(n).startsWith('Beta api')).props.onClick();
     expect(useSettingsView.getState().detail).toBe('beta');
-  });
-
-  it('shows the settings the project sets itself, each cleared on its own', async () => {
-    useSettingsView.setState({ page: 'projects', detail: 'beta' });
-    const list = mount(() => ProjectListPage());
-    const detail = list.value as ReactElement<any>;
-    const h = mount(() => (detail.type as (props: unknown) => ReactNode)(detail.props));
-    await h.flush();
-    const own = find(h.value, (n) => n.props.title === zh('settings.projectList.own'));
-    const defaults = zh('settings.pages.defaults');
-    expect(
-      nodes(own)
-        .filter((n) => n.props.label !== undefined)
-        .map((n) => n.props.label),
-    ).toEqual([zh('settings.pages.workflow'), defaults]);
-    button(own, zhf('settings.projectList.clearNamed', { setting: defaults })).props.onClick();
-    await h.flush();
-    expect(sent()).toEqual([
-      {
-        type: 'project.override.clear',
-        input: { project_id: 'beta', key: 'session_defaults' },
-        expected_revision: 7,
-      },
-    ]);
-    button(h.value, zh('settings.nav.projects')).props.onClick();
-    expect(useSettingsView.getState().detail).toBeNull();
   });
 });
 

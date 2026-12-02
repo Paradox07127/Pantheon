@@ -12,13 +12,13 @@ import { inputSchemas } from '@pantheon/protocol';
 import { baselineChecked, baselineCommands } from './baseline.js';
 import { projectAccess, userOnly, type ControlContext, type Handlers } from './context.js';
 import { gitFailure, runGit } from './git.js';
-import { gateFailed, gateTemporary, runCandidateCommand } from './landing.js';
-import { afterCommit } from './workbench-session.js';
+import { gateFailed, gateTemporary, runChecked } from './landing.js';
+import { afterCommit } from './workbench-session-common.js';
 import { registerWorkspace } from './workspace.js';
 
 type CheckCommand = NonNullable<Project['gates']>[string][number];
 type SetupCommand = NonNullable<NonNullable<Workspace['provisioning']>['command']>;
-type Results = NonNullable<Awaited<ReturnType<typeof runCandidateCommand>>>[];
+type Results = NonNullable<Awaited<ReturnType<typeof runChecked>>>[];
 
 function checkEvent(
   ctx: ControlContext,
@@ -117,7 +117,7 @@ function checkEnvironment(
         for (const command of commands.filter((command) => command.enabled !== false)) {
           if (ctx.closing || cancelled()) return;
           const run = () =>
-            runCandidateCommand(
+            runChecked(
               ctx,
               { projectId: row.project_id, cancelled },
               key,

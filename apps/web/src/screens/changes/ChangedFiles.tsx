@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { FileDiff } from 'lucide-react';
 import type { SessionDiff } from '@pantheon/protocol';
 import { DiffCounts } from '../../components/DiffCounts';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { PathText } from '../../components/PathText';
 import { useSessionDiff } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
@@ -131,7 +132,7 @@ export function ChangedFiles({ sessionId }: { sessionId: string }) {
           </span>
         )
       ) : diff.error ? (
-        <Failure error={diff.error} onRetry={diff.reload} />
+        <LoadError message={diff.error} onRetry={diff.reload} />
       ) : (
         <Skeleton />
       )}

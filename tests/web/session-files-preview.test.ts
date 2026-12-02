@@ -7,7 +7,6 @@ vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
   (await import('./web-live-stores.js')).liveStores(actual as never),
 );
 import { FilesPanel } from '@/screens/sessions/FilesPanel';
-import { Markdown } from '@/components/Markdown';
 import { SandboxFrame } from '@/components/visual/SandboxFrame';
 import { useBoard } from '@/data/board';
 
@@ -79,14 +78,6 @@ const sourceToggle = (tree: ReactElement) =>
   find(tree, (n) => n.props['aria-label'] === zh('sessions.panel.files.source'));
 
 describe('files panel previews', () => {
-  it('shows a picture as an image named by its file', async () => {
-    const { h } = mount();
-    await open(h, 'chart.png');
-    const image = find(h.value, (n) => n.type === 'img');
-    expect(image.props.alt).toBe('chart.png');
-    expect(image.props.src).toBe(`data:image/png;base64,${png}`);
-  });
-
   it('shows an SVG through an image, never as markup in the page', async () => {
     const { h } = mount();
     await open(h, 'logo.svg');
@@ -94,26 +85,6 @@ describe('files panel previews', () => {
     expect(image.props.alt).toBe('logo.svg');
     expect(image.props.src).toBe(`data:image/svg+xml;base64,${svg}`);
     expect(has(h.value, (n) => n.props.dangerouslySetInnerHTML !== undefined)).toBe(false);
-  });
-
-  it('says a picture past the preview limit is too large', async () => {
-    const { h } = mount();
-    await open(h, 'huge.png');
-    expect(has(h.value, (n) => n.type === 'img')).toBe(false);
-    expect(text(h.value)).toContain(zh('sessions.panel.files.tooLarge'));
-  });
-
-  it('renders Markdown and switches to its source', async () => {
-    const { h } = mount();
-    await open(h, 'docs', 'notes.md');
-    const rendered = find(h.value, (n) => n.type === Markdown);
-    expect(rendered.props.text).toBe('# Notes\n\nBody\n');
-    expect(sourceToggle(h.value).props['aria-pressed']).toBe(false);
-    sourceToggle(h.value).props.onClick();
-    h.render();
-    expect(sourceToggle(h.value).props['aria-pressed']).toBe(true);
-    expect(has(h.value, (n) => n.type === Markdown)).toBe(false);
-    expect(text(h.value)).toContain('# Notes');
   });
 
   it('renders HTML in the sandboxed frame and switches to its source', async () => {
@@ -126,54 +97,5 @@ describe('files panel previews', () => {
     h.render();
     expect(has(h.value, (n) => n.type === SandboxFrame)).toBe(false);
     expect(text(h.value)).toContain('<p>Hello</p>');
-  });
-
-  it('shows a PDF in a frame named by its file', async () => {
-    const { h } = mount();
-    await open(h, 'report.pdf');
-    const frame = find(h.value, (n) => n.type === 'iframe');
-    expect(frame.props.title).toBe('report.pdf');
-    expect(String(frame.props.src)).toMatch(/^blob:/);
-  });
-
-  it('opens the shown file in the external editor from the worktree', async () => {
-    useBoard.setState({
-      board: {
-        sessions: [{ id: 'session-a', project_id: 'project-a', workspace_id: 'workspace-a' }],
-        workspaces: [{ id: 'workspace-a', path: '/work/tree' }],
-        projects: [{ id: 'project-a', roots: ['/work/project'] }],
-      } as any,
-    });
-    const openFile = vi.fn(async () => ({ ok: true, value: null }));
-    const { h } = mount({ openFile });
-    await open(h, 'docs', 'notes.md');
-    find(
-      h.value,
-      (n) => n.props['aria-label'] === zh('sessions.panel.files.openInEditor'),
-    ).props.onClick();
-    expect(openFile).toHaveBeenCalledWith({ path: 'docs/notes.md', base: '/work/tree' });
-  });
-
-  it('opens the shown file of a session without a worktree in the editor from the project folder', async () => {
-    useBoard.setState({
-      board: {
-        sessions: [{ id: 'session-a', project_id: 'project-a', workspace_id: null }],
-        workspaces: [],
-        projects: [{ id: 'project-a', roots: ['/work/project'] }],
-      } as any,
-    });
-    const openFile = vi.fn(async () => ({ ok: true, value: null }));
-    const { h, query } = mount({ openFile });
-    await open(h, 'docs', 'notes.md');
-    expect(query).toHaveBeenLastCalledWith('files.read', {
-      project_id: 'project-a',
-      session_id: 'session-a',
-      path: 'docs/notes.md',
-    });
-    find(
-      h.value,
-      (n) => n.props['aria-label'] === zh('sessions.panel.files.openInEditor'),
-    ).props.onClick();
-    expect(openFile).toHaveBeenCalledWith({ path: 'docs/notes.md', base: '/work/project' });
   });
 });

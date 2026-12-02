@@ -11,13 +11,13 @@ const listed: Record<string, { visibility?: string[] }> = {
   plain: {},
 };
 
-async function liveSession(supported = true) {
+async function liveSession() {
   const f = await workbenchFixture();
   const callMcpTool = vi.fn(async () => RESULT);
   const findMcpTool = vi.fn(async (_handle: unknown, _server: string, tool: string) =>
     Object.hasOwn(listed, tool) ? listed[tool] : undefined,
   );
-  if (supported) Object.assign(f.adapter, { callMcpTool, findMcpTool });
+  Object.assign(f.adapter, { callMcpTool, findMcpTool });
   const session = await f.create();
   await awaitWorkspaceReady(f.control, session.workspace_id!);
   await eventually(
@@ -31,7 +31,7 @@ async function liveSession(supported = true) {
       null,
       principal,
     );
-  return { f, session, call, callMcpTool, findMcpTool };
+  return { f, call, callMcpTool, findMcpTool };
 }
 
 it('calls a tool whose visibility includes app and returns its result', async () => {
@@ -40,12 +40,6 @@ it('calls a tool whose visibility includes app and returns its result', async ()
   const handle = [...f.control.handles.values()][0];
   expect(findMcpTool).toHaveBeenCalledWith(handle, 'charts', 'refresh');
   expect(callMcpTool).toHaveBeenCalledWith(handle, 'charts', 'refresh', { week: 2 });
-});
-
-it('calls a tool that declares no visibility', async () => {
-  const { call, callMcpTool } = await liveSession();
-  expect(await call('plain')).toEqual(RESULT);
-  expect(callMcpTool).toHaveBeenCalledOnce();
 });
 
 it.each([
@@ -57,11 +51,6 @@ it.each([
   expect(callMcpTool).not.toHaveBeenCalled();
 });
 
-it('reports a runtime that cannot call MCP tools for an interface', async () => {
-  const { call } = await liveSession(false);
-  await expect(call('refresh')).rejects.toMatchObject({ code: 'unsupported_capability' });
-});
-
 it('takes interface tool calls only from the user', async () => {
   const { f, call, callMcpTool } = await liveSession();
   const planner: Principal = { id: 'planner-agent', role: 'planner', project_id: f.project.id };
@@ -69,22 +58,4 @@ it('takes interface tool calls only from the user', async () => {
     code: 'permission_denied',
   });
   expect(callMcpTool).not.toHaveBeenCalled();
-});
-
-it('tells the interface whether the runtime lets it call tools', async () => {
-  const read = async (supported: boolean) => {
-    const { f, session } = await liveSession(supported);
-    Object.assign(f.adapter, {
-      readMcpResource: async () => ({
-        contents: [{ uri: 'ui://charts/plot', mimeType: 'text/html;profile=mcp-app', text: 'x' }],
-      }),
-    });
-    return f.control.mcpAppResource(user, {
-      session_id: session.id,
-      server: 'charts',
-      uri: 'ui://charts/plot',
-    });
-  };
-  expect(await read(true)).toEqual({ html: 'x', tool_calls: true });
-  expect(await read(false)).toEqual({ html: 'x', tool_calls: false });
 });

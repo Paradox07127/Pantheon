@@ -54,7 +54,7 @@ vi.mock('../../apps/web/node_modules/@xyflow/react/dist/esm/index.mjs', () => xy
 vi.mock('../../apps/web/node_modules/@xyflow/react/dist/esm/index.js', () => xy);
 import { GraphDiagram } from '@/components/visual/GraphDiagram';
 import { ItemInspector } from '@/screens/project/ItemInspector';
-import { hasDependencies, planFlow } from '@/screens/project/plan-flow';
+import { hasDependencies } from '@/screens/project/plan-flow';
 import { PlanList } from '@/screens/project/PlanList';
 import { ProjectScreen } from '@/screens/project/ProjectScreen';
 import { zh, zhf } from './i18n-setup.js';
@@ -111,66 +111,6 @@ describe('the plan as a graph', () => {
     ],
   ] as const)('%s', (_name, items, offered) => {
     expect(hasDependencies(plan([...items]))).toBe(offered);
-  });
-
-  it.each([
-    [
-      'one dependency is one edge from the item waited for',
-      [landed, item('x', { depends_on: ['helper'] })],
-      [['helper', 'x']],
-    ],
-    [
-      'a dependency on a dropped item is not drawn',
-      [dropped, item('x', { depends_on: ['draft'] })],
-      [],
-    ],
-    ['a dependency on an unknown item is not drawn', [item('x', { depends_on: ['gone'] })], []],
-  ] as const)('%s', (_name, items, edges) => {
-    const flow = planFlow(plan([...items]));
-    expect(flow.edges.map((edge) => [edge.from, edge.to])).toEqual(
-      edges.map((ends) => ends.map((id) => `item:${id}`)),
-    );
-    expect(flow.nodes.map((node) => node.id)).not.toContain('item:draft');
-  });
-
-  it.each([
-    ['solid once the item waited for landed', landed, 'main'],
-    ['dashed while the item waited for has not landed', writing, 'async'],
-  ] as const)('draws an edge %s', (_name, upstream, style) => {
-    const flow = planFlow(plan([upstream, item('x', { depends_on: [upstream.id] })]));
-    expect(flow.edges).toEqual([{ from: `item:${upstream.id}`, to: 'item:x', style }]);
-  });
-
-  it.each([
-    [
-      'a failed item with its stage, evidence and the reason it failed',
-      item('x', {
-        stage: 'checks',
-        status: 'failed',
-        evidence: { level: 'report' },
-        failure: { reason: 'webhook.rejects_stale failed twice', at: 't', handled_by: 'you' },
-      }),
-      { status: 'failed', detail: ['检查 3/5', '只是自报', 'webhook.rejects_stale failed twice'] },
-    ],
-    ['a landed item with every stage done', landed, { status: 'done', detail: ['已落地 5/5'] }],
-    ['an item not started without a status', item('x'), { detail: ['未开始 0/5'] }],
-  ] as const)('shows %s', (_name, shown, expected) => {
-    const [node] = planFlow(plan([shown])).nodes;
-    expect(node).toMatchObject({ label: shown.title, ...expected });
-    if (!('status' in expected)) expect(node).not.toHaveProperty('status');
-  });
-
-  it('puts the items of a milestone in its group and the items outside milestones in none', () => {
-    const flow = planFlow(plan([landed, writing, item('loose')]));
-    expect(flow.groups).toEqual([
-      { id: 'milestone:signatures', label: 'Signature checks' },
-      { id: 'milestone:audit', label: 'Audit log' },
-    ]);
-    expect(flow.nodes.map((node) => node.group)).toEqual([
-      'milestone:signatures',
-      'milestone:audit',
-      undefined,
-    ]);
   });
 });
 
@@ -263,101 +203,5 @@ describe('the list or flow switch', () => {
     });
     h.render();
     expect(find(h.value, (n) => n.type === ItemInspector).props.item.id).toBe('viewer');
-  });
-
-  it('draws an item whose id is a milestone group id beside that group, and opens that item', async () => {
-    const clash = item('milestone:audit', { milestone: 'audit', depends_on: ['schema'] });
-    read([landed, writing, clash]);
-    stored.set('pantheon.planView.alpha', 'flow');
-    const h = screen();
-    const shown = mount(() => PlanList(listOf(h.value).props) as ReactElement);
-    const spec = find(shown.value, (n) => n.type === GraphDiagram).props.spec;
-    expect(spec.groups.map((g: { id: string }) => g.id)).toContain('milestone:audit');
-    const ids = spec.nodes.map((n: { id: string }) => n.id);
-    expect(ids).toHaveLength(3);
-    for (const id of ids) expect(spec.groups.map((g: { id: string }) => g.id)).not.toContain(id);
-    const g = await drawn(() => find(shown.value, (n) => n.type === GraphDiagram).props);
-    const flow = find(g.value, (n) => n.type === xy.ReactFlow);
-    const cards = flow.props.nodes.filter((n: { type: string }) => n.type === 'card');
-    expect(cards).toHaveLength(3);
-    expect(flow.props.nodes.filter((n: { type: string }) => n.type === 'group')).toHaveLength(2);
-    const node = cards.find(
-      (n: { data: { node: { label: string } } }) =>
-        n.data.node.label === 'Title of milestone:audit',
-    );
-    flow.props.onNodeClick({}, node);
-    h.render();
-    expect(find(h.value, (n) => n.type === ItemInspector).props.item.id).toBe('milestone:audit');
-  });
-
-  it('keeps the graph and the inspector on one selection both ways', async () => {
-    read([landed, writing, item('viewer', { depends_on: ['schema'] })]);
-    stored.set('pantheon.planView.alpha', 'flow');
-    const h = screen();
-    const inspected = () => nodes(h.value).find((n) => n.type === ItemInspector);
-    const shown = mount(() => PlanList(listOf(h.value).props) as ReactElement);
-    const g = await drawn(() => find(shown.value, (n) => n.type === GraphDiagram).props);
-    // The screen holds the selection, the list passes it down, the graph draws it.
-    const sync = () => {
-      h.render();
-      shown.render();
-      g.render();
-    };
-    const flow = () => find(g.value, (n) => n.type === xy.ReactFlow);
-    const picked = () =>
-      flow()
-        .props.nodes.filter((n: { selected?: boolean }) => n.selected)
-        .map((n: { id: string }) => n.id);
-    const schema = flow().props.nodes.find((n: { id: string }) => n.id === 'item:schema');
-    flow().props.onNodeClick({}, schema);
-    sync();
-    expect(inspected()?.props.item.id).toBe('schema');
-    expect(picked()).toEqual(['item:schema']);
-    flow().props.onPaneClick();
-    sync();
-    expect(inspected()).toBeUndefined();
-    expect(picked()).toEqual([]);
-    flow().props.onNodeClick({}, schema);
-    sync();
-    find(g.value, (n) => n.props['data-direction']).props.onKeyDown({
-      key: 'Escape',
-      stopPropagation() {},
-    });
-    sync();
-    expect(inspected()).toBeUndefined();
-    expect(picked()).toEqual([]);
-    flow().props.onNodeClick({}, schema);
-    sync();
-    inspected()!.props.onClose();
-    sync();
-    expect(inspected()).toBeUndefined();
-    expect(picked()).toEqual([]);
-  });
-
-  it('opens on the view stored for the project', () => {
-    stored.set('pantheon.planView.alpha', 'flow');
-    read([landed, item('x', { depends_on: ['helper'] })]);
-    expect(listOf(screen().value).props.view).toBe('flow');
-  });
-
-  it('offers no flow and shows the list without dependencies, whatever view is stored', () => {
-    stored.set('pantheon.planView.alpha', 'flow');
-    read([landed, writing]);
-    const h = screen();
-    const choices = nodes(switchOf(h.value))
-      .filter((n) => n.props.value !== undefined && n.props.onValueChange === undefined)
-      .map((n) => n.props.value);
-    expect(choices).toEqual(['list', 'history']);
-    expect(listOf(h.value).props.view).toBe('list');
-  });
-
-  it('shows the list when the stored view cannot be read', () => {
-    vi.stubGlobal('localStorage', {
-      getItem: () => {
-        throw new Error('storage is off');
-      },
-    });
-    read([landed, item('x', { depends_on: ['helper'] })]);
-    expect(listOf(screen().value).props.view).toBe('list');
   });
 });

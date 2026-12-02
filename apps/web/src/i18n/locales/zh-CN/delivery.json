@@ -95,7 +95,7 @@
   "project.delivery.land": "运行门禁并落地",
   "project.delivery.landingReview": "此落地使用的审查回执",
   "project.delivery.landingState": "{state, select, queued {已排队落地} running {正在运行门禁并落地} landed {已落地} blocked {落地受阻} other {没有改动落地}}",
-  "project.delivery.legacyContract": "尚未记录验收条件。",
+  "project.delivery.noContract": "尚未记录验收条件。",
   "project.delivery.list": "项目交付列表",
   "project.delivery.name": "交付名称",
   "project.delivery.native": "在 {writer} 中继续处理 {branch} 分支，提交改动后刷新。",

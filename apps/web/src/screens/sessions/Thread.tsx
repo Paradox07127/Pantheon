@@ -1,3 +1,4 @@
+import type { Session, SessionTurn } from '@pantheon/domain';
 import {
   Fragment,
   memo,
@@ -27,7 +28,8 @@ import { mergeEvents, useEventHistory } from '../../data/logs';
 import { supports, useRuntimeStatus } from '../../data/runtime-status';
 import { useMemorySessionTurns } from '../../data/memory';
 import { reducedMotion } from '../../lib/motion';
-import { failureText, useNow, type NeedsYouState } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
+import type { NeedsYouState } from '../../data/needs-you';
 import type { DaemonEvent } from '../../data/sync';
 import {
   buildTranscript,
@@ -36,14 +38,13 @@ import {
   isQuietEvent,
   isSessionEvent,
   type RequestItem,
-  type Session,
-  type SessionTurn,
   type TranscriptItem,
   type TurnView,
 } from '../../data/transcript';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { useShortcut } from '../../lib/shortcuts';
-import { clockText } from '../../lib/time-text';
+import { clockText, useNow } from '../../lib/time-text';
 import {
   arrivals,
   endedText,
@@ -75,7 +76,6 @@ import {
   type TerminalToggle,
 } from './SessionHeader';
 import { SessionCompose } from './SessionCompose';
-import { fail } from './shared';
 import { CheckpointBack, ReplyActions, TurnActions } from './TurnMenu';
 import '../../components/state-icon.css';
 
@@ -726,7 +726,7 @@ function FailedNotice(props: {
         ...(again.refs.length ? { refs: again.refs } : {}),
       },
       useBoard.getState().board?.sessions.find((s) => s.id === again.sessionId)?.revision ?? null,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setBusy(false);
     if (!result.ok) setError(failureText(result.error));
   };

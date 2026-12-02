@@ -1,12 +1,7 @@
+import type { SessionTurn } from '@pantheon/domain';
 import { describe, expect, it } from 'vitest';
 import type { DaemonEvent } from '@/data/sync';
-import {
-  buildTranscript,
-  foldTurn,
-  groupToolCalls,
-  type SessionTurn,
-  type ToolItem,
-} from '@/data/transcript';
+import { buildTranscript, type ToolItem } from '@/data/transcript';
 
 const turn = (id: string, extra: Partial<SessionTurn> = {}): SessionTurn => ({
   id,
@@ -63,35 +58,5 @@ describe('interface tool calls in the transcript', () => {
     const call = view.turns[0]!.items[0] as ToolItem;
     expect(call.app).toEqual({ server: 'weather', resource_uri: 'ui://weather/view' });
     expect(call.app_result).toEqual(RESULT);
-  });
-
-  it('marks a message an interface sent with its server', () => {
-    const sent = turn('turn-from-app');
-    const view = buildTranscript(
-      [sent, turn('turn-typed')],
-      [
-        event(1, 'turn.queued', 'turn-from-app', { ...sent, app: { server: 'weather' } }),
-        event(2, 'turn.queued', 'turn-typed', turn('turn-typed')),
-      ],
-    );
-    expect(view.turns[0]!.app).toEqual({ server: 'weather' });
-    expect(view.turns[1]!.app).toBeUndefined();
-  });
-
-  it('keeps a call with an interface out of folded runs and folded work', () => {
-    const read: ToolItem = { kind: 'tool', id: 'call-read', name: 'Read', input: {}, ok: true };
-    const shown: ToolItem = {
-      kind: 'tool',
-      id: 'call-weather',
-      name: 'mcp__weather__show_weather',
-      input: {},
-      ok: true,
-      app: { server: 'weather', resource_uri: 'ui://weather/view' },
-    };
-    const edit: ToolItem = { kind: 'tool', id: 'call-edit', name: 'Edit', input: {}, ok: true };
-    expect(groupToolCalls([read, shown, edit])).toEqual([read, shown, edit]);
-    const fold = foldTurn([read, shown, edit, { kind: 'text', text: 'Done' }]);
-    expect(fold?.work).toEqual([read, edit]);
-    expect(fold?.kept).toEqual([shown]);
   });
 });

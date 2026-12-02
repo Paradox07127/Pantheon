@@ -12,10 +12,11 @@ import { Tabs } from '@base-ui/react/tabs';
 import type { RepoLog, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { EmptyState } from '../../components/EmptyState';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { shortSha } from '../../data/format';
-import { writeStorage } from '../../data/local-storage';
-import { ageText, useNow } from '../../data/needs-you';
+import { readStorage, writeStorage } from '../../data/local-storage';
+import { ageText, useNow } from '../../lib/time-text';
 import { useRepoLog } from '../../data/repo';
 import { t } from '../../i18n';
 import { shortcutMatches } from '../../lib/shortcuts';
@@ -35,12 +36,7 @@ const BEND = 14;
 const PICKED_KEY = 'pantheon.changes.commit.';
 
 function loadPicked(projectId: string | null): string | null {
-  if (!projectId) return null;
-  try {
-    return localStorage.getItem(PICKED_KEY + projectId);
-  } catch {
-    return null;
-  }
+  return projectId ? readStorage(PICKED_KEY + projectId) : null;
 }
 
 function usePickedCommit(projectId: string | null) {
@@ -205,7 +201,7 @@ export function CommitHistory({
         <div className="chg-main">
           {views}
           {pages.head.error ? (
-            <Failure error={pages.head.error} onRetry={pages.head.reload} />
+            <LoadError message={pages.head.error} onRetry={pages.head.reload} />
           ) : (
             <Skeleton />
           )}
@@ -291,7 +287,7 @@ export function CommitHistory({
             ))}
           </div>
         </div>
-        {pages.error && <Failure error={pages.error} onRetry={pages.retry} />}
+        {pages.error && <LoadError message={pages.error} onRetry={pages.retry} />}
         {pages.more && (
           <div className="chc-more">
             <button

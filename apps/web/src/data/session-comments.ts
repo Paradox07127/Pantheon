@@ -1,12 +1,15 @@
 import type { SessionComment } from '@pantheon/domain';
 import type { BridgeResult } from '@pantheon/protocol';
-import { toast } from '../components/Toast';
 import { useBoard } from './board';
 import { runCommand } from './commands';
-import type { FeedbackItem } from './feedback';
-import { failureText } from './needs-you';
 import { STREAM_KINDS, type DaemonEvent } from './sync';
-import { touchesSession, useQuery, useRefetchTick, type QueryState } from './workbench-sessions';
+import {
+  sessionParams,
+  touchesSession,
+  useQuery,
+  useRefetchTick,
+  type QueryState,
+} from './workbench-sessions';
 
 function newest(
   events: readonly DaemonEvent[],
@@ -16,7 +19,6 @@ function newest(
   return undefined;
 }
 
-const sessionParams = (session_id: string) => ({ session_id });
 const acceptComments = (value: unknown): SessionComment[] | null =>
   Array.isArray(value) ? (value as SessionComment[]) : null;
 
@@ -69,11 +71,3 @@ export const deleteComment = (comment: {
   revision: number;
 }): Promise<BridgeResult<unknown>> =>
   runCommand('session.comment.delete', { comment_id: comment.id }, comment.revision);
-
-export function markCommentsSent(items: readonly FeedbackItem[]): void {
-  for (const item of items)
-    if (item.comment)
-      void resolveComment(item.comment, 'sent').then(
-        (result) => result.ok || toast({ title: failureText(result.error), kind: 'failure' }),
-      );
-}

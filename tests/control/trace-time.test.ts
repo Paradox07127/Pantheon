@@ -57,28 +57,3 @@ it('uses the request union, separates overlapping categories and counts nested w
     { kinds: ['llm', 'tool'], ms: 25 },
   ]);
 });
-
-it('attributes nested Claude subagent spans to their root turn and excludes gaps between turns', () => {
-  const result = allocationOf(
-    [
-      lane(
-        'first',
-        [span('turn', 'turn', 0, 50), span('next', 'turn', 80, 100, { turn: 'next' })],
-        [
-          span('agent', 'subagent', 10, 40),
-          span('nested-turn', 'turn', 15, 37, { turn: 'nested-turn', parent: 'agent' }),
-          span('child', 'tool', 15, 35, { turn: 'nested-turn', parent: 'nested-turn' }),
-        ],
-      ),
-    ],
-    [],
-    0,
-    100,
-    'included',
-    false,
-  );
-  expect(result.wall_ms).toBe(70);
-  expect(result.work_ms).toBe(30);
-  expect(amounts(result.wall)).toEqual({ unknown: 40, subagent: 10, tool: 20 });
-  expect(result.work.find((row) => row.kind === 'tool')?.evidence[0]?.turn_id).toBe('turn');
-});

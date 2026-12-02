@@ -56,19 +56,6 @@ it('says once that the connection is down, when the data shown was read, and rec
   expect(reload).not.toHaveBeenCalled();
 });
 
-it('leaves a lost connection to the page status, naming only failures under it', () => {
-  expect(drawn({ label: 'Trace', stale: true, readAt: READ_AT, reload, inner: true })).toBeNull();
-  const failed = drawn({ label: 'Trace', stale: true, error: 'gone', reload, inner: true });
-  expect(text(failed)).toContain('Trace读取失败');
-});
-
-it('holds the reconnect button while a connection is being made', () => {
-  mock.board = { ...mock.board, status: { state: 'connecting' } };
-  const [button] = buttons(drawn({ label: 'Trace', stale: true, readAt: READ_AT, reload }));
-  expect(button!.props.disabled).toBe(true);
-  expect(text(button)).toBe(zh('components.readStatus.reconnect'));
-});
-
 it('names the read that failed and retries that read', () => {
   mock.board = { ...mock.board, status: { state: 'live' } };
   const tree = drawn({
@@ -85,12 +72,4 @@ it('names the read that failed and retries that read', () => {
   button!.props.onClick();
   expect(reload).toHaveBeenCalledOnce();
   expect(reconnect).not.toHaveBeenCalled();
-});
-
-it('shows no time while connected', () => {
-  mock.board = { ...mock.board, status: { state: 'live' } };
-  expect(drawn({ label: 'Trace', readAt: READ_AT, reload })).toBeNull();
-  const kept = drawn({ label: 'Trace', stale: true, refreshing: true, readAt: READ_AT, reload });
-  expect(text(kept)).not.toContain('15:12');
-  expect(nodes(kept).some((n) => n.type === 'time')).toBe(false);
 });

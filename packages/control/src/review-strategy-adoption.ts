@@ -17,8 +17,8 @@ import {
 } from '@pantheon/domain';
 import { inputSchemas } from '@pantheon/protocol';
 import {
+  liveProject,
   insert,
-  projectAccess,
   revision,
   userOnly,
   type ControlContext,
@@ -152,10 +152,7 @@ function direct(
 ) {
   userOnly(p);
   requireThat(!from, 'permission_denied', 'A direct user must manage strategy adoption.');
-  projectAccess(ctx, p, projectId, action);
-  const project = ctx.store.must<Project>('projects', projectId);
-  requireThat(project.removed_at === undefined, 'not_found', 'Project was removed.');
-  return project;
+  return liveProject(ctx, p, projectId, action);
 }
 
 export const reviewStrategyAdoptionHandlers: Handlers = {

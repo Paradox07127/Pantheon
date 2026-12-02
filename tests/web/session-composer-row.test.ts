@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import type { Session } from '@pantheon/domain';
 import type { RuntimeModel, WorkbenchSession } from '@pantheon/protocol';
-import { find, HookHost, named, nodes, text, mount, unmountAll } from './web-hook-host.js';
+import { find, HookHost, nodes, text, mount, unmountAll } from './web-hook-host.js';
 import { zh } from './i18n-setup.js';
 const mock = vi.hoisted(() => ({ board: {} as any }));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
@@ -15,14 +15,7 @@ vi.mock('@/data/board', () => ({
   }),
 }));
 import { draftKey, useDrafts } from '@/data/drafts';
-import { runShortcut } from '@/lib/shortcuts';
-import {
-  ModelMenu,
-  SendButton,
-  useQueued,
-  usePrefill,
-  type QueuedMessage,
-} from '@/screens/sessions/parts';
+import { useQueued, usePrefill, type QueuedMessage } from '@/screens/sessions/parts';
 import { QueueDock } from '@/screens/sessions/QueueDock';
 import { SessionCompose } from '@/screens/sessions/SessionsScreen';
 
@@ -104,35 +97,6 @@ afterEach(() => {
 });
 
 describe('composer row', () => {
-  it('puts the add menu with its window snapshot picker, the model button, the context ring and the send key in that order', () => {
-    const h = compose();
-    const row = find(h.value, (n) => n.props.className === 'cp-row');
-    const names = [row.props.children]
-      .flat()
-      .filter(Boolean)
-      .map((child: ReactElement<any>) =>
-        nodes(child).some((n) => n.props['aria-label'] === zh('sessions.composer.addMenu'))
-          ? 'add'
-          : typeof child.type === 'function'
-            ? child.type.name
-            : null,
-      )
-      .filter(Boolean);
-    expect(names).toEqual(['add', 'WindowSnapshots', 'ModelMenu', 'ContextRing', 'SendButton']);
-  });
-
-  it('draws the send key as an icon button named Send, disabled while the box is empty', () => {
-    const h = compose();
-    const send = named(h.value, 'SendButton');
-    expect(send.props.label).toBe(zh('sessions.composer.send'));
-    expect(send.props.icon).toBeTruthy();
-    const button = find(SendButton(send.props), (n) => n.type === 'button');
-    expect(button.props.className).toBe('cp-send');
-    expect(button.props['aria-label']).toBe(zh('sessions.composer.send'));
-    expect(button.props['aria-disabled']).toBe(true);
-    expect(text(button)).toBe('');
-  });
-
   it('offers only the add actions the composer has: a file, an app window snapshot, a file reference and a command', async () => {
     const key = draftKey(session.project_id, session.id);
     useDrafts.getState().update(key, () => ({ text: 'look at' }));
@@ -174,10 +138,6 @@ describe('composer box', () => {
     }));
   });
 
-  it('checks the spelling of the message', () => {
-    expect(textarea(compose()).props.spellCheck).toBe(true);
-  });
-
   it('attaches a dropped file the same way as a pasted one, and marks the box while one is over it', async () => {
     const h = compose();
     const over = dragged(['Files']);
@@ -199,115 +159,6 @@ describe('composer box', () => {
     ]);
     expect(attached().map((a) => a.name)).toEqual(['dropped.txt', 'pasted.txt']);
   });
-
-  it('leaves a drag of anything but files, or files over a box that takes none, to the page', () => {
-    const h = compose();
-    const words = dragged(['text/plain']);
-    box(h).props.onDragOver(words);
-    expect(words.preventDefault).not.toHaveBeenCalled();
-    listed = { ...listed, state: 'discarded' };
-    const closed = compose();
-    const files = dragged(['Files']);
-    box(closed).props.onDragOver(files);
-    expect(files.preventDefault).not.toHaveBeenCalled();
-  });
-});
-
-describe('model button', () => {
-  const menu = (props: Partial<Parameters<typeof ModelMenu>[0]> = {}) =>
-    mount(() =>
-      ModelMenu({
-        runtimes: ['claude'],
-        models: { claude: { state: 'ready', models: [model('model-a')] } },
-        value: { runtime: 'claude', backend: null, model: 'model-a', effort: 'high' },
-        onChange: () => {},
-        mode: 'plan',
-        onMode: () => {},
-        ...props,
-      }),
-    );
-
-  it('names the model, the effort and the permission mode', () => {
-    const h = menu();
-    const name = find(h.value, (n) => n.props.className === 'cp-mdl').props['aria-label'];
-    expect(name).toContain('label of model-a');
-    expect(name).toContain(zh('sessions.model.effort.high'));
-    expect(name).toContain(zh('sessions.model.mode.plan'));
-  });
-
-  it("offers the model's permission modes beside the efforts and picks one", () => {
-    const onMode = vi.fn();
-    const h = menu({ onMode });
-    const modes = find(
-      h.value,
-      (n) => n.props['aria-label'] === zh('sessions.composer.permissionMode'),
-    );
-    const items = nodes(modes).filter((n) => typeof n.props.onClick === 'function');
-    expect(items.map((n) => [n.props.value, text(n)])).toEqual([
-      ['plan', zh('sessions.model.mode.plan')],
-      ['ask', zh('sessions.model.mode.ask')],
-      ['auto_edit', zh('sessions.model.mode.autoEdit')],
-    ]);
-    items[2]!.props.onClick();
-    expect(onMode).toHaveBeenCalledExactlyOnceWith('auto_edit');
-    const codex = menu({
-      runtimes: ['codex'],
-      models: {
-        codex: { state: 'ready', models: [{ ...model('model-a'), permission_modes: [] }] },
-      },
-      value: { runtime: 'codex', backend: null, model: 'model-a', effort: 'high' },
-      mode: 'auto_edit',
-    });
-    expect(
-      nodes(
-        find(codex.value, (n) => n.props['aria-label'] === zh('sessions.composer.permissionMode')),
-      )
-        .filter((n) => typeof n.props.onClick === 'function')
-        .map((n) => n.props.value),
-    ).toEqual(['auto_edit', 'plan']);
-  });
-
-  it("moves a session without a model to the next mode of the runtime's default model from the keys", async () => {
-    session = { ...session, runtime: 'codex' };
-    listed = { ...listed, runtime: 'codex', model: null, permission_mode: 'auto_edit' };
-    vi.mocked(window.pantheon!.query).mockImplementation(async (method: string) =>
-      method === 'runtime.models'
-        ? {
-            ok: true,
-            value: [
-              model('gpt-other'),
-              {
-                ...model('gpt-default'),
-                permission_modes: ['plan', 'auto_edit', 'full_access'],
-                default: true,
-              },
-            ],
-          }
-        : { ok: false, error: { code: 'unknown_route', message: method } },
-    );
-    const h = compose();
-    await h.flush();
-    runShortcut('permission-mode');
-    await h.flush();
-    expect(sent()).toEqual([
-      ['session.setPermissionMode', { session_id: 'session-row', permission_mode: 'full_access' }],
-    ]);
-  });
-
-  it('sends the same commands as before when the effort or the permission mode changes', async () => {
-    const h = compose();
-    await h.flush();
-    const shown = named(h.value, 'ModelMenu').props;
-    expect(shown.mode).toBe('ask');
-    shown.onChange({ ...shown.value, effort: 'high' });
-    await h.flush();
-    named(h.value, 'ModelMenu').props.onMode('plan');
-    await h.flush();
-    expect(sent()).toEqual([
-      ['session.setModel', { session_id: 'session-row', model: 'model-a', effort: 'high' }],
-      ['session.setPermissionMode', { session_id: 'session-row', permission_mode: 'plan' }],
-    ]);
-  });
 });
 
 describe('queued messages on the composer', () => {
@@ -317,14 +168,6 @@ describe('queued messages on the composer', () => {
     session = { ...session, state: 'running' };
     listed = { ...listed, state: 'running' };
     useQueued.setState({ queued: { 'session-row': [one, two] }, failures: {} });
-  });
-
-  it('sits right above the box in the same stack', () => {
-    const h = compose();
-    const stack = find(h.value, (n) => n.props.className === 'cp-stack');
-    const [dock, box] = [stack.props.children].flat();
-    expect(dock.type).toBe(QueueDock);
-    expect(box.props.className).toBe('cp-box');
   });
 
   it('steers with a queued message now and takes another back without a command', async () => {

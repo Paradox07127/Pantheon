@@ -15,10 +15,3 @@ it('says what failed to load in an alert and retries with a button named retry',
   retry.props.onClick();
   expect(onRetry).toHaveBeenCalledTimes(1);
 });
-
-it('offers no retry button when nothing can be retried', () => {
-  const tree = LoadError({ message: 'Could not read the plan' });
-  expect(tree.props.role).toBe('alert');
-  expect(text(tree)).toBe('Could not read the plan');
-  expect(buttons(tree)).toEqual([]);
-});

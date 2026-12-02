@@ -1,7 +1,8 @@
+import type { NeedsYouItem } from '@pantheon/domain';
 import type { CommandType } from '@pantheon/protocol';
 import { t } from '../i18n';
 import type { SnapshotSession } from '../lib/snapshot-types';
-import { reasonText, type NeedsYouItem } from './needs-you';
+import { reasonText } from '../lib/daemon-text';
 
 /* Needs-you strip */
 
@@ -223,7 +224,7 @@ export function needActions(
 }
 
 /** The message a continue button sends. */
-export const CONTINUE_INPUT = 'Continue where you left off.';
+const CONTINUE_INPUT = 'Continue where you left off.';
 
 /**
  * The command an action sends, at its expected revision; null for actions that only open a session.
@@ -305,5 +306,5 @@ export function needCommand(
 }
 
 /** The session the item is about. */
-export const needSession = (item: Pick<NeedsYouItem, 'source' | 'session_id'>): string | null =>
+const needSession = (item: Pick<NeedsYouItem, 'source' | 'session_id'>): string | null =>
   item.source.table === 'sessions' ? item.source.id : (item.session_id ?? null);

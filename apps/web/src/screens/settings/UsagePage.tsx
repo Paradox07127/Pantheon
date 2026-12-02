@@ -1,8 +1,8 @@
-import { reasonText } from '../../data/needs-you';
+import type { Project } from '@pantheon/domain';
+import { reasonText } from '../../lib/daemon-text';
 import { useEffect, useState } from 'react';
 import { LoadError } from '../../components/LoadError';
 import { create } from 'zustand';
-import type { BoardSnapshot } from '@pantheon/protocol';
 import {
   isPolicy,
   PARAM_LABEL,
@@ -14,8 +14,6 @@ import {
 import { t } from '../../i18n';
 import { Loading } from './parts';
 import './usage-page.css';
-
-type Project = BoardSnapshot['projects'][number];
 
 const useUsageSave = create<{
   saved: WorkflowPolicy | null;

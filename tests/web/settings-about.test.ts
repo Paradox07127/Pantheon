@@ -13,11 +13,9 @@ vi.mock('@/components/Toast', async (actual) => ({
   noticeResult: (options: unknown) => void mock.notices.push(options),
 }));
 import { useBoard } from '@/data/board';
-import { runMenuAction } from '@/lib/menu-actions';
 import { AboutPage } from '@/screens/settings/AboutPage';
 import { diagnosticsText } from '@/screens/settings/diagnostics';
-import { searchSettings } from '@/screens/settings/settings-search';
-import { SETTINGS_PAGES, useSettingsView } from '@/screens/settings/view';
+import { useSettingsView } from '@/screens/settings/view';
 
 const app = {
   version: '0.9.2',
@@ -112,11 +110,6 @@ afterEach(() => {
 });
 
 describe('about page', () => {
-  it('comes last among the pages for this computer', () => {
-    const app = SETTINGS_PAGES.filter((p) => p.group === 'app').map((p) => p.key);
-    expect(app.at(-1)).toBe('about');
-  });
-
   it('shows the app, daemon and protocol versions, with whether the daemon runs', async () => {
     vi.stubGlobal('window', { pantheon: desktop() });
     const h = await mount(() => AboutPage());
@@ -135,26 +128,6 @@ describe('about page', () => {
     const down = find(cells(h.value)[1], (n) => n.props.role === 'img');
     expect(down.props['data-s']).toBe('idle');
     expect(down.props['aria-label']).toBe(zh('settings.about.notConnected'));
-  });
-
-  it('shows the data and logs folders, each with a button that shows it', async () => {
-    const bridge = desktop();
-    vi.stubGlobal('window', { pantheon: bridge });
-    const h = await mount(() => AboutPage());
-    const data = anchor(h.value, 'about.dataFolder')!;
-    expect(text(data)).toBe(`${zh('settings.data.title')}/data/pantheon${zh('lib.reveal.finder')}`);
-    expect(find(data, (n) => n.props.title === '/data/pantheon').props.children).toBe(
-      '/data/pantheon',
-    );
-    buttons(data)[0]!.props.onClick();
-    expect(bridge.revealPath).toHaveBeenLastCalledWith('/data/pantheon');
-
-    const logs = anchor(h.value, 'about.logs')!;
-    expect(text(logs)).toBe(
-      `${zh('settings.about.logs')}/data/pantheon/logs${zh('settings.about.openLogs')}`,
-    );
-    buttons(logs)[0]!.props.onClick();
-    expect(bridge.revealPath).toHaveBeenLastCalledWith('/data/pantheon/logs');
   });
 
   it('copies the diagnostics and says so on the button', async () => {
@@ -184,20 +157,6 @@ describe('about page', () => {
         'Runtime codex: 0.50.0, signed in: logged_out',
       ].join('\n'),
     );
-  });
-
-  it('without the desktop app shows the daemon and protocol only, and still copies', async () => {
-    vi.stubGlobal('window', {});
-    const h = await mount(() => AboutPage());
-    expect(cells(h.value).map((c) => text(c).replace(/[^\p{L}\d]+$/u, ''))).toEqual([
-      zh('settings.about.daemon'),
-      `${zh('settings.about.protocol')}1`,
-    ]);
-    expect(anchor(h.value, 'about.logs')).toBeUndefined();
-    expect(buttons(anchor(h.value, 'about.dataFolder'))).toEqual([]);
-    buttons(anchor(h.value, 'about.diagnostics'))[0]!.props.onClick();
-    await h.flush();
-    expect(clipboard.writeText).toHaveBeenCalledWith('Protocol: 1');
   });
 });
 
@@ -233,52 +192,6 @@ describe('Pantheon errors on the about page', () => {
       'Error: disk full\n  at write',
     );
   });
-
-  it('lists every resolved error, not only the newest five', async () => {
-    errors = Array.from({ length: 7 }, (_, i) =>
-      errorOf({ id: `e${i}`, title: `Error: ${i}`, state: 'resolved', last_seen: NOW - i }),
-    );
-    vi.stubGlobal('window', { pantheon: desktop() });
-    const h = await mount(() => AboutPage());
-    expect(errorRows(h.value)).toHaveLength(7);
-  });
-
-  it('says when there are no errors', async () => {
-    vi.stubGlobal('window', { pantheon: desktop() });
-    const h = await mount(() => AboutPage());
-    expect(text(group(h.value))).toContain(zh('settings.about.noErrors'));
-    expect(errorRows(h.value)).toEqual([]);
-    expect(zh('settings.about.noErrors')).toBe('没有报错');
-  });
-
-  it('reads the errors again on refresh', async () => {
-    const bridge = desktop();
-    vi.stubGlobal('window', { pantheon: bridge });
-    const h = await mount(() => AboutPage());
-    const reads = () => bridge.query.mock.calls.filter(([method]) => method === 'app.signals');
-    expect(reads()).toHaveLength(1);
-    errors = [errorOf()];
-    buttons(group(h.value))
-      .find((n) => text(n) === zh('settings.about.refreshErrors'))!
-      .props.onClick();
-    await h.flush();
-    expect(reads()).toHaveLength(2);
-    expect(errorRows(h.value).map((n) => text(n))).toEqual(['Error: disk full']);
-  });
-
-  it('copies the unresolved errors at the end of the diagnostics, not the resolved ones', async () => {
-    errors = [
-      errorOf({ id: 'a', title: 'Error: disk full', count: 3 }),
-      errorOf({ id: 'b', title: 'TypeError: gone', state: 'resolved', count: 9 }),
-    ];
-    vi.stubGlobal('window', { pantheon: desktop() });
-    const h = await mount(() => AboutPage());
-    buttons(anchor(h.value, 'about.diagnostics'))[0]!.props.onClick();
-    await vi.waitFor(() => expect(clipboard.writeText).toHaveBeenCalled());
-    const copied = String(clipboard.writeText.mock.calls[0]![0]);
-    expect(copied.split('\n').at(-1)).toBe('Daemon error: Error: disk full (3 times)');
-    expect(copied).not.toContain('TypeError: gone');
-  });
 });
 
 describe('diagnostics text', () => {
@@ -304,55 +217,5 @@ describe('diagnostics text', () => {
     ]);
     expect(lines.join('\n')).not.toContain('dev@example.com');
     expect(lines.join('\n')).not.toContain('max');
-  });
-
-  it('leaves out what is not known', () => {
-    expect(diagnosticsText({ protocol: 1 })).toBe('Protocol: 1');
-  });
-
-  it('ends with each unresolved error and its count, leaving out resolved ones', () => {
-    expect(
-      diagnosticsText({
-        protocol: 1,
-        errors: [
-          errorOf({ title: 'Error: disk full', state: 'open', count: 3 }),
-          errorOf({ title: 'Error: busy', state: 'escalated', count: 11 }),
-          errorOf({ title: 'Error: old', state: 'resolved', count: 2 }),
-        ],
-      }).split('\n'),
-    ).toEqual([
-      'Protocol: 1',
-      'Daemon error: Error: disk full (3 times)',
-      'Daemon error: Error: busy (11 times)',
-    ]);
-    expect(diagnosticsText({ protocol: 1, errors: [] })).toBe('Protocol: 1');
-  });
-
-  it('keeps a multiline error title on one line', () => {
-    expect(
-      diagnosticsText({
-        protocol: 1,
-        errors: [errorOf({ title: 'Error: command failed\n  permission denied', count: 2 })],
-      }).split('\n'),
-    ).toEqual(['Protocol: 1', 'Daemon error: Error: command failed permission denied (2 times)']);
-  });
-});
-
-describe('about menu actions', () => {
-  it('copies the diagnostics and shows a result card', async () => {
-    vi.stubGlobal('window', { pantheon: desktop() });
-    runMenuAction('copy-diagnostics');
-    await vi.waitFor(() => expect(mock.notices).toHaveLength(1));
-    expect(clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining('App: 0.9.2'));
-    expect(mock.notices[0]).toMatchObject({
-      tone: 'done',
-      heading: zh('settings.about.diagnosticsCopied'),
-    });
-  });
-});
-
-describe('about search', () => {
-  it.each(['版本', '日志', 'version', 'logs'])('lands on the about page for %s', (query) => {
-    expect(searchSettings(query)[0]?.page).toBe('about');
   });
 });

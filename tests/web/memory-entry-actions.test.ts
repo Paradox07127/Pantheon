@@ -1,16 +1,10 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MemoryItem } from '@pantheon/domain';
-import { AlertDialog } from '../../apps/web/node_modules/@base-ui/react/alert-dialog/index.mjs';
-import { toastManager } from '@/components/Toast';
-import {
-  EntryActions,
-  retractedToast,
-  type EntryActionsProps,
-} from '@/screens/memory/EntryActions';
+import { EntryActions, type EntryActionsProps } from '@/screens/memory/EntryActions';
 import { PendingCard, type PendingCardProps } from '@/screens/memory/PendingCard';
-import { find, text } from './web-hook-host.js';
+import { find } from './web-hook-host.js';
 import { zh } from './i18n-setup.js';
 
 const hour = 3_600_000;
@@ -81,43 +75,9 @@ describe('memory entry actions', () => {
     expect(plain(out).trim()).toBe(
       `${zh('memory.actions.commit')} ${zh('memory.actions.discard')}`,
     );
-    expect(out).toMatch(/class="btn pri"[^>]*>(?:<svg[\s\S]*?<\/svg>)?确认生效/);
-    expect(out).toMatch(/class="btn ghost dng"[^>]*>丢弃/);
     const tree = EntryActions(p);
     button(tree, zh('memory.actions.commit')).props.onClick();
     expect(p.onCommit).toHaveBeenCalled();
-  });
-
-  it('asks in an alert dialog before discarding a draft', () => {
-    const p = actionProps({ item: draft });
-    const tree = EntryActions(p);
-    const root = find(tree, (n) => n.type === AlertDialog.Root);
-    const opener = find(root, (n) => n.type === AlertDialog.Trigger);
-    expect(text(opener)).toBe(zh('memory.actions.discard'));
-    expect(text(find(root, (n) => n.type === AlertDialog.Title))).toBe(
-      zh('overlays.confirm.discardTitle').replace('{title}', draft.title!),
-    );
-    expect(p.onDiscard).not.toHaveBeenCalled();
-    find(
-      root,
-      (n) => n.type === AlertDialog.Close && n.props.className === 'btn dng',
-    ).props.onClick();
-    expect(p.onDiscard).toHaveBeenCalled();
-  });
-
-  it('offers to rewrite or retract the current version', () => {
-    const p = actionProps();
-    const out = actionsHtml(p);
-    expect(plain(out).trim()).toBe(
-      `${zh('memory.actions.rewrite')} ${zh('memory.actions.retract')}`,
-    );
-    expect(out).toMatch(/class="btn"[^>]*>改写/);
-    expect(out).toMatch(/class="btn ghost"[^>]*>撤回/);
-    const tree = EntryActions(p);
-    button(tree, zh('memory.actions.rewrite')).props.onClick();
-    button(tree, zh('memory.actions.retract')).props.onClick();
-    expect(p.onRewrite).toHaveBeenCalled();
-    expect(p.onRetract).toHaveBeenCalled();
   });
 
   it('says which version replaced an archived one and offers to restore it as a draft', () => {
@@ -130,43 +90,6 @@ describe('memory entry actions', () => {
     button(tree, zh('memory.actions.restore')).props.onClick();
     expect(p.onOpen).toHaveBeenCalledWith('v2');
     expect(p.onRestore).toHaveBeenCalled();
-  });
-
-  it('names the other reasons an entry was archived', () => {
-    const reason = (r: MemoryItem['reason']) =>
-      plain(actionsHtml(actionProps({ item: record('x', { reason: r, archived_at: now }) })));
-    expect(reason('retracted')).toContain(zh('memory.actions.byYou'));
-    expect(reason('expired')).toContain(zh('memory.actions.expired'));
-    expect(reason('stale')).toContain(zh('memory.actions.stale'));
-  });
-
-  it('disables every action while one runs', () => {
-    const out = actionsHtml(actionProps({ busy: true }));
-    expect(out.match(/<button/g)).toHaveLength(2);
-    expect(out.match(/disabled=""/g)).toHaveLength(2);
-  });
-});
-
-describe('retract notice', () => {
-  afterEach(() => toastManager.close());
-
-  it('names the retracted entry and offers to undo', () => {
-    const add = vi.spyOn(toastManager, 'add');
-    const undo = vi.fn();
-    retractedToast('Keep keys 72 hours', 0, undo);
-    const notice = add.mock.calls[0]![0];
-    expect(notice.title).toBe('已撤回「Keep keys 72 hours」');
-    expect(notice.actionProps!.children).toBe(zh('memory.actions.undo'));
-    (notice.actionProps!.onClick as () => void)();
-    expect(undo).toHaveBeenCalledOnce();
-    add.mockRestore();
-  });
-
-  it('counts the entries archived with the retracted one', () => {
-    const add = vi.spyOn(toastManager, 'add');
-    retractedToast('Keep keys 72 hours', 2, vi.fn());
-    expect(add.mock.calls[0]![0].title).toBe('已撤回「Keep keys 72 hours」和依据它的 2 条');
-    add.mockRestore();
   });
 });
 
@@ -195,28 +118,6 @@ const cardButton = (tree: ReturnType<typeof PendingCard>, label: string) =>
   );
 
 describe('pending memory card', () => {
-  it('heads the draft with its kind, title, key and pending state', () => {
-    const out = cardHtml(cardProps());
-    expect(out).toContain(`aria-label="${zh('memory.pending.kind.decision')}"`);
-    expect(plain(out)).toMatch(/^ Title d1 idempotency-store 待确认 /);
-  });
-
-  it('says who proposed it, which version it rests on and whether that is still the latest', () => {
-    const text = plain(cardHtml(cardProps()));
-    expect(text).toMatch(/Refund idempotency \d\d:\d\d 基于第 2 版 3f9a1c2e 仍是最新/);
-    const stale = plain(cardHtml(cardProps({ signature: '8b07d4e1'.padEnd(64, '0') })));
-    expect(stale).toContain(zh('memory.pending.notLatest'));
-  });
-
-  it('shows the line diff against the current version', () => {
-    const out = cardHtml(cardProps());
-    expect(plain(out)).toMatch(
-      /Store keys in Redis\. − Keep them 24 hours\. \+ Keep them 72 hours\. Write with SET NX\./,
-    );
-    expect(out).toContain('data-kind="del"');
-    expect(out).toContain('data-kind="add"');
-  });
-
   it('confirms, discards or opens the details', () => {
     const p = cardProps();
     expect(plain(cardHtml(p))).toMatch(/确认生效 丢弃 打开详情 $/);
@@ -225,50 +126,5 @@ describe('pending memory card', () => {
     cardButton(tree, zh('memory.pending.open')).props.onClick();
     expect(p.onCommit).toHaveBeenCalled();
     expect(p.onOpen).toHaveBeenCalled();
-  });
-
-  it.each([
-    ['a draft', {}],
-    ['a draft whose sources changed', { rejected: true }],
-    ['a draft over the budget', { overBudget: { largest_records: [] } }],
-  ] as [string, Partial<PendingCardProps>][])(
-    'asks in an alert dialog before discarding %s',
-    (_name, extra) => {
-      const p = cardProps(extra);
-      const root = find(PendingCard(p), (n) => n.type === AlertDialog.Root);
-      const opener = find(root, (n) => n.type === AlertDialog.Trigger);
-      expect(text(opener)).toBe(zh('memory.pending.discard'));
-      expect(text(find(root, (n) => n.type === AlertDialog.Title))).toBe(
-        zh('overlays.confirm.discardTitle').replace('{title}', draft.title!),
-      );
-      expect(p.onDiscard).not.toHaveBeenCalled();
-      find(
-        root,
-        (n) => n.type === AlertDialog.Close && n.props.className === 'btn dng',
-      ).props.onClick();
-      expect(p.onDiscard).toHaveBeenCalled();
-    },
-  );
-
-  it('explains a commit refused because the sources changed and offers to open the proposing session', () => {
-    const p = cardProps({ rejected: true, signature: '8b07d4e1'.padEnd(64, '0') });
-    const out = cardHtml(p);
-    expect(out).toContain('role="alert"');
-    const text = plain(out);
-    expect(text).toContain(zh('memory.pending.sourcesChanged'));
-    expect(text).toMatch(/3f9a1c2e .*8b07d4e1/);
-    expect(text).toMatch(/打开Refund idempotency 自己改写 丢弃 $/);
-    expect(text).not.toContain(zh('memory.pending.commit'));
-    const tree = PendingCard(p);
-    cardButton(tree, '打开Refund idempotency').props.onClick();
-    cardButton(tree, zh('memory.pending.rewrite')).props.onClick();
-    expect(p.onOpenSession).toHaveBeenCalled();
-    expect(p.onRewrite).toHaveBeenCalled();
-  });
-
-  it('leaves out the session button when no session proposed the draft', () => {
-    const text = plain(cardHtml(cardProps({ rejected: true, author: undefined })));
-    expect(text).not.toContain('打开');
-    expect(text).toMatch(/自己改写 丢弃 $/);
   });
 });

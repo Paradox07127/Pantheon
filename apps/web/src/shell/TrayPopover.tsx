@@ -7,12 +7,14 @@ import {
   type ReactElement,
 } from 'react';
 import { ExternalLink, SquarePen } from 'lucide-react';
+import type { NeedsYouItem } from '@pantheon/domain';
 import type { BoardSnapshot, WorkbenchSession } from '@pantheon/protocol';
 import { runtimeName } from '../components/RuntimeGlyph';
 import { StateGlyph } from '../components/SessionStateIcon';
 import { useBoard } from '../data/board';
 import { runCommand } from '../data/commands';
-import { failureText, useNeedsYou, useNow, type NeedsYouItem } from '../data/needs-you';
+import { failureText } from '../lib/daemon-text';
+import { useNeedsYou } from '../data/needs-you';
 import { visibleProjects } from '../data/projects';
 import { useRuntimeStatus } from '../data/runtime-status';
 import type { DaemonEvent } from '../data/sync';
@@ -22,7 +24,7 @@ import { deliveryAttentionText } from '../data/needs-you';
 import { t } from '../i18n';
 import { keyText, shortcutKeys } from '../lib/shortcuts';
 import { runtimeQuotas } from '../lib/usage-quota';
-import { durationText } from '../lib/time-text';
+import { durationText, useNow } from '../lib/time-text';
 import { resolveTheme, useShell } from '../store';
 import { readyAfterPaint } from './window-kind';
 import { EmptyState } from '../components/EmptyState';
@@ -105,7 +107,7 @@ export function runningSince(
     for (let i = events.length - 1; i >= 0; i--)
       if (events[i]!.kind === 'turn.running' && events[i]!.aggregate_id === turn.id)
         return events[i]!.created_at;
-  return listed?.state === 'running' ? Date.parse(listed.last_activity_at) : null;
+  return listed?.turn_started_at ? Date.parse(listed.turn_started_at) : null;
 }
 
 const NO_PROJECTS: readonly never[] = [];

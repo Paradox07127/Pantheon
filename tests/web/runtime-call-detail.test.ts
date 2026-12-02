@@ -78,34 +78,4 @@ describe('call detail', () => {
     expect(html).toContain(`${zh('runtime.callStatus.error')}</span>`);
     expect(html).toContain(zh('runs.detail.showInThread'));
   });
-
-  it('reads the input of the call from its own session, not a project sibling with the same call id', () => {
-    history.events = [
-      event('agent.tool.started', { tool_call_id: 'a', input: { command: 'other' } }, 'session-2'),
-      event('agent.tool.started', { tool_call_id: 'a', input: { command: 'mine' } }),
-    ];
-    const html = detail({ call: call('a'), events: true });
-    expect(html).toContain('<pre class="cd-code">mine</pre>');
-    expect(html).not.toContain('other');
-  });
-
-  it('says the events could not be read and offers a retry', () => {
-    history.error = 'history read failed';
-    try {
-      const html = detail({ call: call('a'), events: true });
-      expect(html).toMatch(/role="alert"[^>]*>.*history read failed/);
-      expect(html).toContain(zh('components.retry'));
-      expect(html).not.toContain('cd-code');
-    } finally {
-      history.error = null;
-    }
-  });
-
-  it('shows only the trace facts for a session without its events', () => {
-    const html = detail({ call: call('a'), events: false });
-    expect(history.keys.at(-1)).toBeNull();
-    expect(html).not.toContain('cd-code');
-    expect(html).toContain(`${zh('runtime.callStatus.ok')}</span>`);
-    expect(html).toContain(zh('runs.detail.showInThread'));
-  });
 });

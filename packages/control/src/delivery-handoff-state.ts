@@ -188,3 +188,11 @@ export function recoverDeliveryHandoffs(ctx: ControlContext) {
     });
   }
 }
+
+export function pendingTurnOutbox(ctx: ControlContext, turnId: string) {
+  return ctx.store
+    .statement(
+      "SELECT id FROM outbox WHERE kind='session.turn' AND state='pending' AND payload->>'$.turn_id'=?",
+    )
+    .get(turnId);
+}

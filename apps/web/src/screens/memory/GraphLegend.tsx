@@ -18,7 +18,7 @@ type LegendKind = 'decision' | 'report' | 'note' | 'file' | 'url' | 'session' | 
 
 const KINDS: LegendKind[] = ['decision', 'report', 'note', 'file', 'url', 'session', 'tag'];
 
-export interface GraphLegendProps {
+interface GraphLegendProps {
   kinds: readonly LegendKind[];
   focused: number | null;
   shown: number;

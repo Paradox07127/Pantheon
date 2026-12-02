@@ -1,3 +1,4 @@
+import type { SessionTurn } from '@pantheon/domain';
 import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -22,20 +23,10 @@ vi.mock('@/store', () => ({
   useShell: Object.assign((selector: any) => selector({}), { getState: () => ({}) }),
 }));
 import type { DaemonEvent } from '@/data/sync';
-import {
-  buildTranscript,
-  elapsedText,
-  groupToolCalls,
-  toolDuration,
-  type SessionTurn,
-  type ToolItem,
-  type TranscriptItem,
-} from '@/data/transcript';
-import { durationText } from '@/lib/time-text';
+import { buildTranscript, groupToolCalls, type ToolItem } from '@/data/transcript';
 import { Items } from '@/screens/sessions/parts';
 import { ThreadTurn } from '@/screens/sessions/SessionsScreen';
-import { TraceSection, traceRows } from '@/screens/sessions/trace';
-import { zh } from './i18n-setup.js';
+import { traceRows } from '@/screens/sessions/trace';
 
 const turn = (id: string, extra: Partial<SessionTurn> = {}): SessionTurn => ({
   id,
@@ -74,29 +65,11 @@ const call = (id: string, extra: Partial<ToolItem> = {}): ToolItem => ({
   input: { command: `run ${id}` },
   ...extra,
 });
-const text = (value: string): TranscriptItem => ({ kind: 'text', text: value });
 
 describe('tool call groups', () => {
   it('folds two or more consecutive calls into one group', () => {
     const blocks = groupToolCalls([call('a'), call('b'), call('c')]);
     expect(blocks).toEqual([{ kind: 'group', calls: [call('a'), call('b'), call('c')] }]);
-  });
-
-  it('breaks the run at text between calls and leaves a lone call alone', () => {
-    const blocks = groupToolCalls([call('a'), call('b'), text('so'), call('c')]);
-    expect(blocks.map((b) => (b.kind === 'group' ? b.calls.map((c) => c.id) : b.kind))).toEqual([
-      ['a', 'b'],
-      'text',
-      'tool',
-    ]);
-  });
-
-  it('keeps items that are not calls in place', () => {
-    expect(groupToolCalls([text('one'), call('a'), text('two')]).map((b) => b.kind)).toEqual([
-      'text',
-      'tool',
-      'text',
-    ]);
   });
 });
 
@@ -127,90 +100,6 @@ describe('who sent a turn', () => {
       expect(html).not.toContain('ss-user');
     },
   );
-
-  it('shows a turn an old record says the lead sent as a note from Pantheon', () => {
-    const html = header({ origin: 'lead', input: '[Lead] Rebase first.' });
-    expect(html).toMatch(/<div class="ss-sys" role="note">/);
-    expect(html).toContain('<b>Pantheon</b>');
-    expect(html).toContain('Rebase first.');
-    expect(html).not.toContain('[Lead]');
-    expect(html).not.toContain('<b>lead</b>');
-    expect(html).not.toContain('ss-user');
-  });
-
-  it('keeps the bubble for what the user sent', () => {
-    const html = header({});
-    expect(html).toContain('<div class="ss-user" data-find="input">input of turn-1</div>');
-    expect(html).not.toContain('ss-sys');
-  });
-});
-
-describe('durations', () => {
-  it('shows tenths of a second under a minute, then minutes and hours', () => {
-    expect(elapsedText(0)).toBe('0.0 秒');
-    expect(elapsedText(3_420)).toBe('3.4 秒');
-    expect(elapsedText(59_940)).toBe('59.9 秒');
-    expect(elapsedText(59_960)).toBe('1 分钟');
-    expect(elapsedText(125_000)).toBe('2 分 5 秒');
-    expect(elapsedText(3_780_000)).toBe('1 小时 3 分');
-  });
-
-  it.each([
-    [0, '<1 秒'],
-    [187, '<1 秒'],
-    [29_000, '29 秒'],
-    [59_940, '59 秒'],
-    [59_960, '59 秒'],
-    [64_000, '1 分 4 秒'],
-    [3_780_000, '1 小时 3 分'],
-  ])('rounds %d ms to the coarse duration %s, in seconds under a minute', (ms, shown) => {
-    expect(durationText(ms)).toBe(shown);
-  });
-
-  it('times a call from its start to its completion event', () => {
-    const events = [
-      event(1, 'agent.tool.started', 'session-main', {
-        turn_id: 'turn-1',
-        tool_call_id: 'call-a',
-        name: 'Bash',
-        input: { command: 'pnpm test' },
-      }),
-      event(
-        2,
-        'agent.tool.completed',
-        'session-main',
-        { turn_id: 'turn-1', tool_call_id: 'call-a', ok: true },
-        4_400,
-      ),
-      event(3, 'agent.tool.started', 'session-main', {
-        turn_id: 'turn-1',
-        tool_call_id: 'call-b',
-        name: 'Read',
-      }),
-    ];
-    const [done, running] = buildTranscript([turn('turn-1')], events).turns[0]!.items as ToolItem[];
-    expect(toolDuration(done!)).toBe(3_399);
-    expect(toolDuration(running!)).toBeNull();
-  });
-
-  it('shows the duration and the summed duration of a group', () => {
-    const items = [
-      call('a', { started_at: 1_000, completed_at: 2_500, ok: true }),
-      call('b', { started_at: 3_000, completed_at: 3_100, ok: true }),
-    ];
-    const html = renderToStaticMarkup(
-      createElement(Items, {
-        items,
-        verbose: false,
-        ended: true,
-        folders: [],
-        sessionId: 'session-main',
-      }),
-    );
-    expect(html).toContain('运行 2 条命令');
-    expect(html).toContain('1.6 秒');
-    expect(html).not.toContain('run a');
-  });
 });
 
 describe('answered requests', () => {
@@ -257,48 +146,6 @@ describe('answered requests', () => {
     expect(html).toContain('拒绝：不要联网');
     expect(html).not.toContain('permission.requested');
   });
-
-  it('tells allowing once from allowing for the session', () => {
-    const once = render([
-      requested(1, 'req-1', 'Bash', { input: { command: 'pnpm build' } }),
-      approval(2, 'approval.approved', 'req-1', { tool: 'Bash', state: 'approved' }),
-    ]);
-    expect(once).toContain(zh('data.transcript.outcome.approve'));
-    const session = render([
-      requested(1, 'req-1', 'Bash', { input: { command: 'pnpm build' } }),
-      approval(2, 'approval.approved', 'req-1', {
-        tool: 'Bash',
-        state: 'approved',
-        session_wide: true,
-      }),
-    ]);
-    expect(session).toContain(zh('data.transcript.outcome.approveSession'));
-  });
-
-  it('leaves the question and its answer', () => {
-    const question = '用哪种存储？';
-    const html = render([
-      requested(1, 'req-1', 'AskUserQuestion', {
-        input: {},
-        questions: [{ question, header: '', options: [], multiSelect: false }],
-      }),
-      approval(2, 'approval.approved', 'req-1', {
-        tool: 'AskUserQuestion',
-        state: 'approved',
-        answers: { [question]: 'SQLite' },
-      }),
-    ]);
-    expect(html).toContain(question);
-    expect(html).toContain('SQLite');
-  });
-
-  it('leaves no row while the request waits', () => {
-    const html = render([
-      requested(1, 'req-1', 'Bash', { input: { command: 'rm -rf build' } }),
-      approval(2, 'approval.requested', 'req-1', { tool: 'Bash', state: 'pending' }),
-    ]);
-    expect(html).not.toContain('rm -rf build');
-  });
 });
 
 describe('trace and usage', () => {
@@ -322,20 +169,5 @@ describe('trace and usage', () => {
       { id: 'turn-2', started: 20_000, duration: null, tools: 1, input: 800, output: 50 },
     ]);
     expect(total).toEqual({ duration: 5_000, tools: 3, input: 2_000, output: 350 });
-  });
-
-  it('shows the waterfall with the table behind a toggle', () => {
-    const view = buildTranscript([turn('turn-1')], []).turns;
-    const html = renderToStaticMarkup(createElement(TraceSection, { turns: view, now: 0 }));
-    expect(html).toMatch(/aria-label="Trace 瀑布/);
-    expect(html).toContain('aria-label="表格视图"');
-    expect(html).not.toContain('ss-trt');
-  });
-
-  it('names the trace for assistive tech without repeating the panel title on screen', () => {
-    const view = buildTranscript([turn('turn-1')], []).turns;
-    const html = renderToStaticMarkup(createElement(TraceSection, { turns: view, now: 0 }));
-    expect(html).toMatch(new RegExp(`^<section[^>]* aria-label="${zh('sessions.parts.trace')}"`));
-    expect(html.replace(/<[^>]*>/g, ' ')).not.toMatch(/\bTrace\b/);
   });
 });

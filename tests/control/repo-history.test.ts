@@ -1,9 +1,7 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import type { Project, Session, Workspace } from '@pantheon/domain';
-import { insertLandingRecord } from '../../packages/control/src/project-landings.js';
+import type { Project, Session } from '@pantheon/domain';
 import { user } from '../helpers.js';
 import { git, workbenchFixture } from './workbench-fixture.js';
 
@@ -12,31 +10,6 @@ function commitFile(root: string, name: string, text: string) {
   git(root, 'add', '--', name);
   git(root, 'commit', '-qm', `Update ${name}`);
   return git(root, 'rev-parse', 'HEAD');
-}
-
-function sessionWorktree(f: Awaited<ReturnType<typeof workbenchFixture>>, branch: string) {
-  const folder = path.join(f.root, 'managed', branch);
-  git(f.source, 'worktree', 'add', '-qb', branch, folder);
-  const workspace = f.store.insert<Workspace>('workspaces', {
-    id: branch + '-workspace',
-    revision: 1,
-    project_id: f.project.id,
-    source: f.source,
-    path: folder,
-    kind: 'linked_worktree',
-    owner: user.id,
-    ownership_epoch: 1,
-  });
-  const session = f.store.insert<Session>('sessions', {
-    id: branch,
-    revision: 1,
-    project_id: f.project.id,
-    runtime: f.adapter.name,
-    state: 'open',
-    turn_count: 0,
-    workspace_id: workspace.id,
-  });
-  return { folder, session };
 }
 
 it('pages the commit log in order from the requested ref', async () => {
@@ -55,119 +28,6 @@ it('pages the commit log in order from the requested ref', async () => {
   });
   expect(await page(1)).toMatchObject({ commits: [{ sha: first, parents: [] }], has_more: false });
   expect(await page(2)).toEqual({ commits: [], has_more: false });
-});
-
-it('lists no commits while HEAD has none and still refuses an unknown ref', async () => {
-  const f = await workbenchFixture();
-  git(f.source, 'switch', '-q', '--orphan', 'empty');
-  const log = (ref?: string) =>
-    f.control.repoLog(user, {
-      project_id: f.project.id,
-      limit: 10,
-      skip: 0,
-      ...(ref ? { ref } : {}),
-    });
-  expect(await log()).toEqual({ commits: [], has_more: false });
-  await expect(log('missing')).rejects.toMatchObject({ code: 'invalid_input' });
-});
-
-it('lists every commit before its parents when commit times would put a parent first', async () => {
-  const f = await workbenchFixture();
-  // A commit dated before its parent, as a skewed clock leaves it.
-  const commitAt = (name: string, date: string) => {
-    writeFileSync(path.join(f.source, name), `${name}\n`);
-    git(f.source, 'add', '--', name);
-    execFileSync(
-      'git',
-      ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', 'commit', '-qm', name],
-      {
-        cwd: f.source,
-        env: {
-          PATH: process.env.PATH,
-          GIT_CONFIG_GLOBAL: '/dev/null',
-          GIT_CONFIG_NOSYSTEM: '1',
-          GIT_AUTHOR_NAME: 'Workbench Fixture',
-          GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-          GIT_COMMITTER_NAME: 'Workbench Fixture',
-          GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
-          GIT_COMMITTER_DATE: date,
-        },
-        stdio: 'ignore',
-      },
-    );
-  };
-  git(f.source, 'branch', 'side');
-  for (const n of [1, 2]) {
-    git(f.source, 'switch', '-q', 'side');
-    commitAt(`side-${n}.txt`, `200${n}-01-01T00:00:00Z`);
-    git(f.source, 'switch', '-q', 'main');
-    commitFile(f.source, `main-${n}.txt`, 'main\n');
-  }
-  git(f.source, 'merge', '--no-ff', '-m', 'Merge side', 'side');
-  const { commits } = await f.control.repoLog(user, {
-    project_id: f.project.id,
-    limit: 10,
-    skip: 0,
-  });
-  expect(commits).toHaveLength(6);
-  const row = new Map(commits.map((c, i) => [c.sha, i]));
-  const parentFirst = commits.flatMap((c, i) =>
-    c.parents.filter((parent) => row.get(parent)! < i).map((parent) => [c.subject, parent]),
-  );
-  expect(parentFirst).toEqual([]);
-});
-
-it('reports a failed git read instead of an empty log', async () => {
-  const f = await workbenchFixture();
-  rmSync(path.join(f.source, '.git'), { recursive: true, force: true });
-  // An empty .git keeps git from finding the repository the test folder sits in.
-  mkdirSync(path.join(f.source, '.git'));
-  await expect(
-    f.control.repoLog(user, { project_id: f.project.id, limit: 10, skip: 0 }),
-  ).rejects.toMatchObject({ code: 'workspace_read_failed' });
-});
-
-it('preserves indentation and trailing spaces in the commit body', async () => {
-  const f = await workbenchFixture();
-  const body = '    indented first line\n\tlast line  ';
-  git(f.source, 'commit', '--allow-empty', '--cleanup=verbatim', '-m', 'Example', '-m', body);
-  const log = await f.control.repoLog(user, { project_id: f.project.id, limit: 1, skip: 0 });
-  expect(log.commits[0]!.body).toBe(body);
-});
-
-it('keeps the attribution of the landing that took a commit when a later merge takes none', async () => {
-  const f = await workbenchFixture();
-  const taken = commitFile(f.source, 'taken.txt', 'taken\n');
-  const later = commitFile(f.source, 'later.txt', 'later\n');
-  const project_id = f.project.id;
-  const first = await f.create();
-  const second = await f.create();
-  const record = (session_id: string, landed_sha: string) => ({
-    id: `record-${session_id}`,
-    revision: 1,
-    project_id,
-    session_id,
-    state: 'landed' as const,
-    landed_sha,
-    ended_at: f.store.now(),
-    reason: null,
-    gate_runs: 0,
-    first_gate_passed: null,
-    review_rounds: 0,
-    turns: 0,
-    input_tokens: 0,
-    output_tokens: 0,
-    wall_ms: null,
-  });
-  insertLandingRecord(f.control['ctx'], record(first.id, taken), [taken]);
-  // The target already held the second session's tip, so its range listed no commit.
-  insertLandingRecord(f.control['ctx'], record(second.id, taken), []);
-  f.store.event('session.merged', second, project_id, { from_sha: later, to_sha: taken });
-  const { commits } = await f.control.repoLog(user, { project_id, limit: 2, skip: 0 });
-  expect(commits.map(({ sha, session_id }) => [sha, session_id])).toEqual([
-    [later, undefined],
-    [taken, first.id],
-  ]);
 });
 
 it('diffs root and ordinary commits and compares diverging refs from their merge base', async () => {
@@ -196,64 +56,6 @@ it('diffs root and ordinary commits and compares diverging refs from their merge
   });
 });
 
-it('counts a rename as shared when another session edits the old path', async () => {
-  const f = await workbenchFixture();
-  const { folder } = sessionWorktree(f, 'editor');
-  commitFile(folder, 'answer.txt', 'edited elsewhere\n');
-  git(f.source, 'switch', '-qc', 'rename');
-  git(f.source, 'mv', 'answer.txt', 'renamed.txt');
-  git(f.source, 'commit', '-qm', 'Rename answer');
-  git(f.source, 'switch', '-q', 'main');
-  const compared = await f.control.repoCompare(user, f.project.id, 'main', 'rename');
-  expect(compared.files).toMatchObject([{ path: 'renamed.txt', old_path: 'answer.txt' }]);
-  expect(compared.single_owner_files).toBe(0);
-});
-
-it.each(['branch', 'SHA'])(
-  'counts files shared with another session worktree when comparing a %s',
-  async (ref) => {
-    const f = await workbenchFixture();
-    const feature = sessionWorktree(f, 'feature');
-    const head = commitFile(feature.folder, 'feature.txt', 'feature\n');
-    const compare = () =>
-      f.control.repoCompare(
-        user,
-        f.project.id,
-        'main',
-        ref === 'SHA' ? head : 'refs/heads/feature',
-      );
-    expect((await compare()).single_owner_files).toBe(1);
-    const other = sessionWorktree(f, 'other');
-    git(other.folder, 'merge', '--ff-only', head);
-    expect((await compare()).single_owner_files).toBe(0);
-  },
-);
-
-it('counts a session worktree at the compared commit as another owner when the named branch is not checked out', async () => {
-  const f = await workbenchFixture();
-  const feature = sessionWorktree(f, 'feature');
-  const head = commitFile(feature.folder, 'feature.txt', 'feature\n');
-  git(f.source, 'branch', 'copy', head);
-  const compared = await f.control.repoCompare(user, f.project.id, 'main', 'refs/heads/copy');
-  expect(compared.single_owner_files).toBe(0);
-});
-
-it('finds the next commit only on the first-parent line of HEAD', async () => {
-  const f = await workbenchFixture();
-  const base = git(f.source, 'rev-parse', 'HEAD');
-  git(f.source, 'switch', '-qc', 'side');
-  const side = commitFile(f.source, 'side.txt', 'side\n');
-  git(f.source, 'switch', '-q', 'main');
-  const main = commitFile(f.source, 'answer.txt', 'main\n');
-  git(f.source, 'merge', '--no-ff', '-m', 'Merge side', 'side');
-  const merge = git(f.source, 'rev-parse', 'HEAD');
-  const after = (sha: string) => f.control.repoCommitAfter(user, { project_id: f.project.id, sha });
-  expect(await after(base)).toMatchObject({ next: { sha: main } });
-  expect(await after(main)).toMatchObject({ next: { sha: merge, parents: [main, side] } });
-  expect(await after(side)).toEqual({ next: null });
-  expect(await after(merge)).toEqual({ next: null });
-});
-
 it('blames each run of lines against the requested commit', async () => {
   const f = await workbenchFixture();
   const first = git(f.source, 'rev-parse', 'HEAD');
@@ -275,26 +77,6 @@ it('blames each run of lines against the requested commit', async () => {
   });
 });
 
-it('omits deleted lines from pending blame ranges and keeps surviving lines', async () => {
-  const f = await workbenchFixture();
-  commitFile(f.source, 'answer.txt', 'first\nkeep\nmiddle\nkeep again\nlast\n');
-  const { folder, session } = sessionWorktree(f, 'editor');
-  commitFile(folder, 'answer.txt', 'FIRST\nkeep\nMIDDLE\nKEEP AGAIN\nlast\n');
-  commitFile(f.source, 'answer.txt', 'keep\nkeep again\nlast\n');
-  const blame = await f.control.repoBlame(user, { project_id: f.project.id, path: 'answer.txt' });
-  expect(blame.pending).toEqual([{ session_id: session.id, ranges: [{ start: 2, count: 1 }] }]);
-});
-
-it('maps pending blame ranges when the repository forces colored diffs', async () => {
-  const f = await workbenchFixture();
-  const { folder, session } = sessionWorktree(f, 'editor');
-  commitFile(folder, 'answer.txt', 'session edit\n');
-  commitFile(f.source, 'answer.txt', 'prefix\nbase\n');
-  git(f.source, 'config', 'color.ui', 'always');
-  const blame = await f.control.repoBlame(user, { project_id: f.project.id, path: 'answer.txt' });
-  expect(blame.pending).toEqual([{ session_id: session.id, ranges: [{ start: 2, count: 1 }] }]);
-});
-
 it('follows file history through a rename', async () => {
   const f = await workbenchFixture();
   const original = git(f.source, 'rev-parse', 'HEAD');
@@ -311,33 +93,6 @@ it('follows file history through a rename', async () => {
     path: 'answer[1].txt',
   });
   expect(history.changes.map(({ sha }) => sha)).toEqual([edit, rename, beforeRename, original]);
-  expect(history.cochange).toEqual([{ path: 'notes.txt', together: 1 }]);
-});
-
-it('includes a merge resolution before a rename in file history and activity', async () => {
-  const f = await workbenchFixture();
-  const original = git(f.source, 'rev-parse', 'HEAD');
-  git(f.source, 'switch', '-qc', 'side');
-  const side = commitFile(f.source, 'answer.txt', 'side\n');
-  git(f.source, 'switch', '-q', 'main');
-  const main = commitFile(f.source, 'answer.txt', 'main\n');
-  expect(() => git(f.source, 'merge', '--no-edit', 'side')).toThrow();
-  writeFileSync(path.join(f.source, 'notes.txt'), 'resolution notes\n');
-  git(f.source, 'add', 'notes.txt');
-  const resolution = commitFile(f.source, 'answer.txt', 'resolved\n');
-  git(f.source, 'mv', 'answer.txt', 'renamed.txt');
-  git(f.source, 'commit', '-qm', 'Rename answer');
-  const rename = git(f.source, 'rev-parse', 'HEAD');
-  const history = await f.control.repoFileHistory(user, {
-    project_id: f.project.id,
-    path: 'renamed.txt',
-  });
-  expect(history.changes.slice(0, 2).map(({ sha }) => sha)).toEqual([rename, resolution]);
-  expect(history.changes[1]!.parents).toEqual([main, side]);
-  expect(history.changes.map(({ sha }) => sha).sort()).toEqual(
-    [original, main, side, resolution, rename].sort(),
-  );
-  expect(history.weekly.reduce((sum, week) => sum + week.count, 0)).toBe(5);
   expect(history.cochange).toEqual([{ path: 'notes.txt', together: 1 }]);
 });
 

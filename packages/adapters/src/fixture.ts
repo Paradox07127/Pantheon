@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { constants, lstatSync } from 'node:fs';
-import { lstat, mkdir, open, realpath } from 'node:fs/promises';
+import { lstatSync } from 'node:fs';
+import { lstat, mkdir, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   id,
@@ -17,6 +17,7 @@ import {
   type PermissionDecision,
   type RuntimeModel,
   permissionRule,
+  isRecord,
 } from '@pantheon/domain';
 import {
   type EventBody,
@@ -83,8 +84,6 @@ type ScriptEvent =
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
-const record = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const lstatIfExists = (file: string) =>
   lstat(file).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
@@ -140,26 +139,26 @@ function scriptSteps(input: string): ScriptStep[] | Error | undefined {
   const optional = (value: unknown, type: 'boolean' | 'number' | 'string') =>
     value === undefined || typeof value === type;
   const call = (value: unknown): value is Record<string, unknown> =>
-    record(value) && text(value.tool) && record(value.input);
+    isRecord(value) && text(value.tool) && isRecord(value.input);
   const tokens = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
   for (const step of steps)
     if (
-      !record(step) ||
+      !isRecord(step) ||
       Object.keys(step).length !== 1 ||
       !(
         text(step.say) ||
         text(step.commit) ||
         text(step.fail) ||
-        (record(step.fail) &&
+        (isRecord(step.fail) &&
           text(step.fail.message) &&
           optional(step.fail.error_code, 'string') &&
           optional(step.fail.resets_at, 'number')) ||
-        (record(step.write) && text(step.write.path) && text(step.write.text)) ||
-        (record(step.write_outside) &&
+        (isRecord(step.write) && text(step.write.path) && text(step.write.text)) ||
+        (isRecord(step.write_outside) &&
           text(step.write_outside.path) &&
           path.isAbsolute(step.write_outside.path as string) &&
           text(step.write_outside.text)) ||
-        (record(step.tool) && text(step.tool.name) && record(step.tool.arguments)) ||
+        (isRecord(step.tool) && text(step.tool.name) && isRecord(step.tool.arguments)) ||
         call(step.ask) ||
         (call(step.try) && text(step.try.error)) ||
         (call(step.trace) &&
@@ -172,7 +171,7 @@ function scriptSteps(input: string): ScriptStep[] | Error | undefined {
         step.hang === true ||
         step.compact === 'auto' ||
         step.compact === 'manual' ||
-        (record(step.usage) &&
+        (isRecord(step.usage) &&
           Object.keys(step.usage).every((key) =>
             ['context_tokens', 'context_window', 'auto_compact_at_tokens'].includes(key),
           ) &&
@@ -510,29 +509,6 @@ export class FixtureAdapter implements HarnessAdapter {
       });
       return entry;
     };
-    const writeRegular = async (destination: string, text: string) => {
-      const file = await open(
-        destination,
-        constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-      );
-      try {
-        const opened = await file.stat();
-        if (!opened.isFile()) throw new Error(`Fixture write target is protected: ${destination}`);
-        const parent = await realpath(path.dirname(destination));
-        const there = await lstatIfExists(destination);
-        if (
-          parent !== path.dirname(destination) ||
-          there?.dev !== opened.dev ||
-          there?.ino !== opened.ino
-        )
-          throw new Error(`Fixture write target moved while it was opened: ${destination}`);
-        if (!live()) throw new Error('Fixture script stopped');
-        await file.truncate(0);
-        await file.writeFile(text);
-      } finally {
-        await file.close();
-      }
-    };
     const write = async ({ path: file, text }: { path: string; text: string }) => {
       const base = path.resolve(cwd);
       const target = path.resolve(base, file);
@@ -553,14 +529,11 @@ export class FixtureAdapter implements HarnessAdapter {
       if (refusal) throw new Error(refusal);
       if (!live()) throw new Error('Fixture script stopped');
       await mkdir(directory, { recursive: true });
-      const parent = await realpath(directory);
-      if (parent !== root && !within(root, parent))
-        throw new Error(`Fixture write is outside the working directory: ${file}`);
-      const destination = path.join(parent, path.basename(target));
+      const destination = path.join(directory, path.basename(target));
       if ((await lstatIfExists(destination))?.isSymbolicLink())
         throw new Error(`Fixture write target is a symbolic link: ${file}`);
       if (!live()) throw new Error('Fixture script stopped');
-      await writeRegular(destination, text);
+      await writeFile(destination, text);
     };
     const writeOutside = async ({ path: file, text }: { path: string; text: string }) => {
       const target = path.resolve(file);
@@ -580,7 +553,7 @@ export class FixtureAdapter implements HarnessAdapter {
       const linked = writeRefusal(session.spec, turn, [destination]);
       if (linked) throw new Error(linked);
       if (!live()) throw new Error('Fixture script stopped');
-      await writeRegular(destination, text);
+      await writeFile(destination, text);
     };
     const pause = (ms?: number) =>
       new Promise<void>((resolve) => {

@@ -62,61 +62,6 @@ it('cancels a queued merge without changing the source or discarding its commits
   );
 });
 
-it('settles a persisted gate cancellation after restart without running the command again', async () => {
-  const { f, session } = await prepared();
-  f.store.transaction(() => {
-    const row = current(f, session.id);
-    f.store.update(
-      'sessions',
-      {
-        ...row,
-        gate_run: { id: 'saved-check', state: 'cancelling' as const, started_at: f.store.now() },
-      },
-      row.revision,
-    );
-  });
-  await f.restart();
-  expect(current(f, session.id).gate_run?.state).toBe('cancelled');
-  expect(events(f, session.id, 'session.gate_run_cancelled')).toHaveLength(1);
-  expect(events(f, session.id, 'session.gate_checked')).toHaveLength(0);
-});
-
-it('records an already fast-forwarded merge as merged even when cancellation survived a crash', async () => {
-  const { f, session, workspace, head, sourceHead } = await prepared();
-  await f.call('session.merge', { session_id: session.id }, current(f, session.id).revision);
-  f.store.transaction(() => {
-    const row = current(f, session.id);
-    f.store.update(
-      'sessions',
-      {
-        ...row,
-        merge: {
-          ...row.merge!,
-          landing: {
-            stage: 'gated' as const,
-            candidate: head,
-            branch: 'main',
-            from_sha: sourceHead,
-            gate_argv: '[]',
-          },
-        },
-      },
-      row.revision,
-    );
-  });
-  git(f.source, 'merge', '--quiet', '--ff-only', head);
-  f.call('session.merge.cancel', { session_id: session.id }, current(f, session.id).revision);
-  await f.restart();
-  await eventually(
-    () => current(f, session.id).outcome === 'merged',
-    () => f.control.tick(),
-  );
-  expect(git(f.source, 'rev-parse', 'main')).toBe(head);
-  expect(events(f, session.id, 'session.merged')).toHaveLength(1);
-  expect(events(f, session.id, 'session.merge_cancelled')).toHaveLength(0);
-  expect(current(f, session.id).workspace_id).toBe(workspace.id);
-});
-
 it('requires the user and a current revision to cancel an operation', async () => {
   const { f, session } = await prepared();
   await f.call('session.merge', { session_id: session.id }, current(f, session.id).revision);

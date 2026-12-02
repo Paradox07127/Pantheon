@@ -91,8 +91,7 @@ function gateTime(ctx: ControlContext, window: StatusWindow): number {
           AND (SELECT kind FROM events INDEXED BY events_aggregate WHERE aggregate_id=e.aggregate_id
             AND project_id=$project_id AND sequence<e.sequence AND kind IN (${boundaries}) ORDER BY sequence DESC LIMIT 1) IS NOT 'session.gate_started'
         UNION ALL
-        SELECT coalesce(data->>'$.gate_started_at', data->>'$.finished_at' -
-            (SELECT sum(value->>'$.duration_ms') FROM json_each(data,'$.gate_results'))) AS start,
+        SELECT data->>'$.gate_started_at' AS start,
           coalesce(data->>'$.gate_finished_at',data->>'$.finished_at',$live_end) AS end
         FROM landings WHERE data->>'$.project_id'=$project_id
           AND coalesce(data->>'$.gate_finished_at',data->>'$.finished_at',$live_end)>$from

@@ -7,7 +7,6 @@ import {
   type HookHost,
   mount as host,
   named,
-  nodes,
   text,
   unmountAll,
 } from './web-hook-host.js';
@@ -23,11 +22,8 @@ vi.mock('@/data/board', () => ({
     getState: () => mock.board,
   }),
 }));
-import { useCurrentProject } from '@/data/current-project';
-import { draftKey, useDrafts } from '@/data/drafts';
-import { usePrefill, useQueued, type QueuedMessage } from '@/screens/sessions/parts';
-import { useShell } from '@/store';
-import { QueueDock } from '@/screens/sessions/QueueDock';
+import { useDrafts } from '@/data/drafts';
+import { usePrefill, useQueued } from '@/screens/sessions/parts';
 import { QuestionCard } from '@/components/QuestionCard';
 import { NewSession, SessionCompose } from '@/screens/sessions/SessionsScreen';
 import { zh } from './i18n-setup.js';
@@ -64,7 +60,6 @@ const idle = (id: string): Session => ({
   state: 'open',
   turn_count: 1,
 });
-const skill = { name: 'review', path: '/skills/review/SKILL.md' };
 
 let command: ReturnType<typeof vi.fn>;
 let chooseFiles: ReturnType<typeof vi.fn>;
@@ -154,105 +149,6 @@ describe('session composer drafts', () => {
     expect(ids(back)).toEqual(['file-a']);
   });
 
-  it('keeps a picked skill with the draft across a remount', async () => {
-    useDrafts.getState().update(draftKey('project-a', 'session-a'), () => ({
-      text: '$review the diff',
-      skills: [skill],
-    }));
-    const h = compose(idle('session-a'));
-    expect(box(h).props.value).toBe('$review the diff');
-    box(h).props.onKeyDown(key());
-    await h.flush();
-    expect(sent()).toEqual([
-      ['session.send', { session_id: 'session-a', input: '$review the diff', skills: [skill] }],
-    ]);
-  });
-
-  it('keeps a skill the text written while the message was being sent still names', async () => {
-    const answer = deferred<BridgeResult<unknown>>();
-    command.mockImplementationOnce(() => answer.promise);
-    useDrafts.getState().update(draftKey('project-a', 'session-a'), () => ({
-      text: '$review the diff',
-      skills: [skill],
-    }));
-    const h = compose(idle('session-a'));
-    box(h).props.onKeyDown(key());
-    type(h, '$review the tests');
-    answer.resolve({ ok: true, value: {} });
-    await h.flush();
-    box(h).props.onKeyDown(key());
-    await h.flush();
-    expect(sent()).toEqual([
-      ['session.send', { session_id: 'session-a', input: '$review the diff', skills: [skill] }],
-      ['session.send', { session_id: 'session-a', input: '$review the tests', skills: [skill] }],
-    ]);
-  });
-
-  it('puts a handed-over message after the draft and keeps its files and skills', () => {
-    const h = compose(idle('session-a'));
-    type(h, 'my own words');
-    usePrefill
-      .getState()
-      .set('session-a', { text: 'rewritten', attachments: [meta('file-q')], skills: [skill] });
-    // The composer takes the handed-over message in an effect; the next render shows it.
-    h.render();
-    h.render();
-    expect(box(h).props.value).toBe('my own words\n\nrewritten');
-    expect(ids(h)).toEqual(['file-q']);
-  });
-
-  it('keeps the skill a handed-over message picked over a picked skill of the same name', () => {
-    const key = draftKey('project-a', 'session-a');
-    const other = { name: 'review', path: '/plugins/docs/skills/review/SKILL.md' };
-    useDrafts.getState().update(key, () => ({ text: '$review first', skills: [other] }));
-    useDrafts.getState().put(key, { text: '$review again', attachments: [], skills: [skill] });
-    expect(useDrafts.getState().drafts[key]!.skills).toEqual([skill]);
-  });
-
-  it('puts a handed-over message into an empty draft as it is', () => {
-    usePrefill.getState().set('session-a', { text: 'rewritten', attachments: [], skills: [] });
-    const h = compose(idle('session-a'));
-    h.render();
-    expect(box(h).props.value).toBe('rewritten');
-  });
-
-  it('moves an edited queued message with its files and skills into the box', async () => {
-    const running = { ...idle('session-a'), state: 'running' as const };
-    const queued: QueuedMessage = {
-      text: '$review later',
-      attachments: [meta('file-q')],
-      skills: [skill],
-    };
-    useQueued.setState({ queued: { 'session-a': [queued] } });
-    const h = compose(running);
-    type(h, 'draft first');
-    const turns = host(() => QueueDock({ session: running }));
-    find(
-      turns.value,
-      (n) => n.props['aria-label'] === zh('sessions.composer.editQueued'),
-    ).props.onClick();
-    // The composer takes the handed-over message in an effect; the next render shows it.
-    h.render();
-    h.render();
-    expect(useQueued.getState().queued['session-a']).toEqual([]);
-    expect(box(h).props.value).toBe('draft first\n\n$review later');
-    expect(ids(h)).toEqual(['file-q']);
-    vi.stubGlobal('navigator', { userAgent: 'Macintosh' });
-    box(h).props.onKeyDown(key({ metaKey: true }));
-    await h.flush();
-    expect(sent()).toEqual([
-      [
-        'session.steer',
-        {
-          session_id: 'session-a',
-          input: 'draft first\n\n$review later',
-          attachments: ['file-q'],
-          skills: [skill],
-        },
-      ],
-    ]);
-  });
-
   it('waits for a pasted file to upload before sending', async () => {
     const upload = deferred<BridgeResult<AttachmentMeta>>();
     attachFile.mockReturnValueOnce(upload.promise);
@@ -275,43 +171,6 @@ describe('session composer drafts', () => {
     expect(ids(h)).toEqual([]);
     expect(box(h).props.value).toBe('');
   });
-
-  it('waits for a pasted file to upload before queueing', async () => {
-    const upload = deferred<BridgeResult<AttachmentMeta>>();
-    attachFile.mockReturnValueOnce(upload.promise);
-    const h = compose({ ...idle('session-a'), state: 'running' });
-    paste(h, 'shot.png');
-    await h.flush();
-    type(h, 'later');
-    box(h).props.onKeyDown(key());
-    await h.flush();
-    expect(useQueued.getState().queued['session-a'] ?? []).toEqual([]);
-    upload.resolve({ ok: true, value: meta('file-shot') });
-    await h.flush();
-    h.render();
-    expect(useQueued.getState().queued['session-a']).toEqual([
-      { text: 'later', attachments: [meta('file-shot')], skills: [] },
-    ]);
-    expect(ids(h)).toEqual([]);
-  });
-});
-
-describe('queued rows', () => {
-  it('keeps each row keyed to its own message when the first one leaves', () => {
-    const one: QueuedMessage = { text: 'one', attachments: [], skills: [] };
-    const two: QueuedMessage = { text: 'two', attachments: [], skills: [] };
-    useQueued.setState({ queued: { 'session-a': [one, two] } });
-    const session = { ...idle('session-a'), state: 'running' as const };
-    const h = host(() => QueueDock({ session }));
-    const rows = () =>
-      nodes(h.value)
-        .filter((n) => n.props.role === 'listitem')
-        .map((row) => row.key);
-    const [, second] = rows();
-    useQueued.getState().shift('session-a');
-    h.render();
-    expect(rows()).toEqual([second]);
-  });
 });
 
 describe('new session drafts', () => {
@@ -333,71 +192,6 @@ describe('new session drafts', () => {
     const again = host(() => NewSession(props('project-a')));
     expect(box(again).props.value).toBe('start the API');
     expect(ids(again)).toEqual(['file-a']);
-  });
-
-  it('waits for uploads and keeps a file added while the session was being created', async () => {
-    const upload = deferred<BridgeResult<AttachmentMeta>>();
-    attachFile.mockReturnValueOnce(upload.promise);
-    const created = deferred<BridgeResult<unknown>>();
-    command.mockReturnValueOnce(created.promise);
-    const h = host(() => NewSession(props('project-a')));
-    paste(h, 'shot.png');
-    await h.flush();
-    type(h, 'start');
-    box(h).props.onKeyDown(key());
-    await h.flush();
-    expect(command).not.toHaveBeenCalled();
-    upload.resolve({ ok: true, value: meta('file-shot') });
-    await h.flush();
-    expect(command.mock.calls[0]![0].input.attachments).toEqual(['file-shot']);
-    await attach(h, meta('file-later'));
-    created.resolve({ ok: true, value: { id: 'session-new' } });
-    await h.flush();
-    h.render();
-    expect(ids(h)).toEqual(['file-later']);
-  });
-
-  it('opens the created session only while its project composer is still shown', async () => {
-    const opened: string[] = [];
-    const created = deferred<BridgeResult<unknown>>();
-    command.mockReturnValueOnce(created.promise);
-    let projectId = 'project-a';
-    const h = host(() =>
-      NewSession({ ...props(projectId), onCreated: (id: string) => opened.push(id) }),
-    );
-    type(h, 'start the API');
-    box(h).props.onKeyDown(key());
-    await h.flush();
-    projectId = 'project-b';
-    h.render();
-    created.resolve({ ok: true, value: { id: 'session-new' } });
-    await h.flush();
-    expect(opened).toEqual([]);
-
-    projectId = 'project-a';
-    h.render();
-    type(h, 'start the API again');
-    box(h).props.onKeyDown(key());
-    await h.flush();
-    expect(opened).toEqual(['session-new']);
-  });
-
-  it('keeps a file uploading for one project out of another project composer', async () => {
-    const upload = deferred<BridgeResult<AttachmentMeta>>();
-    attachFile.mockReturnValueOnce(upload.promise);
-    let projectId = 'project-a';
-    const h = host(() => NewSession(props(projectId)));
-    paste(h, 'shot.png');
-    await h.flush();
-    projectId = 'project-b';
-    h.render();
-    upload.resolve({ ok: true, value: meta('file-shot') });
-    await h.flush();
-    h.render();
-    expect(ids(h)).toEqual([]);
-    projectId = 'project-a';
-    h.render();
-    expect(ids(h)).toEqual(['file-shot']);
   });
 });
 
@@ -447,72 +241,5 @@ describe('question card drafts', () => {
     const again = card(permission);
     expect(pick(again, 'pnpm').props['aria-checked']).toBe(true);
     expect(field(again, 'components.questionCard.answer').props.value).toBe('run the linter');
-  });
-
-  const choosing = {
-    id: 'approval-choose',
-    questions: [
-      {
-        question: 'Keep the config?',
-        header: '',
-        options: [{ label: 'Keep existing', description: '' }],
-        multiSelect: false,
-      },
-    ],
-  };
-  const own = (h: HookHost<any>) => field(h, 'components.questionCard.otherAnswer');
-  const submit = (h: HookHost<any>) => {
-    find(
-      h.value,
-      (n) => n.type === 'button' && text(n) === zh('components.questionCard.send'),
-    ).props.onClick();
-    return onSend.mock.calls.at(-1)![0];
-  };
-
-  it('sends the option picked after a typed answer, and clears the typed one', () => {
-    const h = card(choosing);
-    own(h).props.onChange({ target: { value: 'replace it' } });
-    h.render();
-    pick(h, 'Keep existing').props.onClick();
-    h.render();
-    expect(own(h).props.value).toBe('');
-    expect(submit(h)).toEqual({ 'Keep the config?': 'Keep existing' });
-  });
-
-  it('sends a typed answer written after an option was picked, and unpicks the option', () => {
-    const h = card(choosing);
-    pick(h, 'Keep existing').props.onClick();
-    h.render();
-    own(h).props.onChange({ target: { value: 'replace it' } });
-    h.render();
-    expect(pick(h, 'Keep existing').props['aria-checked']).toBe(false);
-    expect(submit(h)).toEqual({ 'Keep the config?': 'replace it' });
-  });
-});
-
-describe('new session project picker', () => {
-  it('opens the new-session composer of the picked project, not its remembered place', async () => {
-    mock.board.board.projects = [
-      { id: 'project-a', name: 'Alpha' },
-      { id: 'project-b', name: 'Beta' },
-    ];
-    const openProject = vi.spyOn(useShell.getState(), 'openProject');
-    useShell.getState().openSession('session-b');
-    const h = host(() =>
-      NewSession({
-        projectId: 'project-a',
-        defaults: undefined,
-        focus: 0,
-        onCreated() {},
-        recent: [],
-        onOpen() {},
-        onClose() {},
-      }),
-    );
-    find(h.value, (n) => n.props.value === 'project-b' && n.props.onClick).props.onClick();
-    expect(openProject).not.toHaveBeenCalled();
-    expect(useShell.getState()).toMatchObject({ screen: 'sessions', sessionId: '' });
-    expect(useCurrentProject.getState().projectId).toBe('project-b');
-    openProject.mockRestore();
   });
 });

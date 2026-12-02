@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import type { RuntimeStatus } from '@pantheon/protocol';
 import { runCommand } from '../data/commands';
-import { failureText } from '../data/needs-you';
+import { failureText } from '../lib/daemon-text';
 import { useRuntimeStatus } from '../data/runtime-status';
 import { t } from '../i18n';
 import { compareRuntimes, runtimeName } from './RuntimeGlyph';

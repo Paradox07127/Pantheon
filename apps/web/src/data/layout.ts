@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import { writeStorage } from './local-storage';
+import { readStorage, writeStorage } from './local-storage';
 
-export const LAYOUT_KEY = 'pantheon.layout.v1';
+const LAYOUT_KEY = 'pantheon.layout.v1';
 export const APPEARANCE_KEY = 'pantheon.appearance.v1';
 
 export const SIDEBAR = { min: 200, max: 420, initial: 248, fold: 140, rail: 48 } as const;
@@ -29,7 +29,7 @@ export const DEFAULT_LAYOUT: Layout = {
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
-export function clampSidebarWidth(n: number): number {
+function clampSidebarWidth(n: number): number {
   return Number.isFinite(n) ? clamp(n, SIDEBAR.min, SIDEBAR.max) : SIDEBAR.initial;
 }
 
@@ -85,14 +85,10 @@ export function inspectorIsSheet(main: number): boolean {
 }
 
 function loadLayout(): Layout {
-  try {
-    const stored = readLayout(localStorage.getItem(LAYOUT_KEY));
-    return stored.collapse_sidebar_at_start
-      ? { ...stored, sidebar: { ...stored.sidebar, collapsed: true } }
-      : stored;
-  } catch {
-    return DEFAULT_LAYOUT;
-  }
+  const stored = readLayout(readStorage(LAYOUT_KEY));
+  return stored.collapse_sidebar_at_start
+    ? { ...stored, sidebar: { ...stored.sidebar, collapsed: true } }
+    : stored;
 }
 
 let layout = loadLayout();
@@ -205,11 +201,7 @@ export function applyText(
 }
 
 function loadAppearance(): Appearance {
-  try {
-    return readAppearance(localStorage.getItem(APPEARANCE_KEY));
-  } catch {
-    return DEFAULT_APPEARANCE;
-  }
+  return readAppearance(readStorage(APPEARANCE_KEY));
 }
 
 let appearance = loadAppearance();
@@ -315,11 +307,7 @@ export function applyLook(look: Look, { dataset, style }: LookTarget, systemRedu
 }
 
 function loadLook(): Look {
-  try {
-    return readLook(localStorage.getItem(LOOK_KEY));
-  } catch {
-    return DEFAULT_LOOK;
-  }
+  return readLook(readStorage(LOOK_KEY));
 }
 
 let look = loadLook();
@@ -339,7 +327,7 @@ export function useLook(): Look {
   return useSyncExternalStore(subscribe, getLook, getLook);
 }
 
-export const ACCENT_KEY = 'pantheon.accent.v1';
+const ACCENT_KEY = 'pantheon.accent.v1';
 
 export type Accent =
   'default' | 'system' | 'bronze' | 'lapis' | 'terracotta' | 'verdigris' | 'porphyry';
@@ -353,13 +341,13 @@ export const ACCENTS: readonly Accent[] = [
   'porphyry',
 ];
 
-export function readAccent(raw: string | null): Accent {
+function readAccent(raw: string | null): Accent {
   const value = parse(raw) as { accent?: unknown } | null;
   return ACCENTS.find((accent) => accent === value?.accent) ?? 'default';
 }
 
 let systemAccent: string | null = null;
-export const getSystemAccent = () => systemAccent;
+const getSystemAccent = () => systemAccent;
 
 const luminance = (channels: number[]): number => {
   const [r, g, b] = channels.map((value) => {
@@ -370,12 +358,12 @@ const luminance = (channels: number[]): number => {
 };
 const DARK_TEXT = [20, 20, 19];
 
-export function onInk(colour: string): string {
+function onInk(colour: string): string {
   const fill = luminance([1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16))) + 0.05;
   return 1.05 / fill >= 3 ? 'rgb(255 255 255)' : `rgb(${DARK_TEXT.join(' ')})`;
 }
 
-export function accentCss(accent: Accent, system: string | null = systemAccent): string | null {
+function accentCss(accent: Accent, system: string | null = systemAccent): string | null {
   if (accent === 'default' || (accent === 'system' && system === null)) return null;
   const colour = accent === 'system' ? system! : `var(--accent-${accent})`;
   const text = accent === 'system' ? onInk(system!) : 'var(--on-accent)';
@@ -398,11 +386,7 @@ function applyAccent(accent: Accent, doc: Document = document) {
 }
 
 function loadAccent(): Accent {
-  try {
-    return readAccent(localStorage.getItem(ACCENT_KEY));
-  } catch {
-    return 'default';
-  }
+  return readAccent(readStorage(ACCENT_KEY));
 }
 
 let accent = loadAccent();
@@ -419,7 +403,7 @@ export function useAccent(): Accent {
   return useSyncExternalStore(subscribe, getAccent, getAccent);
 }
 
-export function setSystemAccent(colour: string | null) {
+function setSystemAccent(colour: string | null) {
   systemAccent = colour;
   changed();
   if (accent === 'system') setAccent('system');

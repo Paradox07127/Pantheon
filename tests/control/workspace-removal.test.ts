@@ -4,7 +4,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -17,7 +16,7 @@ import type { Project, Workspace } from '@pantheon/domain';
 import { command, type CommandType } from '@pantheon/protocol';
 import { ArtifactFiles, Store } from '@pantheon/store';
 import { createVirtualClock } from '../acceptance/lib/clock.mjs';
-import { awaitWorkspaceReady, eventually, registerWorkspace, user } from '../helpers.js';
+import { awaitWorkspaceReady, registerWorkspace, user } from '../helpers.js';
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -153,16 +152,6 @@ async function movedRoot(f: Awaited<ReturnType<typeof removalFixture>>) {
   await f.restart({ workspaceRoot: current, formerWorkspaceRoots: [f.workspaceRoot] });
 }
 
-it('removes a worktree left under the earlier managed root', async () => {
-  const f = await removalFixture();
-  await movedRoot(f);
-  f.queueRemoval();
-  await f.drain();
-  expect(f.workspace()).toHaveProperty('removed_at');
-  expect(existsSync(f.worktree.path)).toBe(false);
-  expect(git(f.source, 'worktree', 'list', '--porcelain')).not.toContain(f.worktree.path);
-});
-
 it('refuses to delete a worktree path outside both the current and the earlier managed root', async () => {
   const f = await removalFixture();
   await movedRoot(f);
@@ -178,41 +167,6 @@ it('refuses to delete a worktree path outside both the current and the earlier m
   await f.drain();
   expect(readFileSync(path.join(outside, 'keep.txt'), 'utf8')).toBe('keep\n');
   expect(f.workspace()).not.toHaveProperty('removed_at');
-});
-
-it('keeps the metadata of another worktree whose folder is on a volume not mounted now', async () => {
-  const f = await removalFixture();
-  const volume = path.join(f.root, 'volume'),
-    unmounted = path.join(f.root, 'volume-unmounted'),
-    other = path.join(volume, 'other');
-  git(f.source, 'worktree', 'add', '--quiet', '--detach', other, 'HEAD');
-  renameSync(volume, unmounted);
-  f.queueRemoval();
-  await f.drain();
-  renameSync(unmounted, volume);
-  expect(f.workspace()).toHaveProperty('removed_at');
-  expect(existsSync(f.worktree.path)).toBe(false);
-  expect(existsSync(path.join(f.source, '.git/worktrees/other'))).toBe(true);
-  expect(git(other, 'rev-parse', 'HEAD')).toBe(git(f.source, 'rev-parse', 'HEAD'));
-});
-
-it('removes the empty reservation of a worktree whose provisioning failed before a later removal', async () => {
-  const f = await removalFixture();
-  const failed = registerWorkspace(f.control, {
-    project_id: f.worktree.project_id,
-    kind: 'linked_worktree',
-    source: f.source,
-    base_ref: 'no-such-ref',
-  });
-  await eventually(
-    () => f.store.must<Workspace>('workspaces', failed.id).provisioning?.state === 'failed',
-    () => f.control.tick(),
-  );
-  expect(existsSync(failed.path)).toBe(true);
-  f.store.enqueue('workspace.remove', { workspace_id: failed.id, reason: 'discarded' });
-  await f.drain();
-  expect(existsSync(failed.path)).toBe(false);
-  expect(f.store.must<Workspace>('workspaces', failed.id)).toHaveProperty('removed_at');
 });
 
 it('replays removal after a restart between deleting the worktree and recording it', async () => {

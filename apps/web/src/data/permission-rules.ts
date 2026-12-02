@@ -1,8 +1,7 @@
-import type { BoardSnapshot, BridgeResult, ProjectPermissionRule } from '@pantheon/protocol';
+import type { Project } from '@pantheon/domain';
+import type { BridgeResult, ProjectPermissionRule } from '@pantheon/protocol';
 import { runCommand } from './commands';
 import { useQuery, type QueryState } from './workbench-sessions';
-
-type Project = BoardSnapshot['projects'][number];
 
 const acceptRules = (value: unknown): ProjectPermissionRule[] | null =>
   Array.isArray(value) ? (value as ProjectPermissionRule[]) : null;

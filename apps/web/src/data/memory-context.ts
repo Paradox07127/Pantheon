@@ -4,7 +4,7 @@ import type { BridgeResult } from '@pantheon/protocol';
 import { useBoard } from './board';
 import { runCommand } from './commands';
 import { useMemoryQuery } from './memory';
-import { failureText } from './needs-you';
+import { failureText } from '../lib/daemon-text';
 import { sendProjectCommand, type MutationResult } from './project-read';
 import { STREAM_KINDS } from './sync';
 import { readQuery, useFocusTick, useRefetchTick } from './workbench-sessions';

@@ -15,9 +15,9 @@ import {
   runtimeName,
 } from '../../components/RuntimeGlyph';
 import { useBackends } from '../../data/backends';
-import { runCommand } from '../../data/commands';
-import { ageText, failureText, useNow } from '../../data/needs-you';
-import { NO_BRIDGE } from '../../data/workbench-sessions';
+import { runCommand, viaBridge } from '../../data/commands';
+import { ageText, useNow } from '../../lib/time-text';
+import { failureText } from '../../lib/daemon-text';
 import { useRuntimeModels, type ModelsState } from '../../data/runtime-models';
 import {
   listedRuntime,
@@ -28,7 +28,6 @@ import {
   type SessionKind,
 } from '../../data/runtime-status';
 import { t } from '../../i18n';
-import { ipcFailure } from './editors';
 import { Loading, Row, Section } from './parts';
 import { registerPageHeader } from './settings-header';
 import { EmptyState } from '../../components/EmptyState';
@@ -38,10 +37,8 @@ type LoginRuntime = Parameters<DesktopBridge['runtimeLogin']>[0];
 const loginRuntime = (runtime: string): runtime is LoginRuntime =>
   runtime === 'claude' || runtime === 'codex';
 
-export const logIn = async (runtime: LoginRuntime): Promise<BridgeResult<void>> =>
-  window.pantheon
-    ? await window.pantheon.runtimeLogin(runtime).catch(ipcFailure)
-    : { ok: false, error: NO_BRIDGE };
+export const logIn = (runtime: LoginRuntime): Promise<BridgeResult<void>> =>
+  viaBridge((bridge) => bridge.runtimeLogin(runtime));
 
 const useRecheck = create<{ run: (() => void) | null; busy: boolean }>(() => ({
   run: null,

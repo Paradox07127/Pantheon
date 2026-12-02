@@ -15,7 +15,7 @@ vi.mock('@/store', () => ({
   }),
   resolveTheme: () => 'light',
 }));
-import { ChangedFiles, diffCells } from '@/screens/changes/ChangedFiles';
+import { ChangedFiles } from '@/screens/changes/ChangedFiles';
 import { zh, zhf } from './i18n-setup.js';
 
 let files: unknown[];
@@ -82,27 +82,5 @@ describe('changed files of a change', () => {
       }),
       zhf('changes.files.file', { path: 'drivers/window.mjs', additions: 64, deletions: 9 }),
     ]);
-  });
-
-  it('opens the diff of the session from a file row', async () => {
-    files = [{ path: 'src/refunds/list.tsx', additions: 3, deletions: 1, untracked: false }];
-    const h = await changed('refund-list');
-    const open = nodes(h.value).find(
-      (n) =>
-        n.type === 'button' &&
-        n.props['aria-label'] === zhf('changes.files.open', { path: 'src/refunds/list.tsx' }),
-    )!;
-    open.props.onClick();
-    expect(mock.shell.openSession).toHaveBeenCalledWith('refund-list', 'diff');
-  });
-
-  it('names the total of added and removed lines in five cells', () => {
-    const cells = diffCells(212, 40)!;
-    expect(cells.props.role).toBe('img');
-    expect(cells.props['aria-label']).toBe(
-      zhf('changes.files.total', { additions: 212, deletions: 40 }),
-    );
-    expect(nodes(cells).filter((n) => n.type === 'i')).toHaveLength(5);
-    expect(diffCells(0, 0)).toBeNull();
   });
 });

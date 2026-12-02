@@ -1,6 +1,5 @@
 import type { Timer } from '@pantheon/domain';
-import type { ControlContext } from './context.js';
-import { rollbackTransaction } from './workbench-session.js';
+import { rollbackTransaction, type ControlContext } from './context.js';
 
 type TimerHandler = (ctx: ControlContext, timer: Timer) => number | void;
 export const timerHandlers = new Map<string, TimerHandler>();

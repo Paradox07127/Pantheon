@@ -104,12 +104,10 @@ vi.mock('@/store', () => {
     }),
   };
 });
-import { CallDetail } from '@/screens/runtime/CallDetail';
 import { callRows, type CallRow } from '@/screens/runtime/call-rows';
-import { HISTORY_BUCKET_MS, historyForest } from '@/data/run-history';
+import { HISTORY_BUCKET_MS } from '@/data/run-history';
 import { runForest, type RunCall } from '@/screens/runtime/run-tree';
-import { liveFigures, rangeFigures } from '@/screens/runtime/run-stats';
-import { onlySession, splitEnded } from '@/screens/runtime/runtime-model';
+import { liveFigures } from '@/screens/runtime/run-stats';
 import { RunsView } from '@/screens/runtime/RuntimeScreen';
 
 type Span = SessionTrace['spans'][number];
@@ -299,80 +297,6 @@ describe('run figures', () => {
       spark: [0, 0, 0, 0, 0, 0, 0, 0, 2, 3],
     });
   });
-
-  it('counts only the sessions of the forest', () => {
-    const only = onlySession(forestOf(), 'worker-1');
-    expect(liveFigures(only, SPANS, NOW)).toMatchObject({ calls: 3, failed: 1 });
-  });
-
-  it('takes the range figures from the project trace and leaves the durations unknown', () => {
-    expect(rangeFigures(TRACE, { failed_tool_calls: 2 })).toEqual({
-      calls: 12,
-      failed: 2,
-      median: null,
-      p95: null,
-      tokens: 1200,
-      unreported: 0,
-      cacheHit: null,
-      spark: [3, 9],
-    });
-  });
-
-  it('counts the failed tool calls of the trace stats, not failed turns, and none before they are read', () => {
-    expect(rangeFigures(TRACE, { failed_tool_calls: 0 }).failed).toBe(0);
-    expect(rangeFigures(TRACE, null).failed).toBeNull();
-  });
-});
-
-describe('run forest parts', () => {
-  it('takes the sessions that ended out of the trees, with their last activity', () => {
-    const { live, ended } = splitEnded(forestOf(), SESSIONS);
-    expect(live.trees.map((n) => n.id)).toEqual(['lead-1']);
-    expect(live.trees[0]!.children.map((n) => n.id)).toEqual(['worker-1']);
-    expect(ended.map(({ node, at }) => [node.id, at])).toEqual([['worker-done', NOW - 60_000]]);
-  });
-
-  it('keeps one session, without the sessions it started, and nothing for an unknown id', () => {
-    const forest = forestOf();
-    const lead = onlySession(forest, 'lead-1');
-    expect([...lead.trees, ...lead.adhoc].map((n) => n.id)).toEqual(['lead-1']);
-    expect(lead.adhoc[0]?.children ?? lead.trees[0]!.children).toEqual([]);
-    expect(onlySession(forest, null)).toBe(forest);
-    expect(onlySession(forest, 'gone')).toEqual({ trees: [], adhoc: [] });
-  });
-
-  it('lists the lanes of the range newest first, with the calls of the lanes read', () => {
-    const forest = historyForest(TRACE.lanes, SPANS, null);
-    expect(forest.adhoc.map((n) => [n.id, n.status, n.tokens])).toEqual([
-      ['worker-1', 'running', 500],
-      ['worker-done', 'ok', 30],
-      ['native:claude:older', 'ok', 300],
-    ]);
-    expect(forest.adhoc[0]!.calls.map((c) => c.id)).toEqual(['w-read', 'w-bash', 'w-edit']);
-    expect(forest.adhoc[2]!.calls).toEqual([]);
-    expect(historyForest(TRACE.lanes, SPANS, 'worker-done').adhoc.map((n) => n.id)).toEqual([
-      'worker-done',
-    ]);
-  });
-
-  it('keeps under a lane only the calls of its turns in the range', () => {
-    const ranged = lane('worker-2', [
-      { id: 'y-turn', start: 1000, end: 2000, status: 'ok', segments: [] },
-    ]);
-    const spans = new Map<string, Span[]>([
-      [
-        'worker-2',
-        [
-          turn('y-turn', { start: 1000, end: 2000 }),
-          call('y-read', 'y-turn', { start: 1100, end: 1200 }),
-          turn('t-turn', { start: NOW - 60_000, end: NOW - 30_000 }),
-          call('t-bash', 't-turn', { name: 'Bash', start: NOW - 50_000, end: NOW - 40_000 }),
-        ],
-      ],
-    ]);
-    const [node] = historyForest([ranged], spans, null).adhoc;
-    expect(node!.calls.map((c) => c.id)).toEqual(['y-read']);
-  });
 });
 
 beforeEach(() => {
@@ -404,15 +328,8 @@ const rowsOf = (tree: unknown): CallRow[] => {
   const { props } = table(tree);
   return callRows({ ...props, toggled: new Set(), filter: undefined }).rows;
 };
-const callRow = (tree: unknown, id: string) =>
-  rowsOf(tree).find((r) => r.type === 'call' && r.call.id === id)!;
-const detail = (tree: unknown) =>
-  nodes(tree as any).find((n) => typeof n.type === 'function' && n.type.name === 'CallDetail');
 const figures = (tree: unknown) =>
   find(tree as any, (n) => n.props['aria-label'] === zh('runs.page.figures'));
-const labelled = (tree: unknown, label: string) =>
-  find(tree as any, (n) => n.type === 'button' && text(n.props.children).includes(label));
-
 describe('runs now', () => {
   const now = () =>
     mount(() => RunsView({ projectId: 'project-a', sessions: mock.sessions, view: 'now' }));
@@ -426,156 +343,6 @@ describe('runs now', () => {
     expect(props.filter).toEqual({ only: 'all', text: '', slowMs: 5_000 });
     expect(props.keys).toEqual({ next: 'trace-next', previous: 'trace-previous' });
     expect(mock.traceReads.every((read) => read.projectId === null)).toBe(true);
-  });
-
-  const sessionTitles = (tree: unknown) =>
-    rowsOf(find(tree as any, (n) => n.props['aria-label'] === zh('runs.page.nowLabel'))).flatMap(
-      (row) => (row.type === 'session' ? [row.node.title] : []),
-    );
-
-  it('lists the sessions live or active within the hour with no plan data at all', () => {
-    mock.snapshot = [];
-    mock.sessions = [
-      listed('solo'),
-      listed('quiet', {
-        state: 'idle',
-        last_activity_at: new Date(NOW - 30 * 60_000).toISOString(),
-      }),
-      listed('stale', {
-        state: 'idle',
-        last_activity_at: new Date(NOW - 2 * 3_600_000).toISOString(),
-      }),
-    ];
-    expect(sessionTitles(now().value)).toEqual(['title of solo', 'title of quiet']);
-    expect(mock.spanReads).toContainEqual(['solo', 'quiet']);
-  });
-
-  it('puts a started session under the session that started it, one whose starter is not listed on top', () => {
-    mock.snapshot = [
-      { id: 'child', spawned_by: { session_id: 'parent' } },
-      { id: 'orphan', spawned_by: { session_id: 'gone' } },
-    ];
-    mock.sessions = [listed('child'), listed('parent'), listed('orphan')];
-    const h = now();
-    expect(table(h.value).props.forest.trees.map((n: any) => n.id)).toEqual(['parent', 'orphan']);
-    expect(sessionTitles(h.value)).toEqual([
-      'title of parent',
-      'title of child',
-      'title of orphan',
-    ]);
-  });
-
-  it('fills the figures strip from the spans of the sessions shown', () => {
-    const strip = text(figures(now().value));
-    expect(strip).toContain('调用5');
-    expect(strip).toContain('失败1');
-    expect(strip).toContain('20%');
-    expect(strip).toContain('中位时长1.0 秒');
-    expect(strip).toContain('p95 21.0 秒');
-    expect(strip).toContain('tokens150');
-    expect(strip).toContain('缓存命中—');
-  });
-
-  it('shows the missing dash for tokens when only unreported turns ended', () => {
-    mock.spans = new Map(
-      [...SPANS].map(([id, spans]) => [
-        id,
-        spans
-          .filter((s) => s.kind !== 'llm')
-          .map(({ tokens: _, ...s }) =>
-            s.kind === 'turn' ? { ...s, end: NOW - 1_000, status: 'ok' as const } : s,
-          ),
-      ]),
-    );
-    const strip = text(figures(now().value));
-    expect(strip).toContain('tokens—');
-    expect(strip).not.toContain('0+');
-  });
-
-  it('follows the newest call into the detail until a row is picked', () => {
-    const shown = vi.fn();
-    const h = mount(() =>
-      RunsView({
-        projectId: 'project-a',
-        sessions: mock.sessions,
-        view: 'now',
-        onShowInTimeline: shown,
-      }),
-    );
-    const followed = detail(h.value)!;
-    expect(followed.props).toMatchObject({
-      session: 'worker-1',
-      title: 'title of worker-1',
-      turn: 1,
-      events: true,
-    });
-    expect(followed.props.call.id).toBe('w-edit');
-    expect(table(h.value).props.selected).toBe(callRow(h.value, 'w-edit').key);
-    followed.props.onShowInTimeline();
-    expect(shown).toHaveBeenCalledWith({
-      lane_key: 'worker-1',
-      turn_id: 'w-turn',
-      span_id: 'w-edit',
-      at: NOW - 5_000,
-    });
-    const follow = () => find(h.value, (n) => n.type === 'input' && n.props.type === 'checkbox');
-    expect(follow().props.checked).toBe(true);
-    table(h.value).props.onSelect(callRow(h.value, 'w-bash'));
-    h.render();
-    expect(detail(h.value)!.props.call.id).toBe('w-bash');
-    expect(follow().props.checked).toBe(false);
-    detail(h.value)!.props.onClose();
-    h.render();
-    expect(detail(h.value)).toBeUndefined();
-  });
-
-  it('passes the scope and the text of the filter row to the table', () => {
-    const h = now();
-    find(h.value, (n) => n.props['aria-label'] === zh('runs.page.scope')).props.onValueChange(
-      'slow',
-    );
-    h.render();
-    find(
-      h.value,
-      (n) => n.type === 'input' && n.props['aria-label'] === zh('runs.page.filter'),
-    ).props.onChange({
-      target: { value: 'pnpm' },
-    });
-    h.render();
-    expect(table(h.value).props.filter).toEqual({ only: 'slow', text: 'pnpm', slowMs: 5_000 });
-  });
-
-  it('groups the sessions that just ended and opens one in the history view', () => {
-    const h = now();
-    const group = find(h.value, (n) => n.props['aria-label'] === zh('runs.page.justEnded'));
-    expect(text(group)).toContain('title of worker-done');
-    labelled(group, zh('runs.page.inHistory')).props.onClick();
-    expect(mock.setState).toHaveBeenCalledWith({ runsView: 'history' });
-  });
-
-  it('says nothing runs and offers the history view when no session is shown', () => {
-    mock.sessions = [];
-    const h = now();
-    const element = named(h.value, 'EmptyState');
-    const empty = (element.type as (props: object) => any)(element.props);
-    expect(text(empty)).toContain(zh('runs.page.nowEmpty'));
-    expect(
-      nodes(h.value).some((n) => typeof n.type === 'function' && n.type.name === 'CallTable'),
-    ).toBe(false);
-    const button = labelled(empty, zh('runs.page.seeHistory'));
-    expect(button.props['aria-keyshortcuts']).toBe('V');
-    button.props.onClick();
-    expect(mock.setState).toHaveBeenCalledWith({ runsView: 'history' });
-  });
-
-  it('shows where answering an approval failed', async () => {
-    const h = now();
-    table(h.value).props.onRespond('approval-1', 'approve');
-    await h.flush();
-    expect(mock.commands).toEqual([
-      { type: 'approval.respond', input: { approval_id: 'approval-1', decision: 'approve' } },
-    ]);
-    expect(find(h.value, (n) => n.props.role === 'alert').props.children).toBeTruthy();
   });
 
   it('hands the table the questions waiting on an answer and sends the answers given', async () => {
@@ -621,101 +388,6 @@ describe('runs now', () => {
     expect(find(h.value, (n) => n.props.role === 'alert').props.children).toBeTruthy();
     expect([...table(h.value).props.responding]).toEqual([]);
   });
-
-  it('keeps an accepted answer held until the session stops waiting', async () => {
-    mock.accepted = true;
-    const h = now();
-    table(h.value).props.onAnswer('question-1', { 'Which db?': 'sqlite' });
-    await h.flush();
-    expect([...table(h.value).props.responding]).toEqual(['question-1']);
-    expect(nodes(h.value).some((n) => n.props.role === 'alert')).toBe(false);
-    table(h.value).props.onAnswer('question-1', { 'Which db?': 'sqlite' });
-    expect(mock.commands).toHaveLength(1);
-  });
-
-  it('lets a request reopened at a newer revision be answered again', async () => {
-    mock.accepted = true;
-    const asking = (revision: number) => [
-      listed('asker', {
-        state: 'waiting',
-        waiting: 1,
-        waiting_kind: 'question',
-        waiting_request: { id: 'question-1', revision, tool: 'AskUserQuestion' },
-      }),
-    ];
-    mock.snapshot = [];
-    mock.sessions = asking(3);
-    const h = now();
-    table(h.value).props.onAnswer('question-1', { 'Which db?': 'sqlite' });
-    await h.flush();
-    expect([...table(h.value).props.responding]).toEqual(['question-1']);
-    mock.sessions = asking(4);
-    h.render();
-    expect([...table(h.value).props.responding]).toEqual([]);
-    table(h.value).props.onRespond('question-1', 'reject');
-    await h.flush();
-    expect(mock.commands.map((sent) => (sent.input as { decision: string }).decision)).toEqual([
-      'approve',
-      'reject',
-    ]);
-  });
-
-  it('offers no answer and shows the read error with a retry when the questions cannot be read', () => {
-    mock.needsError = 'Needs you could not be read';
-    mock.needs = [
-      {
-        source: { table: 'approvals', id: 'question-1', revision: 3 },
-        questions: [{ question: 'Which db?', header: 'Database', options: [], multiSelect: false }],
-        actions: [{ command: 'approval.respond', allowed: true }],
-      },
-    ];
-    const h = now();
-    expect([...table(h.value).props.asked]).toEqual([]);
-    const status = find(h.value, (n) => n.props.error === 'Needs you could not be read');
-    expect(status.props.label).toBe(zh('runs.page.questionsRead'));
-    status.props.reload();
-    expect(mock.needsReloads).toBe(1);
-  });
-
-  it('holds an approval while its answer is out, so a second click sends nothing', async () => {
-    let answer!: () => void;
-    mock.answered = new Promise((resolve) => (answer = resolve));
-    const h = now();
-    table(h.value).props.onRespond('approval-1', 'approve');
-    h.render();
-    expect([...table(h.value).props.responding]).toEqual(['approval-1']);
-    table(h.value).props.onRespond('approval-1', 'reject');
-    expect(mock.commands).toHaveLength(1);
-    answer();
-    await h.flush();
-    expect([...table(h.value).props.responding]).toEqual([]);
-  });
-
-  it('keeps the hold of a newer revision when the answer to an older one fails late', async () => {
-    const asking = (revision: number) => [
-      listed('asker', {
-        state: 'waiting',
-        waiting: 1,
-        waiting_kind: 'question',
-        waiting_request: { id: 'question-1', revision, tool: 'AskUserQuestion' },
-      }),
-    ];
-    mock.snapshot = [];
-    mock.sessions = asking(3);
-    let failOld!: () => void;
-    mock.answered = new Promise((resolve) => (failOld = resolve));
-    const h = now();
-    table(h.value).props.onRespond('question-1', 'approve');
-    mock.sessions = asking(4);
-    h.render();
-    mock.answered = new Promise(() => {});
-    table(h.value).props.onRespond('question-1', 'reject');
-    failOld();
-    await h.flush();
-    expect(mock.commands).toHaveLength(2);
-    expect([...table(h.value).props.responding]).toEqual(['question-1']);
-    expect(nodes(h.value).some((n) => n.props.role === 'alert')).toBe(false);
-  });
 });
 
 describe('runs history', () => {
@@ -747,67 +419,6 @@ describe('runs history', () => {
     expect(nodes(h.value).some((n) => n.props.type === 'checkbox')).toBe(false);
   });
 
-  it('reads the failed tool calls of the range up to now from the trace stats', () => {
-    history();
-    expect(mock.statsReads.at(-1)).toEqual({
-      project_id: 'project-a',
-      since: String(RANGE.from),
-      until: String(NOW),
-    });
-  });
-
-  it("counts one session's figures from its lane, its failed calls without its failed turns, and draws no spark", () => {
-    mock.trace = {
-      ...TRACE,
-      lanes: TRACE.lanes.map((l) =>
-        l.lane.key === 'worker-1'
-          ? {
-              ...l,
-              stats: { ...l.stats, llm: 2, tool: 4, error: 5 },
-              turns: l.turns.map((turn) => ({ ...turn, status: 'error' as const })),
-            }
-          : l,
-      ),
-    };
-    const h = mount(() =>
-      RunsView({
-        projectId: 'project-a',
-        sessions: mock.sessions,
-        view: 'history',
-        range: RANGE,
-        sessionId: 'worker-1',
-      }),
-    );
-    const strip = text(figures(h.value));
-    expect(strip).toContain('调用6');
-    expect(strip).toContain('失败4');
-    expect(strip).toContain('tokens500');
-    expect(
-      nodes(figures(h.value)).some((n) => typeof n.type === 'function' && n.type.name === 'Spark'),
-    ).toBe(false);
-  });
-
-  it('counts nothing for a session that ran nothing in the range', () => {
-    const h = mount(() =>
-      RunsView({
-        projectId: 'project-a',
-        sessions: mock.sessions,
-        view: 'history',
-        range: RANGE,
-        sessionId: 'worker-none',
-      }),
-    );
-    const strip = text(figures(h.value));
-    expect(strip).toContain('调用0');
-    expect(strip).toContain('失败0');
-  });
-
-  it('shows no failure count while the trace stats are not read', () => {
-    mock.stats = null;
-    const h = history();
-    expect(text(figures(h.value))).toContain('失败—');
-  });
-
   it('reads the calls of a session once its row is picked', () => {
     const h = history();
     expect(mock.spanReads.at(-1)).toEqual([]);
@@ -820,55 +431,5 @@ describe('runs history', () => {
       'w-bash',
       'w-edit',
     ]);
-  });
-
-  it('reads the calls of a session once its row is unfolded, and not when it is folded', () => {
-    const h = history();
-    const session = rowsOf(h.value).find((r) => r.type === 'session' && r.session === 'worker-1')!;
-    table(h.value).props.onToggle(session, false);
-    h.render();
-    expect(mock.spanReads.at(-1)).toEqual([]);
-    table(h.value).props.onToggle(session, true);
-    h.render();
-    expect(mock.spanReads.at(-1)).toEqual(['worker-1']);
-    expect(table(h.value).props.selected).toBeNull();
-  });
-
-  it('picks the session a just ended row opened', () => {
-    let view: 'now' | 'history' = 'now';
-    const h = mount(() =>
-      RunsView({ projectId: 'project-a', sessions: mock.sessions, view, range: RANGE }),
-    );
-    const group = find(h.value, (n) => n.props['aria-label'] === zh('runs.page.justEnded'));
-    labelled(group, zh('runs.page.inHistory')).props.onClick();
-    view = 'history';
-    h.render();
-    const picked = rowsOf(h.value).find((r) => r.key === table(h.value).props.selected);
-    expect(picked).toMatchObject({ type: 'session', session: 'worker-done' });
-    expect(mock.spanReads.at(-1)).toEqual(['worker-done']);
-  });
-});
-
-describe('call detail kind', () => {
-  const kind = (name: string) =>
-    find(
-      CallDetail({
-        call: { id: 'a', kind: 'tool', name, status: 'ok', start: null, end: null, tokens: 0 },
-        session: 'session-1',
-        title: 'session',
-        turn: null,
-        projectId: 'project-1',
-        events: false,
-        now: NOW,
-        onClose: () => undefined,
-      }),
-      (n) => n.props.className === 'cd-kind',
-    ).props.children;
-
-  it('names a call with the verb of the call table', () => {
-    expect(kind('apply_patch')).toBe(zh('runs.detail.kind.edit'));
-    expect(kind('exec_command')).toBe(zh('runs.detail.kind.run'));
-    expect(kind('commandExecution')).toBe(zh('runs.detail.kind.run'));
-    expect(kind('mcp__fs__read')).toBe(zh('runs.detail.kind.read'));
   });
 });

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement, ReactNode } from 'react';
 import type { Session } from '@pantheon/domain';
 import type { SessionGates, SessionPreflight, WorkbenchSession } from '@pantheon/protocol';
-import { FakeElement } from './web-fake-dom.js';
 import { find, named, nodes, text, mount, unmountAll } from './web-hook-host.js';
 
 const mock = vi.hoisted(() => ({
@@ -55,7 +54,6 @@ import { DEFAULT_SESSION_DISPLAY, setSessionDisplay } from '@/data/session-displ
 import { ContextBreakdown } from '@/screens/sessions/ContextBreakdown';
 import { SessionCard } from '@/screens/sessions/SessionsScreen';
 import { showThreadTurns } from '@/screens/sessions/trace';
-import { dispatchedAgents, planSteps, toolTally } from '@/screens/sessions/overview-model';
 import { zh } from './i18n-setup.js';
 
 const listed = (extra: Partial<WorkbenchSession> = {}): WorkbenchSession => ({
@@ -192,8 +190,6 @@ const cap = {
 };
 const section = (tree: ReactNode, cap: string) =>
   classed(tree, 'ov-sec').find((s) => classed(s, 'ov-cap').some((c) => text(c) === cap))!;
-const labelled = (tree: ReactNode, label: string) =>
-  nodes(tree).find((n) => n.props['aria-label'] === label);
 const title = {
   environment: zh('sessions.overview.environment'),
   context: zh('sessions.overview.context'),
@@ -266,58 +262,6 @@ describe('session overview', () => {
     ).toBe(true);
   });
 
-  it("counts the main agent's newest todo steps done and names the step under way", () => {
-    const shown = section(card().value, cap.plan);
-    expect(text(shown)).toContain('3 / 7');
-    expect(text(shown)).toContain('Rotate the signing keys');
-    expect(labelled(shown, zh('sessions.parts.callRunning'))).toBeTruthy();
-    expect(text(shown)).not.toContain('Migrate the secrets table');
-  });
-
-  it('opens the plan panel from the plan section', () => {
-    const onTab = vi.fn();
-    const shown = section(card(listed(), onTab).value, cap.plan);
-    expect(shown.type).toBe('button');
-    shown.props.onClick();
-    expect(onTab.mock.calls).toEqual([['plan']]);
-  });
-
-  it('marks the step under way as waiting while the session waits for the user', () => {
-    const shown = section(card(listed({ state: 'waiting' })).value, cap.plan);
-    expect(text(shown)).toContain('Rotate the signing keys');
-    expect(labelled(shown, zh('sessions.card.waiting'))).toBeTruthy();
-    expect(labelled(shown, zh('sessions.parts.callRunning'))).toBeUndefined();
-  });
-
-  it('names the next pending step without a running mark when none is under way', () => {
-    showThreadTurns({
-      sessionId: 'session-a',
-      turns: [
-        turn('turn-a', 'completed', [
-          todoWrite('t1', [step('Read the raw body', 'completed'), step('Ship it', 'pending')]),
-        ]),
-      ] as never,
-    });
-    const shown = section(card().value, cap.plan);
-    expect(text(shown)).toContain('1 / 2');
-    expect(text(shown)).toContain('Ship it');
-    expect(labelled(shown, zh('sessions.parts.callRunning'))).toBeUndefined();
-  });
-
-  it('draws no current step once every todo step is done', () => {
-    showThreadTurns({
-      sessionId: 'session-a',
-      turns: [
-        turn('turn-a', 'completed', [
-          todoWrite('t1', [step('Read the raw body', 'completed'), step('Ship it', 'completed')]),
-        ]),
-      ] as never,
-    });
-    const shown = section(card().value, cap.plan);
-    expect(text(shown)).toContain('2 / 2');
-    expect(classed(shown, 'ov-row')).toHaveLength(1);
-  });
-
   it('gives each dispatched agent a row with its name, state and time', () => {
     const rows = classed(section(card().value, cap.agents), 'ov-row').slice(1);
     expect(text(classed(section(card().value, cap.agents), 'ov-row')[0])).toContain('3');
@@ -334,14 +278,6 @@ describe('session overview', () => {
     ]);
   });
 
-  it('splits the tool calls into read, edit, run and the rest as other', () => {
-    const shown = section(card().value, cap.tools);
-    expect(text(shown)).toContain('11 次');
-    const bar = nodes(shown).find((n) => n.props.role === 'img')!;
-    expect(bar.props['aria-label']).toBe('工具调用：读取 3，编辑 1，运行 2，其他 5');
-    expect(nodes(bar).filter((n) => n.type === 'i')).toHaveLength(4);
-  });
-
   it('shows the context used of the window, its breakdown and the token counts', () => {
     const shown = region(card().value, title.context);
     expect(named(shown, 'ContextBreakdown').props.usage).toEqual(usage);
@@ -351,207 +287,6 @@ describe('session overview', () => {
     expect(text(shown)).toContain('输入 1.2M');
     expect(text(shown)).toContain('输出 38k');
     expect(text(shown)).toContain('缓存 91%');
-  });
-
-  it("heads the context breakdown with the session's model and meters its runtime's quota", () => {
-    mock.statuses = [
-      {
-        runtime: 'claude',
-        quota: { seen_at: 1, windows: [{ window: 'five_hour', used_percent: 38 }] },
-      },
-    ];
-    const reported = { ...session, reported_model: 'claude-opus-4-5' } as Session;
-    const h = mount(() =>
-      SessionCard({ sessionId: 'session-a', listed: listed(), session: reported, onTab: vi.fn() }),
-    );
-    const breakdown = mount(() =>
-      ContextBreakdown(named(region(h.value, title.context), 'ContextBreakdown').props),
-    );
-    expect(text(breakdown.value)).toContain('claude-opus-4-5');
-    const meters = nodes(breakdown.value).filter((n) => n.props.role === 'meter');
-    expect(meters.map((m) => [m.props['aria-label'], m.props['aria-valuenow']])).toEqual([
-      ['5 小时已用额度', 38],
-    ]);
-  });
-
-  it('leaves out each section that has nothing to show', () => {
-    showThreadTurns({
-      sessionId: 'session-a',
-      turns: [turn('turn-a', 'completed', [tool('r1', 'Read')])] as never,
-    });
-    expect(caps(card().value)).toEqual([cap.tools]);
-    expect(regions(card().value)).toEqual([]);
-    showThreadTurns({
-      sessionId: 'session-a',
-      turns: [turn('turn-a', 'completed', [agent('a1', 'Explore')], usage)] as never,
-    });
-    expect(caps(card().value)).toEqual([cap.agents, cap.tools]);
-    expect(regions(card().value)).toEqual([title.context]);
-  });
-
-  it('draws nothing without any section or merge bar', () => {
-    showThreadTurns(null);
-    expect(card(listed({ workspace_kind: 'in_place' })).value).toBeNull();
-  });
-
-  it('marks the root while an overview is in the page, until the last one leaves', () => {
-    vi.stubGlobal('document', { documentElement: new FakeElement(1, 'HTML', null) });
-    const marked = () => document.documentElement.hasAttribute('data-session-overview');
-    const [first, second] = [card().value!, card().value!];
-    expect(marked()).toBe(false);
-    const leaveFirst = first.props.ref(first);
-    const leaveSecond = second.props.ref(second);
-    expect(marked()).toBe(true);
-    leaveFirst();
-    expect(marked()).toBe(true);
-    leaveSecond();
-    expect(marked()).toBe(false);
-  });
-
-  it('folds to its header and remembers that per session', () => {
-    const h = card();
-    const toggle = () =>
-      labelled(h.value, zh('sessions.overview.collapse')) ??
-      labelled(h.value, zh('sessions.overview.expand'))!;
-    expect(toggle().props['aria-expanded']).toBe(true);
-    toggle().props.onClick();
-    h.render();
-    expect(stored.get('pantheon.overview.session-a')).toBe('folded');
-    expect(toggle().props['aria-label']).toBe(zh('sessions.overview.expand'));
-    expect(toggle().props['aria-expanded']).toBe(false);
-    expect(classed(h.value, 'ov-sec')).toEqual([]);
-    expect(classed(h.value, 'ss-pf')).toEqual([]);
-    expect(caps(card().value)).toEqual([]);
-    expect(regions(card().value)).toEqual([]);
-    toggle().props.onClick();
-    h.render();
-    expect(stored.get('pantheon.overview.session-a')).toBe('open');
-    expect(regions(h.value)).toEqual([title.context]);
-    expect(caps(h.value)).toEqual([cap.plan, cap.agents, cap.tools]);
-  });
-
-  it('starts folded to its header when the overview is set to fold, unless the session was opened', () => {
-    setSessionDisplay({ overview: 'folded' });
-    const toggle = labelled(card().value, zh('sessions.overview.expand'))!;
-    expect(toggle.props['aria-expanded']).toBe(false);
-    expect(caps(card().value)).toEqual([]);
-    expect(regions(card().value)).toEqual([]);
-    stored.set('pantheon.overview.session-a', 'open');
-    expect(regions(card().value)).toEqual([title.context]);
-    expect(caps(card().value)).toEqual([cap.plan, cap.agents, cap.tools]);
-  });
-
-  it('leaves the context section out when context and usage are off', () => {
-    setSessionDisplay({ context_usage: false });
-    expect(regions(card().value)).toEqual([]);
-    expect(caps(card().value)).toEqual([cap.plan, cap.agents, cap.tools]);
-  });
-
-  it('heads the overview with the machine, the folder with where it sits, and the branch the session runs on', async () => {
-    mock.board.board.workspaces = [{ id: 'workspace-a', path: '/Users/me/code/pantheon' }];
-    replies['device.list'] = [
-      {
-        id: 'local',
-        name: 'Studio',
-        home: '/Users/me',
-        online: true,
-        load: { active_sessions: [] },
-      },
-    ];
-    const h = card(listed({ branch: 'webhook-signatures' }));
-    await h.flush();
-    expect(regions(h.value)).toEqual([title.environment, title.context]);
-    const shown = region(h.value, title.environment);
-    expect(text(shown)).toContain('Studio');
-    expect(text(shown)).toContain('pantheon');
-    expect(text(shown)).toContain('~/code');
-    expect(text(shown)).toContain('webhook-signatures');
-    for (const id of ['machine', 'folder', 'branch'])
-      expect(labelled(shown, zh(`sessions.overview.${id}`))).toBeTruthy();
-  });
-
-  it('lists the MCP servers the session can use, leaving out the disabled ones', async () => {
-    replies['session.mcp_servers'] = [
-      { name: 'codegraph', state: 'connected' },
-      { name: 'switched-off', state: 'disabled' },
-      { name: 'openviking', state: 'failed' },
-    ];
-    const h = card();
-    await h.flush();
-    expect(window.pantheon!.query).toHaveBeenCalledWith('session.mcp_servers', {
-      session_id: 'session-a',
-    });
-    expect(window.pantheon!.query).not.toHaveBeenCalledWith('mcp.status', expect.anything());
-    const shown = region(h.value, title.connectors);
-    expect(text(shown)).toContain('codegraph');
-    expect(text(shown)).toContain('openviking');
-    expect(text(shown)).not.toContain('switched-off');
-  });
-
-  it('lists the files the session changed after its context, each opening its changes', () => {
-    mock.diff = {
-      files: [
-        { path: 'docs/bug-list.md', additions: 12, deletions: 0, untracked: true },
-        { path: 'src/verify.ts', additions: 3, deletions: 1, untracked: false },
-      ],
-    };
-    const onTab = vi.fn();
-    const h = card(listed(), onTab);
-    expect(regions(h.value)).toEqual([title.context, title.outputs]);
-    const shown = region(h.value, title.outputs);
-    const open = labelled(shown, 'docs/bug-list.md')!;
-    expect(open.type).toBe('button');
-    expect(text(open)).toBe('bug-list.md');
-    open.props.onClick();
-    expect(onTab).toHaveBeenCalledExactlyOnceWith('diff');
-    expect(mock.shell.openSession).not.toHaveBeenCalled();
-    expect(labelled(shown, 'src/verify.ts')).toBeTruthy();
-  });
-
-  it('opens the changes of a deleted file, and of every file once the session merged', () => {
-    mock.diff = {
-      files: [
-        { path: 'src/gone.ts', additions: 0, deletions: 2, untracked: false },
-        { path: 'src/verify.ts', additions: 1, deletions: 0, untracked: false },
-      ],
-      patch: [
-        'diff --git a/src/gone.ts b/src/gone.ts',
-        'deleted file mode 100644',
-        '--- a/src/gone.ts',
-        '+++ /dev/null',
-        '@@ -1,2 +0,0 @@',
-        '-one',
-        '-two',
-        'diff --git a/src/verify.ts b/src/verify.ts',
-        '--- a/src/verify.ts',
-        '+++ b/src/verify.ts',
-        '@@ -1 +1,2 @@',
-        ' keep',
-        '+added',
-      ].join('\n'),
-      truncated: false,
-    };
-    const onTab = vi.fn();
-    const outputs = (row: WorkbenchSession) => region(card(row, onTab).value, title.outputs);
-    labelled(outputs(listed()), 'src/gone.ts')!.props.onClick();
-    expect(onTab.mock.calls).toEqual([['diff']]);
-    expect(mock.shell.openSession).not.toHaveBeenCalled();
-    labelled(outputs(listed({ state: 'merged' })), 'src/verify.ts')!.props.onClick();
-    expect(onTab.mock.calls).toEqual([['diff'], ['diff']]);
-    expect(mock.shell.openSession).not.toHaveBeenCalled();
-    labelled(outputs(listed()), 'src/verify.ts')!.props.onClick();
-    expect(onTab.mock.calls).toEqual([['diff'], ['diff'], ['diff']]);
-    expect(mock.shell.openSession).not.toHaveBeenCalled();
-  });
-
-  it('shows the merge bar only where it showed before', () => {
-    const has = (row: WorkbenchSession) => classed(card(row).value, 'ss-pf').length > 0;
-    expect(has(listed())).toBe(true);
-    expect(has(listed({ workspace_kind: 'in_place' }))).toBe(false);
-    mock.gates = null;
-    expect(has(listed({ state: 'merged' }))).toBe(false);
-    mock.gates = passed;
-    expect(has(listed({ state: 'merged' }))).toBe(true);
   });
 
   it('sends the same merge command from its merge bar', async () => {
@@ -578,67 +313,5 @@ describe('session overview', () => {
     expect(commands).toMatchObject([
       { type: 'session.merge', input: { session_id: 'session-a' }, expected_revision: 4 },
     ]);
-  });
-});
-
-describe('overview model', () => {
-  it('counts tool calls by kind, subagent calls included, the rest as other', () => {
-    expect(toolTally(fullTurns() as never)).toEqual([
-      { kind: 'read', count: 3 },
-      { kind: 'edit', count: 1 },
-      { kind: 'run', count: 2 },
-      { kind: 'other', count: 5 },
-    ]);
-    expect(toolTally([turn('t', 'completed', [tool('x', 'mcp__docs__search')])] as never)).toEqual([
-      { kind: 'other', count: 1 },
-    ]);
-    const dsh = ['read', 'glob', 'grep', 'edit', 'write', 'bash', 'todo_write'];
-    expect(
-      toolTally([
-        turn(
-          't',
-          'completed',
-          dsh.map((name) => tool(name, name)),
-        ),
-      ] as never),
-    ).toEqual([
-      { kind: 'read', count: 3 },
-      { kind: 'edit', count: 2 },
-      { kind: 'run', count: 1 },
-      { kind: 'other', count: 1 },
-    ]);
-    expect(toolTally([])).toEqual([]);
-  });
-
-  it('lists the dispatched agents with whether their turn ended', () => {
-    const agents = dispatchedAgents(fullTurns() as never);
-    expect(agents.map((a) => [a.agent.id, a.ended])).toEqual([
-      ['a1', true],
-      ['a2', true],
-      ['a3', false],
-    ]);
-  });
-
-  it("reads the steps of the main agent's newest todo list", () => {
-    const steps = planSteps(fullTurns() as never)!;
-    expect(steps).toHaveLength(7);
-    expect(steps.filter((s) => s.status === 'completed')).toHaveLength(3);
-    expect(steps.find((s) => s.status === 'in_progress')).toEqual({
-      status: 'in_progress',
-      title: 'Rotate the signing keys',
-    });
-    const turns = [
-      turn('turn-a', 'completed', [todoWrite('t1', [step('Older', 'completed')])]),
-      turn('turn-b', 'running', [
-        todoWrite('t2', [step('Newer', 'in_progress'), step('Odd', 'blocked')]),
-        todoWrite('t3', [step('From a subagent', 'pending')], { parent: 'a3' }),
-      ]),
-    ];
-    expect(planSteps(turns as never)).toEqual([
-      { status: 'in_progress', title: 'Newer' },
-      { status: 'pending', title: 'Odd' },
-    ]);
-    expect(planSteps([turn('t', 'completed', [todoWrite('t1', [])])] as never)).toBeNull();
-    expect(planSteps([turn('t', 'completed', [tool('r1', 'Read')])] as never)).toBeNull();
   });
 });

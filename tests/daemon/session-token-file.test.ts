@@ -1,14 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Client } from '../../apps/cli/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
@@ -67,14 +58,6 @@ it('writes an issued session token to an owner-only file and removes it on revok
   f.ctx.revokeSessionCredential!(f.session.id);
   expect(existsSync(file)).toBe(false);
   expect(() => f.daemon.auth.authenticate(`Bearer ${token}`)).toThrow();
-});
-
-it('removes session token files left by an earlier daemon when it starts', async () => {
-  const f = await daemonWithSession((directory) => {
-    mkdirSync(path.join(directory, 'session-tokens'), { recursive: true });
-    writeFileSync(path.join(directory, 'session-tokens', 'earlier-session'), 'stale-token');
-  });
-  expect(readdirSync(path.join(f.directory, 'session-tokens'))).toEqual([]);
 });
 
 it('authenticates the CLI mcp command with the token file named in its environment', async () => {

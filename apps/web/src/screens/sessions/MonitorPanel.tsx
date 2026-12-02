@@ -3,7 +3,7 @@ import { Bot, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import type { SessionTask } from '@pantheon/domain';
 import { agentTypeName } from '../../components/AgentTypeIcon';
 import { useBoard } from '../../data/board';
-import { useNow } from '../../data/needs-you';
+import { useNow } from '../../lib/time-text';
 import { useSessionTasks } from '../../data/session-tasks';
 import { elapsedText, type ToolState } from '../../data/transcript';
 import { t } from '../../i18n';

@@ -1,7 +1,7 @@
 import { Toast } from '@base-ui/react/toast';
 import { Check, CircleDot, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useNow } from '../data/needs-you';
+import { useNow } from '../lib/time-text';
 import { t } from '../i18n';
 import { useShell } from '../store';
 import { Clip } from './Clip';

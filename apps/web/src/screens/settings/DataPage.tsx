@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Folder } from 'lucide-react';
 import { Skeleton } from '../../components/Skeleton';
 import { exportPersonalSettings, importPersonalSettings } from '../../data/personal-settings';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { revealText } from '../../lib/platform-text';
-import { ipcFailure } from './editors';
 import { Row, Section } from './parts';
 import './data-page.css';
 
@@ -14,7 +14,7 @@ export function DataPage() {
   useEffect(() => {
     void window.pantheon
       ?.daemon()
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (result.ok) setDirectory(result.value.data_dir);
         else
@@ -33,7 +33,7 @@ export function DataPage() {
     setError(null);
     void window.pantheon
       ?.revealPath(path)
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (!result.ok)
           setError(
@@ -100,7 +100,7 @@ function Diagnostics() {
     setError(null);
     void window.pantheon
       ?.exportDiagnostics()
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (!result.ok)
           setError(

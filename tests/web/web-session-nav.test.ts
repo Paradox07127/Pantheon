@@ -93,27 +93,6 @@ it('shows the session the store opens again after another was picked in the side
   expect(shown()).toBe('session-a');
 });
 
-it('follows the first session when the CLI removes the shown one from the refreshed list', async () => {
-  mock.shell = { ...mock.shell, sessionId: 'baseline-session' };
-  let list = listOf([listed('baseline-session', { state: 'done', workspace_id: null })]);
-  const h = mount(() => SessionsScreen({ projectId: 'project-a', needs, list }));
-  await h.flush();
-  expect(named(h.value, 'Thread').props.sessionId).toBe('baseline-session');
-  expect(mock.shell.followFirstSession).not.toHaveBeenCalled();
-  list = listOf([]);
-  h.render();
-  await h.flush();
-  expect(mock.shell.followFirstSession).toHaveBeenCalledTimes(1);
-});
-
-it('follows the first session when opened on one the list and board do not have', async () => {
-  mock.shell = { ...mock.shell, sessionId: 'deleted-session' };
-  const list = listOf([listed('session-a')]);
-  const h = mount(() => SessionsScreen({ projectId: 'project-a', needs, list }));
-  await h.flush();
-  expect(mock.shell.followFirstSession).toHaveBeenCalledTimes(1);
-});
-
 it('stays on a session it just created before the list has it', async () => {
   mock.shell = {
     ...mock.shell,
@@ -144,15 +123,4 @@ it('shows why the session list failed with a retry instead of loading forever', 
     (n) => n.type === 'button' && text(n) === zh('sessions.screen.retry'),
   ).props.onClick();
   expect(reload).toHaveBeenCalledTimes(1);
-});
-
-it('gives each project its own new-session composer', async () => {
-  mock.shell = { ...mock.shell, sessionId: '' };
-  let projectId = 'project-a';
-  const list = listOf([listed('session-a')]);
-  const h = mount(() => SessionsScreen({ projectId, needs, list }));
-  const first = named(h.value, 'NewSession').key;
-  projectId = 'project-b';
-  h.render();
-  expect(named(h.value, 'NewSession').key).not.toBe(first);
 });

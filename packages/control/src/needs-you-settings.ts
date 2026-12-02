@@ -1,13 +1,14 @@
-import type { SettingProposal } from '@pantheon/domain';
-import { resolvedPath, userOnly, type ControlContext } from './context.js';
-import { action, type NeedsYouDraft, type NeedsYouScope } from './needs-you-item.js';
+import type { NeedsYouItem, SettingProposal } from '@pantheon/domain';
+import { realTarget } from '@pantheon/adapters';
+import { userOnly, type ControlContext } from './context.js';
+import { action, type NeedsYouScope } from './needs-you-item.js';
 
 export const SETTING_PROPOSALS = 'setting_change_proposals';
 
 export type ProposedSetting = Pick<SettingProposal, 'command' | 'input'>;
 
 export const gateRoot = ({ command, input }: ProposedSetting) =>
-  command === 'project.gate.set' ? resolvedPath(input.root as string) : undefined;
+  command === 'project.gate.set' ? realTarget(input.root as string) : undefined;
 
 function settingAfter({ command, input }: ProposedSetting): Record<string, unknown> {
   const { project_id: _project, ...fields } = input;
@@ -20,12 +21,12 @@ function settingAfter({ command, input }: ProposedSetting): Record<string, unkno
   return fields;
 }
 
-export function settingProposalItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouDraft[] {
+export function settingProposalItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouItem[] {
   const { principal, listedProject } = scope;
   return ctx.store
     .list<SettingProposal>(SETTING_PROPOSALS)
     .filter((row) => row.state === 'pending' && listedProject(row.project_id))
-    .map((row): NeedsYouDraft => {
+    .map((row): NeedsYouItem => {
       const respond = action('setting.proposal.respond', () => userOnly(principal));
       const root = gateRoot(row);
       const runtime =

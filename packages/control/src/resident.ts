@@ -80,21 +80,6 @@ export const setProjectResident: Handler = (ctx, p, c) => {
   return {};
 };
 
-export const setProjectResidentInstructions: Handler = (ctx, p, c) => {
-  userOnly(p);
-  const { project_id, instructions } = c.input as ReturnType<
-    (typeof inputSchemas)['project.resident.instructions.set']['parse']
-  >;
-  projectAccess(ctx, p, project_id, c.type);
-  setResidentInstructions(
-    ctx,
-    ctx.store.must<Project>('projects', project_id),
-    instructions,
-    c.command_id,
-  );
-  return {};
-};
-
 export function projectResident(
   ctx: ControlContext,
   p: Principal,

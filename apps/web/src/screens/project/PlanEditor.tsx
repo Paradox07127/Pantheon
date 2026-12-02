@@ -4,7 +4,7 @@ import { Clip } from '../../components/Clip';
 import { Tip } from '../../components/Tip';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
 import { useShell } from '../../store';
 import { tellState } from '../changes/tell-model';

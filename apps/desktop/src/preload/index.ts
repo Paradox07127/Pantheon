@@ -6,10 +6,10 @@ import type {
   MenuAction,
   NotificationTarget,
   TerminalFrame,
+  VoiceEvent,
+  WindowContext,
+  WindowPlace,
 } from '@pantheon/protocol';
-
-type WindowContext = ReturnType<DesktopBridge['windowContext']>;
-type WindowPlace = Parameters<DesktopBridge['showInMainWindow']>[0];
 
 function windowContext(): WindowContext {
   const query = new URLSearchParams(location.search);
@@ -47,11 +47,9 @@ ipcRenderer.on('pantheon:show-in-main', (_event, place: WindowPlace) => {
   else for (const listener of placeListeners) listener(place);
 });
 
-type VoiceListener = Parameters<DesktopBridge['voiceStart']>[1];
+type VoiceListener = (event: VoiceEvent) => void;
 let voiceListener: VoiceListener | undefined;
-ipcRenderer.on('pantheon:voice', (_event, voiceEvent: Parameters<VoiceListener>[0]) =>
-  voiceListener?.(voiceEvent),
-);
+ipcRenderer.on('pantheon:voice', (_event, voiceEvent: VoiceEvent) => voiceListener?.(voiceEvent));
 
 async function invokeShell(channel: string, ...args: unknown[]): Promise<void> {
   const result: BridgeResult<null> = await ipcRenderer.invoke(channel, ...args);

@@ -1,20 +1,15 @@
-import type {
-  ProjectCollab,
-  ProjectHeatmap,
-  ProjectTrace,
-  SessionTrace,
-  TraceStats,
-} from '@pantheon/protocol';
+import type { TraceSpan } from '@pantheon/domain';
+import type { ProjectCollab, ProjectHeatmap, ProjectTrace, TraceStats } from '@pantheon/protocol';
 import type { DaemonEvent } from '../../data/sync';
 import { toolLabel } from '../../data/tool-calls';
 import { t } from '../../i18n';
 import { timeAxis } from '../../lib/time-axis';
 import { shortDateText } from '../../lib/time-text';
+import { shortSha } from '../../data/format';
 
 export type TraceLaneView = ProjectTrace['lanes'][number];
 export type TraceTurn = TraceLaneView['turns'][number];
 export type TraceBucket = ProjectTrace['buckets'][number];
-export type TraceSpan = SessionTrace['spans'][number];
 export type TraceSubagent = ProjectCollab['subagents'][number];
 export type HeatCommit = ProjectHeatmap['commits'][number];
 
@@ -119,8 +114,8 @@ const GAP_SHARE = 0.05;
 export const MIN_VIEW_MS = 60_000;
 const MAX_DEPTH = 2;
 const MAX_SUBAGENTS = 6;
-export const REPLAY_MS = 60_000;
-export const EVENT_MS = 880;
+const REPLAY_MS = 60_000;
+const EVENT_MS = 880;
 
 export function turnSpan(turn: TraceTurn, window: TraceWindow): [number, number] | null {
   if (turn.start === null) return null;
@@ -338,7 +333,7 @@ export function traceEvents(events: readonly DaemonEvent[]): TraceEvent[] {
         const added = count(field(p, 'additions'));
         const removed = count(field(p, 'deletions'));
         rows.push({
-          ...row('merged', sha && sha.slice(0, 7)),
+          ...row('merged', sha && shortSha(sha)),
           ...(added !== null && removed !== null && { added, removed }),
         });
         break;

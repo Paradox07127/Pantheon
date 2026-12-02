@@ -124,16 +124,6 @@ export function sameEnvironment(
   );
 }
 
-export const openRequest = (name: string, environment: Environment) => ({
-  type: 'project.open' as const,
-  input: {
-    name,
-    roots: environment.roots,
-    ...(Object.keys(environment.env).length > 0 && { env: environment.env }),
-  },
-  expected_revision: null,
-});
-
 export const environmentSetRequest = (
   project: { id: string; revision: number },
   name: string,

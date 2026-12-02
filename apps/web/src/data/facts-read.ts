@@ -23,7 +23,7 @@ export function useFactsRead(project_id: string | null) {
   );
 }
 
-export function factsRefresher(send: (project_id: string) => Promise<BridgeResult<unknown>>) {
+function factsRefresher(send: (project_id: string) => Promise<BridgeResult<unknown>>) {
   let last: string | null = null;
   return (project_id: string | null) => {
     if (project_id === last) return;

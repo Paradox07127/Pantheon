@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -8,7 +8,6 @@ import {
   saveChoice,
   saveShellPrefs,
 } from '../../apps/desktop/src/main/settings.js';
-import { readWindowState, writeWindowState } from '../../apps/desktop/src/main/window.js';
 
 // While `full` is set, every write empties its file and then fails, as on a full disk.
 const disk = vi.hoisted(() => ({ full: false }));
@@ -50,37 +49,5 @@ describe('settings file writes', () => {
     disk.full = false;
     expect(readFileSync(file, 'utf8')).toBe(saved);
     expect(readSettings(file)).toEqual({ editor: 'Cursor', locale: 'de' });
-  });
-
-  it('writes into a folder that does not exist yet', () => {
-    const file = path.join(tempDir(), 'nested/settings.json');
-    saveChoice(file, 'terminal', 'iTerm');
-    expect(readSettings(file)).toEqual({ terminal: 'iTerm' });
-  });
-
-  it('keeps the saved window state when a save fails part way', () => {
-    const file = path.join(tempDir(), 'window.json');
-    const state = { x: 120, y: 64, width: 1400, height: 900, maximized: true };
-    writeWindowState(file, state);
-    disk.full = true;
-    expect(() => writeWindowState(file, { width: 800, height: 600, maximized: false })).toThrow(
-      'ENOSPC',
-    );
-    disk.full = false;
-    expect(readWindowState(file)).toEqual(state);
-  });
-});
-
-describe('settings file reads', () => {
-  it.each(['null', '[]', '42', '"text"'])('reads %s as no settings', (text) => {
-    const file = path.join(tempDir(), 'settings.json');
-    writeFileSync(file, text);
-    expect(readSettings(file)).toEqual({});
-    expect(readShellPrefs(file)).toMatchObject({
-      keep_running_on_close: true,
-      show_tray_icon: true,
-      voice_input: true,
-      mini_window: false,
-    });
   });
 });

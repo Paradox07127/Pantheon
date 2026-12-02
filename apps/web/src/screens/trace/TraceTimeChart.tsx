@@ -15,7 +15,7 @@ import type { QueryState } from '../../data/workbench-sessions';
 import { currentLocale, t } from '../../i18n';
 import { listText } from '../../lib/list-text';
 import { durationText } from '../../lib/time-text';
-import { Failure } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
 import { EmptyState } from '../../components/EmptyState';
 import './trace-time.css';
 
@@ -309,7 +309,7 @@ export function TraceTimeChart({
             )}
           </>
         ) : query.error ? (
-          <Failure error={query.error} onRetry={query.reload} />
+          <LoadError message={query.error} onRetry={query.reload} />
         ) : (
           <>
             <div className="trc-time-line">

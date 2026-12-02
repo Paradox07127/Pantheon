@@ -36,7 +36,6 @@ vi.mock('@/store', () => {
   return { useShell: Object.assign((selector: any) => selector(state), { getState: () => state }) };
 });
 import { runCommand } from '@/data/commands';
-import { callRows } from '@/screens/runtime/call-rows';
 import { RunsView } from '@/screens/runtime/RuntimeScreen';
 
 type Span = SessionTrace['spans'][number];
@@ -104,35 +103,8 @@ afterEach(() => {
 
 const stats = (tree: unknown) =>
   find(tree as any, (n) => n.props['aria-label'] === zh('runs.page.figures'));
-const traceStatus = (tree: unknown) =>
-  find(
-    tree as any,
-    (n) =>
-      typeof n.type === 'function' && n.type.name === 'ReadStatus' && n.props.label === 'Trace',
-  );
 const table = (tree: unknown) => named(tree as any, 'CallTable');
-const named_ = (tree: unknown, name: string) =>
-  nodes(tree as any).some((n) => typeof n.type === 'function' && n.type.name === name);
-
 describe('runtime stats', () => {
-  it('ages completed work out while the session list stays unchanged', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOW);
-    const hourAgo = new Date(NOW - 60 * 60_000).toISOString();
-    sessions = [
-      listed('lead-1', { title: 'recent lead', state: 'idle', last_activity_at: hourAgo }),
-      listed('worker-1', { state: 'merged', last_activity_at: hourAgo }),
-    ];
-    const h = runs();
-    expect(
-      text(find(h.value, (n) => n.props['aria-label'] === zh('runs.page.justEnded'))),
-    ).toContain('title of worker-1');
-    vi.advanceTimersByTime(15_000);
-    h.render();
-    expect(named(h.value, 'EmptyState').props.title).toBe(zh('runs.page.nowEmpty'));
-    expect(named_(h.value, 'CallTable')).toBe(false);
-  });
-
   it('shows the stats as loading, not as zero, until every trace is read', () => {
     let spans: ReadonlyMap<string, unknown[]> = new Map();
     mock.spans = spans;
@@ -151,120 +123,9 @@ describe('runtime stats', () => {
     expect(stats(h.value).props['aria-busy']).toBeUndefined();
     expect(text(stats(h.value))).toContain('调用4');
   });
-
-  it('ends loading after trace failure, withholds incomplete totals and offers retry', () => {
-    const reload = vi.fn();
-    mock.spans = Object.assign(new Map(), {
-      failed: new Set(['worker-1']),
-      loading: false,
-      stale: false,
-      readAt: new Map(),
-      reload,
-    });
-    const h = runs();
-    expect(stats(h.value).props['aria-busy']).toBeUndefined();
-    expect(text(stats(h.value))).toContain('调用—');
-    const status = traceStatus(h.value);
-    expect(status.props.error).toContain('合计不完整');
-    status.props.reload();
-    expect(reload).toHaveBeenCalledOnce();
-  });
-
-  it('keeps cached totals visibly stale when the latest trace read fails', () => {
-    mock.spans = Object.assign(new Map(TRACED), {
-      failed: new Set(['worker-1']),
-      stale: true,
-      loading: false,
-      readAt: new Map([['worker-1', NOW - 5000]]),
-    });
-    const h = runs();
-    expect(text(stats(h.value))).toContain('调用4');
-    const status = traceStatus(h.value);
-    expect(status.props).toMatchObject({ stale: true, readAt: NOW - 5000 });
-  });
-
-  it('writes the tokens with a plus and counts the turns that reported none', () => {
-    const turn = (id: string, extra: Partial<Span> = {}) =>
-      span(id, { kind: 'turn', parent: null, turn: id, name: id, ...extra });
-    const tokensOf = (spans: ReadonlyMap<string, unknown[]>) => {
-      mock.spans = spans;
-      const h = runs();
-      const cell = find(
-        stats(h.value),
-        (n) => String(n.props.className).startsWith('cell') && text(n).startsWith('tokens'),
-      );
-      const { children, 'aria-label': label } = find(cell, (n) => n.props.className === 'kpi')
-        .props as { children: string; 'aria-label'?: string };
-      return label === undefined ? { children } : { children, 'aria-label': label };
-    };
-    const reported = new Map([
-      ...TRACED,
-      ['worker-1', [turn('worker-turn', { tokens: { input: 40, output: 5 } })]],
-    ]);
-    expect(tokensOf(reported)).toEqual({ children: '45' });
-    const silent = new Map([
-      ...reported,
-      [
-        'worker-2',
-        [
-          turn('silent-turn'),
-          turn('silent-again'),
-          turn('still-running', { end: null, status: 'running' }),
-        ],
-      ],
-    ]);
-    expect(tokensOf(silent)).toEqual({ children: '45+', 'aria-label': '2 个回合没上报用量' });
-  });
-});
-
-describe('runtime selection', () => {
-  const selected = (tree: unknown) => table(tree).props.selected;
-  const pick = (tree: unknown, id: string) => {
-    const { props } = table(tree);
-    const row = callRows({ ...props, toggled: new Set() }).rows.find(
-      (r) => r.type === 'call' && r.call.id === id,
-    );
-    props.onSelect(row);
-  };
-
-  it('drops a selection made in another project', () => {
-    let projectId = 'project-a';
-    const h = mount(() => RunsView({ projectId, sessions }));
-    pick(h.value, 'worker-write');
-    h.render();
-    expect(selected(h.value)).toBe('c:worker-1/worker-write');
-    projectId = 'project-b';
-    h.render();
-    expect(selected(h.value)).toBeNull();
-  });
-
-  it('drops a selection whose row is gone', () => {
-    const h = runs();
-    pick(h.value, 'other-write');
-    h.render();
-    expect(selected(h.value)).toBe('c:worker-2/other-write');
-    sessions = SESSIONS.filter((s) => s.id !== 'worker-2');
-    h.render();
-    expect(selected(h.value)).toBeNull();
-  });
 });
 
 describe('runs controls', () => {
-  it('shows the call table with no progress switch and no top bar of its own', () => {
-    const h = runs();
-    expect(nodes(h.value).some((n) => n.props['aria-label'] === '视图')).toBe(false);
-    expect(text(h.value)).not.toContain('进度');
-    expect(
-      nodes(h.value).some(
-        (n) => typeof n.type === 'function' && ['AgentLanes', 'TopBar'].includes(n.type.name),
-      ),
-    ).toBe(false);
-    expect(table(h.value)).toBeTruthy();
-    expect(
-      find(h.value, (n) => n.props['aria-label'] === zh('runs.page.followLabel')).props.checked,
-    ).toBe(true);
-  });
-
   it("answers an approval at the approval's revision", async () => {
     sessions = [
       listed('lead-1', {

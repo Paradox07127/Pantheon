@@ -15,6 +15,8 @@ export { canonical };
 export const id = (): string => randomUUID();
 export const hash = (value: unknown): string =>
   createHash('sha256').update(canonical(value)).digest('hex');
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 export class DomainError extends Error {
   constructor(
     public readonly code: string,
@@ -784,11 +786,9 @@ export interface Session extends Entity {
     reason?: string;
     conflicts?: string[];
     conflict_commits?: string[];
-    conflict_tasks?: string[];
     gate?: { name: string; output: string; tests?: TestCounts };
     failure_class?: GateFailureClass;
     allow_out_of_scope?: boolean;
-    allowed_files?: string[];
     allow_gate_change?: boolean;
     landing?: {
       stage: 'gated' | 'fast_forwarded';

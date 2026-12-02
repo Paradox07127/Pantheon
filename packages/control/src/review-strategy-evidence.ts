@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { realpathSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
+import { realpathOr } from '@pantheon/adapters';
 import {
   DomainError,
   hash,
@@ -39,13 +40,6 @@ const strategy = 'prior_findings_v1';
 const validDigest = (s: string | undefined): s is string => !!s && /^[a-f0-9]{64}$/.test(s);
 const reason = (error: unknown) =>
   error instanceof DomainError ? error.code : 'rsi_provider_unavailable';
-function canonicalRoot(raw: string) {
-  try {
-    return realpathSync(raw);
-  } catch {
-    return undefined;
-  }
-}
 function project(ctx: ControlContext, id: string) {
   const p = ctx.store.must<Project>('projects', id);
   requireThat(!p.removed_at, 'not_found', 'Project was removed.');
@@ -72,7 +66,7 @@ function trustedRoots(ctx: ControlContext) {
     ...ctx.managedWorkspaceRoots,
     ...ctx.store
       .list<Project>('projects')
-      .flatMap((p) => p.roots.flatMap((raw) => canonicalRoot(raw) ?? [])),
+      .flatMap((p) => p.roots.flatMap((raw) => realpathOr(raw, undefined) ?? [])),
   ];
 }
 function registration(
@@ -83,9 +77,9 @@ function registration(
   checks: string[],
   roots: string[],
 ) {
-  const root = canonicalRoot(raw);
+  const root = realpathOr(raw, undefined);
   requireThat(
-    root && p.roots.some((r) => canonicalRoot(r) === root),
+    root && p.roots.some((r) => realpathOr(r, undefined) === root),
     'rsi_root_mismatch',
     'Select one of this project’s registered roots.',
   );
@@ -93,7 +87,7 @@ function registration(
   const entry = Object.hasOwn(registry, key) ? registry[key] : undefined;
   requireThat(entry, 'rsi_project_unregistered', 'The external project is not registered.');
   requireThat(
-    canonicalRoot(entry.root) === root,
+    realpathOr(entry.root, undefined) === root,
     'rsi_root_mismatch',
     'The external project points to a different root.',
   );
@@ -496,9 +490,9 @@ export function projectReviewStrategyEvidence(
   let bound: ReturnType<typeof bind> | undefined;
   try {
     const registry = readReviewRegistry(ctx.reviewStrategyProvider, roots);
-    const ownRoots = new Set(pr.roots.map(canonicalRoot).filter(Boolean));
+    const ownRoots = new Set(pr.roots.map((r) => realpathOr(r, undefined)).filter(Boolean));
     for (const [key, val] of Object.entries(registry)) {
-      const root = canonicalRoot(val.root);
+      const root = realpathOr(val.root, undefined);
       if (root && ownRoots.has(root))
         view.registrations.push({
           external_project: key,

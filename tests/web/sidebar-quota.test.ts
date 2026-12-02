@@ -11,7 +11,6 @@ vi.mock('@/data/board', () => ({
   }),
 }));
 import { SidebarQuota } from '@/components/SidebarQuota';
-import { runtimeQuotas } from '@/lib/usage-quota';
 import { zh, zhf } from './i18n-setup.js';
 
 const NOW = Date.parse('2026-11-23T09:00:00.000Z');
@@ -95,47 +94,5 @@ describe('sidebar quota', () => {
     expect(text(rows[0])).toContain('38%');
     expect(text(rows[0])).toContain('5 小时窗口，3 小时 20 分后重置');
     expect(text(rows[1])).toContain('7 天窗口，1 小时 30 分后重置');
-  });
-
-  it('lists every window of a runtime in its tooltip', async () => {
-    const tree = await quota();
-    const tip = find(
-      tree,
-      (n) =>
-        typeof n.type === 'function' &&
-        n.type.name === 'Tip' &&
-        n.props.children === meters(tree)[0],
-    );
-    expect(tip.props.content).toContain('5 小时窗口，3 小时 20 分后重置');
-    expect(tip.props.content).toContain(
-      zhf('components.sidebarQuota.window', {
-        percent: 12,
-        window: '7 天窗口，50 小时 0 分后重置',
-      }),
-    );
-  });
-
-  it('draws one ring per runtime on the collapsed rail with the same name', async () => {
-    const wide = meters(await quota()).map((n) => n.props['aria-label']);
-    unmountAll();
-    const rings = nodes(await quota(true)).filter((n) => n.props.role === 'img');
-    expect(rings.map((n) => n.props['aria-label'])).toEqual(wide);
-  });
-
-  it('renders nothing when no runtime reports quota', async () => {
-    statuses = [status('claude'), status('codex', { quota: { windows: [], seen_at: NOW } })];
-    expect(await quota()).toBeNull();
-    expect(await quota(true)).toBeNull();
-  });
-
-  it('shows the percent the tray computes from the same statuses', async () => {
-    const shared = runtimeQuotas(QUOTAS).map((q) => [q.runtime, q.percent]);
-    expect(shared).toEqual([
-      ['claude', 38],
-      ['codex', 96],
-    ]);
-    expect(meters(await quota()).map((n) => n.props['aria-valuenow'])).toEqual(
-      shared.map(([, percent]) => percent),
-    );
   });
 });

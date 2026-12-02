@@ -183,14 +183,6 @@ export function StoryView({
           })}
         </div>
       )}
-      {story.context?.contract_available === false && (
-        <div className="gs-none" role="status">
-          {t({
-            id: 'sessions.panel.story.noContract',
-            defaultMessage: 'The task contract of this version was not recorded',
-          })}
-        </div>
-      )}
 
       {blocking.length > 0 && (
         <ul className="gs-block">

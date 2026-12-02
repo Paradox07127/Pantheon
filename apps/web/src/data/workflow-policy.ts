@@ -1,6 +1,7 @@
 import type { WorkflowPolicy } from '@pantheon/domain';
 import type { WorkflowPolicyView } from '@pantheon/protocol';
 import { t } from '../i18n';
+import { isObject } from '../lib/is-object';
 import { sendProjectCommand, useProjectQuery, type MutationResult } from './project-read';
 
 export type { WorkflowPolicy, WorkflowPolicyView };
@@ -17,9 +18,6 @@ export interface PolicyPatch {
   main_agent_tools?: WorkflowPolicy['main_agent_tools'];
   project_budget?: { input_tokens: number } | null;
 }
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object';
 
 export const isPolicy = (value: unknown): value is WorkflowPolicy =>
   isObject(value) &&

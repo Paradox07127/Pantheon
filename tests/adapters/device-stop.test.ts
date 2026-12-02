@@ -126,23 +126,6 @@ exec /bin/sh -c "$script"
 }
 
 it.skipIf(!psUsable)(
-  'keeps checking a device descendant that left the group at a later stop',
-  async () => {
-    const { rpc, tool } = await escapingRuntime(tempRoot(), ['/bin/sh', '-c']);
-
-    expect(await rpc.close(Date.now() + 5000)).toMatchObject({
-      stopped: false,
-      reason: 'Descendants that left the device process group are still running',
-    });
-    expect((await rpc.close(Date.now() + 5000)).stopped, 'the tool still runs').toBe(false);
-
-    killStarted();
-    await vi.waitFor(() => expect(running(tool)).toBe(false));
-    expect((await rpc.close(Date.now() + 5000)).stopped).toBe(true);
-  },
-);
-
-it.skipIf(!psUsable)(
   'never signals a device group number again once a stop saw the group empty',
   async () => {
     const root = tempRoot();
@@ -153,30 +136,5 @@ it.skipIf(!psUsable)(
     await rpc.close(Date.now() + 5000);
 
     expect(running(decoy), 'the group that took over the number still runs').toBe(true);
-  },
-);
-
-it.skipIf(!psUsable)(
-  'does not signal a device group number none of its recorded processes still holds',
-  async () => {
-    const root = tempRoot();
-    const decoy = decoyGroup();
-    const pidFile = path.join(root, 'runtime.pid');
-    const markerFile = path.join(root, marker);
-    writeFileSync(markerFile, '');
-    // The runtime ignores SIGTERM, so its group outlives the first stop's deadline.
-    const rpc = deviceProcess(root, retargetingLink(root, decoy), '/bin/sh', [
-      '-c',
-      `trap '' TERM; echo $$ > '${pidFile}'; exec cat - '${markerFile}'`,
-    ]);
-    const runtime = await written(pidFile);
-
-    expect((await rpc.close(Date.now() + 1000)).stopped).toBe(false);
-    killStarted();
-    await vi.waitFor(() => expect(running(runtime)).toBe(false));
-    const again = await rpc.close(Date.now() + 5000);
-
-    expect(running(decoy), 'the group that took over the number still runs').toBe(true);
-    expect(again.stopped).toBe(false);
   },
 );

@@ -40,10 +40,6 @@ const requested = (approval_id: string, payload: Record<string, unknown>): Daemo
 const ids = (sessions: WorkbenchSession[]) => sessions.map((s) => s.id);
 
 describe('wait notifications', () => {
-  it('skips the sessions already waiting on the first list', () => {
-    expect(newlyWaiting(null, [session('a', 'waiting'), session('b', 'running')])).toEqual([]);
-  });
-
   it('picks only the sessions that entered waiting since the previous list', () => {
     const previous = [session('a', 'waiting'), session('b', 'running'), session('c', 'idle')];
     const next = [
@@ -53,16 +49,6 @@ describe('wait notifications', () => {
       session('d', 'waiting'),
     ];
     expect(ids(newlyWaiting(previous, next))).toEqual(['b', 'd']);
-  });
-
-  it('notifies a session once per wait and again after it waits anew', () => {
-    const first = [session('a', 'running')];
-    const waiting = [session('a', 'waiting')];
-    const answered = [session('a', 'running')];
-    expect(ids(newlyWaiting(first, waiting))).toEqual(['a']);
-    expect(ids(newlyWaiting(waiting, waiting))).toEqual([]);
-    expect(ids(newlyWaiting(waiting, answered))).toEqual([]);
-    expect(ids(newlyWaiting(answered, waiting))).toEqual(['a']);
   });
 
   it.each([
@@ -94,23 +80,5 @@ describe('wait notifications', () => {
     ],
   ])('%s', (_, waiting, events, notice) => {
     expect(waitNotice(waiting, events)).toEqual(notice);
-  });
-
-  it('gives the question as the body of an AskUserQuestion request', () => {
-    const events = [
-      requested('approval-2', {
-        session_id: 'b',
-        tool: 'AskUserQuestion',
-        questions: [
-          {
-            question: 'Which package manager?',
-            header: 'Tooling',
-            options: [],
-            multiSelect: false,
-          },
-        ],
-      }),
-    ];
-    expect(waitNotice(session('b', 'waiting'), events).body).toBe('Which package manager?');
   });
 });

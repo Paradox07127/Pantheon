@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SessionActivity } from '@pantheon/protocol';
 import { useBoard } from './board';
 import { STREAM_KINDS, type DaemonEvent } from './sync';
-import { touchesSession, useQuery, useRefetchTick } from './workbench-sessions';
+import { sessionParams, touchesSession, useQuery, useRefetchTick } from './workbench-sessions';
 
 function newest(
   events: readonly DaemonEvent[],
@@ -19,7 +19,6 @@ interface SessionRead<T> {
   reload: () => void;
 }
 
-const sessionParams = (session_id: string) => ({ session_id });
 const acceptActivity = (value: unknown): SessionActivity | null => {
   const activity = value as Partial<SessionActivity> | null;
   return typeof activity?.from === 'string' && Array.isArray(activity.tools_completed)

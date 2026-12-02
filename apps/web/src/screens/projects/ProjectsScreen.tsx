@@ -11,7 +11,8 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
-import type { BoardSnapshot, ProjectSummary, WorkbenchSession } from '@pantheon/protocol';
+import type { NeedsYouItem, Project } from '@pantheon/domain';
+import type { ProjectSummary, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { NeedsPopover, SessionsPopover } from '../../components/NeedsPopover';
 import { ProjectMonogram } from '../../components/ProjectMonogram';
@@ -23,7 +24,8 @@ import { decisionText } from '../../data/attention';
 import { useBoard } from '../../data/board';
 import { useCurrentProject } from '../../data/current-project';
 import { useImportCandidates } from '../../data/import';
-import { ageText, reasonText, useNeedsYou, useNow, type NeedsYouItem } from '../../data/needs-you';
+import { reasonText } from '../../lib/daemon-text';
+import { useNeedsYou } from '../../data/needs-you';
 import {
   findProjectByRoots,
   removeProject,
@@ -38,14 +40,13 @@ import { listText } from '../../lib/list-text';
 import { keyText, shortcutKeys } from '../../lib/shortcuts';
 import { SCREEN_NAMES } from '../../screens';
 import { useShell } from '../../store';
-import { durationText } from '../../lib/time-text';
+import { durationText, ageText, useNow } from '../../lib/time-text';
 import { groupWorkbenchSessions, type SessionGroupKey } from '../sessions/model';
 import { ImportDialog } from './ImportFolders';
 import { useProjectsView } from './view';
 import { Welcome } from './Welcome';
 import './projects.css';
 
-type Project = BoardSnapshot['projects'][number];
 type CountKey = keyof ProjectSummary['counts'];
 
 const COUNTS: readonly {
@@ -80,7 +81,7 @@ const COUNTS: readonly {
   },
 ];
 
-const KIND_ICONS: Record<NonNullable<NeedsYouItem['decision']>, LucideIcon> = {
+const KIND_ICONS: Record<NeedsYouItem['decision'], LucideIcon> = {
   question: MessageSquare,
   permission: ShieldCheck,
   budget: Gauge,
@@ -240,7 +241,7 @@ export function ProjectsScreen({ onOpenSettings, onOpenProject }: ProjectsScreen
   );
 }
 
-export function OpenProjectButton({ onClick }: { onClick: () => void }) {
+function OpenProjectButton({ onClick }: { onClick: () => void }) {
   const label = t({ id: 'projects.open.title', defaultMessage: 'Open project' });
   const keys = shortcutKeys('open-project');
   return (
@@ -390,7 +391,7 @@ export function ProjectRow(props: {
   const top = props.needs[0];
   const waiting = summary?.waiting;
   const counted = (
-    Object.entries(waiting?.by_decision ?? {}) as [NonNullable<NeedsYouItem['decision']>, number][]
+    Object.entries(waiting?.by_decision ?? {}) as [NeedsYouItem['decision'], number][]
   )
     .filter(([decision, count]) => count > 0 && decision in KIND_ICONS)
     .sort(([, a], [, b]) => b - a);
@@ -400,7 +401,7 @@ export function ProjectRow(props: {
     .filter(([decision]) => !kinds.slice(0, 4).some(([shown]) => shown === decision))
     .reduce((n, [, count]) => n + count, 0);
   const kindIcon = (decision: NeedsYouItem['decision']) => {
-    const Icon = KIND_ICONS[(decision ?? 'other') as keyof typeof KIND_ICONS];
+    const Icon = KIND_ICONS[decision];
     return <Icon className="ic-sm" aria-hidden="true" />;
   };
 

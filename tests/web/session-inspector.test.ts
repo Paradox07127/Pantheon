@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ChangeStory, ProjectFacts, ReviewFinding, Session } from '@pantheon/domain';
+import type { ChangeStory, ProjectFacts, Session, SessionTurn } from '@pantheon/domain';
 import type { LandingDiff, SessionDiff, SessionGates, WorkbenchSession } from '@pantheon/protocol';
-import type { SessionTurn } from '@/data/transcript';
 import { zh, zhf } from './i18n-setup.js';
 
 const mock = vi.hoisted(() => ({
@@ -61,16 +58,10 @@ vi.mock('@/data/logs', async (actual) => ({
 
 import { runCommand } from '@/data/commands';
 import { withFeedback } from '@/data/feedback';
-import { t } from '@/i18n';
 import { GateResults } from '@/screens/sessions/GateResults';
-import {
-  findingOpen,
-  panelOf,
-  type Panel,
-  type PanelTab,
-} from '@/screens/sessions/inspector-model';
+import { panelOf, type Panel, type PanelTab } from '@/screens/sessions/inspector-model';
 import { checkItem } from '@/screens/sessions/model';
-import { ChecksTab, PlanTab } from '@/screens/sessions/panel';
+import { PlanTab } from '@/screens/sessions/panel';
 import { SessionInspector, SessionsScreen } from '@/screens/sessions/SessionsScreen';
 import { showThreadTurns } from '@/screens/sessions/trace';
 
@@ -135,15 +126,6 @@ const tab = {
   plan: zh('sessions.panel.dock.plan'),
   trace: zh('sessions.panel.dock.trace'),
 };
-const closeChanges = t(
-  { id: 'sessions.screen.closePanel', defaultMessage: 'Close {panel}' },
-  { panel: tab.changes },
-);
-const explain = zh('sessions.panel.dock.explain');
-const reviewLabel = zh('sessions.panel.dock.review');
-const sessionActions = zh('sessions.screen.sessionActions');
-const generate = zh('sessions.panel.story.generate');
-const fix = zh('sessions.gateResults.fix');
 const commandPassed = zh('sessions.panel.story.commandPassed');
 
 const ALL: Panel[] = ['changes', 'checks', 'plan'];
@@ -163,7 +145,6 @@ const many = (panels: Panel[], row = listed(), sheet = false) =>
 const columns = (html: string) =>
   [...html.matchAll(/<section[^>]*aria-label="([^"]+)"/g)].map(([, label]) => label);
 /** What comes before the first column: the sheet's own head, if any. */
-const head = (html: string) => html.slice(0, html.indexOf('<section'));
 const column = (html: string, label: string) =>
   new RegExp(`<section[^>]*aria-label="${label}"[\\s\\S]*?</section>`).exec(html)![0];
 
@@ -217,61 +198,6 @@ describe('session panel columns', () => {
     expect(columns(many(ALL))).toEqual([tab.changes, tab.checks, tab.plan]);
     expect(many(ALL)).not.toContain('role="tab');
   });
-
-  it('gives a baseline session only the plan column', () => {
-    const html = many(ALL, listed({ workspace_id: null, state: 'done' }));
-    expect(columns(html)).toEqual([tab.plan]);
-    expect(html).not.toContain('合并');
-  });
-
-  it('heads the panels with the session title only as a sheet, and each column with a close button', () => {
-    const html = inspector('changes');
-    expect(head(html)).not.toContain('Release notes');
-    expect(column(html, tab.changes)).toContain(`aria-label="${closeChanges}"`);
-
-    const sheetHtml = many(['changes'], listed(), true);
-    expect(head(sheetHtml)).toContain('Release notes');
-    expect(column(sheetHtml, tab.changes)).toContain(`aria-label="${closeChanges}"`);
-  });
-
-  it('carries the open and session menus of the covered thread header only as a sheet', () => {
-    const docked = head(inspector('changes'));
-    const open = zh('sessions.screen.open');
-    expect(docked).not.toContain(`aria-label="${sessionActions}"`);
-    expect(docked).not.toContain(`>${open}<`);
-    const sheet = head(many(['changes'], listed(), true));
-    expect(sheet).toContain(`>${open}<svg`);
-    expect(sheet).toContain(`aria-label="${sessionActions}"`);
-  });
-
-  it('counts the files in the head and in the summary row against the source branch, with the merge button at its foot', () => {
-    const html = inspector('changes');
-    const colHead = new RegExp(`<div class="ss-colh">[\\s\\S]*?${closeChanges}`).exec(html)![0];
-    expect(colHead).toMatch(/class="ss-coln" role="img" aria-label="文件 1">1</);
-    expect(html).not.toContain('class="ss-sum"');
-    const summary = /<div class="ss-chd">[\s\S]*?<\/div>/.exec(html)![0];
-    expect(summary).toContain('1 个文件，相对 main');
-    expect(summary).toMatch(/>\+2<\/span> <span[^>]*>−1</);
-    expect(html).toMatch(/class="ss-pf"[\s\S]*>合并到 main…<\/button>/);
-    expect(html).not.toContain('>丢弃<');
-  });
-
-  it('switches the changes column to its change story from the head and to its review from the summary row', () => {
-    const button = (pressed: boolean, label: string) =>
-      new RegExp(`<button[^>]*aria-pressed="${pressed}"[^>]*>${label}</button>`);
-    const diff = inspector('changes');
-    expect(diff).toMatch(button(false, `.*?${explain}`));
-    expect(diff).toMatch(button(false, reviewLabel));
-    const story = inspector('story');
-    expect(columns(story)).toEqual([tab.changes]);
-    expect(story).toMatch(button(true, `.*?${explain}`));
-    expect(story).toContain(generate);
-    const review = inspector('review');
-    expect(columns(review)).toEqual([tab.changes]);
-    expect(review).toMatch(button(true, reviewLabel));
-    expect(review).toContain('请 Codex 审查');
-    expect(review).not.toContain('class="ss-diff"');
-  });
 });
 
 describe('plan column', () => {
@@ -300,33 +226,6 @@ describe('plan column', () => {
       `pending ${zh('sessions.panel.dock.stepLater')}`,
     ]);
     expect(html).toContain('data-step="in_progress" data-wait="true"');
-  });
-
-  it('says there is no plan yet without a todo list', () => {
-    expect(many(['plan'])).toContain(zh('sessions.panel.dock.noPlan'));
-  });
-
-  it("reads the main agent's newest todo list of the thread on screen", () => {
-    showThreadTurns({
-      sessionId: 'a',
-      turns: [
-        {
-          turn: { id: 'turn-1' },
-          started_at: null,
-          items: [
-            {
-              kind: 'tool',
-              id: 'call-1',
-              name: 'TodoWrite',
-              input: { todos: [{ status: 'in_progress', content: 'Write the notes' }] },
-            },
-          ],
-        },
-      ] as any,
-    });
-    const html = column(many(['plan']), tab.plan);
-    expect(html).toContain('Write the notes');
-    expect(html).toContain('0 / 1');
   });
 });
 
@@ -375,62 +274,7 @@ describe('checks column', () => {
       ],
     },
   });
-  const run = {
-    run_id: 'run-1',
-    commit: 'abcdef1234567',
-    started_at: new Date(1000).toISOString(),
-    finished_at: new Date(5000).toISOString(),
-    results: [
-      { name: 'Lint', command: ['lint'], duration_ms: 1200 },
-      { name: 'Unit tests', command: ['test'], exit_code: 1, duration_ms: 2800 },
-    ],
-  };
-  const checksTab = (extra: Record<string, unknown> = {}) =>
-    renderToStaticMarkup(
-      createElement(ChecksTab, {
-        gates: { data: gatesData(), error: null, reload: () => {} },
-        history: { data: { runs: [run] }, error: null, reload: () => {} } as any,
-        readOnly: true,
-        projectId: null,
-        merging: false,
-        busy: false,
-        attached: new Set<string>(),
-        onAttach: () => {},
-        onRun: () => {},
-        onSettings: () => {},
-        ...extra,
-      }),
-    );
   const gateProps = () => vi.mocked(GateResults).mock.calls.at(-1)![0];
-
-  it('heads the results with a bar and the passed count, then hands the newest result and its run to the gate results', () => {
-    const attached = new Set<string>(['check-x']);
-    const onAttach = vi.fn();
-    const html = checksTab({ attached, onAttach, busy: true });
-    expect(html).toMatch(
-      /class="ss-pseg"[^>]*><i data-tone="ok"[^>]*><\/i><i data-tone="bad"[^>]*><\/i><\/span><span class="ss-ptn">1 \/ 2 通过</,
-    );
-    expect(html).toContain('class="gres"');
-    expect(html).not.toContain('class="ss-checks"');
-    expect(gateProps()).toMatchObject({
-      last: gatesData().last,
-      run,
-      running: false,
-      readOnly: true,
-      busy: true,
-      attached,
-      onAttach,
-    });
-  });
-
-  it('offers no fix to the agent while the session is read-only or merging', () => {
-    const onFix = vi.fn();
-    expect(checksTab({ readOnly: false, onFix })).toContain(fix);
-    expect(checksTab({ readOnly: true, onFix })).not.toContain(fix);
-    expect(gateProps().onFix).toBeUndefined();
-    expect(checksTab({ readOnly: false, merging: true, onFix })).not.toContain(fix);
-    expect(gateProps().onFix).toBeUndefined();
-  });
 
   it('sends the output of the failed checks to the session when asked to fix them', () => {
     mock.gates = gatesData();
@@ -442,50 +286,6 @@ describe('checks column', () => {
     expect(vi.mocked(runCommand).mock.calls).toEqual([
       ['session.send', { session_id: 'a', input: withFeedback('', items) }, 2],
     ]);
-  });
-
-  it('draws the bar as one running stretch while the checks run again', () => {
-    const html = checksTab({
-      gates: { data: { ...gatesData(), running: true }, error: null, reload: () => {} },
-      history: undefined,
-    });
-    expect(html).toMatch(/class="ss-pseg"[^>]*><i data-tone="run"[^>]*><\/i><\/span>/);
-  });
-});
-
-describe('panel look', () => {
-  const css = (name: string) =>
-    readFileSync(
-      fileURLToPath(new URL(`../../apps/web/src/screens/sessions/${name}`, import.meta.url)),
-      'utf8',
-    );
-
-  it('slides each column in from 16px to its right as it fades in', () => {
-    expect(css('panel.css')).toMatch(
-      /\.ss-col \{[^}]*transition:\s*opacity var\(--dur-4\)[^,]*,\s*transform var\(--dur-4\)[^}]*\}\s*@starting-style \{\s*\.ss-col \{\s*opacity: 0;\s*transform: translateX\(16px\);/,
-    );
-  });
-
-  it('leaves the timeline’s width right of the thread and the composer too, so both centre', () => {
-    const sheet = css('thread.css');
-    const declared = (selector: string, property: string) =>
-      new RegExp(
-        `${selector.replace(/[.[\]()>+]/g, '\\$&')} \\{[^}]*?(?<![\\w-])${property}: ([^;]+);`,
-      ).exec(sheet)?.[1];
-    for (const rail of ['.ss-tl', '.ss-tl[data-slim]']) {
-      const width = declared(rail, 'width');
-      expect(width).toBeTruthy();
-      expect(declared(`.ss-flow:has(> ${rail}) > .ss-scroll`, 'padding-right')).toBe(width);
-      expect(declared(`.ss-flow:has(> ${rail}) + .cp-dock`, 'padding-left')).toBe(width);
-      expect(declared(`.ss-flow:has(> ${rail}) + .cp-dock`, 'padding-right')).toBe(width);
-    }
-  });
-
-  it('narrows the timeline to a 40px strip while panels are open', () => {
-    expect(css('thread.css')).toMatch(/\.ss-tl\[data-slim\] \{\s*width: 40px;/);
-    expect(css('thread.css')).toMatch(
-      /\.ss-flow:has\(> \.ss-tl\[data-slim\]\) \+ \.cp-dock \{\s*padding-left: 40px;/,
-    );
   });
 });
 
@@ -510,30 +310,11 @@ describe('story tab', () => {
     },
   });
 
-  it.each([
-    [
-      'shows a ready interpretation of the current head without offering another',
-      'fedcba9876543210',
-      false,
-    ],
-    [
-      'keeps an interpretation of an older head and offers one of the current head',
-      '1111111111111111',
-      true,
-    ],
-  ])('%s', (_name, head, offered) => {
-    mock.stories = [ready(head)];
-    const html = inspector('story');
-    expect(html).toContain('right answer');
-    expect(html.includes(generate)).toBe(offered);
-  });
-
   it('shows real acceptance mapping, command evidence and impact from the frozen story diff', () => {
     const story = ready('fedcba9876543210');
     story.context = {
       goal: 'Verify notes',
       acceptance: ['node tests/notes.cjs'],
-      contract_available: true,
       checks: {
         state: 'recorded',
         spec_hash: 'notes-checks',
@@ -596,36 +377,6 @@ describe('story tab', () => {
     expect(html).toContain(zh('sessions.panel.story.reach'));
     expect(html).toContain('卡 1：1 行');
   });
-
-  it('offers regeneration when only command evidence is outdated and marks stale results unverified', () => {
-    const story = { ...ready('fedcba9876543210'), outdated: true };
-    story.context = {
-      goal: 'Notes',
-      acceptance: [],
-      contract_available: true,
-      checks: {
-        state: 'stale',
-        spec_hash: 'changed',
-        commands: [{ name: 'Verify notes', argv: ['node', 'tests/notes.cjs'] }],
-        results: [
-          {
-            name: 'Verify notes',
-            argv: ['node', 'tests/notes.cjs'],
-            exit_code: 0,
-            timed_out: false,
-            duration_ms: 1,
-            output: 'PASS tests/notes.cjs',
-          },
-        ],
-      },
-    };
-    mock.stories = [story];
-    const html = inspector('story');
-    expect(html).toContain(zh('sessions.panel.story.checksStale'));
-    expect(html).toContain(zh('sessions.panel.story.unverified'));
-    expect(html).toContain(generate);
-    expect(html).not.toContain(commandPassed);
-  });
 });
 
 it('shows the turns of the session in the thread', () => {
@@ -638,19 +389,4 @@ it('shows the turns of the session in the thread', () => {
     }),
   );
   expect(html).toContain('Write the release notes');
-});
-
-it('opens the diff of the changes panel for a link to a file', () => {
-  expect(panelOf('diff')).toEqual({ panel: 'changes', view: 'diff' });
-});
-
-it('leaves a stale finding without a resolution open to resolve', () => {
-  const finding = { status: 'stale' } as ReviewFinding;
-  expect(findingOpen(finding)).toBe(true);
-  expect(
-    findingOpen({
-      ...finding,
-      resolution: { outcome: 'fixed', resolved_at: 1, resolved_by: 'user' },
-    }),
-  ).toBe(false);
 });

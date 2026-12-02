@@ -6,7 +6,7 @@ import { RuntimeGlyph } from '../../components/RuntimeGlyph';
 import type { BudgetRefusal } from '../../data/memory-context';
 import { t } from '../../i18n';
 import { diffLines } from '../../lib/text-diff';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
 import { numberText } from '../../lib/number-text';
 import { versionNumbers } from './EntryActions';
 import { kindIcon } from './memory-kind';
@@ -221,7 +221,7 @@ export function PendingCard({
         <span className="mpc-g">
           {author && <RuntimeGlyph runtime={author.runtime} size={14} />}
           {author && <span className="mpc-cut">{author.title}</span>}
-          <span className="mpc-num">{dayText(item.created_at, Date.now(), { time: true })}</span>
+          <span className="mpc-num">{whenText(item.created_at)}</span>
         </span>
         {baseNumber !== undefined && (
           <span className="mpc-num">

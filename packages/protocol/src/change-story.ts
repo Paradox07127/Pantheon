@@ -57,7 +57,7 @@ const diagram = z.discriminatedUnion('type', [
       .max(60),
   }),
 ]);
-export const storySubmission = z.strictObject({
+const storySubmission = z.strictObject({
   overall: z.strictObject({ before: z.array(str).max(12), after: z.array(str).max(12) }),
   cards: z
     .array(
@@ -78,11 +78,11 @@ export const storySubmission = z.strictObject({
     .max(40),
   noise: z.array(hunkId),
 });
-const storySubmissionMatchesDomain: [z.infer<typeof storySubmission>] extends [StorySubmission]
+true satisfies [z.infer<typeof storySubmission>] extends [StorySubmission]
   ? [StorySubmission] extends [z.infer<typeof storySubmission>]
     ? true
     : false
-  : false = true;
+  : false;
 export const changeStoryInputSchemas = {
   'change_story.start': z.strictObject({ session_id: str }),
   'change_story.submit': storySubmission.extend({ story_id: str }),

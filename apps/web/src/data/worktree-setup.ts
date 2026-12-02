@@ -1,13 +1,13 @@
+import type { Project } from '@pantheon/domain';
 import { useEffect } from 'react';
-import type { BoardSnapshot, StaleWorkspaces } from '@pantheon/protocol';
+import type { StaleWorkspaces } from '@pantheon/protocol';
 import { runCommand } from './commands';
 import { useProjectQuery } from './project-read';
 
-type Project = BoardSnapshot['projects'][number];
 export type WorktreeSetup = NonNullable<Project['worktree']>;
 export type { StaleWorkspaces };
 
-export const STALE_SIZE_RETRY_MS = 2000;
+const STALE_SIZE_RETRY_MS = 2000;
 
 export const worktreeRequest = (
   project: Pick<Project, 'id' | 'revision'>,
@@ -48,38 +48,6 @@ export function useStaleWorkspaces(projectId: string) {
   }, [measuring, read, reload]);
   return stale;
 }
-
-export function splitArgv(line: string): string[] {
-  const argv: string[] = [];
-  let current: string | null = null;
-  let quote: string | null = null;
-  for (const char of line) {
-    if (quote) {
-      if (char === quote) quote = null;
-      else current = (current ?? '') + char;
-    } else if (char === '"' || char === "'") {
-      quote = char;
-      current ??= '';
-    } else if (/\s/.test(char)) {
-      if (current !== null) argv.push(current);
-      current = null;
-    } else current = (current ?? '') + char;
-  }
-  if (current !== null) argv.push(current);
-  return argv;
-}
-
-export const argvLine = (argv: readonly string[]) =>
-  argv
-    .map((arg) => {
-      if (arg && !/[\s"']/.test(arg)) return arg;
-      if (!arg.includes('"')) return `"${arg}"`;
-      return arg
-        .split("'")
-        .map((run) => `'${run}'`)
-        .join(`"'"`);
-    })
-    .join(' ');
 
 export type CopyPathProblem = 'empty' | 'duplicate' | 'absolute' | 'parent';
 

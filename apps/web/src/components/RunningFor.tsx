@@ -1,6 +1,5 @@
-import { useNow } from '../data/needs-you';
 import { t } from '../i18n';
-import { durationText } from '../lib/time-text';
+import { durationText, useNow } from '../lib/time-text';
 import { StateGlyph } from './SessionStateIcon';
 import './running-for.css';
 

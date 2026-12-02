@@ -16,6 +16,7 @@ import type { VisualContent } from '@pantheon/domain';
 import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import { t } from '../i18n';
+import { isRecord } from '../lib/is-object';
 import { codePath, linkTarget, type LinkTarget } from './markdownLinks';
 import { normalizeMathDelimiters } from './markdownMath';
 import { rehypePlugins as textRehypePlugins, remarkPlugins } from './markdownPlugins';
@@ -150,11 +151,8 @@ const fetchesData = (value: unknown, inData = false): boolean =>
       );
 
 const isTime = (time: unknown) => typeof time === 'string' || typeof time === 'number';
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
-
 function klineReason(spec: unknown): string | null {
-  const candles = isObject(spec) ? spec.candles : undefined;
+  const candles = isRecord(spec) ? spec.candles : undefined;
   if (!Array.isArray(candles) || !candles.length)
     return t({
       id: 'visual.markdown.noCandles',
@@ -163,7 +161,7 @@ function klineReason(spec: unknown): string | null {
   if (
     !candles.every(
       (candle) =>
-        isObject(candle) &&
+        isRecord(candle) &&
         isTime(candle.time) &&
         ['open', 'high', 'low', 'close'].every((key) => typeof candle[key] === 'number'),
     )
@@ -172,18 +170,18 @@ function klineReason(spec: unknown): string | null {
       id: 'visual.markdown.badCandle',
       defaultMessage: 'Each candle needs a time and a numeric open, high, low and close',
     });
-  const lines = isObject(spec) ? spec.lines : undefined;
+  const lines = isRecord(spec) ? spec.lines : undefined;
   if (
     lines !== undefined &&
     !(
       Array.isArray(lines) &&
       lines.every(
         (line) =>
-          isObject(line) &&
+          isRecord(line) &&
           typeof line.name === 'string' &&
           Array.isArray(line.points) &&
           line.points.every(
-            (point) => isObject(point) && isTime(point.time) && typeof point.value === 'number',
+            (point) => isRecord(point) && isTime(point.time) && typeof point.value === 'number',
           ),
       )
     )
@@ -209,7 +207,7 @@ function fencedContent(kind: Fenced, source: string): VisualContent | { reason: 
       ? { reason }
       : { kind, spec: spec as Extract<VisualContent, { kind: 'kline' }>['spec'] };
   }
-  if (!isObject(spec))
+  if (!isRecord(spec))
     return {
       reason: t({
         id: 'visual.markdown.notObject',

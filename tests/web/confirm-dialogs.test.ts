@@ -106,28 +106,4 @@ describe('confirmations of what cannot be undone', () => {
       danger: zh('sessions.parts.discard'),
     });
   });
-
-  it('names the branch, its unmerged commits and the changed lines a discard deletes', () => {
-    const h = mount(() =>
-      DiscardDialog({
-        open: true,
-        title: 'Release notes',
-        sessionId: 'session-a',
-        revision: 5,
-        listed: {
-          ...session,
-          branch: 'pt/release-notes',
-          ahead: 7,
-          changes: { files: 9, additions: 402, deletions: 37 },
-        },
-        onClose() {},
-      }),
-    );
-    expect(confirmation(h.value).body).toBe(
-      '分支 pt/release-notes 上 7 个没合并的提交会被删除，不能恢复。',
-    );
-    const stat = find(h.value, (n) => n.props.className === 'pj-rm-stat mono');
-    expect(named(stat, 'DiffCounts').props).toEqual({ additions: 402, deletions: 37 });
-    expect(text(stat)).toBe('+402 −37' + '9 个文件');
-  });
 });

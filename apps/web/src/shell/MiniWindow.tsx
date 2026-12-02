@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
+import type { NeedsYouItem } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import type { PaletteItem } from '../components/palette';
 import { SessionStateIcon, sessionStateLabel, StateGlyph } from '../components/SessionStateIcon';
 import { useBoard } from '../data/board';
 import { runCommand } from '../data/commands';
-import { failureText, useNeedsYou, type NeedsYouItem } from '../data/needs-you';
+import { failureText } from '../lib/daemon-text';
+import { useNeedsYou } from '../data/needs-you';
 import { visibleProjects } from '../data/projects';
 import { sessionTitle } from '../data/transcript';
 import { t } from '../i18n';
@@ -16,7 +18,7 @@ import './mini-window.css';
 
 const NO_PROJECTS: readonly never[] = [];
 
-export function miniWindowPaletteItem(shown: boolean): PaletteItem {
+function miniWindowPaletteItem(shown: boolean): PaletteItem {
   return {
     id: 'mini-window',
     group: 'action',

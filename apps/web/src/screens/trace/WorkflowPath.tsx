@@ -1,12 +1,13 @@
+import type { Project } from '@pantheon/domain';
 import { useMemo } from 'react';
 import {
   SPAWNED_SESSION_LIMIT,
-  type BoardSnapshot,
   type ProjectGateRun,
   type WorkflowPolicyView,
 } from '@pantheon/protocol';
 import { EnvironmentCheck } from '../../components/EnvironmentCheck';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import type { GraphSpec } from '../../components/visual/graph-layout';
 import { GraphDiagram } from '../../components/visual/GraphDiagram';
@@ -16,8 +17,6 @@ import { useWorkflowPolicy } from '../../data/workflow-policy';
 import { t } from '../../i18n';
 import { gateState } from '../../lib/gate-model';
 import { dayText } from '../../lib/time-text';
-
-type Project = BoardSnapshot['projects'][number];
 
 const PATH_HEIGHT = 320;
 const START = 'start';
@@ -203,8 +202,8 @@ export function WorkflowPath({ projectId }: { projectId: string }) {
   if (!project) return <Skeleton />;
   return (
     <div className="trc-flow">
-      {policy.error && <Failure error={policy.error} onRetry={policy.reload} />}
-      {history.error && <Failure error={history.error} onRetry={history.reload} />}
+      {policy.error && <LoadError message={policy.error} onRetry={policy.reload} />}
+      {history.error && <LoadError message={history.error} onRetry={history.reload} />}
       {spec ? (
         <GraphDiagram
           spec={spec}

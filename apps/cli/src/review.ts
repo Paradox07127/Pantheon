@@ -283,7 +283,7 @@ export const stopForRestart = (health: { restart_required?: string } | undefined
 
 export const STATUS_MS = 15_000;
 
-export const watchRuntimes = (daemon: Daemon) => {
+const watchRuntimes = (daemon: Daemon) => {
   const down = new Set<string>();
   let readAt = -Infinity;
   return async (review: Review) => {

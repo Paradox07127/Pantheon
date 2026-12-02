@@ -99,7 +99,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { useBoard } from '@/data/board';
 import { ProjectSettingsScreen } from '@/screens/settings/ProjectSettingsScreen';
 import { SETTINGS_INDEX } from '@/screens/settings/settings-index';
-import { searchSettings } from '@/screens/settings/settings-search';
 import { SETTINGS_PAGES, useSettingsView } from '@/screens/settings/view';
 
 const project = {

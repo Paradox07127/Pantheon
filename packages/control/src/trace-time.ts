@@ -6,6 +6,7 @@ import type {
   TraceTimeKind,
   TraceTimeSlice,
 } from '@pantheon/domain';
+import { TURN_ENDS } from './lifecycle-events.js';
 
 export const TIME_EVENTS = [
   'turn.queued',
@@ -33,7 +34,6 @@ type Interval = { start: number; end: number };
 type Operation = Interval & { kind: Kind; evidence: TraceTimeEvidence };
 type Lane = { lane: { key: string; runtime: string }; turns: TraceSpan[]; spans: TraceSpan[] };
 
-const terminal = new Set(['turn.completed', 'turn.failed', 'turn.cancelled']);
 const spanKinds = { llm: 'llm', tool: 'tool', subagent: 'subagent', compact: 'compact' } as const;
 const SAMPLE_LIMIT = 5;
 const payload = (event: Event) => event.payload as Record<string, unknown>;
@@ -211,7 +211,7 @@ export function allocationOf(
     if (turn && kind === 'turn.queued') turn.queue ??= event;
     if (turn && kind === 'turn.prepare_started') turn.prepare ??= event;
     if (turn && kind === 'turn.running') turn.running ??= event;
-    if (turn && terminal.has(kind)) turn.end ??= event;
+    if (turn && TURN_ENDS.includes(kind)) turn.end ??= event;
     if (kind === 'approval.requested') approvals.set(id, { start: event });
     const approval = approvals.get(id);
     if (approval) {

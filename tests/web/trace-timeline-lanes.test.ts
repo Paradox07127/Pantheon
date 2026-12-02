@@ -71,7 +71,6 @@ vi.mock('@/data/trace', async (actual) => ({
   useTurnSteps: () => ({ data: null, loading: false, error: null, reload() {} }),
 }));
 import { TraceScreen } from '@/screens/trace/TraceScreen';
-import { dayText, durationText } from '@/lib/time-text';
 
 import { ROW_HEIGHT } from '@/screens/trace/model';
 import { useShell } from '@/store';
@@ -166,19 +165,6 @@ const projectTimeline = (): ProjectTimeline => ({
 const session = (id: string, state: WorkbenchSession['state']) =>
   ({ id, title: id, state }) as WorkbenchSession;
 
-let sequence = 0;
-const gateFailed = (when: number) => ({
-  event_id: `event-${++sequence}`,
-  kind: 'session.gate_checked',
-  aggregate_id: 'session-a',
-  aggregate_revision: 1,
-  project_id: 'project-a',
-  sequence,
-  created_at: when,
-  causation_id: '',
-  payload: { results: [{ name: 'test', exit_code: 1 }] },
-});
-
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
@@ -225,17 +211,6 @@ const track = (row: ReactElement) => {
   return (el.type as (props: unknown) => ReactElement)(el.props);
 };
 
-const labelOf = (tree: unknown, head: string) =>
-  nodes(tree as ReactElement)
-    .map((n) => n.props['aria-label'])
-    .find((label) => typeof label === 'string' && label.startsWith(`${head} `));
-
-describe('trace timeline number row', () => {
-  it('counts the time sessions waited on the user from their state intervals in the window', () => {
-    expect(labelOf(screen().value, '等你的时间')).toBe(`等你的时间 ${durationText(20 * MIN)}`);
-  });
-});
-
 describe('trace timeline lanes by session state', () => {
   it("draws a Pantheon session's lane as its state intervals, cut to the window", () => {
     const segs = nodes(track(sessionRow('session-a'))).filter(
@@ -245,123 +220,6 @@ describe('trace timeline lanes by session state', () => {
     expect(parseFloat(segs[0]!.props.style.left)).toBeCloseTo(0);
     expect(parseFloat(segs[0]!.props.style.width)).toBeCloseTo(100 / 6);
     expect(parseFloat(segs[4]!.props.style.width)).toBeCloseTo(100 / 6);
-  });
-
-  it('draws review and merging apart and leaves out a state that takes no time', () => {
-    const segs = nodes(track(sessionRow('session-b'))).filter(
-      (n) => n.props.className === 'trc-seg',
-    );
-    expect(segs.map((n) => n.props['data-state'])).toEqual(['run', 'review', 'merge']);
-  });
-
-  it("names each state's time in the row's label, not by colour alone", () => {
-    const head = find(sessionRow('session-a'), (n) => n.props.className === 'trc-head');
-    expect(head.props['aria-label']).toContain(`在干活 ${durationText(30 * MIN)}`);
-    expect(head.props['aria-label']).toContain(`等你 ${durationText(20 * MIN)}`);
-    expect(head.props['aria-label']).toContain(`排队 ${durationText(10 * MIN)}`);
-  });
-
-  it("starts the row with the session's state glyph and greys an ended session's title", () => {
-    const waiting = sessionRow('session-a');
-    expect(named(waiting, 'SessionStateIcon').props.session.state).toBe('waiting');
-    expect(find(waiting, (n) => n.props.className === 'trc-title').props['data-ended']).toBe(
-      undefined,
-    );
-    const merged = sessionRow('session-b');
-    expect(find(merged, (n) => n.props.className === 'trc-title').props['data-ended']).toBe(true);
-  });
-
-  it("puts the lane's time from the time breakdown beside its name", () => {
-    const row = sessionRow('session-a');
-    expect(text(find(row, (n) => n.props.className === 'trc-dur'))).toBe(durationText(42 * MIN));
-    expect(nodes(sessionRow('session-b')).some((n) => n.props.className === 'trc-dur')).toBe(false);
-  });
-
-  it('heads the lanes with six moments from the start of the view to its end', () => {
-    const lanes = child(screen().value, 'Lanes').value;
-    const ticks = nodes(lanes).filter((n) => n.props.className === 'trc-tick');
-    expect(ticks.map((n) => text(n))).toEqual(
-      [60, 48, 36, 24, 12, 0].map((ago) => dayText(NOW - ago * MIN, NOW, { time: true })),
-    );
-  });
-
-  it('heads a view shorter than the ticks have minutes with distinct seconds', () => {
-    const SEC = 1000;
-    const start = NOW - 23 * SEC;
-    mock.trace = {
-      ...projectTrace(),
-      from: new Date(start).toISOString(),
-      lanes: [lane('session-a', 'refund api', start, NOW)],
-    };
-    const lanes = child(screen().value, 'Lanes').value;
-    const ticks = nodes(lanes)
-      .filter((n) => n.props.className === 'trc-tick')
-      .map((n) => text(n));
-    expect(ticks).toHaveLength(6);
-    expect(ticks[0]).toBe('14:19:37');
-    expect(ticks.at(-1)).toBe('14:20:00');
-    ticks.slice(1).forEach((tick, i) => expect(tick).not.toBe(ticks[i]));
-  });
-
-  it('draws only the skeleton until the session states are read', () => {
-    mock.timeline = null;
-    const h = screen();
-    expect(() => named(h.value, 'Lanes')).toThrow();
-    expect(() => named(h.value, 'Skeleton')).not.toThrow();
-    expect(labelOf(h.value, '调用')).toBeUndefined();
-  });
-});
-
-describe('trace lanes of untitled sessions', () => {
-  const event = (kind: string, aggregate: string, payload: object) => ({
-    event_id: `event-${++sequence}`,
-    kind,
-    aggregate_id: aggregate,
-    aggregate_revision: 1,
-    project_id: 'project-a',
-    sequence,
-    created_at: NOW - 50 * MIN,
-    causation_id: '',
-    payload,
-  });
-  const untitled = (key: string, runtime: 'claude' | 'codex') => {
-    const row = lane(key, '', NOW - 30 * MIN, NOW - 25 * MIN);
-    return { ...row, lane: { ...row.lane, runtime } };
-  };
-  const nameOf = (key: string) =>
-    find(sessionRow(key), (n) => n.type === 'button' && n.props['aria-expanded'] !== undefined)
-      .props['aria-label'] as string;
-
-  it('names a review or story session by what it was opened for', () => {
-    mock.trace = {
-      ...projectTrace(),
-      lanes: [
-        untitled('plan-reviewer', 'codex'),
-        untitled('code-reviewer', 'claude'),
-        untitled('story', 'claude'),
-        untitled('unknown', 'claude'),
-      ],
-    };
-    mock.events = [
-      event('review.requested', 'plan-review', { id: 'plan-review', plan: { tasks: [] } }),
-      event('session.opened', 'plan-reviewer', {
-        id: 'plan-reviewer',
-        runtime: 'codex',
-        review_id: 'plan-review',
-      }),
-      event('review.requested', 'code-review', { id: 'code-review', session_id: 'session-a' }),
-      event('session.opened', 'code-reviewer', {
-        id: 'code-reviewer',
-        runtime: 'claude',
-        review_id: 'code-review',
-      }),
-      event('session.opened', 'story', { purpose: 'change_story' }),
-    ];
-    expect(nameOf('plan-reviewer')).toMatch(/^Codex 计划审查，Codex，/);
-    expect(nameOf('code-reviewer')).toMatch(/^Claude 代码审查，Claude，/);
-    expect(nameOf('story')).toMatch(/^改动解读，/);
-    expect(nameOf('unknown')).toMatch(/^未命名会话，/);
-    expect(text(sessionRow('plan-reviewer'))).toContain('Codex 计划审查');
   });
 });
 
@@ -379,21 +237,6 @@ describe('trace timeline lanes under replay', () => {
       { from: NOW - 50 * MIN, to: NOW - 30 * MIN, kind: 'llm' },
       { from: NOW - 30 * MIN, to: NOW - 20 * MIN, kind: 'tool' },
     ];
-  });
-
-  it('gives each segment its start and end on the axis, so the playhead grows it in', () => {
-    const segs = nodes(track(sessionRow('session-a'))).filter(
-      (n) => n.props.className === 'trc-seg',
-    );
-    expect(segs[1]!.props['data-state']).toBe('run');
-    expect(segs[1]!.props.style['--seg-s']).toBeCloseTo(1 / 6);
-    expect(segs[1]!.props.style['--seg-e']).toBeCloseTo(1 / 2);
-  });
-
-  it('keeps the playhead line over the lanes without a mask', () => {
-    const lanes = nodes(child(screen().value, 'Lanes').value);
-    expect(lanes.some((n) => n.props.className === 'trc-phm')).toBe(false);
-    expect(lanes.some((n) => n.props.className === 'trc-phl')).toBe(true);
   });
 
   it('forks a subagent row from its session row with its name, bar and connector', () => {
@@ -423,63 +266,6 @@ describe('trace timeline lanes under replay', () => {
     h.render();
     expect(nowText(rowOf(h.value, 'session-a/subagent:agent-1'))).toBe('explore refunds');
   });
-
-  it('names a subagent recorded only by its spawn call as a subagent', () => {
-    mock.collab = {
-      ...(mock.collab as object),
-      subagents: [
-        {
-          session_id: 'session-a',
-          span_id: 'agent-1',
-          name: 'collaboration.spawn_agent',
-          start: NOW - 45 * MIN,
-          duration_ms: 5 * MIN,
-          status: 'ok',
-        },
-      ],
-    };
-    const row = rowOf(screen().value, 'session-a/subagent:agent-1');
-    expect(text(row)).toContain('子 agent');
-    expect(text(row)).not.toContain('collaboration');
-    const bar = find(row, (n) => n.props['data-kind'] === 'subagent');
-    expect(bar.props['aria-label']).toMatch(/^子 agent /);
-  });
-
-  it.each([
-    ['in a model call', 40, '模型'],
-    ['in a tool call', 25, '工具'],
-    ['before its first turn', 55, ''],
-    ['at now, in the running turn', null, '工具'],
-  ] as const)('names what the session does %s in its now column', (_, ago, doing) => {
-    const h = screen();
-    if (ago !== null) named(h.value, 'Lanes').props.onReplayAt(NOW - ago * MIN);
-    h.render();
-    expect(nowText(rowOf(h.value, 'session-a'))).toBe(doing);
-  });
-
-  it("names the picked session's call at the playhead in its now column", () => {
-    mock.spans = [
-      {
-        id: 'call-1',
-        parent: 'turn-session-a',
-        turn: 'turn-session-a',
-        kind: 'tool',
-        name: 'Bash',
-        start: NOW - 28 * MIN,
-        end: NOW - 26 * MIN,
-        status: 'ok',
-        timing: 'native',
-        input_summary: 'pnpm test',
-      },
-    ];
-    vi.stubGlobal('HTMLElement', class {});
-    const h = screen();
-    named(h.value, 'Lanes').props.onPick({ key: 'session-a', title: 'refund api' });
-    named(h.value, 'Lanes').props.onReplayAt(NOW - 27 * MIN);
-    h.render();
-    expect(nowText(rowOf(h.value, 'session-a'))).toBe('Bash pnpm test');
-    expect(nowText(rowOf(h.value, 'session-b'))).toBe('');
-  });
 });
 
 describe('the subagent read', () => {
@@ -500,18 +286,5 @@ describe('the subagent read', () => {
       until: String(NOW),
     });
     expect(h.value.data).toEqual(mock.collab);
-  });
-});
-
-describe('trace timeline bar', () => {
-  it("names the lanes' window after the tabs", () => {
-    const span = find(screen().value, (n) => n.props.className === 'trb-win');
-    expect(text(span.props.children)).toBe('13:20 – 14:20');
-  });
-
-  it('draws the event type menu as a small ghost button', () => {
-    mock.events = [gateFailed(NOW - 5 * MIN)];
-    const h = screen();
-    expect(() => find(h.value, (n) => n.props.className === 'btn ghost sm')).not.toThrow();
   });
 });

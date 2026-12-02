@@ -1,7 +1,6 @@
 {
   "settings.common.bridgeUnavailable": "桌面桥不可用",
   "settings.common.noLimit": "不限",
-  "settings.common.failure": "{code}：{message}",
   "settings.common.saving": "保存中…",
   "settings.common.save": "保存",
   "settings.common.noChanges": "没有改动",

@@ -3,10 +3,10 @@ import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { Select } from '../../components/Select';
 import { setDiffPrefs, useDiffPrefs, type ChangesViewer } from '../../data/diff-prefs';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { EditorPicker } from './EditorPicker';
-import { ipcFailure } from './editors';
 import { Row, Section } from './parts';
 
 export function EditorPage() {
@@ -104,14 +104,14 @@ function BrowserPicker({ label }: { label: string }) {
     if (!bridge) return;
     void Promise.resolve()
       .then(() => bridge.listBrowsers())
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (result.ok) setBrowsers(result.value);
         else setError(failureText(result.error));
       });
     void Promise.resolve()
       .then(() => bridge.chosenBrowser())
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (chosen.current) return;
         if (result.ok) setSelected(result.value ?? SYSTEM);
@@ -125,7 +125,7 @@ function BrowserPicker({ label }: { label: string }) {
     setError(null);
     void bridge
       .chooseBrowser(id === SYSTEM ? null : id)
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (result.ok) setSelected(id);
         else

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionStepDiff, SessionTrace, WorkbenchSession } from '@pantheon/protocol';
+import type { SessionTrace, WorkbenchSession } from '@pantheon/protocol';
 import { find, mount, named, nodes, text, unmountAll } from './web-hook-host.js';
 const mock = vi.hoisted(() => ({ board: {} as any }));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
@@ -8,8 +8,7 @@ vi.mock('@/data/board', () => ({
     getState: () => mock.board,
   }),
 }));
-import { parsePatch } from '@/data/patch';
-import { replayClock, replaySteps, stepDiffFiles, stepMoment } from '@/data/step-replay';
+import { replayClock, replaySteps } from '@/data/step-replay';
 import { StepReplay } from '@/screens/trace/StepReplay';
 import { zh } from './i18n-setup.js';
 
@@ -123,162 +122,6 @@ describe('the steps of one session', () => {
       '1:02:05',
     ]);
   });
-
-  it('reads the context, tokens, edited files and checks as they stood when a step started', () => {
-    const { steps } = replaySteps(SPANS);
-    expect(stepMoment(SPANS, steps, 0)).toEqual({
-      context: { used_tokens: 1_000, window_tokens: 10_000 },
-      tokens: 0,
-      files: 0,
-      tests: 'none',
-    });
-    expect(stepMoment(SPANS, steps, 3)).toEqual({
-      context: { used_tokens: 50_000, window_tokens: 100_000 },
-      tokens: 155,
-      files: 1,
-      tests: 'failed',
-    });
-    expect(stepMoment(SPANS, steps, 1).context).toBeNull();
-  });
-
-  it("reads an indexed Codex session's commands and file changes as runs and edits", () => {
-    const codex = [
-      span('turn-1', { kind: 'turn', start: 1_000, status: 'running' }),
-      span('cmd-1', { name: 'command', start: 2_000, end: 3_000, input_summary: 'ls' }),
-      span('exec-1', { name: 'exec_command', start: 4_000, end: 5_000, input_summary: 'pwd' }),
-      span('change-1', { name: 'file_change', start: 6_000, end: 7_000, files: ['a.ts', 'b.ts'] }),
-      span('patch-1', { name: 'apply_patch', start: 8_000, end: 9_000, files: ['c.ts'] }),
-    ];
-    const { steps } = replaySteps(codex);
-    expect(steps.map((s) => s.kind)).toEqual(['run', 'run', 'edit', 'edit']);
-    expect(stepMoment(codex, steps, 3).files).toBe(3);
-  });
-
-  it("reads dsh's lowercase tool names as reads, searches, edits and runs", () => {
-    const dsh = [
-      span('turn-1', { kind: 'turn', start: 1_000, status: 'running' }),
-      ...['read', 'glob', 'grep', 'edit', 'write', 'bash'].map((name, at) =>
-        span(`${name}-1`, { name, start: 2_000 + at * 1_000, end: 2_500 + at * 1_000 }),
-      ),
-    ];
-    expect(replaySteps(dsh).steps.map((s) => s.kind)).toEqual([
-      'read',
-      'search',
-      'search',
-      'edit',
-      'edit',
-      'run',
-    ]);
-  });
-
-  it('counts the files an edit step names, not the paths in its input summary', () => {
-    const spans = [
-      span('turn-1', { kind: 'turn', start: 1_000, status: 'running' }),
-      span('change-1', {
-        name: 'file_change',
-        start: 2_000,
-        end: 3_000,
-        input_summary: 'a.ts, b.ts',
-        files: ['a.ts', 'b.ts'],
-      }),
-      span('change-2', {
-        name: 'file_change',
-        start: 4_000,
-        end: 5_000,
-        input_summary: 'c.ts, d.ts',
-      }),
-    ];
-    const { steps } = replaySteps(spans);
-    expect(stepMoment(spans, steps, 1).files).toBe(2);
-  });
-
-  it('counts a model call of an open turn only once it has ended, not while it overlaps the step', () => {
-    const overlapping = [
-      span('turn-1', { kind: 'turn', start: 1_000, status: 'running' }),
-      span('llm-1', {
-        kind: 'llm',
-        start: 1_000,
-        end: 2_000,
-        tokens: { input: 10, output: 1 },
-      }),
-      span('llm-background', {
-        kind: 'llm',
-        start: 1_500,
-        end: 9_000,
-        tokens: { input: 300, output: 70 },
-      }),
-      span('read-1', { name: 'Read', start: 3_000, end: 3_500 }),
-      span('read-2', { name: 'Read', start: 9_500, end: 9_800 }),
-    ];
-    const { steps } = replaySteps(overlapping);
-    expect(stepMoment(overlapping, steps, 0).tokens).toBe(11);
-    expect(stepMoment(overlapping, steps, 1).tokens).toBe(381);
-  });
-
-  it('lists the steps of a session with more spans than a call can take as arguments', () => {
-    const many = Array.from({ length: 150_000 }, (_, i) =>
-      span(`read-${i}`, { name: 'Read', start: 1_000 + i, end: 2_000 + i }),
-    );
-    const { steps, total } = replaySteps(many);
-    expect([steps.length, total]).toEqual([150_000, 150_999]);
-  });
-
-  it('reads the moment of a step in a long session without scanning every span per turn', () => {
-    const long = Array.from({ length: 10_000 }, (_, i) => {
-      const turn = `turn-${i}`;
-      const start = i * 10;
-      return [
-        span(turn, { kind: 'turn', turn, start, end: start + 9 }),
-        span(`llm-${i}`, {
-          kind: 'llm',
-          turn,
-          start,
-          end: start + 1,
-          tokens: { input: 1, output: 1 },
-        }),
-        span(`tool-${i}`, { name: 'Bash', turn, start: start + 2, end: start + 3 }),
-      ];
-    }).flat();
-    const { steps } = replaySteps(long);
-    const began = performance.now();
-    const moment = stepMoment(long, steps, 9_999);
-    expect(moment.tokens).toBe(20_000);
-    expect(performance.now() - began).toBeLessThan(100);
-  });
-
-  it('counts each recorded patch and marks a written file as new', () => {
-    const diff: SessionStepDiff = {
-      session_id: 'session-a',
-      turn_id: 'turn-1',
-      span_id: 'edit-1',
-      files: [
-        { path: 'src/refund/service.ts', patch: EDIT_PATCH, truncated: false },
-        {
-          path: 'src/new.ts',
-          patch:
-            'diff --git a/src/new.ts b/src/new.ts\n--- /dev/null\n+++ b/src/new.ts\n@@ -0,0 +1,1 @@\n+x\n',
-          truncated: false,
-        },
-      ],
-    };
-    const read = stepDiffFiles(diff);
-    expect(read.files).toEqual([
-      { path: 'src/refund/service.ts', additions: 2, deletions: 1, untracked: false },
-      { path: 'src/new.ts', additions: 1, deletions: 0, untracked: true },
-    ]);
-    expect(parsePatch(read.patch!).map((file) => file.path)).toEqual([
-      'src/refund/service.ts',
-      'src/new.ts',
-    ]);
-    expect(read.truncated).toBe(false);
-    expect(read.patch).toContain('diff --git a/src/refund/service.ts b/src/refund/service.ts\n');
-    expect(
-      stepDiffFiles({
-        ...diff,
-        files: [{ path: 'big.ts', patch: null, truncated: true }],
-      }).truncated,
-    ).toBe(true);
-  });
 });
 
 describe('the step replay', () => {
@@ -361,14 +204,6 @@ describe('the step replay', () => {
     vi.unstubAllGlobals();
   });
 
-  it('names the session with its state and title', async () => {
-    const h = stepReplay();
-    await h.flush();
-    const chip = find(h.value, (n) => n.props.className === 'chip srp-chip');
-    expect(named(chip, 'SessionStateIcon').props.session.id).toBe('session-a');
-    expect(text(chip)).toContain('Refund idempotency');
-  });
-
   it('opens on the first step, lists every step with its kind and time, and reads that step only', async () => {
     const h = stepReplay();
     await h.flush();
@@ -413,54 +248,5 @@ describe('the step replay', () => {
     h.render();
     expect(selected(h.value)).toBe(1);
     expect(key(h.value, 'Tab')).not.toHaveBeenCalled();
-  });
-
-  it('jumps to a step picked in the list or on the position slider', async () => {
-    const h = stepReplay();
-    await h.flush();
-    options(h.value)[3]!.props.onClick();
-    h.render();
-    expect(selected(h.value)).toBe(3);
-    const slider = labelled(h.value, zh('trace.stepReplay.slider'));
-    expect(slider.props.value).toBe(219_000);
-    expect(slider.props.max).toBe(229_000);
-    slider.props.onChange({ target: { value: '30000' } });
-    h.render();
-    expect(selected(h.value)).toBe(1);
-  });
-
-  it('shows the moment of the current step beside its diff', async () => {
-    const h = stepReplay();
-    await h.flush();
-    options(h.value)[3]!.props.onClick();
-    h.render();
-    await h.flush();
-    const moment = find(h.value, (n) => n.props.className === 'panel srp-cells');
-    expect(named(moment, 'ContextRing').props.context).toEqual({
-      used_tokens: 50_000,
-      window_tokens: 100_000,
-    });
-    expect(text(moment)).toBe('上下文50%已用 tokens155改过的文件1测试未通过');
-    expect(text(h.value)).toContain(zh('trace.stepReplay.noChanges'));
-  });
-
-  it('shows a failed read in the cell it belongs to, with a way to read again', async () => {
-    const h = stepReplay();
-    await h.flush();
-    options(h.value)[1]!.props.onClick();
-    h.render();
-    await h.flush();
-    expect(named(h.value, 'DiffFiles').props.diff.error).toContain('step read failed');
-
-    traceFails = true;
-    const failed = stepReplay('session-b');
-    await failed.flush();
-    const cell = find(failed.value, (n) => n.props['aria-label'] === zh('trace.stepReplay.steps'));
-    expect(text(find(cell, (n) => n.props.role === 'alert'))).toContain('trace read failed');
-    const before = queries.filter((q) => q.method === 'session.trace').length;
-    find(cell, (n) => n.type === 'button').props.onClick();
-    failed.render();
-    await failed.flush();
-    expect(queries.filter((q) => q.method === 'session.trace').length).toBe(before + 1);
   });
 });

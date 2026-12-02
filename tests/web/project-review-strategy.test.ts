@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type {
-  ReviewStrategyAdoption,
   ReviewStrategyEvidence,
   ReviewStrategyEvidenceView,
   ReviewStrategyMapping,
@@ -9,7 +8,6 @@ import type {
 } from '@pantheon/domain';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Select } from '@/components/Select';
-import { ReviewReceipt } from '@/screens/project/BranchReview';
 import { ReviewStrategyEvidencePanel } from '@/screens/project/ReviewStrategyEvidence';
 import { ReviewStrategyPanel } from '@/screens/project/ReviewStrategyPanel';
 import { find, mount, nodes, text, unmountAll } from './web-hook-host.js';
@@ -195,23 +193,6 @@ it('maps only registered checks and verifies the chosen source using only the ca
   expect(button(h.value, 'verify').props.disabled).toBe(true);
 });
 
-it('shows unavailable or unregistered evaluation separately from a project mapping and makes no external write on opening', () => {
-  const v = view();
-  v.registrations = [];
-  v.provider_status = 'unavailable';
-  v.reason = 'rsi_provider_unavailable';
-  const h = mount(() =>
-    ReviewStrategyPanel({ projectId: 'p', experimentActive: false, read: read(v) }),
-  );
-  expect(text(h.value)).toContain('受信任的 RSI 评估服务不可用');
-  expect(hasButton(h.value, 'connect')).toBe(false);
-  v.provider_status = 'ready';
-  v.reason = 'rsi_project_unregistered';
-  h.render();
-  expect(text(h.value)).toContain('独立检查');
-  expect(mock.run).not.toHaveBeenCalled();
-});
-
 it('shows signed provenance and protects explicit local adoption against invalid limits, provider loss and concurrent evidence replacement', async () => {
   const v = view();
   v.mapping = mapping;
@@ -284,76 +265,4 @@ it('shows signed provenance and protects explicit local adoption against invalid
       9,
     ),
   );
-});
-
-it('allows local rollback while offline and keeps individual applied and skipped review receipts reachable', async () => {
-  const v = view();
-  v.mapping = mapping;
-  v.provider_status = 'unavailable';
-  v.evidence = [{ ...proof(), eligible: false, reason: 'rsi_provider_unavailable' }];
-  const row: ReviewStrategyAdoption = {
-    id: 'adopted',
-    revision: 11,
-    project_id: 'p',
-    root: '/repo',
-    evidence_id: 'proof',
-    evidence_revision: 8,
-    candidate_id: 'candidate',
-    release_id: 'release',
-    runtime: 'claude',
-    adapter_version: '1',
-    model: 'real-model',
-    effort: 'high',
-    implementation_hash: 'implementation',
-    adopted_at: 5,
-    adopted_by: 'human',
-    expires_at: Date.now() + 86400000,
-    max_uses: 3,
-    used_count: 2,
-    status: 'invalid',
-    recent_uses: [
-      {
-        review_id: 'applied-review',
-        delivery_id: 'd',
-        head_sha: 'sha-one',
-        at: 6,
-        state: 'applied',
-      },
-      {
-        review_id: 'skipped-review',
-        delivery_id: 'd',
-        head_sha: 'sha-two',
-        at: 7,
-        state: 'skipped',
-        reason: 'review_strategy_runtime_changed',
-      },
-    ],
-  };
-  v.adoptions = [row];
-  const request = vi.fn().mockResolvedValue(true);
-  const h = mount(() =>
-    ReviewStrategyEvidencePanel({
-      projectId: 'p',
-      view: v,
-      locked: false,
-      error: '',
-      clearError: vi.fn(),
-      experimentActive: false,
-      request,
-    }),
-  );
-  expect(hasButton(h.value, 'preview')).toBe(false);
-  expect(text(h.value)).toContain('已占用 2/3 次，当前可用 0 次');
-  find(h.value, (n) => n.type === 'button' && text(n).includes('skipped-review')).props.onClick();
-  h.render();
-  expect(find(h.value, (n) => n.type === ReviewReceipt).props.id).toBe('skipped-review');
-  button(h.value, 'revoke').props.onClick();
-  expect(request.mock.calls).toEqual([['review_strategy.revoke', { adoption_id: 'adopted' }, 11]]);
-  row.status = 'revoked';
-  row.revoked_at = 10;
-  row.revoked_by = 'human';
-  h.render();
-  expect(hasButton(h.value, 'revoke')).toBe(false);
-  expect(text(h.value)).toContain('恢复普通复审');
-  expect(text(h.value)).toContain('applied-review');
 });

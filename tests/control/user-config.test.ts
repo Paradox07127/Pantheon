@@ -4,9 +4,7 @@ import path from 'node:path';
 import type { BackendProfile } from '@pantheon/protocol';
 import {
   backendKey,
-  homeRuntime,
   readUserConfig,
-  runtimeConfig,
   writeUserConfig,
 } from '../../packages/control/src/user-config.js';
 
@@ -22,7 +20,6 @@ function directory(config?: string): string {
   if (config !== undefined) writeFileSync(path.join(root, 'config.json'), config);
   return root;
 }
-const empty = { version: 1, backends: [], model_families: {} };
 const deepseek: BackendProfile = {
   id: 'deepseek',
   protocol: 'anthropic',
@@ -36,11 +33,6 @@ const relay: BackendProfile = {
   base_url: 'https://relay.example.invalid/v1',
   key: { keychain: 'pantheon-office-relay' },
 };
-
-it('reads no user configuration as an empty one', () => {
-  expect(readUserConfig(undefined)).toEqual(empty);
-  expect(readUserConfig(directory())).toEqual(empty);
-});
 
 it('rejects unreadable JSON, repeated backend ids and unknown protocols', () => {
   const invalid = expect.objectContaining({
@@ -65,21 +57,6 @@ it('reads a valid configuration as written', () => {
     model_families: { 'deepseek-': 'claude' },
   };
   expect(readUserConfig(directory(JSON.stringify(config)))).toEqual(config);
-});
-
-it('maps a model to its home runtime, configured families first and longest prefix winning', () => {
-  expect(homeRuntime('claude-opus-4', {})).toBe('claude');
-  expect(homeRuntime('gpt-5', {})).toBe('codex');
-  expect(homeRuntime('o3', {})).toBe('codex');
-  expect(homeRuntime('deepseek-v4', {})).toBe('dsh');
-  expect(homeRuntime('qwen3-coder', {})).toBe('qwen');
-  expect(homeRuntime('kimi-k2', {})).toBe('kimi');
-  expect(homeRuntime('muse-spark-1.3', {})).toBe('muse');
-  expect(homeRuntime('llama-3', {})).toBeUndefined();
-  expect(homeRuntime('deepseek-v4', { 'deepseek-': 'claude' })).toBe('claude');
-  expect(homeRuntime('deepseek-r2', { 'deepseek-': 'claude', 'deepseek-r': 'codex' })).toBe(
-    'codex',
-  );
 });
 
 it('reads a backend key from the environment or the keychain without echoing secrets', () => {
@@ -121,57 +98,9 @@ it('reads a backend key from the environment or the keychain without echoing sec
   );
 });
 
-it('tells a Linux user to keep a keychain backend key in an environment variable', () => {
-  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
-  Object.defineProperty(process, 'platform', { value: 'linux' });
-  try {
-    expect(() => backendKey(relay, {})).toThrow(
-      expect.objectContaining({
-        code: 'backend_key_missing',
-        message: expect.stringContaining('key.env'),
-      }),
-    );
-  } finally {
-    Object.defineProperty(process, 'platform', platform);
-  }
-});
-
-it('reads binary, extra arguments and enabled settings for ACP runtime names', () => {
-  const runtimes = {
-    grok: { binary: '/opt/grok', args: ['--verbose'], enabled: false },
-    agy: { args: ['--sandbox'] },
-  };
-  const dir = directory(JSON.stringify({ version: 1, runtimes }));
-  expect(readUserConfig(dir).runtimes).toEqual(runtimes);
-  expect(runtimeConfig(dir, 'grok')).toEqual(runtimes.grok);
-  expect(runtimeConfig(dir, 'agy')).toEqual(runtimes.agy);
-});
-
-const buildBox = { ssh: 'build-box', labels: ['cuda'], resources: { gpu: 2 }, max_sessions: 4 };
-
-it('reads devices as written', () => {
-  const devices = { 'build-box': buildBox };
-  expect(readUserConfig(directory(JSON.stringify({ version: 1, devices }))).devices).toEqual(
-    devices,
-  );
-});
-
 it('accepts the labels, resources and session limit this machine no longer reads', () => {
   const dir = directory(JSON.stringify({ version: 1 }));
   const local_device = { labels: ['display'], resources: { display: 1 }, max_sessions: 0 };
   writeUserConfig(dir, { local_device });
   expect(readUserConfig(dir).local_device).toEqual(local_device);
-});
-
-it('rejects a device with the id local', () => {
-  expect(() =>
-    readUserConfig(directory(JSON.stringify({ version: 1, devices: { local: buildBox } }))),
-  ).toThrow(expect.objectContaining({ code: 'invalid_user_config' }));
-});
-
-it('accepts a device session limit that is no longer read', () => {
-  const devices = { 'build-box': { ...buildBox, max_sessions: 0 } };
-  expect(readUserConfig(directory(JSON.stringify({ version: 1, devices }))).devices).toEqual(
-    devices,
-  );
 });

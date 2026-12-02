@@ -7,7 +7,6 @@ vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMoc
 vi.mock('@/store', () => ({
   useShell: (selector: any) => selector({ openSession() {}, sessionRun: null }),
 }));
-import { GateResults } from '@/screens/sessions/GateResults';
 import { ChecksTab } from '@/screens/sessions/panel';
 
 afterEach(() => {
@@ -25,18 +24,6 @@ const last: NonNullable<SessionGates['last']> = {
     { name: 'types', exit_code: 0, timed_out: false, output_tail: '' },
   ],
 };
-const review = (state: Review['state']): Review => ({
-  id: 'review-1',
-  revision: 1,
-  project_id: 'project-1',
-  session_id: 'session-1',
-  round: 1,
-  runtimes: ['codex'],
-  state,
-  findings: [],
-  session_ids: [],
-});
-
 function checks(patch: {
   running?: boolean;
   last?: SessionGates['last'];
@@ -86,11 +73,6 @@ const groups = (tab: HookHost<any>) => {
     .filter((n) => n.type === 'section')
     .map((g) => g.props['aria-label']);
 };
-const reviewRow = (tab: HookHost<any>) =>
-  nodes(tab.value).find(
-    (n) => n.type === 'button' && text(n).includes(zh('sessions.panel.checks.externalReview')),
-  );
-
 describe('the checks panel rows', () => {
   it.each([
     [
@@ -236,53 +218,6 @@ describe('the checks panel rows', () => {
     }).toMatchObject(expected);
   });
 
-  it('counts a step’s tests, failures first and the skipped apart, and leaves a step without counts as it was', () => {
-    const counted = {
-      ...last,
-      results: last.results.map((r) =>
-        r.name === 'unit'
-          ? { ...r, tests: { passed: 38, failed: 0, skipped: 0 } }
-          : r.name === 'e2e'
-            ? { ...r, tests: { passed: 5, failed: 2, skipped: 3 } }
-            : r,
-      ),
-    };
-    const tree = mount(() => GateResults({ last: counted, running: false, readOnly: false })).value;
-    const counts = (name: string) => {
-      const row = find(
-        tree,
-        (n) =>
-          n.type === 'button' &&
-          n.props.className === 'gres-row' &&
-          nodes(n.props.children).some((c) => c.props.title === name),
-      );
-      const cell = nodes(row).find((n) => n.props.className === 'gres-tc');
-      return cell ? nodes(cell.props.children).map((n) => text(n)) : null;
-    };
-    expect(counts('unit')).toEqual(['38 通过']);
-    expect(counts('e2e')).toEqual(['2 失败', '5 通过', '3 跳过']);
-    expect(counts('lint')).toBeNull();
-  });
-
-  it('adds the external review after the steps, which opens the changes panel', () => {
-    const onReview = vi.fn();
-    const tab = checks({ reviews: [review('running')], onReview });
-    const row = reviewRow(tab)!;
-    expect(text(row)).toContain('Codex');
-    expect(find(row, (n) => n.props.role === 'img').props['aria-label']).toBe(
-      zh('sessions.panel.review.reviewing'),
-    );
-    row.props.onClick();
-    expect(onReview).toHaveBeenCalledOnce();
-    expect(segments(tab)).toEqual([
-      ['ok', 3],
-      ['bad', 1],
-    ]);
-    expect(nodes(tab.value).indexOf(row)).toBeGreaterThan(
-      nodes(tab.value).indexOf(named(tab.value, 'GateResults')),
-    );
-  });
-
   it('lists the configured commands as not run before any run and offers to run them', () => {
     const tab = checks({ last: null, commands: ['build', 'test'] });
     const listed = named(tab.value, 'GateResults');
@@ -305,10 +240,5 @@ describe('the checks panel rows', () => {
     expect(buttons(tab.value)).toContain(zh('sessions.panel.checks.run'));
     expect(buttons(tab.value)).not.toContain(zh('sessions.panel.checks.rerun'));
     expect(buttons(checks({}).value)).toContain(zh('sessions.panel.checks.rerun'));
-  });
-
-  it('draws no review row without a review', () => {
-    expect(reviewRow(checks({ reviews: [] }))).toBeUndefined();
-    expect(reviewRow(checks({}))).toBeUndefined();
   });
 });

@@ -1,16 +1,11 @@
-import { DomainError, type Approval } from '@pantheon/domain';
+import { DomainError, type Approval, type NeedsYouItem } from '@pantheon/domain';
 import type { ControlContext } from './context.js';
 import { approvalAccess, approvalBindingCurrent } from './approvals.js';
-import {
-  latestEvent,
-  lostRequestOpen,
-  type NeedsYouDraft,
-  type NeedsYouScope,
-} from './needs-you-item.js';
+import { latestEvent, lostRequestOpen, type NeedsYouScope } from './needs-you-item.js';
 
-export function pendingApprovalItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouDraft[] {
+export function pendingApprovalItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouItem[] {
   const { principal, listedProject } = scope;
-  const items: NeedsYouDraft[] = [];
+  const items: NeedsYouItem[] = [];
   for (const approval of ctx.store
     .list<Approval>('approvals')
     .filter((a) => a.state === 'pending' && listedProject(a.project_id))) {
@@ -57,9 +52,9 @@ export function pendingApprovalItems(ctx: ControlContext, scope: NeedsYouScope):
   return items;
 }
 
-export function settledApprovalItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouDraft[] {
+export function settledApprovalItems(ctx: ControlContext, scope: NeedsYouScope): NeedsYouItem[] {
   const { principal, listedProject } = scope;
-  const items: NeedsYouDraft[] = [];
+  const items: NeedsYouItem[] = [];
   for (const approval of ctx.store
     .list<Approval>('approvals')
     .filter((a) => a.state !== 'pending' && listedProject(a.project_id))) {

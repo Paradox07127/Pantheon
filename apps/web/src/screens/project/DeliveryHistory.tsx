@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import type { DeliveryView } from '@pantheon/protocol';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
 import { GATE_STATES } from '../../lib/gate-model';
 import { runtimeName } from '../../components/RuntimeGlyph';
-import { reasonText } from '../../data/needs-you';
+import { reasonText } from '../../lib/daemon-text';
 import { versionLabel } from './DeliveryContract';
 import { ReviewReceipt } from './BranchReview';
 import { StateGlyph, type GlyphName } from '../../components/SessionStateIcon';
+import { shortSha } from '../../data/format';
 
 const gateState = (gate: DeliveryView['landings'][number]['gate_results'][number]) =>
   gate.state === 'skipped'
@@ -57,7 +58,7 @@ export function DeliveryHistory({ view }: { view: DeliveryView }) {
       <ol>
         <li>
           <time dateTime={new Date(view.delivery.created_at).toISOString()}>
-            {dayText(view.delivery.created_at, Date.now(), { time: true })}
+            {whenText(view.delivery.created_at)}
           </time>
           <span className="dl-tl-g">
             <StateGlyph name="idle" />
@@ -67,9 +68,7 @@ export function DeliveryHistory({ view }: { view: DeliveryView }) {
         {attempts.map(({ id, at, review, landing }) => (
           <li key={id}>
             {at !== null ? (
-              <time dateTime={new Date(at).toISOString()}>
-                {dayText(at, Date.now(), { time: true })}
-              </time>
+              <time dateTime={new Date(at).toISOString()}>{whenText(at)}</time>
             ) : (
               <span />
             )}
@@ -105,7 +104,7 @@ export function DeliveryHistory({ view }: { view: DeliveryView }) {
                     },
                     {
                       runtime: review.runtimes.map(runtimeName).join(', '),
-                      sha: review.head_sha?.slice(0, 8) ?? '—',
+                      sha: review.head_sha ? shortSha(review.head_sha) : '—',
                     },
                   )}
                 </button>
@@ -146,7 +145,7 @@ export function DeliveryHistory({ view }: { view: DeliveryView }) {
                   </b>
                   <span className="dl-meta">{versionLabel(landing.contract_version ?? 0)}</span>
                   {landing.to_sha && (
-                    <code title={landing.to_sha}> {landing.to_sha.slice(0, 8)}</code>
+                    <code title={landing.to_sha}> {shortSha(landing.to_sha)}</code>
                   )}
                   {landing.target_sha && landing.state === 'landed' && (
                     <p>
@@ -155,7 +154,7 @@ export function DeliveryHistory({ view }: { view: DeliveryView }) {
                           id: 'project.delivery.previousTarget',
                           defaultMessage: 'Previous target {sha}',
                         },
-                        { sha: landing.target_sha.slice(0, 8) },
+                        { sha: shortSha(landing.target_sha) },
                       )}
                     </p>
                   )}

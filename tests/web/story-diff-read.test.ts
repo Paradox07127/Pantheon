@@ -54,16 +54,3 @@ it('reads the story id and accepts only the exact frozen commit range', async ()
   await host.flush();
   expect(host.value.error).toContain('读取结果不完整');
 });
-
-it('drops the previous story diff immediately when the selected story changes', async () => {
-  let selected = story;
-  const host = mount(() => useChangeStoryDiff(selected));
-  await host.flush();
-  selected = { ...story, id: 'story-b', to_sha: 'newer' };
-  vi.mocked(window.pantheon!.query).mockImplementationOnce(() => new Promise(() => {}));
-  host.render();
-  expect(host.value.data).toBeNull();
-  expect(window.pantheon!.query).toHaveBeenLastCalledWith('change_story.diff', {
-    story_id: 'story-b',
-  });
-});

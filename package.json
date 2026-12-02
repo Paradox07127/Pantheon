@@ -25,7 +25,7 @@
     "dev": "node scripts/dev.mjs",
     "relaunch": "node scripts/relaunch.mjs",
     "typecheck": "tsc -b",
-    "test": "pnpm build && vitest run --exclude tests/acceptance/acceptance-reproducibility.test.ts",
+    "test": "pnpm build && vitest run",
     "check:design": "node scripts/check-design.mjs",
     "package": "node scripts/package-desktop.mjs",
     "start": "node apps/daemon/dist/main.js",

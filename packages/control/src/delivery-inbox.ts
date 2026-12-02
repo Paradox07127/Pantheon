@@ -16,13 +16,7 @@ import {
   type Command,
   type DeliveryView,
 } from '@pantheon/protocol';
-import {
-  projectAccess,
-  userOnly,
-  revision,
-  type Handlers,
-  type ControlContext,
-} from './context.js';
+import { liveProject, userOnly, revision, type Handlers, type ControlContext } from './context.js';
 import { buildDeliveryView } from './delivery.js';
 import { latestDeliveryAttention } from './delivery-attention.js';
 import { passingReviewers, type ReviewResult } from './review-verdict.js';
@@ -82,9 +76,7 @@ type Snapshot = Partial<
 function owned(ctx: ControlContext, p: Principal, projectId: string, action: string, c?: Command) {
   userOnly(p);
   requireThat(!c?.from_session_id, 'permission_denied', 'A direct user is required.');
-  projectAccess(ctx, p, projectId, action);
-  const project = ctx.store.must<Project>('projects', projectId);
-  requireThat(project.removed_at === undefined, 'not_found', 'Project was removed.');
+  const project = liveProject(ctx, p, projectId, action);
   const coordinator = ctx.store.get<DeliveryCoordinator>('delivery_coordinators', projectId);
   requireThat(
     !coordinator || coordinator.owner_principal_id === p.id,

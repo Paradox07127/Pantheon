@@ -15,14 +15,14 @@ import {
   Workflow,
   X,
 } from 'lucide-react';
-import type { Visual, VisualContent } from '@pantheon/domain';
+import type { Session, Visual, VisualContent } from '@pantheon/domain';
 import { useBoard } from '../../data/board';
-import { failureText } from '../../data/needs-you';
-import { sessionTitle, type Session } from '../../data/transcript';
+import { failureText } from '../../lib/daemon-text';
+import { sessionTitle } from '../../data/transcript';
 import { pinVisual, unpinVisual, useVisual, type VisualSize } from '../../data/visuals';
 import { currentLocale, t } from '../../i18n';
 import { keyText } from '../../lib/shortcuts';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
 import { scrimFlag } from '../../lib/root-flag';
 import { askFix } from '../../screens/sessions/panel';
 import { canMessage } from '../../screens/sessions/thread-model';
@@ -587,11 +587,11 @@ export function VisualCard({
       {inline
         ? t(
             { id: 'visual.card.updated', defaultMessage: 'Updated {time}' },
-            { time: dayText(visual.updated_at, Date.now(), { time: true }) },
+            { time: whenText(visual.updated_at) },
           )
         : t(
             { id: 'visual.card.drawnAt', defaultMessage: 'Drawn {time}' },
-            { time: dayText(visual.updated_at, Date.now(), { time: true }) },
+            { time: whenText(visual.updated_at) },
           )}
     </time>
   );

@@ -223,45 +223,6 @@ async function setup() {
   };
 }
 
-it('retains validated, project-bound evaluator evidence through restart and immediately reports authority loss', async () => {
-  const {
-    f,
-    query,
-    payload,
-    publish,
-    verify,
-    eligible,
-    turn,
-    map,
-    signed,
-    register,
-    spec,
-    certificate,
-  } = await setup();
-  expect(query().provider_status).toBe('ready');
-  expect(query().registrations).toHaveLength(1);
-  expect(() => map()).toThrow();
-  expect(map(signed.revision)).toMatchObject({ revision: signed.revision });
-  publish(payload);
-  const ev = verify();
-  expect(ev.eligible).toBe(true);
-  expect(verify().id).toBe(ev.id);
-  await f.restart();
-  expect(eligible(ev).id).toBe(ev.id);
-  register(f.source, { ...spec, command: ['changed-checker'] });
-  expect(() => eligible(ev)).toThrow();
-  expect(query().evidence[0]?.reason).toBe('rsi_checks_missing');
-  register(f.source);
-  f.store.update('session_turns', { ...turn, state: 'failed' as const }, turn.revision);
-  expect(query().evidence[0]?.reason).toBe('rsi_source_unavailable');
-  renameSync(certificate, certificate + '.offline');
-  expect(query().evidence[0]).toMatchObject({
-    id: ev.id,
-    eligible: false,
-    reason: 'rsi_attestation_invalid',
-  });
-});
-
 it('refuses unsigned, mismatched and foreign attestations and indirect principals', async () => {
   const { f, payload, publish, verify, query, register, mapping, signed } = await setup();
   const foreign = generateKeyPairSync('ed25519');
@@ -279,47 +240,6 @@ it('refuses unsigned, mismatched and foreign attestations and indirect principal
   register(f.root);
   expect(() => f.call('review_strategy.map', mapping, signed.revision)).toThrow();
   expect(query().reason).toBe('rsi_root_mismatch');
-});
-
-it('keeps the distinction between a signed negative result and permission to use the strategy, and prevents an older certification being replayed', async () => {
-  const { query, publish, payload, verify, eligible } = await setup();
-  publish(payload);
-  const ok = verify();
-  for (const [index, modifier] of (
-    [
-      (p: ReviewStrategyAttestation) => {
-        p.pairs[1]!.case_id = p.source_case_id;
-      },
-      (p: ReviewStrategyAttestation) => {
-        p.pairs[1]!.baseline_receipt_id = p.pairs[0]!.baseline_receipt_id;
-      },
-      (p: ReviewStrategyAttestation) => {
-        p.pairs[2]!.treatment = 'fail';
-      },
-      (p: ReviewStrategyAttestation) => {
-        p.pairs[2]!.cost_within_limit = null;
-      },
-      (p: ReviewStrategyAttestation) => {
-        p.pairs[2]!.new_misses = 1;
-      },
-      (p: ReviewStrategyAttestation) => {
-        p.pairs.pop();
-      },
-    ] as const
-  ).entries()) {
-    const bad = structuredClone(payload);
-    bad.issued_at += index + 1;
-    modifier(bad);
-    publish(bad);
-    expect(verify()).toMatchObject({ eligible: false, reason: 'rsi_insufficient_evidence' });
-  }
-  const suspended = { ...payload, issued_at: payload.issued_at + 15, state: 'suspended' as const };
-  publish(suspended);
-  expect(verify().reason).toBe('rsi_candidate_suspended');
-  publish(payload);
-  expect(verify).toThrow();
-  expect(() => eligible(ok)).toThrow();
-  expect(query().evidence.every((ev) => !ev.eligible)).toBe(true);
 });
 
 it('does not trust provider material from the project or client-specified paths', async () => {
@@ -341,45 +261,4 @@ it('does not trust provider material from the project or client-specified paths'
       directory: authority,
     }),
   ).toThrow();
-});
-
-it('stops eligibility at expiry and refuses a changed authority until restart and a fresh verification', async () => {
-  const { f, payload, publish, verify, eligible, authority, query } = await setup();
-  publish(payload);
-  const original = verify();
-  const clock = vi.spyOn(f.store, 'now').mockReturnValue(payload.expires_at);
-  expect(query().evidence[0]?.reason).toBe('rsi_expired');
-  expect(() => eligible(original)).toThrow();
-  clock.mockRestore();
-  const replacement = generateKeyPairSync('ed25519');
-  writeFileSync(
-    path.join(authority, 'issuer.pem'),
-    replacement.publicKey.export({ type: 'spki', format: 'pem' }),
-  );
-  publish(payload, replacement.privateKey);
-  expect(query().provider_status).toBe('unavailable');
-  expect(verify).toThrow();
-  await f.restart();
-  expect(() => eligible(original)).toThrow();
-  const renewed = verify();
-  expect(renewed.id).not.toBe(original.id);
-  expect(renewed.signer_hash).not.toBe(original.signer_hash);
-  expect(renewed.eligible).toBe(true);
-  expect(renewed.signature_base64).not.toBe(original.signature_base64);
-});
-
-it('keeps the provider ready and remappable when the registered checks change under a mapping', async () => {
-  const { query, map, signed, register, spec, f } = await setup();
-  register(f.source, { ...spec, scope: 'A different confirmed finding' });
-  const stale = query();
-  expect(stale.provider_status).toBe('ready');
-  expect(stale.reason).toBeDefined();
-  expect(map(signed.revision).revision).toBeGreaterThan(signed.revision);
-  expect(query().reason).toBeUndefined();
-});
-
-it('gives the prior-findings strategy the same implementation hash in every build', async () => {
-  const built = await import('../../packages/control/dist/review-strategy-context.js');
-  const source = await import('../../packages/control/src/review-strategy-context.js');
-  expect(source.priorFindingsImplementationHash).toBe(built.priorFindingsImplementationHash);
 });

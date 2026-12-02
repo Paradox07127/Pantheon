@@ -15,12 +15,11 @@ const USAGE_KINDS: ReadonlySet<string> = new Set([
   'session.turn.delivery',
 ]);
 
-const isRows = (value: unknown): boolean => Array.isArray(value);
 const isDaily = (value: unknown): boolean =>
   !!value && Array.isArray((value as ProjectUsageDaily).days);
 
 export const useRoleUsage = (projectId: string | null) =>
-  useProjectQuery<RoleUsage[]>('project.usage.read', projectId, isRows, undefined, {
+  useProjectQuery<RoleUsage[]>('project.usage.read', projectId, Array.isArray, undefined, {
     kinds: USAGE_KINDS,
   });
 

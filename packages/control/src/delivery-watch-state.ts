@@ -3,11 +3,9 @@ import {
   type Delivery,
   type DeliveryDispatch,
   type DeliveryWatch,
-  type Principal,
-  type Project,
 } from '@pantheon/domain';
 import type { StoredHandoff } from './delivery-handoff-state.js';
-import { projectAccess, userOnly, type ControlContext } from './context.js';
+import type { ControlContext } from './context.js';
 
 export interface StoredWatch extends DeliveryWatch {
   after_review_rowid: number;
@@ -33,19 +31,14 @@ export function deliveryWatches(ctx: ControlContext, d: Delivery) {
     .all(d.id, d.project_id)
     .map(projectWatch);
 }
-export function deliveryWatchRead(ctx: ControlContext, p: Principal, id: string) {
-  userOnly(p);
-  const row = ctx.store.statement(watchRows + ' WHERE w.id=?').get(id);
-  requireThat(row, 'not_found', 'Watch not found.');
-  const watch = projectWatch(row);
-  projectAccess(ctx, p, watch.project_id, 'delivery.watch.read');
-  requireThat(
-    ctx.store.must<Project>('projects', watch.project_id).removed_at === undefined,
-    'not_found',
-    'Project was removed.',
-  );
-  return watch;
+export function latestHandoffId(ctx: ControlContext, deliveryId: string) {
+  return ctx.store
+    .statement(
+      "SELECT id FROM delivery_handoffs WHERE data->>'$.delivery_id'=? ORDER BY rowid DESC LIMIT 1",
+    )
+    .get(deliveryId)?.id;
 }
+
 export function requireLiveWatchDispatch(ctx: ControlContext, job: DeliveryDispatch, d: Delivery) {
   if (!job.watch_id) return;
   const w = ctx.store.must<DeliveryWatch>('delivery_watches', job.watch_id);
@@ -74,13 +67,8 @@ export function requireLiveWatchDispatch(ctx: ControlContext, job: DeliveryDispa
     'The watch authorization expired before review dispatch.',
   );
   const h = ctx.store.must<StoredHandoff>('delivery_handoffs', w.handoff_id);
-  const latest = ctx.store
-    .statement(
-      "SELECT id FROM delivery_handoffs WHERE data->>'$.delivery_id'=? ORDER BY rowid DESC LIMIT 1",
-    )
-    .get(d.id);
   requireThat(
-    latest?.id === h.id &&
+    latestHandoffId(ctx, d.id) === h.id &&
       h.delivery_id === w.delivery_id &&
       h.session_id === w.session_id &&
       h.state === 'accepted' &&

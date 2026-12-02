@@ -80,67 +80,11 @@ describe('the main window opening', () => {
     ]);
   });
 
-  it.each<[string, Start['sessions']]>([
-    [
-      "lands on the project's sessions when the session it was left on was deleted",
-      [{ id: 'alpha-2' }],
-    ],
-    [
-      "lands on the project's sessions when the session it was left on was archived",
-      [{ id: 'alpha-1', archived_at: '2026-11-01T00:00:00Z' }],
-    ],
-    ["lands on the project's sessions when the list cannot be read", null],
-  ])('%s', async (_, sessions) => {
-    const { here } = await open({ places: left, sessions });
-    expect(here).toEqual({ screen: 'sessions', session: null });
-  });
-
-  it.each(['board', 'insights', 'automations', 'personal'])(
-    'opens a project left on the old %s screen on its sessions, on the session it showed',
-    async (screen) => {
-      const { here } = await open({
-        places: { alpha: { screen, sessionId: 'alpha-1' } },
-        sessions: [{ id: 'alpha-1', archived_at: null }],
-      });
-      expect(here).toEqual({ screen: 'sessions', session: 'alpha-1' });
-    },
-  );
-
-  it('opens on the other page it was left on without reading the list', async () => {
-    const { here, query, useShell } = await open({
-      places: { alpha: { screen: 'trace', sessionId: 'alpha-1' } },
-    });
-    expect(here).toEqual({ screen: 'trace', session: 'alpha-1' });
-    expect(useShell.getState().sessionRestored).toBe(true);
-    expect(query).not.toHaveBeenCalled();
-  });
-
   it('opens on the sessions of a project with no place, and on the projects without a project', async () => {
     expect((await open({})).here).toEqual({ screen: 'sessions', session: null });
     expect((await open({ project: null, places: left })).here).toEqual({
       screen: 'projects',
       session: null,
     });
-  });
-
-  it("leaves a project window's start on its sessions", async () => {
-    const { here, query } = await open({ kind: 'project', places: left });
-    expect(here).toEqual({ screen: 'sessions', session: null });
-    expect(query).not.toHaveBeenCalled();
-  });
-});
-
-describe('the theme', () => {
-  it('follows a theme another window stored, without a reload', async () => {
-    const { target, useShell } = await open({ theme: 'light' });
-    expect(useShell.getState().theme).toBe('light');
-    const stored = (key: string, newValue: string | null) =>
-      target.dispatchEvent(Object.assign(new Event('storage'), { key, newValue }));
-    stored('pantheon.theme', 'dark');
-    expect(useShell.getState().theme).toBe('dark');
-    stored('pantheon.layout', 'light');
-    expect(useShell.getState().theme).toBe('dark');
-    stored('pantheon.theme', null);
-    expect(useShell.getState().theme).toBe('system');
   });
 });

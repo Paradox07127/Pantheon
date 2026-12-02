@@ -2,15 +2,15 @@ import { useEffect, useState } from 'react';
 import { Copy, Folder, RefreshCw } from 'lucide-react';
 import { PROTOCOL_VERSION, type AppInfo, type DaemonInfo } from '@pantheon/protocol';
 import { useBoard } from '../../data/board';
-import { ageText, useNow } from '../../data/needs-you';
+import { ageText, useNow } from '../../lib/time-text';
 import { readStatus } from '../../data/runtime-status';
 import { readAppSignals, useAppSignals } from '../../data/signals';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { copyText } from '../../lib/clipboard';
 import { revealText } from '../../lib/platform-text';
 import { orderSignals, signalCountText, signalStateText } from '../project/signals-model';
 import { diagnosticsText } from './diagnostics';
-import { ipcFailure } from './editors';
 import './about-page.css';
 
 async function gatherDiagnostics(): Promise<string> {
@@ -61,7 +61,7 @@ export function AboutPage() {
     void bridge.appInfo().then(setApp, () => {});
     void bridge
       .daemon()
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => result.ok && setDaemon(result.value));
     void bridge.logsDir().then(setLogs, () => {});
   }, []);
@@ -70,7 +70,7 @@ export function AboutPage() {
     setError(null);
     void window.pantheon
       ?.revealPath(path)
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (!result.ok)
           setError(

@@ -20,8 +20,8 @@ import {
   type Principal,
   type Project,
   type ProjectBaseline,
+  type ProjectFacts,
   type Session,
-  type SessionTurn,
 } from '@pantheon/domain';
 import {
   inputSchemas,
@@ -29,10 +29,10 @@ import {
   type Command,
   type ProjectFactsRead,
 } from '@pantheon/protocol';
+import { realTarget } from '@pantheon/adapters';
 import {
   gitFolderAsync,
   projectAccess,
-  resolvedPath,
   revision,
   userOnly,
   type ControlContext,
@@ -43,9 +43,9 @@ import { sessionDefaults } from './user-config.js';
 import { readPantheonFile, setProjectGate, setProjectWorktree } from './project.js';
 import { runtime } from './admission.js';
 import { committed, sourcing } from './sources.js';
-import { collectFacts, type ProjectFacts } from './baseline-facts.js';
+import { collectFacts } from './baseline-facts.js';
 import { renderScanSeed } from './baseline-brief.js';
-import { acceptInput } from './session.js';
+import { acceptInput, sessionEnded } from './session.js';
 import { startEnvironmentCheck } from './environment-check.js';
 
 export const BASELINE_WALL_TIME_MS = 30 * 60 * 1000;
@@ -468,23 +468,10 @@ function confirm(ctx: ControlContext, p: Principal, c: Command, gitRoots: Set<st
   );
   ctx.store.event('project.baseline_confirmed', next, projectId, {}, c.command_id);
   for (const gate of input.gates ?? []) {
-    const root = resolvedPath(gate.root);
+    const root = realTarget(gate.root);
     if (gitRoots.has(root)) writeProjectConfig(ctx, root, { gate: gate.commands });
   }
   return next;
-}
-
-export function sessionEnded(ctx: ControlContext, sessionId: string): boolean {
-  const session = ctx.store.must<Session>('sessions', sessionId);
-  return (
-    !session.stop_pending &&
-    !session.process_identity &&
-    !['running', 'reconciling'].includes(session.state) &&
-    ![...ctx.handles.values()].some((handle) => handle.platform_session_id === sessionId) &&
-    !ctx.store
-      .list<SessionTurn>('session_turns')
-      .some((turn) => turn.session_id === sessionId && ['queued', 'running'].includes(turn.state))
-  );
 }
 
 export function baselineCommands(

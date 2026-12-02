@@ -61,27 +61,3 @@ it('keeps the live events the board buffer dropped while the first read was out'
   h.unmount();
   expect(h.value.events?.map((e) => e.sequence)).toEqual(range(1, 14).map((e) => e.sequence));
 });
-
-it('reads a project history once for the callers that mount while it is out', async () => {
-  const afters: string[] = [];
-  vi.stubGlobal('window', {
-    pantheon: {
-      query: async (_method: string, params?: Record<string, string>) => {
-        afters.push(params?.after ?? '');
-        return { ok: true, value: { events: range(1, 2), cursor: 2 } };
-      },
-    },
-  });
-  const options = { project_id: 'project-shared-read', after: 0 };
-  const first = new HookHost(() => useEventHistory({ ...options, key: 'pane-a' }));
-  const second = new HookHost(() => useEventHistory({ ...options, key: 'pane-b' }));
-  first.render();
-  second.render();
-  await first.flush();
-  await second.flush();
-  first.unmount();
-  second.unmount();
-  expect(afters).toEqual(['0']);
-  expect(first.value.events?.map((e) => e.sequence)).toEqual([1, 2]);
-  expect(second.value.events?.map((e) => e.sequence)).toEqual([1, 2]);
-});

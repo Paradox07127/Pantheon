@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import type { Session } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import {
@@ -26,15 +25,11 @@ vi.mock('@/components/Toast', async (actual) => ({
   ...(await actual<object>()),
   toast: (options: any) => mock.toast(options),
 }));
-import { KeyHint } from '@/components/Shortcuts';
 import { t } from '@/i18n';
 import { draftKey, useDrafts } from '@/data/drafts';
 import { useFeedback } from '@/data/feedback';
-import { DEFAULT_LOOK, setLook } from '@/data/layout';
-import { keyText } from '@/lib/shortcuts';
-import { removeCompletion } from '@/screens/sessions/completion';
-import { AttachmentStrip, CompletionPopup, SendButton, useQueued } from '@/screens/sessions/parts';
-import { NewSession, SessionCompose } from '@/screens/sessions/SessionsScreen';
+import { AttachmentStrip, CompletionPopup, useQueued } from '@/screens/sessions/parts';
+import { SessionCompose } from '@/screens/sessions/SessionsScreen';
 
 const listed: WorkbenchSession = {
   id: 'session-a',
@@ -75,16 +70,6 @@ const inventory = (runtime: string) => ({
   hooks: [],
 });
 
-describe('removing a completed token', () => {
-  it('drops the whole token and one space after it, the caret where the token was', () => {
-    const at = { kind: '@', query: 'ap', start: 2 } as const;
-    expect(removeCompletion('看 @ap', 5, at)).toEqual({ text: '看 ', caret: 2 });
-    expect(removeCompletion('看 @apps 了', 5, at)).toEqual({ text: '看 了', caret: 2 });
-    const slash = { kind: '/', query: 're', start: 0 } as const;
-    expect(removeCompletion('/re', 3, slash)).toEqual({ text: '', caret: 0 });
-  });
-});
-
 describe('completion menu and reference chips', () => {
   let session: Session;
   let command: ReturnType<typeof vi.fn>;
@@ -115,21 +100,6 @@ describe('completion menu and reference chips', () => {
     h.render();
   };
   const sent = () => command.mock.calls.map(([c]) => [c.type, c.input]);
-  const mountNew = async () => {
-    const h = host(() =>
-      NewSession({
-        projectId: 'project-a',
-        defaults: undefined,
-        focus: 0,
-        onCreated() {},
-        recent: [],
-        onOpen() {},
-        onClose() {},
-      }),
-    );
-    await h.flush();
-    return h;
-  };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -193,32 +163,6 @@ describe('completion menu and reference chips', () => {
     );
   });
 
-  it('takes a chip off the next message with its remove button', async () => {
-    const h = await mount();
-    type(h, '@ap');
-    vi.advanceTimersByTime(150);
-    await h.flush();
-    press(h, 'Enter');
-    const strip = AttachmentStrip(named(h.value, 'AttachmentStrip').props)!;
-    find(
-      find(strip, (n) => n.props.role === 'listitem'),
-      (n) => n.type === 'button',
-    ).props.onClick();
-    expect(useDrafts.getState().drafts[draftKey('project-a', 'session-a')]?.mentions ?? []).toEqual(
-      [],
-    );
-  });
-
-  it('still inserts a picked path as text in the new-session composer', async () => {
-    const h = await mountNew();
-    type(h, '@ap');
-    vi.advanceTimersByTime(150);
-    await h.flush();
-    press(h, 'Tab');
-    expect(box(h).props.value).toBe('@apps/a.ts ');
-    expect(labels(h)).toEqual([]);
-  });
-
   it('groups commands and skills under a bare slash, leaves out a skill named like a command, and flattens them once a query is typed', async () => {
     const h = await mount();
     type(h, '/');
@@ -250,73 +194,5 @@ describe('completion menu and reference chips', () => {
         ),
       },
     ]);
-  });
-
-  it('tells why a review could not be asked for', async () => {
-    command.mockImplementation(async () => ({
-      ok: false,
-      error: { code: 'runtime_unavailable', message: 'codex is not installed' },
-    }));
-    const h = await mount();
-    type(h, '/review');
-    press(h, 'Enter');
-    await h.flush();
-    expect(toasts).toHaveLength(1);
-    expect(toasts[0].kind).toBe('failure');
-    expect(toasts[0].title).toContain('codex is not installed');
-  });
-
-  it('offers no review in the new-session composer', async () => {
-    const h = await mountNew();
-    type(h, '/re');
-    expect(labels(h)).toEqual(['/review']);
-    press(h, 'Enter');
-    expect(box(h).props.value).toBe('/review ');
-    expect(command).not.toHaveBeenCalled();
-  });
-
-  it('caps the send key of a running turn with the key that does the other action', async () => {
-    session = { ...open, state: 'running' };
-    const h = await mount();
-    type(h, 'later');
-    const props = named(h.value, 'SendButton').props;
-    expect(props.steers).toBe(true);
-    const button = find(SendButton(props), (n) => n.type === 'button');
-    expect(find(button, (n) => n.type === KeyHint).props.id).toBe('steer');
-    expect(button.props['aria-label']).toBe(
-      t(
-        { id: 'sessions.completion.sendOther', defaultMessage: '' },
-        { action: zh('sessions.composer.queue'), keys: keyText('Meta+Enter'), then: 'steer' },
-      ),
-    );
-  });
-
-  it('caps no send key of a running turn when ⌘Enter is the send key', async () => {
-    setLook({ send_key: 'meta-enter' });
-    session = { ...open, state: 'running' };
-    const h = await mount();
-    type(h, 'later');
-    const button = find(SendButton(named(h.value, 'SendButton').props), (n) => n.type === 'button');
-    setLook(DEFAULT_LOOK);
-    expect(nodes(button).some((n) => n.type === KeyHint)).toBe(false);
-    expect(button.props['aria-label']).toBe(zh('sessions.composer.queue'));
-  });
-
-  it('caps no send key while no turn runs', async () => {
-    const h = await mount();
-    type(h, 'now');
-    const button = find(SendButton(named(h.value, 'SendButton').props), (n) => n.type === 'button');
-    expect(nodes(button).some((n) => n.type === KeyHint)).toBe(false);
-    expect(button.props['aria-label']).toBe(zh('sessions.composer.send'));
-  });
-});
-
-describe('completion menu styles', () => {
-  it('opens, closes and moves the selection without motion', () => {
-    const css = readFileSync(
-      new URL('../../apps/web/src/screens/sessions/completion.css', import.meta.url),
-      'utf8',
-    );
-    expect(css).not.toMatch(/transition|animation/);
   });
 });

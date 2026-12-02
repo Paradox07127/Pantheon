@@ -2,9 +2,9 @@ import { useState } from 'react';
 import type { DeliveryContract as Contract } from '@pantheon/domain';
 import type { DeliveryView } from '@pantheon/protocol';
 import { runCommand } from '../../data/commands';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
 
 export const versionLabel = (version: number) =>
   t({ id: 'project.delivery.contractVersion', defaultMessage: 'Contract v{version}' }, { version });
@@ -61,7 +61,7 @@ function ContractTerms({ contract }: { contract: Contract }) {
               },
               {
                 by: contract.accepted.by,
-                date: dayText(contract.accepted.at, Date.now(), { time: true }),
+                date: whenText(contract.accepted.at),
               },
             )
           : t({
@@ -150,7 +150,7 @@ export function DeliveryContract({
       ) : (
         <p>
           {t({
-            id: 'project.delivery.legacyContract',
+            id: 'project.delivery.noContract',
             defaultMessage: 'No acceptance criteria recorded.',
           })}
         </p>

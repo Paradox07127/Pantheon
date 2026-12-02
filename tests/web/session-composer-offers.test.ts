@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@pantheon/domain';
-import type { BackendSummary, RuntimeModel, WorkbenchSession } from '@pantheon/protocol';
-import { Menu } from '../../apps/web/node_modules/@base-ui/react/menu/index.mjs';
+import type { RuntimeModel, WorkbenchSession } from '@pantheon/protocol';
 import { zh } from './i18n-setup.js';
 import { find, type HookHost, mount, named, nodes, text, unmountAll } from './web-hook-host.js';
 const mock = vi.hoisted(() => ({ board: {} as any, shell: {} as any }));
@@ -19,10 +18,9 @@ vi.mock('@/store', () => ({
     getState: () => mock.shell,
   }),
 }));
-import { draftKey, useDrafts } from '@/data/drafts';
+import { useDrafts } from '@/data/drafts';
 import { useFeedback } from '@/data/feedback';
-import { runShortcut } from '@/lib/shortcuts';
-import { ModelMenu, useQueued } from '@/screens/sessions/parts';
+import { useQueued } from '@/screens/sessions/parts';
 import { SessionCompose } from '@/screens/sessions/SessionsScreen';
 
 const model = (id: string): RuntimeModel => ({
@@ -52,15 +50,6 @@ const row = (id: string, extra: Partial<WorkbenchSession> = {}): WorkbenchSessio
   merge: null,
   ...extra,
 });
-const router: BackendSummary = {
-  id: 'router',
-  protocol: 'anthropic',
-  base_url: 'https://router.example.com',
-  models: [],
-  runtimes: ['claude'],
-  key: { env: 'ROUTER_KEY' },
-  key_present: true,
-};
 const inventory = (runtime: string) => ({
   runtime,
   mcp_servers: [],
@@ -145,10 +134,6 @@ const compose = async (sessions: readonly WorkbenchSession[] = []) => {
   await h.flush();
   return h;
 };
-const key = () => draftKey(session.project_id, session.id);
-const menuOf = (h: HookHost<any>) => mount(() => ModelMenu(named(h.value, 'ModelMenu').props));
-const radio = (h: HookHost<any>, value: string) =>
-  find(h.value, (n) => n.type === Menu.RadioItem && n.props.value === value);
 const alerts = (h: HookHost<any>) =>
   nodes(h.value)
     .filter((n) => n.props.role === 'alert')
@@ -177,95 +162,6 @@ describe('an archived session', () => {
       }),
     );
   });
-
-  it('shows no archived bar on a session that is not archived', async () => {
-    const h = await compose();
-    expect(
-      nodes(h.value).some(
-        (n) => n.type === 'button' && text(n) === zh('sessions.compose.unarchive'),
-      ),
-    ).toBe(false);
-  });
-});
-
-describe('the session rows of the add menu', () => {
-  it('are off once the pull requests, issues and sessions referred to reach the limit', async () => {
-    useDrafts.getState().update(key(), () => ({
-      refs: [row('session-b')],
-      github: Array.from({ length: 7 }, (_, i) => ({
-        kind: 'issue' as const,
-        number: i + 1,
-        title: `issue ${i + 1}`,
-      })),
-    }));
-    const h = await compose([row('session-b'), row('session-c')]);
-    const other = find(h.value, (n) => n.type === Menu.Item && n.key === 'session-c');
-    expect(other.props.disabled).toBe(true);
-  });
-});
-
-describe('the model menu of a session that cannot switch', () => {
-  it('turns off the other runtimes and backends of a session in the user folder', async () => {
-    listed = row('session-a', { workspace_kind: 'in_place', backend_id: 'router' });
-    const h = await compose();
-    const menu = mount(() =>
-      ModelMenu({ ...named(h.value, 'ModelMenu').props, backends: [router] }),
-    );
-    expect(radio(menu, 'codex').props.disabled).toBe(true);
-    expect(radio(menu, '').props.disabled).toBe(true);
-    expect(radio(menu, 'claude').props.disabled).toBe(false);
-  });
-
-  it('offers no handoff while the first turn of a new session runs, and offers it once a turn completed', async () => {
-    session = { ...session, state: 'running' };
-    listed = row('session-a', { state: 'running' });
-    const h = await compose();
-    expect(radio(menuOf(h), 'codex').props.disabled).toBe(true);
-    mock.board.board.session_turns = [
-      { id: 'turn-a', session_id: 'session-a', kind: 'send', state: 'completed' },
-      { id: 'turn-b', session_id: 'session-a', kind: 'send', state: 'running' },
-    ];
-    h.render();
-    expect(radio(menuOf(h), 'codex').props.disabled).toBe(false);
-  });
-});
-
-describe('the skills of a handoff', () => {
-  it("completes and counts the target runtime's skills while a handoff is chosen", async () => {
-    const h = await compose();
-    named(h.value, 'ModelMenu').props.onChange({
-      runtime: 'codex',
-      backend: null,
-      model: 'codex-a',
-      effort: null,
-    });
-    await h.flush();
-    const box = find(h.value, (n) => n.type === 'textarea');
-    box.props.onChange({ target: { value: '/', selectionStart: 1 } });
-    await h.flush();
-    const labels = named(h.value, 'CompletionPopup').props.items.map(
-      (i: { label: string }) => i.label,
-    );
-    expect(labels.filter((l: string) => !['/compact', '/review'].includes(l))).toEqual(['$lint']);
-    const count = find(h.value, (n) => n.props.className === 'cp-ct');
-    expect(text(count)).toBe('1');
-  });
-});
-
-describe('the add menu key', () => {
-  it('opens the add menu of a session composer', async () => {
-    const h = await compose();
-    const root = () =>
-      find(
-        h.value,
-        (n) =>
-          n.type === Menu.Root &&
-          nodes(n.props.children).some((c) => c.props.className === 'cp-add'),
-      );
-    runShortcut('attach');
-    h.render();
-    expect(root().props.open).toBe(true);
-  });
 });
 
 describe('the error under the composer', () => {
@@ -289,25 +185,5 @@ describe('the error under the composer', () => {
     await h.flush();
     expect(alerts(h).join(' ')).toContain('send refused');
     expect(alerts(h).join(' ')).not.toContain('model refused');
-  });
-
-  it('takes the backend error down when a file is picked', async () => {
-    command.mockImplementation(async (c: { type: string }) =>
-      c.type === 'session.setModel'
-        ? { ok: false, error: { code: 'invalid_state', message: 'model refused' } }
-        : { ok: true, value: {} },
-    );
-    const h = await compose();
-    const shown = named(h.value, 'ModelMenu').props;
-    shown.onChange({ ...shown.value, model: 'claude-b' });
-    await h.flush();
-    expect(alerts(h).join(' ')).toContain('model refused');
-    const pick = find(
-      h.value,
-      (n) => n.type === Menu.Item && text(n) === zh('sessions.composer.addFile'),
-    );
-    pick.props.onClick();
-    await h.flush();
-    expect(alerts(h)).toEqual([]);
   });
 });

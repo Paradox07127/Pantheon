@@ -3,7 +3,7 @@ import { Skeleton } from '../../components/Skeleton';
 import { useBaselineRead } from '../../data/baseline-read';
 import { useBoard } from '../../data/board';
 import { useIntroRead } from '../../data/intro-read';
-import { useNow } from '../../data/needs-you';
+import { useNow } from '../../lib/time-text';
 import { useProjectHead } from '../../data/runtime-models';
 import { IntroView } from './IntroView';
 import { ProjectProfile } from './ProjectProfile';

@@ -1,7 +1,7 @@
 import type { RepoWorkingDiff, RepoWorkingDiffFile } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { runCommand } from './commands';
-import { failureText } from './needs-you';
+import { failureText } from '../lib/daemon-text';
 import { REPOSITORY_KINDS, useProjectQuery } from './project-read';
 
 export type { RepoWorkingDiff, RepoWorkingDiffFile as RepoWorkingFile };

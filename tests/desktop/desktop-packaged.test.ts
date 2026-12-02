@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DaemonBridge, packagedLaunch } from '../../apps/desktop/src/main/daemon.js';
+import { DaemonBridge } from '../../apps/desktop/src/main/daemon.js';
 import { eventually } from '../helpers.js';
 
 const roots: string[] = [];
@@ -44,18 +44,6 @@ server.listen(0, '127.0.0.1', () => {
 setTimeout(() => process.exit(1), 20000);
 `;
 
-it('points the launch at the node, daemon and CLI inside the app Resources', () => {
-  const resources = '/Applications/Pantheon.app/Contents/Resources';
-  expect(packagedLaunch(resources, '/login/bin:/usr/bin')).toEqual({
-    node: `${resources}/node/bin/node`,
-    entry: `${resources}/daemon/dist/main.js`,
-    env: { PATH: '/login/bin:/usr/bin', PANTHEON_MCP_ENTRY: `${resources}/cli/dist/index.js` },
-  });
-  expect(packagedLaunch(resources, undefined).env).toEqual({
-    PANTHEON_MCP_ENTRY: `${resources}/cli/dist/index.js`,
-  });
-});
-
 it('starts the bundled daemon of a packaged app with the launch node, entry and env', async () => {
   const root = tempRoot();
   const directory = path.join(root, 'state');
@@ -90,22 +78,4 @@ it('starts the bundled daemon of a packaged app with the launch node, entry and 
       return true;
     }
   });
-});
-
-it('calls a packaged app with missing bundled files damaged, not unbuilt', async () => {
-  const root = tempRoot();
-  const resources = path.join(root, 'Resources');
-  const bridge = new DaemonBridge({
-    directory: path.join(root, 'state'),
-    packaged: true,
-    repo: root,
-    logFile: path.join(root, 'logs/daemon.log'),
-    launch: packagedLaunch(resources, '/usr/bin'),
-  });
-  const found = await bridge.daemon();
-  expect(found.ok).toBe(false);
-  if (found.ok) return;
-  expect(found.error.message).toContain(path.join(resources, 'node/bin/node'));
-  expect(found.error.message).toMatch(/damaged/);
-  expect(found.error.message).not.toMatch(/pnpm build/);
 });

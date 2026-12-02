@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { BridgeResult } from '@pantheon/protocol';
+import type { BridgeResult, LoginRuntime } from '@pantheon/protocol';
 import { applicationRoots, type Lookup } from './editors.js';
 import { cmdQuoted, type Launch } from './open-target.js';
 import { readSettings, saveChoice } from './settings.js';
@@ -127,14 +127,14 @@ export function chooseTerminal(
   return { ok: true, value: null };
 }
 
-const LOGINS: Record<'claude' | 'codex', string> = { claude: 'auth login', codex: 'login' };
+const LOGINS: Record<LoginRuntime, string> = { claude: 'auth login', codex: 'login' };
 
 export const terminalUnavailable = {
   code: 'terminal_unavailable',
   message: 'No known terminal is on PATH',
 };
 
-export function loginCommand(
+function loginCommand(
   platform: 'win32' | 'linux',
   terminal: Terminal | undefined,
   runtime: keyof typeof LOGINS,
@@ -172,7 +172,7 @@ export async function commandRuntimeLogin(
   return opened.ok ? { ok: true, value: undefined } : opened;
 }
 
-export const loginScript = (binary: string, args: string): string =>
+const loginScript = (binary: string, args: string): string =>
   `exec '${binary.replaceAll("'", "'\\''")}' ${args}\n`;
 
 export async function runtimeLogin(

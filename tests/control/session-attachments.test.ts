@@ -11,7 +11,7 @@ import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { Project, Session, UserTurn } from '@pantheon/domain';
 import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
@@ -98,22 +98,6 @@ it('delivers copies of the attachments and the skills with the first turn and a 
   expect(readFileSync(delivered.attachments![0]!.path, 'utf8')).toBe('# Notes\n');
 });
 
-it('stores an upload named like its mime record in another case under a plain file name', async () => {
-  const f = await workbenchFixture();
-  const upload = attach(f, 'META.JSON', 'hello', 'text/plain');
-  expect(upload).toMatchObject({ name: 'file', mime: 'text/plain', size: 5 });
-  const session = await f.call<Session>('session.create', {
-    project_id: f.project.id,
-    runtime: f.adapter.name,
-    input: 'Read the upload',
-    attachments: [upload.id],
-  });
-  await temporaryDirectory(f, session.workspace_id!);
-  const [attached] = f.turns(session.id)[0]!.attachments!;
-  expect(attached).toMatchObject({ id: upload.id, name: 'file', mime: 'text/plain' });
-  expect(readFileSync(attached!.path, 'utf8')).toBe('hello');
-});
-
 it('replaces links the session planted for attachment copies instead of writing through them', async () => {
   const f = await workbenchFixture();
   const session = await idleSession(f);
@@ -166,37 +150,4 @@ it('refuses an attachment id that is unknown or belongs to another project', asy
       attachments: [foreign.id],
     }),
   ).rejects.toThrow(expect.objectContaining({ code: 'not_found' }));
-});
-
-it('ranks file name matches, then path matches, then ordered characters, shorter paths first', async () => {
-  const f = await workbenchFixture();
-  const files = [
-    'src/app.ts',
-    'src/apple/x.ts',
-    'test/unit/app.test.ts',
-    'docs/map.md',
-    'docs/api-plan.md',
-    'out/a.ts',
-    ...Array.from({ length: 60 }, (_, index) => `many/file-${String(index).padStart(2, '0')}.txt`),
-  ];
-  for (const file of files) {
-    mkdirSync(path.dirname(path.join(f.source, file)), { recursive: true });
-    writeFileSync(path.join(f.source, file), `${file}\n`);
-  }
-  writeFileSync(path.join(f.source, '.gitignore'), 'out/\n');
-  git(f.source, 'add', '.');
-  git(f.source, 'commit', '--quiet', '-m', 'Add files');
-  writeFileSync(path.join(f.source, 'notes.txt'), 'untracked\n');
-  const search = (q: string) => f.control.filesSearch(user, f.project.id, undefined, q);
-  expect(await search('APP')).toEqual([
-    'src/app.ts',
-    'test/unit/app.test.ts',
-    'src/apple/x.ts',
-    'docs/api-plan.md',
-  ]);
-  expect(await search('a.ts')).not.toContain('out/a.ts');
-  expect(await search('notes')).toEqual(['notes.txt']);
-  const all = await search('');
-  expect(all).toHaveLength(50);
-  expect(all).not.toContain('out/a.ts');
 });

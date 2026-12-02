@@ -13,7 +13,7 @@ import { projectAccess, type ControlContext, type Handler } from './context.js';
 import { runGit } from './git.js';
 import { removeWorkspace } from './workspace-removal.js';
 
-export const DISK_REFRESH_MS = 300_000;
+const DISK_REFRESH_MS = 300_000;
 
 const sizes = new WeakMap<
   ControlContext,

@@ -8,7 +8,7 @@ import { branchLandingHandlers, branchLandingPreparers } from './branch-landing.
 import { conductorPreparers } from './conductor.js';
 import { changeStoryHandlers } from './change-story.js';
 import type { Handlers, Preparers } from './context.js';
-import { setProjectResident, setProjectResidentInstructions } from './resident.js';
+import { setProjectResident } from './resident.js';
 import { resolveSignal } from './signals.js';
 import { routineHandlers } from './routines.js';
 import { projectFactHandlers } from './project-facts.js';
@@ -52,7 +52,6 @@ export const handlers: Handlers = {
   ...memoryHandlers,
   ...projectHandlers,
   'project.resident.set': setProjectResident,
-  'project.resident.instructions.set': setProjectResidentInstructions,
   ...routineHandlers,
   ...deliveryDispatchHandlers,
   'project.signal.resolve': resolveSignal,

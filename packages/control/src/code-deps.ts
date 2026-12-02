@@ -1,8 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import path from 'node:path';
 import type { CodeDependencies } from '@pantheon/domain';
-
-export type { CodeDependencies };
 interface FileEdge {
   from: string;
   to: string;
@@ -754,7 +752,7 @@ export function measureCodeDeps(
 }
 
 type ModuleEdge = CodeDependencies['modules'][number];
-export interface Foundation {
+interface Foundation {
   module: string;
   importers: number;
 }
@@ -800,7 +798,7 @@ function withoutFoundations(edges: ModuleEdge[]): {
   };
 }
 
-export function reduceCodeDeps(deps: CodeDependencies): ReducedCodeDeps {
+function reduceCodeDeps(deps: CodeDependencies): ReducedCodeDeps {
   const dirs = deps.packages
     .map((entry) => entry.dir)
     .filter((dir) => dir !== '.')

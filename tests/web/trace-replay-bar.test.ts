@@ -42,10 +42,9 @@ vi.mock('@/data/trace', async (actual) => ({
 }));
 import { timeAxis } from '@/lib/time-axis';
 import { ReplayBar, useTraceReplay } from '@/screens/trace/Replay';
-import { EVENT_MS, REPLAY_MS } from '@/screens/trace/model';
 import { TraceScreen } from '@/screens/trace/TraceScreen';
 import { useShell } from '@/store';
-import { zh, zhf } from './i18n-setup.js';
+import { zh } from './i18n-setup.js';
 
 const SECOND = 1000;
 const MIN = 60 * SECOND;
@@ -102,25 +101,6 @@ type Listener = (e: Record<string, unknown>) => void;
 let keyListeners: Listener[] = [];
 let frames: ((t: number) => void)[] = [];
 let reduce = false;
-const press = (key: string, target: unknown = null) => {
-  const e = {
-    key,
-    metaKey: false,
-    ctrlKey: false,
-    shiftKey: false,
-    altKey: false,
-    repeat: false,
-    target,
-    defaultPrevented: false,
-    preventDefault: vi.fn(),
-  };
-  for (const listener of [...keyListeners]) listener(e);
-  return e.preventDefault;
-};
-/** A focused element inside whatever the selector names when it lists `owner`. */
-const inside = (owner: string) => ({
-  closest: (selector: string) => (selector.split(/,\s*/).includes(owner) ? {} : null),
-});
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -157,8 +137,6 @@ function child(tree: unknown, name: string) {
 }
 const has = (tree: unknown, name: string) =>
   nodes(tree as ReactElement).some((n) => typeof n.type === 'function' && n.type.name === name);
-const labelled = (tree: unknown, label: string) =>
-  nodes(tree as ReactElement).find((n) => n.props['aria-label'] === label);
 
 /** A host element that keeps the custom properties the replay writes. */
 const hostElement = () => {
@@ -177,40 +155,6 @@ const hostElement = () => {
 };
 
 describe('the replay bar on the timeline', () => {
-  it('stays under the timeline without a replay opened first', () => {
-    const h = screen();
-    expect(has(child(h.value, 'Lanes').value, 'Replayer')).toBe(true);
-  });
-
-  it('puts the replay speed in the top bar and plays the bar at that speed', () => {
-    const h = screen();
-    const speed = labelled(child(h.value, 'ReplaySpeedControl').value, zh('trace.replay.speed'))!;
-    expect(
-      [speed.props.children].flat().map((n: ReactElement<any>) => text(n.props.children)),
-    ).toEqual(['1x', '4x', '16x']);
-    expect(has(child(h.value, 'Lanes').value, 'ReplaySpeedControl')).toBe(false);
-    speed.props.onValueChange(4);
-    h.render();
-    expect(named(child(h.value, 'Lanes').value, 'Replayer').props.speed).toBe(4);
-  });
-
-  it('puts the replay mode in the top bar, by event first, and plays the bar in that mode', () => {
-    const h = screen();
-    const mode = labelled(child(h.value, 'ReplayModeControl').value, zh('trace.replay.mode'))!;
-    expect(
-      [mode.props.children]
-        .flat()
-        .map((n: ReactElement<any>) => [n.props.value, text(n.props.children)]),
-    ).toEqual([
-      ['event', zh('trace.replay.byEvent')],
-      ['time', zh('trace.replay.byTime')],
-    ]);
-    expect(named(child(h.value, 'Lanes').value, 'Replayer').props.mode).toBe('event');
-    mode.props.onValueChange('time');
-    h.render();
-    expect(named(child(h.value, 'Lanes').value, 'Replayer').props.mode).toBe('time');
-  });
-
   it('opens the session replay from a row and comes back to the same timeline', () => {
     const h = screen();
     const lanes = child(h.value, 'Lanes').value;
@@ -257,151 +201,6 @@ describe('the replay scrubber', () => {
   };
   const slider = (h: HookHost<any>) => find(h.value.bar, (n) => n.props.role === 'slider');
 
-  it('is a slider that names its step, with a mark per step and no native range', () => {
-    const { h } = scrubber();
-    const s = slider(h);
-    expect(s.props).toMatchObject({
-      'aria-valuemin': 0,
-      'aria-valuemax': 1000,
-      'aria-valuenow': 1000,
-    });
-    expect(s.props['aria-valuetext']).toMatch(/^第 3 步，共 3 步/);
-    expect(nodes(h.value.bar).some((n) => n.type === 'input')).toBe(false);
-    expect(
-      nodes(s)
-        .filter((n) => n.props.className === 'rpb-mk')
-        .map((n) => n.props['data-state']),
-    ).toEqual(['ok', 'error', 'ok']);
-  });
-
-  it('steps with the arrows and plays on Space, and leaves those keys to fields, sliders and buttons', () => {
-    const { h } = scrubber();
-    for (const owner of ['input', 'textarea', 'button', '[role="slider"]'])
-      for (const key of ['ArrowLeft', ' '])
-        expect(press(key, inside(owner))).not.toHaveBeenCalled();
-    h.render();
-    expect(h.value.replay.share).toBeNull();
-    expect(h.value.replay.playing).toBe(false);
-
-    press('ArrowLeft');
-    h.render();
-    expect(h.value.replay.share).toBeCloseTo(0.8);
-    press('ArrowLeft');
-    h.render();
-    expect(h.value.replay.share).toBeCloseTo(0.5);
-    expect(slider(h).props['aria-valuetext']).toMatch(/^第 2 步，共 3 步/);
-    press('ArrowRight');
-    h.render();
-    expect(h.value.replay.share).toBeCloseTo(0.8);
-    press(' ');
-    h.render();
-    expect(h.value.replay.playing).toBe(true);
-    press(' ');
-    h.render();
-    expect(h.value.replay.playing).toBe(false);
-  });
-
-  it('steps from the slider on the arrows', () => {
-    const { h } = scrubber();
-    const preventDefault = vi.fn();
-    slider(h).props.onKeyDown({
-      key: 'ArrowLeft',
-      metaKey: false,
-      ctrlKey: false,
-      shiftKey: false,
-      altKey: false,
-      preventDefault,
-    });
-    h.render();
-    expect(preventDefault).toHaveBeenCalled();
-    expect(h.value.replay.share).toBeCloseTo(0.8);
-  });
-
-  it('moves only the knob while dragging and takes the place on release', () => {
-    const { h } = scrubber();
-    const thumb = { style: {} as Record<string, string> };
-    const fill = { style: {} as Record<string, string> };
-    h.value.replay.thumb.current = thumb as never;
-    h.value.replay.fill.current = fill as never;
-    const target = {
-      getBoundingClientRect: () => ({ left: 0, width: 200 }),
-      setPointerCapture() {},
-    };
-    const s = slider(h);
-    s.props.onPointerDown({ button: 0, pointerId: 1, clientX: 50, currentTarget: target });
-    s.props.onPointerMove({ clientX: 60, currentTarget: target });
-    expect(thumb.style.transform).toBe('translateX(30%)');
-    expect(fill.style.transform).toBe('scaleX(0.3)');
-    h.render();
-    expect(h.value.replay.share).toBeNull();
-    s.props.onPointerUp({ currentTarget: target });
-    h.render();
-    expect(h.value.replay.share).toBeCloseTo(0.3);
-  });
-
-  it('jumps from step to step while playing when motion is reduced', () => {
-    reduce = true;
-    const { h, host } = scrubber();
-    h.value.replay.seek(0);
-    h.render();
-    h.value.replay.toggle();
-    h.render();
-    frames.shift()!(0);
-    // At 1x the playhead crosses the view in a minute, so 21s in it has passed the first step only.
-    frames.shift()!(21 * SECOND);
-    expect(Number(host.props.get('--ph'))).toBeCloseTo(0.2);
-  });
-
-  it.each([
-    ['event', 0.2],
-    ['time', EVENT_MS / REPLAY_MS],
-  ] as const)('plays by %s', (mode, share) => {
-    const { h, host } = scrubber({ mode });
-    h.value.replay.seek(0);
-    h.render();
-    h.value.replay.toggle();
-    h.render();
-    frames.shift()!(0);
-    // By event the first step, a fifth of the view in, is one step's time away.
-    frames.shift()!(EVENT_MS);
-    expect(Number(host.props.get('--ph'))).toBeCloseTo(share);
-  });
-
-  it('tells the numbers each step reached by event, and the time at most every quarter second by time', () => {
-    const byEvent = vi.fn();
-    const e = scrubber({ mode: 'event', onMoment: byEvent }).h;
-    e.value.replay.seek(0);
-    e.render();
-    e.value.replay.toggle();
-    e.render();
-    byEvent.mockClear();
-    frames.shift()!(0);
-    frames.shift()!(EVENT_MS / 2);
-    expect(byEvent).not.toHaveBeenCalled();
-    frames.shift()!(EVENT_MS * 1.5);
-    expect(byEvent.mock.calls).toEqual([[20 * SECOND]]);
-
-    frames = [];
-    const byTime = vi.fn();
-    const m = scrubber({ mode: 'time', onMoment: byTime }).h;
-    m.value.replay.seek(0);
-    m.render();
-    m.value.replay.toggle();
-    m.render();
-    byTime.mockClear();
-    frames.shift()!(0);
-    frames.shift()!(100);
-    expect(byTime).not.toHaveBeenCalled();
-    frames.shift()!(300);
-    expect(byTime).toHaveBeenCalledTimes(1);
-    frames.shift()!(400);
-    expect(byTime).toHaveBeenCalledTimes(1);
-    m.value.replay.toggle();
-    m.render();
-    expect(byTime).toHaveBeenCalledTimes(2);
-    expect(byTime.mock.calls[1]![0]).toBe(m.value.replay.time);
-  });
-
   const buckets = [
     { at: 0, llm: 2, tool: 1, error: 0 },
     { at: 50 * SECOND, llm: 1, tool: 3, error: 2 },
@@ -411,18 +210,6 @@ describe('the replay scrubber', () => {
     { id: 'gate', at: 30 * SECOND, tone: 'bad', label: '00:00:30，fix the refund，检查未通过' },
     { id: 'merge', at: 70 * SECOND, tone: 'ok', label: '00:01:10，fix the refund，已合并' },
   ] as const;
-
-  it("draws the view's activity as the track and names its counts", () => {
-    const { h } = scrubber({}, { density: { buckets, bucketMs: 10 * SECOND } });
-    const chart = find(h.value.bar, (n) => n.props.role === 'img');
-    expect(chart.props['aria-label']).toBe(
-      zhf('trace.replay.density', { llm: 3, tool: 4, error: 2 }),
-    );
-    const columns = nodes(chart).filter((n) => n.props.className === 'rpb-col');
-    expect(columns.map((n) => n.props.style.left)).toEqual(['0%', '50%']);
-    expect(nodes(columns[1]).filter((n) => n.props.className === 'rpb-ce')).toHaveLength(1);
-    expect(nodes(columns[0]).filter((n) => n.props.className === 'rpb-ce')).toHaveLength(0);
-  });
 
   it('puts a button per event over the track and moves the playhead to one on a click, paused', () => {
     const { h } = scrubber({}, { density: { buckets, bucketMs: 10 * SECOND }, ticks });

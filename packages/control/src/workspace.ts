@@ -1,12 +1,12 @@
 import { lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, type Stats } from 'node:fs';
 import path from 'node:path';
 import { id, requireThat, type Project, type Workspace, type Principal } from '@pantheon/domain';
+import { realTarget } from '@pantheon/adapters';
 import {
   inside,
   managedRootOf,
   projectFolder,
   readableFolderName,
-  resolvedPath,
   projectAccess,
   checkedPath,
   insert,
@@ -58,7 +58,7 @@ export function registerWorkspace(
     'invalid_workspace',
     'A managed workspace root is required for linked worktrees',
   );
-  const workspacePath = resolvedPath(
+  const workspacePath = realTarget(
     path.join(projectFolder(ctx, project.id), readableFolderName(input.name, workspaceId)),
   );
   assertManagedLocation(workspacePath);

@@ -213,7 +213,7 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `sessionAdapter`: A session stays bound to the adapter instance that created its live handles, even if the runtime's adapter is replaced later; only unbound sessions fall back to the current adapter for their runtime.
 - `Handler`: Handler takes the generic Command; each handler re-parses its input with its own known schema to get the discriminated input type.
 - `Preparers`: A preparer runs its command's git work before the store transaction and returns the Handler that records the result inside the transaction.
-- `resolvedPath`: resolvedPath resolves existing ancestors of a path too, so a not-yet-created directory cannot escape a scope check by sitting behind a symlinked ancestor.
+- `realTarget`: realTarget resolves existing ancestors of a path too, so a not-yet-created directory cannot escape a scope check by sitting behind a symlinked ancestor.
 - `projectFolders`: A project's folders in the managed roots are recognized either by the project's whole id (the naming earlier versions used) or by ending in the first 8 characters of the id; the current root's folders come first.
 - `projectAccess`: Entry gates already restrict a personal principal to its query and command lists; projectAccess repeats that check for every project access as defence in depth.
 - `usesPantheonTools`: Only conductor, project setup, reviewer and purpose-bound sessions get the Pantheon tools and memory; a session the user opened or imported runs as the bare runtime.
@@ -451,7 +451,7 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `checkGates`: A passed or skipped gate step from the session worktree is carried over rather than rerun only when checking in the session's own worktree, because a fresh clone lacks the ignored outputs that earlier steps produced.
 - `checkGates`: A gate command that failed because of the machine (environment failure) is run once more on the same candidate, as is any failure when the workflow's gate_on_fail is retry, since such failures may not repeat.
 - `checkGates`: After a gate check the workspace's cached worktree reads are forgotten, because a status read from before the session's last commit would show the new result as stale.
-- `realRoot`: Gate baselines are keyed by the root's real path with links resolved; when the root no longer exists, the path is used as given.
+- `realpathOr`: Gate baselines are keyed by the root's real path with links resolved; when the root no longer exists, the path is used as given.
 - `BASELINE_RECORDS`: A landing compares its gate test counts only with the newest 50 gate baseline records for the same root and branch; a gate that none of those landings ran has no baseline and cannot block for dropped tests.
 - `recordGateBaseline`: recordGateBaseline must run in the same store transaction that records a landing onto the branch of the repository at root; it stores the results of the gates enabled at that time, which later landings onto that branch compare with.
 - `droppedTests`: A landing is blocked (tests_dropped, with both counts) when a gate passed fewer tests or skipped more than the same gate at the newest earlier landing onto the branch that ran it; there is no block when either side lacks test counts. Gates with the same name are paired by their order among gates of that name.
@@ -613,7 +613,7 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 ## `src/progress.ts`
 
 - `QUIET_MS`: A running turn with no progress event and no open tool call for QUIET_MS (2 minutes) is shown as quiet on the board; quiet is a display state only, distinct from stalled.
-- `BACKGROUND_LONG_MS`: A background task running for BACKGROUND_LONG_MS is reported once in Needs You. It equals HUNG_CALL_MS (30 minutes), not STALL_MS, because builds, test runs and servers sent to the background are meant to outlast STALL_MS, and the runtimes themselves catch a background task blocked on a prompt sooner.
+- `HUNG_CALL_MS`: A background task running for HUNG_CALL_MS is reported once in Needs You. It is 30 minutes, not STALL_MS, because builds, test runs and servers sent to the background are meant to outlast STALL_MS, and the runtimes themselves catch a background task blocked on a prompt sooner.
 - `PROGRESS_KINDS`: turn.running is included in PROGRESS_KINDS so that a new turn's quiet/stall window is measured from that turn's start, not from progress of an earlier turn.
 - `TurnActivity.acted_at`: TurnActivity.acted_at is the created_at of the turn's newest PROGRESS_KINDS event, or the turn's start time when it has none yet.
 - `TurnActivity.background`: TurnActivity.background is set when the session has running background tasks; these keep a Claude turn open while it emits no events, so such a turn is not judged stalled for lack of progress.
@@ -1169,7 +1169,6 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `TraceIndex.scan`: TraceIndex.scan discovers files and ingests them for at most budgetMs, stopping before the next chunk once over budget; scans are serialized through an internal queue.
 - `TraceIndex.lanes`: TraceIndex.lanes returns a project's lanes with their spans ordered by earliest span start; from and to keep only spans starting between them, and laneKey restricts to that lane.
 - `TraceIndex.subagentCounts`: subagentCounts returns a count for every indexed lane of the project, including 0 for a transcript with no subagent calls.
-- `TraceIndex.matchingCommands`: matchingCommands matches against the full command lines kept in the cached reducer state (tool_inputs), not the span summaries, which are truncated.
 - `TraceIndex.toolInput`: toolInput returns the full, untruncated tool input retained by the native reducer, looked up only within the given project and lane.
 - `TraceIndex.runtimeTools`: runtimeTools reads only cached tool spans: it does no discovery, parsing or raw transcript reads, so it is cheap to call on a request path.
 - `TraceIndex.runtimeTools`: runtimeTools issues separate queries for tool/subagent spans and compaction spans so that SQLite can use the partial indexes spans_runtime_tools and spans_runtime_compaction, including on caches created earlier.

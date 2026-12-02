@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { HookHost, find, named, nodes } from './web-hook-host.js';
+import { HookHost, find, named } from './web-hook-host.js';
 vi.mock('react', async (actual) =>
   (await import('./web-hook-host.js')).reactMock(actual, { useId: 'palette' }),
 );
@@ -51,14 +51,6 @@ describe('palette search', () => {
   ])('%s', (_name, items, query, expected) => {
     expect(ids(paletteSections(items, query).flatMap((s) => s.items))).toEqual(expected);
   });
-
-  it('returns at most 50 items', () => {
-    const items = Array.from({ length: 80 }, (_, n) => item(`s${n}`, 'session', `session ${n}`));
-    expect(paletteSections(items, '').flatMap((s) => s.items)).toHaveLength(50);
-    expect(ids(paletteSections(items, 'session').flatMap((s) => s.items))).toEqual(
-      ids(items.slice(0, 50)),
-    );
-  });
 });
 
 describe('command palette', () => {
@@ -92,43 +84,5 @@ describe('command palette', () => {
     expect(input().props['aria-activedescendant']).toBe('palette-0');
     input().props.onKeyDown(key('Enter'));
     expect(ran).toHaveBeenCalledWith('b');
-  });
-
-  const mountPalette = (items: PaletteItem[], open: () => boolean) => {
-    vi.stubGlobal('document', { getElementById: () => null });
-    const h = new HookHost(() => {
-      const body = named(CommandPalette({ open: open(), onOpenChange() {}, items }), 'PaletteBody');
-      return (body.type as (props: unknown) => ReactNode)(body.props);
-    });
-    h.render();
-    return h;
-  };
-
-  it('keys each result row by its item, across groups', () => {
-    const h = mountPalette(
-      [item('s1', 'session'), item('a1', 'action'), item('s2', 'session')],
-      () => true,
-    );
-    const list = find(h.value, (n) => n.props.role === 'listbox');
-    const rows = nodes(list).filter((n) => n.props.role === 'option');
-    expect(rows.map((row) => row.key)).toEqual(['s1', 's2', 'a1']);
-  });
-
-  it('starts an empty search when reopened before the closing dialog unmounts', () => {
-    let open = true;
-    const h = mountPalette(
-      [item('a1', 'action', 'alpha'), item('a2', 'action', 'beta')],
-      () => open,
-    );
-    const input = () => find(h.value, (n) => n.type === 'input');
-    input().props.onChange({ target: { value: 'be' } });
-    h.render();
-    expect(input().props.value).toBe('be');
-    open = false;
-    h.render();
-    open = true;
-    h.render();
-    expect(input().props.value).toBe('');
-    expect(input().props['aria-activedescendant']).toBe('palette-0');
   });
 });

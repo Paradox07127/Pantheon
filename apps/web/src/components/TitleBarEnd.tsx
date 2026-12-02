@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react';
-import type { NeedsYouItem } from '../data/needs-you';
+import type { NeedsYouItem } from '@pantheon/domain';
 import { t } from '../i18n';
 import { holdRootFlag } from '../lib/root-flag';
 import { DevicesSummary } from './DevicesSummary';

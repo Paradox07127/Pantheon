@@ -6,7 +6,8 @@ import { useBaselineRead } from '../../data/baseline-read';
 import { shortId } from '../../data/format';
 import { t } from '../../i18n';
 import { useShell } from '../../store';
-import { at, Button, useSend, type Send } from './parts';
+import { Button, useSend, type Send } from './parts';
+import { stampText } from '../../lib/time-text';
 import {
   baselineConfirmRequest,
   baselineDraft,
@@ -161,7 +162,7 @@ export function Result({ send }: { send: Send }) {
             ),
             send.receipt.revision !== null && `rev ${send.receipt.revision}`,
             send.receipt.id && shortId(send.receipt.id),
-            at(send.receipt.at),
+            stampText(send.receipt.at),
           ]
             .filter(Boolean)
             .join(t({ id: 'projects.receipt.separator', defaultMessage: ', ' }))}

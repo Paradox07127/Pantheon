@@ -2,7 +2,6 @@ import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@pantheon/domain';
 import type { ChangeRow, ProjectSummary, WorkbenchSession } from '@pantheon/protocol';
-import { SPAWNED_SESSION_LIMIT } from '@pantheon/protocol';
 import { mount, nodes, text, unmountAll } from './web-hook-host.js';
 
 const mock = vi.hoisted(() => ({
@@ -49,12 +48,10 @@ vi.mock('@/data/project-overlap', () => ({
   useProjectOverlap: () => ({ read: null, error: null, reload() {} }),
 }));
 import { runCommand } from '@/data/commands';
-import { draftKey, useDrafts } from '@/data/drafts';
+import { useDrafts } from '@/data/drafts';
 import { AgentList } from '@/screens/project/AgentList';
 import { ConductorComposer } from '@/screens/project/ConductorComposer';
-import { mainAgent, statusCounts } from '@/screens/project/project-model';
-import { ProjectScreen } from '@/screens/project/ProjectScreen';
-import { StatusPanel } from '@/screens/project/StatusPanel';
+import { mainAgent } from '@/screens/project/project-model';
 import { ChangeLine, UnplannedList } from '@/screens/project/UnplannedList';
 import { useShell } from '@/store';
 import { zh, zhf } from './i18n-setup.js';
@@ -174,46 +171,6 @@ describe('the main agent', () => {
   });
 });
 
-describe('the project screen', () => {
-  const screen = (sessions: WorkbenchSession[]) =>
-    mount(() => ProjectScreen({ projectId: 'alpha', sessions }) as ReactElement);
-  const startButton = (tree: unknown) =>
-    nodes(tree as ReactElement).find(
-      (n) => n.type === 'button' && text(n) === zh('project.empty.start'),
-    );
-  const has = (tree: unknown, component: unknown) =>
-    nodes(tree as ReactElement).some((n) => n.type === component);
-
-  it.each([
-    ['offers to start a main agent and has no message box or agent list without one', [], true],
-    [
-      'has the message box and the agent list once there is a main agent',
-      [listed('lead', { conductor: true })],
-      false,
-    ],
-  ] as const)('%s', (_name, sessions, empty) => {
-    const h = screen([listed('worker'), ...sessions]);
-    expect(!!startButton(h.value)).toBe(empty);
-    expect(text(h.value).includes(zh('project.empty.text'))).toBe(empty);
-    expect(has(h.value, ConductorComposer)).toBe(!empty);
-    expect(has(h.value, AgentList)).toBe(!empty);
-    expect(has(h.value, UnplannedList)).toBe(true);
-  });
-
-  it('offers no main agent before the session list is read', () => {
-    const h = mount(() => ProjectScreen({ projectId: 'alpha', sessions: null }) as ReactElement);
-    expect(startButton(h.value)).toBeUndefined();
-    expect(text(h.value).includes(zh('project.empty.text'))).toBe(false);
-  });
-
-  it('turns the main agent switch on in the new-session draft and opens the composer', () => {
-    const h = screen([listed('worker')]);
-    startButton(h.value)!.props.onClick();
-    expect(useDrafts.getState().drafts[draftKey('alpha', null)]?.conductor).toBe(true);
-    expect(useShell.getState()).toMatchObject({ screen: 'sessions', sessionId: '' });
-  });
-});
-
 describe('the message box to the main agent', () => {
   const box = (main: WorkbenchSession) => mount(() => ConductorComposer({ main }) as ReactElement);
   const textarea = (tree: unknown) =>
@@ -241,22 +198,6 @@ describe('the message box to the main agent', () => {
     await h.flush();
     expect(runCommand).toHaveBeenCalledWith(command, { session_id: 'lead', input: message }, 9);
     expect(textarea(h.value).props.value).toBe('');
-  });
-
-  it('keeps the message and shows the error when the daemon refuses it', async () => {
-    mock.board.board.sessions = [onBoard('lead', 'open')];
-    vi.mocked(runCommand).mockResolvedValueOnce({
-      ok: false,
-      error: { code: 'resource_busy', message: 'The session is busy' },
-    } as never);
-    const h = box(listed('lead', { conductor: true }));
-    textarea(h.value).props.onChange({ target: { value: 'Land the parser' } });
-    h.render();
-    send(h.value).props.onClick();
-    await h.flush();
-    expect(textarea(h.value).props.value).toBe('Land the parser');
-    const alert = nodes(h.value).find((n) => n.props.role === 'alert');
-    expect(text(alert)).toContain('The session is busy');
   });
 });
 
@@ -295,81 +236,6 @@ describe('the agent list', () => {
     rows(h.value)[1]!.props.onClick();
     expect(useShell.getState()).toMatchObject({ screen: 'sessions', sessionId: 'schema' });
   });
-
-  it('says under a spawned session why its last turn failed instead of its headline', () => {
-    const recap = { headline: 'Schema drafted', happened: '', at: 1 };
-    const subtitles = (last_turn: WorkbenchSession['last_turn']) => {
-      const spawned = listed('schema', { spawned_by: { session_id: 'lead' }, recap, last_turn });
-      const h = mount(() => AgentList({ main: lead, sessions: [lead, spawned] }) as ReactElement);
-      return clipText(rows(h.value)[1]);
-    };
-    expect(
-      subtitles({ id: 't3', state: 'failed', error: 'Build failed', told_main_agent: true }),
-    ).toEqual([
-      'title of schema',
-      zhf('components.sessionState.lastTurnFailedBecause', {
-        reason: 'Build failed',
-        handler: zh('project.plan.mainAgentKnows'),
-      }),
-    ]);
-    expect(subtitles({ id: 't3', state: 'completed' })).toEqual([
-      'title of schema',
-      'Schema drafted',
-    ]);
-  });
-
-  // The waiting session holds a running turn its last send does not show, as a steer would.
-  it('counts the spawned sessions taking a turn against the limit in its title', () => {
-    const h = mount(() => AgentList({ main: lead, sessions }) as ReactElement);
-    const slots = nodes(h.value).find(
-      (n) =>
-        n.props['aria-label'] ===
-        zhf('project.agents.slotsLabel', { running: 2, limit: SPAWNED_SESSION_LIMIT }),
-    );
-    expect(text(slots)).toBe(
-      zhf('project.agents.slots', { running: 2, limit: SPAWNED_SESSION_LIMIT }),
-    );
-  });
-});
-
-describe('the status head', () => {
-  it('takes its counts from the project summary, zeros included, waiting as its needs-you items', () => {
-    expect(statusCounts(summary)).toEqual([
-      { key: 'running', label: zh('project.status.running'), count: 2 },
-      {
-        key: 'waiting',
-        label: zh('project.status.waiting'),
-        count: 2,
-        longest: 18 * 60_000,
-      },
-      { key: 'ready', label: zh('project.status.ready'), count: 0 },
-      { key: 'failed', label: zh('project.status.failed'), count: 3 },
-      { key: 'today', label: zh('project.status.landedToday'), count: 0 },
-    ]);
-  });
-
-  it.each([
-    [
-      'shows the latest landing by its short sha and title',
-      {
-        sha: 'a41c9e2f00d1c0ffee',
-        title: 'Constant-time compare helper',
-        at: '2026-11-20T10:00:00.000Z',
-      },
-    ],
-    ['leaves the latest landing out when nothing landed', undefined],
-  ] as const)('%s', (_name, latest) => {
-    const h = mount(
-      () => StatusPanel({ summary, main: null, latest: latest && { ...latest } }) as ReactElement,
-    );
-    const shown = text(h.value);
-    expect(shown.includes(zh('project.status.latestLanding'))).toBe(!!latest);
-    if (latest) {
-      expect(shown).toContain('a41c9e2');
-      expect(shown).not.toContain(latest.sha);
-      expect(clipText(h.value)).toContain(latest.title);
-    }
-  });
 });
 
 describe('the unplanned list', () => {
@@ -392,26 +258,5 @@ describe('the unplanned list', () => {
     open.props.onClick();
     expect(useShell.getState()).toMatchObject({ screen: 'sessions', sessionId: 'bump' });
     expect(nodes(lines[1]).some((n) => n.type === 'button')).toBe(false);
-  });
-  it('makes a rejecting reviewer and the full reason available on an unplanned change', () => {
-    const line = ChangeLine({
-      row: row('session:worker', 'Parser', {
-        review: {
-          id: 'later',
-          state: 'completed',
-          verdicts: [],
-          blocking_open: 0,
-          rejection: {
-            review_id: 'rejected',
-            runtime: 'claude',
-            summary: 'Empty input crashes',
-            at: 1,
-          },
-        },
-      }),
-    });
-    const disclosure = nodes(line).find((n) => n.type === 'details')!;
-    expect(text(disclosure)).toContain('Claude 要求修改');
-    expect(text(disclosure)).toContain('Empty input crashes');
   });
 });

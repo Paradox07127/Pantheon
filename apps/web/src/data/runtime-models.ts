@@ -8,7 +8,7 @@ import {
   savedOverrides,
   type ExtensionInventory,
 } from './extensions';
-import { failureText } from './needs-you';
+import { failureText } from '../lib/daemon-text';
 import { REPOSITORY_KINDS, useProjectQuery } from './project-read';
 import { ipcFailed, NO_BRIDGE, readQuery } from './workbench-sessions';
 
@@ -17,7 +17,7 @@ export type ModelsState =
   | { state: 'ready'; models: RuntimeModel[] }
   | { state: 'failed'; text: string };
 
-export async function readModels(
+async function readModels(
   bridge: Pick<DesktopBridge, 'query'> | undefined,
   project_id: string,
   runtime: string,

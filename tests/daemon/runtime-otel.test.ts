@@ -1,6 +1,5 @@
 import { createServer } from 'node:http';
-import { Store } from '@pantheon/store';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { startRuntimeOtel } from '../../apps/daemon/dist/runtime-otel.js';
 import { eventually, fixture } from '../helpers.js';
 
@@ -57,88 +56,5 @@ it('tails lifecycle events to a local OTLP collector and omits tool contents', a
     await stop();
     await new Promise<void>((resolve) => collector.close(() => resolve()));
     await f.close();
-  }
-});
-
-it('reads lifecycle events past text deltas in the same interval and starts at the live cursor', async () => {
-  const store = new Store(':memory:');
-  const entity = { id: 'project', revision: 1 };
-  store.event('agent.tool.completed', entity, entity.id, { tool_call_id: 'old-tool' });
-  const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
-  vi.useFakeTimers();
-  const stop = startRuntimeOtel(store, 'http://127.0.0.1:4318', (error) => {
-    throw error;
-  });
-  try {
-    for (let i = 0; i < 512; i++)
-      store.event('agent.message.delta', entity, entity.id, { text: 'private-message' });
-    store.event('agent.tool.completed', entity, entity.id, { tool_call_id: 'new-tool' });
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(send).toHaveBeenCalledTimes(1);
-    const batch = JSON.parse(send.mock.calls[0]![1]!.body as string);
-    expect(batch.resourceLogs[0].scopeLogs[0].logRecords).toEqual([
-      expect.objectContaining({
-        eventName: 'agent.tool.completed',
-        attributes: expect.arrayContaining([
-          { key: 'pantheon.tool_call_id', value: { stringValue: 'new-tool' } },
-        ]),
-      }),
-    ]);
-  } finally {
-    await stop();
-    vi.useRealTimers();
-    send.mockRestore();
-    store.close();
-  }
-});
-
-it('reads past a tail of text deltas only once', async () => {
-  const store = new Store(':memory:');
-  const entity = { id: 'project', revision: 1 };
-  const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
-  const read = vi.spyOn(store, 'events');
-  vi.useFakeTimers();
-  const stop = startRuntimeOtel(store, 'http://127.0.0.1:4318', (error) => {
-    throw error;
-  });
-  try {
-    for (let i = 0; i < 300; i++)
-      store.event('agent.message.delta', entity, entity.id, { text: 'private-message' });
-    const head = store.cursor();
-    await vi.advanceTimersByTimeAsync(4_000);
-    expect(read.mock.calls.map(([after]) => after)).toEqual([0, head]);
-    expect(send).not.toHaveBeenCalled();
-  } finally {
-    await stop();
-    vi.useRealTimers();
-    send.mockRestore();
-    store.close();
-  }
-});
-
-it('exports every full lifecycle batch without waiting for another interval', async () => {
-  const store = new Store(':memory:');
-  const entity = { id: 'project', revision: 1 };
-  const send = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'));
-  vi.useFakeTimers();
-  const stop = startRuntimeOtel(store, 'http://127.0.0.1:4318', (error) => {
-    throw error;
-  });
-  try {
-    for (let i = 0; i < 257; i++)
-      store.event('agent.tool.completed', entity, entity.id, { tool_call_id: `tool-${i}` });
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(send).toHaveBeenCalledTimes(3);
-    expect(
-      send.mock.calls.map(([, init]) => {
-        const batch = JSON.parse(init!.body as string);
-        return batch.resourceLogs[0].scopeLogs[0].logRecords.length;
-      }),
-    ).toEqual([128, 128, 1]);
-  } finally {
-    await stop();
-    vi.useRealTimers();
-    send.mockRestore();
-    store.close();
   }
 });

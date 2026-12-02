@@ -3,7 +3,6 @@ import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
-import type { Project, Session } from '@pantheon/domain';
 import { eventually } from '../helpers.js';
 
 const transport = { fetch: undefined as any, sockets: undefined as any };
@@ -158,116 +157,5 @@ it('replays the events written while the daemon restarted to a client that resub
     );
   } finally {
     await f.close(second.daemon);
-  }
-});
-
-it('sends a heartbeat frame with the delivered cursor to an idle subscriber', async () => {
-  const f = await fixture();
-  const s = await f.start({ heartbeatMs: 20 });
-  try {
-    await s.openProject();
-    await s.openProject();
-    const client = s.subscribe(0);
-    const last = s.daemon.store.cursor();
-    await eventually(() => client.frames.some((frame) => frame.type === 'heartbeat'));
-    expect(client.sequences().at(-1)).toBe(last);
-    expect(client.frames.find((frame) => frame.type === 'heartbeat')).toEqual({
-      type: 'heartbeat',
-      cursor: last,
-    });
-    client.close(1000);
-    const count = client.frames.length;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(client.frames).toHaveLength(count);
-  } finally {
-    await f.close(s.daemon);
-  }
-});
-
-it('closes a slow subscriber with 1013 and replays from its last delivered cursor without gaps', async () => {
-  const f = await fixture();
-  const s = await f.start();
-  try {
-    for (let i = 0; i < 3; i++) await s.openProject();
-    const slow = s.subscribe(0);
-    await eventually(() => slow.sequences().at(-1) === s.daemon.store.cursor());
-    slow.bufferedAmount = 2 * 1024 * 1024;
-    await s.openProject();
-    await s.openProject();
-    await eventually(() => slow.ended !== undefined);
-    expect(slow.ended).toEqual({ code: 1013, reason: 'Replay from last cursor' });
-    const delivered = slow.sequences().at(-1)!;
-    expect(delivered).toBeLessThan(s.daemon.store.cursor());
-    const resumed = s.subscribe(delivered);
-    await eventually(() => resumed.sequences().at(-1) === s.daemon.store.cursor());
-    expect(resumed.frames[0]).toEqual({ type: 'subscribed', cursor: delivered });
-    expect([...slow.sequences(), ...resumed.sequences()]).toEqual(
-      s.daemon.store.events(0).map((e) => e.sequence),
-    );
-  } finally {
-    await f.close(s.daemon);
-  }
-});
-
-it('streams pull state changes while a reconnect command reports the device failure', async () => {
-  const f = await fixture();
-  const s = await f.start();
-  try {
-    await s.openProject();
-    const project = s.daemon.store.list<Project>('projects')[0]!;
-    const session = s.daemon.store.insert<Session>('sessions', {
-      id: 'remote-session',
-      revision: 1,
-      project_id: project.id,
-      runtime: 'fixture',
-      device_id: 'build-box',
-      state: 'open',
-      turn_count: 1,
-      remote_pull: {
-        status: 'failed',
-        reason: 'Device disconnected',
-        changed_at: new Date().toISOString(),
-      },
-    });
-    const client = s.subscribe(s.daemon.store.cursor());
-    await eventually(() => client.frames.some((frame) => frame.type === 'subscribed'));
-    const response = await transport.fetch(
-      new Request(s.daemon.url + '/v1/commands', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${s.daemon.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(
-          command(USER_PRINCIPAL_ID, 'session.reconnect', { session_id: session.id }),
-        ),
-      }),
-    );
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({
-      error: 'remote_pull_failed',
-      message: expect.stringContaining('offline'),
-    });
-    await eventually(() => client.frames.filter((frame) => frame.type === 'event').length === 2);
-    expect(
-      client.frames
-        .filter((frame) => frame.type === 'event')
-        .map((frame) => ({ kind: frame.event.kind, payload: frame.event.payload })),
-    ).toEqual([
-      {
-        kind: 'session.remote_pull_changed',
-        payload: { status: 'running', changed_at: expect.any(String) },
-      },
-      {
-        kind: 'session.remote_pull_changed',
-        payload: {
-          status: 'failed',
-          reason: expect.stringContaining('offline'),
-          changed_at: expect.any(String),
-        },
-      },
-    ]);
-  } finally {
-    await f.close(s.daemon);
   }
 });

@@ -32,7 +32,8 @@ import { VisualById, VisualsDrawing } from '../../components/visual/VisualCard';
 import { useBoard } from '../../data/board';
 import { useLook } from '../../data/layout';
 import { eventSummary } from '../../data/logs';
-import { failureText } from '../../data/needs-you';
+import { nameFromPath } from '../../data/projects';
+import { failureText } from '../../lib/daemon-text';
 import { useSessionDisplay } from '../../data/session-display';
 import type { DaemonEvent } from '../../data/sync';
 import {
@@ -612,7 +613,7 @@ const editor = (path: string, base: string | undefined) =>
     if (!r.ok) toast({ title: failureText(r.error), kind: 'failure' });
   });
 
-export function ToolFiles(props: { files: string[]; base: string | undefined; sessionId: string }) {
+function ToolFiles(props: { files: string[]; base: string | undefined; sessionId: string }) {
   const bridge = window.pantheon;
   return (
     <ul className="ss-tfiles">
@@ -656,7 +657,7 @@ export function ArtifactCard(props: {
 }) {
   const { url, path, title, version } = props.artifact;
   const local = workspaceFile(path, props.folders);
-  const name = title ?? path.split('/').pop() ?? url;
+  const name = title ?? nameFromPath(path);
   let host = url;
   try {
     host = new URL(url).host;

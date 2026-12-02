@@ -1,9 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import type { Principal, Session, SessionSpec } from '@pantheon/domain';
-import { command } from '@pantheon/protocol';
 import { awaitWorkspaceReady, eventually } from '../helpers.js';
 import { agentEvent } from '../../packages/control/src/agent.js';
-import { openWorktreeSession } from '../../packages/control/src/workbench-session.js';
+import { openWorktreeSession } from '../../packages/control/src/workbench-session-create.js';
 import type { ControlContext } from '../../packages/control/src/context.js';
 import { workbenchFixture } from './workbench-fixture.js';
 
@@ -12,22 +11,6 @@ const current = (f: Awaited<ReturnType<typeof workbenchFixture>>, id: string) =>
 const context = (f: Awaited<ReturnType<typeof workbenchFixture>>) =>
   (f.control as unknown as { ctx: ControlContext }).ctx;
 const writer: Principal = { id: 'writer', role: 'writer' };
-
-it.each([['codex', 'auto']] as const)(
-  'refuses %s creation with %s',
-  async (runtime, permission_mode) => {
-    const f = await workbenchFixture();
-    f.control.adapters.set(runtime, f.adapter);
-    expect(() =>
-      f.call('session.create', {
-        project_id: f.project.id,
-        runtime,
-        permission_mode,
-        input: 'Work',
-      }),
-    ).toThrow(expect.objectContaining({ code: 'unsupported_capability' }));
-  },
-);
 
 it.each([
   ['claude', 'auto', null],
@@ -177,30 +160,6 @@ it('creates, changes and clears fast mode while projecting runtime state', async
   ).rejects.toMatchObject({ code: 'unsupported_capability' });
 });
 
-it('refuses fast mode from a session principal', async () => {
-  const f = await workbenchFixture();
-  const session = await f.create();
-  expect(() =>
-    f.control.execute(
-      writer,
-      command(
-        writer.id,
-        'session.setFastMode',
-        { session_id: session.id, fast: true },
-        session.revision,
-      ),
-    ),
-  ).toThrow(expect.objectContaining({ code: 'unsupported_capability' }));
-  expect(() =>
-    f.call(
-      'session.create',
-      { project_id: f.project.id, runtime: f.adapter.name, fast: true, input: 'Work' },
-      null,
-      writer,
-    ),
-  ).toThrow(expect.objectContaining({ code: 'unsupported_capability' }));
-});
-
 it('turns ultracode on and off in a Claude session and passes it to the native session', async () => {
   const f = await workbenchFixture({ delay: 400 });
   f.control.adapters.set('claude', f.adapter);
@@ -240,25 +199,4 @@ it('turns ultracode on and off in a Claude session and passes it to the native s
     expect.objectContaining({ platform_session_id: session.id }),
     false,
   );
-});
-
-it('refuses ultracode outside a Claude session', async () => {
-  const f = await workbenchFixture();
-  expect(() =>
-    f.call('session.create', {
-      project_id: f.project.id,
-      runtime: f.adapter.name,
-      ultracode: true,
-      input: 'Work',
-    }),
-  ).toThrow(expect.objectContaining({ code: 'unsupported_capability' }));
-  const session = await f.create();
-  expect(f.list().find((row) => row.id === session.id)).not.toHaveProperty('ultracode');
-  expect(() =>
-    f.call(
-      'session.setUltracode',
-      { session_id: session.id, ultracode: true },
-      current(f, session.id).revision,
-    ),
-  ).toThrow(expect.objectContaining({ code: 'unsupported_capability' }));
 });

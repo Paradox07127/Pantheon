@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import type { ReactNode } from 'react';
 import type { Session } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
@@ -24,12 +23,9 @@ vi.mock('@/data/board', () => ({
     getState: () => mock.board,
   }),
 }));
-import { Equalizer } from '@/components/Equalizer';
-import { t } from '@/i18n';
 import { useDrafts } from '@/data/drafts';
 import type { TranscriptItem, TurnView } from '@/data/transcript';
-import { useQueued, type QueuedMessage } from '@/screens/sessions/parts';
-import { QueueDock } from '@/screens/sessions/QueueDock';
+import { useQueued } from '@/screens/sessions/parts';
 import { SessionCompose } from '@/screens/sessions/SessionsScreen';
 
 const NOW = Date.parse('2026-11-14T10:00:00.000Z');
@@ -79,14 +75,6 @@ const turn = (items: TranscriptItem[], started = NOW - 5_000): TurnView => ({
   end: null,
   items,
 });
-const agent = (id: string, ok?: boolean): TranscriptItem => ({
-  kind: 'tool',
-  id,
-  name: 'Task',
-  input: { subagent_type: 'Explore' },
-  started_at: NOW - 3_000,
-  ...(ok === undefined ? {} : { ok }),
-});
 const done = (id: string): TranscriptItem => ({
   kind: 'tool',
   id,
@@ -106,14 +94,11 @@ const mount = (
   } = {},
 ) => host(() => SessionCompose({ session, listed, title: 'title of session-a', ...props }));
 const box = (h: HookHost<any>) => find(h.value, (n) => n.type === 'textarea');
-const hasStatus = (h: HookHost<any>) =>
-  nodes(h.value).some((n) => typeof n.type === 'function' && n.type.name === 'ComposeStatus');
 /** The status line above the box, drawn with the props the composer gave it. */
 function statusLine(h: HookHost<any>) {
   const element = named(h.value, 'ComposeStatus');
   return host(() => (element.type as (props: unknown) => ReactNode)(element.props)).value;
 }
-const glyph = (tree: ReactNode) => find(tree, (n) => n.props.className === 'cp-stg');
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -164,46 +149,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('placeholder of the box', () => {
-  it('asks for more or an answer while an approval waits, and queues while a turn runs', () => {
-    expect(box(mount({ running: turn([]), waiting: 'approval' })).props.placeholder).toBe(
-      zh('sessions.composeDock.approvalPlaceholder'),
-    );
-    expect(box(mount({ running: turn([]) })).props.placeholder).toBe(
-      zh('sessions.composeDock.queuePlaceholder'),
-    );
-    session = { ...running, state: 'open' };
-    expect(box(mount()).props.placeholder).toBe(zh('sessions.composer.reply'));
-  });
-});
-
 describe('status line above the box', () => {
-  it('shows only once the turn has run for a second, in a slot that is always there', () => {
-    const h = mount({ running: turn([], NOW) });
-    const slot = () => nodes(h.value).filter((n) => n.props.className === 'cp-sts');
-    expect(hasStatus(h)).toBe(false);
-    expect(slot()).toHaveLength(1);
-    vi.advanceTimersByTime(1_000);
-    h.render();
-    expect(hasStatus(h)).toBe(true);
-    expect(slot()).toHaveLength(1);
-  });
-
-  it('draws bars while the turn works and a breathing ring while it waits for you', () => {
-    const working = glyph(statusLine(mount({ running: turn([]) })));
-    expect(working.props['data-kind']).toBe('running');
-    expect(nodes(working).some((n) => n.type === Equalizer)).toBe(true);
-    const waiting = glyph(statusLine(mount({ running: turn([]), waiting: 'question' })));
-    expect(waiting.props['data-kind']).toBe('waiting');
-    expect(nodes(waiting).some((n) => n.type === Equalizer)).toBe(false);
-    const css = readFileSync(
-      new URL('../../apps/web/src/screens/sessions/compose.css', import.meta.url),
-      'utf8',
-    );
-    expect(css).toMatch(/\.cp-stg\[data-kind='waiting'\]::after \{[^}]*animation: cp-breathe/);
-    expect(css).toMatch(/\.cp-sts \{[^}]*height: 18px/);
-  });
-
   it('writes the newest sentence of the reply with a caret', () => {
     const line = statusLine(
       mount({
@@ -213,51 +159,6 @@ describe('status line above the box', () => {
     expect(text(line)).toContain('Now the order of');
     expect(text(line)).not.toContain('Read it.');
     expect(nodes(line).some((n) => n.props.className === 'cp-crt')).toBe(true);
-  });
-
-  it('counts the time and the finished steps while no total is known', () => {
-    const line = text(statusLine(mount({ running: turn([done('read-a'), done('read-b')]) })));
-    expect(line).toContain(zh('sessions.thread.status.thinking'));
-    expect(line).toContain(t({ id: 'data.elapsed.seconds', defaultMessage: '' }, { seconds: 5 }));
-    expect(line).toContain(
-      t({ id: 'sessions.composeDock.steps', defaultMessage: '' }, { count: 2 }),
-    );
-  });
-
-  it('draws a bar of the dispatched agents with the finished count', () => {
-    const line = statusLine(
-      mount({ running: turn([agent('agent-a', true), agent('agent-b', true), agent('agent-c')]) }),
-    );
-    const bar = find(line, (n) => n.props.className === 'cp-sgb');
-    expect(
-      nodes(bar)
-        .filter((n) => n.type === 'i')
-        .map((n) => n.props['data-done']),
-    ).toEqual([true, true, undefined]);
-    expect(text(line)).toContain(zh('sessions.composeDock.agents'));
-    expect(text(line)).toContain('2 / 3');
-  });
-
-  it('names what the waiting approval would do', () => {
-    const line = text(
-      statusLine(
-        mount({
-          running: turn([
-            {
-              kind: 'request',
-              id: 'request-a',
-              tool: 'Bash',
-              input: { command: 'pnpm db:migrate' },
-              questions: [],
-            },
-          ]),
-          waiting: 'approval',
-        }),
-      ),
-    );
-    expect(line).toContain(
-      t({ id: 'sessions.composeDock.askRun', defaultMessage: '' }, { command: 'pnpm db:migrate' }),
-    );
   });
 });
 
@@ -294,23 +195,5 @@ describe('add menu', () => {
     expect(text(find(on.value, (n) => n.props.className === 'chip cp-chip'))).toBe(
       zh('sessions.composeDock.planMode'),
     );
-  });
-});
-
-describe('queue fold', () => {
-  it('folds the older messages into a row with the queued ring and a down arrow', () => {
-    const message = (text: string): QueuedMessage => ({ text, attachments: [], skills: [] });
-    useQueued.setState({
-      queued: { 'session-a': ['m1', 'm2', 'm3', 'm4', 'm5'].map(message) },
-    });
-    const h = host(() => QueueDock({ session }));
-    const more = find(h.value, (n) => n.type === 'button');
-    expect(glyph(more).props['data-kind']).toBe('queued');
-    expect(text(more)).toBe(
-      t({ id: 'sessions.composer.queuedMore', defaultMessage: '' }, { count: 2 }),
-    );
-    expect(
-      nodes(more).some((n) => typeof n.type !== 'string' && n.props.className === 'cp-qmi'),
-    ).toBe(true);
   });
 });

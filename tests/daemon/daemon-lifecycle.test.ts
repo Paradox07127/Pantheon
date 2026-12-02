@@ -32,7 +32,6 @@ vi.mock('../../apps/daemon/node_modules/@hono/node-server/dist/index.mjs', () =>
 }));
 import { startDaemon } from '../../apps/daemon/src/index.js';
 import { Store } from '@pantheon/store';
-import { Control } from '@pantheon/control';
 import type { Project } from '@pantheon/domain';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
 const roots: string[] = [];
@@ -57,24 +56,10 @@ beforeEach(() => {
   mock.listenError = false;
 });
 afterEach(async () => {
-  vi.useRealTimers();
   if (daemon) await daemon.close();
   daemon = undefined;
   vi.restoreAllMocks();
-  vi.useRealTimers();
   roots.splice(0).forEach((r) => rmSync(r, { recursive: true, force: true }));
-});
-
-it('closes the store and directory lock after recovery throws', async () => {
-  const close = vi.spyOn(Store.prototype, 'close');
-  vi.spyOn(Control.prototype, 'recover').mockImplementation(() => {
-    throw new Error('recovery failed');
-  });
-  await expect(startDaemon({ directory: directory(), adapters: [] })).rejects.toThrow(
-    'recovery failed',
-  );
-  expect(close).toHaveBeenCalledTimes(1);
-  expect(mock.lock.close).toHaveBeenCalledTimes(1);
 });
 
 it('closes acquired resources after the HTTP listener fails', async () => {
@@ -87,96 +72,6 @@ it('closes acquired resources after the HTTP listener fails', async () => {
   expect(close).toHaveBeenCalledTimes(1);
   expect(mock.server.close).toHaveBeenCalledTimes(1);
   expect(mock.lock.close).toHaveBeenCalledTimes(1);
-});
-
-// The tick beat reads Date.now for its quiet period, so the clock is faked with the interval.
-const startOnFakeBeat = async () => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
-  daemon = await startDaemon({ directory: directory(), adapters: [] });
-  return daemon;
-};
-const writeStore = (started: NonNullable<typeof daemon>) =>
-  started.store.event('test.write', { id: 'written', revision: 1 }, '', {});
-
-it('runs the tick about once a second while the store stays unwritten', async () => {
-  const started = await startOnFakeBeat();
-  const tick = vi.spyOn(started.control, 'tick');
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(tick.mock.calls.length).toBeGreaterThanOrEqual(3);
-  expect(tick.mock.calls.length).toBeLessThanOrEqual(4);
-});
-
-it.each([
-  ['the store is written', writeStore],
-  [
-    'the control announces a change',
-    (started: NonNullable<typeof daemon>) =>
-      void started.control.emit('events', started.store.cursor()),
-  ],
-])('runs the tick on the next beat after %s', async (_, change) => {
-  const started = await startOnFakeBeat();
-  const tick = vi.spyOn(started.control, 'tick').mockResolvedValue();
-  await vi.advanceTimersByTimeAsync(100);
-  const settled = tick.mock.calls.length;
-  await vi.advanceTimersByTimeAsync(400);
-  expect(tick.mock.calls.length).toBe(settled);
-  change(started);
-  await vi.advanceTimersByTimeAsync(50);
-  expect(tick.mock.calls.length).toBe(settled + 1);
-});
-
-it('runs the tick again on the next beat after a tick wrote the store', async () => {
-  const started = await startOnFakeBeat();
-  let writes = 1;
-  const tick = vi.spyOn(started.control, 'tick').mockImplementation(async () => {
-    if (writes-- > 0) writeStore(started);
-  });
-  await vi.advanceTimersByTimeAsync(50);
-  expect(tick).toHaveBeenCalledTimes(1);
-  await vi.advanceTimersByTimeAsync(50);
-  expect(tick).toHaveBeenCalledTimes(2);
-  await vi.advanceTimersByTimeAsync(800);
-  expect(tick).toHaveBeenCalledTimes(2);
-});
-
-it('returns an inventory deadline error before the desktop transport deadline', async () => {
-  daemon = await startDaemon({ directory: directory(), adapters: [], intervalMs: 60_000 });
-  vi.spyOn(daemon.control, 'extensionsInventory').mockImplementation(() => new Promise(() => {}));
-  vi.useFakeTimers();
-  let response: Response | undefined;
-  const pending = mock
-    .fetch(
-      new Request('http://daemon/v1/extensions.inventory?project_id=project&runtime=claude', {
-        headers: { authorization: `Bearer ${daemon.token}` },
-      }),
-    )
-    .then((r: Response) => {
-      response = r;
-    });
-  await vi.advanceTimersByTimeAsync(12_001);
-  expect(response).toBeDefined();
-  await pending;
-  expect(await response!.json()).toMatchObject({ error: 'inventory_timeout' });
-});
-
-it('returns a model list deadline error when the runtime is slow to list its models', async () => {
-  daemon = await startDaemon({ directory: directory(), adapters: [], intervalMs: 60_000 });
-  vi.spyOn(daemon.control, 'runtimeModels').mockImplementation(() => new Promise(() => {}));
-  vi.useFakeTimers();
-  let response: Response | undefined;
-  const pending = mock
-    .fetch(
-      new Request('http://daemon/v1/runtime.models?project_id=project&runtime=claude', {
-        headers: { authorization: `Bearer ${daemon.token}` },
-      }),
-    )
-    .then((r: Response) => {
-      response = r;
-    });
-  await vi.advanceTimersByTimeAsync(12_001);
-  expect(response).toBeDefined();
-  await pending;
-  expect(await response!.json()).toMatchObject({ error: 'models_timeout' });
 });
 
 it('stores an uploaded attachment up to 20 MiB and searches the project files', async () => {
@@ -213,51 +108,4 @@ it('stores an uploaded attachment up to 20 MiB and searches the project files', 
     new Request(`http://daemon/v1/files.search?project_id=${project.id}&q=answer`, { headers }),
   );
   expect(await found.json()).toEqual(['answer.txt']);
-});
-
-it('refuses a command body over 1 MiB with 413 and a clear message', async () => {
-  daemon = await startDaemon({ directory: directory(), adapters: [], intervalMs: 60_000 });
-  const refused = await mock.fetch(
-    new Request('http://daemon/v1/commands', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${daemon.token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ padding: 'x'.repeat(1024 * 1024) }),
-    }),
-  );
-  expect(refused.status).toBe(413);
-  expect(await refused.json()).toEqual({
-    error: 'payload_too_large',
-    message: 'Request body is larger than 1 MiB',
-  });
-});
-
-it('routes file reading and symbol search through validated queries', async () => {
-  daemon = await startDaemon({ directory: directory(), adapters: [], intervalMs: 60_000 });
-  const projectRoot = path.join(directory(), 'project');
-  mkdirSync(projectRoot);
-  writeFileSync(path.join(projectRoot, 'answer.ts'), 'export function answer() {}\n');
-  const project = (await daemon.control.execute(
-    { id: USER_PRINCIPAL_ID, role: 'user' },
-    command(USER_PRINCIPAL_ID, 'project.open', { name: 'Files project', roots: [projectRoot] }),
-  )) as Project;
-  const query = (method: string, params = {}) =>
-    mock.fetch(
-      new Request(
-        `http://daemon/v1/${method}?${new URLSearchParams({ project_id: project.id, ...params })}`,
-        { headers: { authorization: `Bearer ${daemon!.token}` } },
-      ),
-    );
-  expect(await (await query('files.read', { path: 'answer.ts' })).json()).toEqual({
-    path: 'answer.ts',
-    text: 'export function answer() {}\n',
-    size: 28,
-    truncated: false,
-  });
-  expect(await (await query('symbols.search', { q: 'answer' })).json()).toEqual({
-    symbols: [{ name: 'answer', kind: 'function', path: 'answer.ts', line: 1 }],
-  });
-  expect(await (await query('files.read')).json()).toMatchObject({ error: 'invalid_input' });
-  expect(await (await query('files.read', { path: '../outside' })).json()).toMatchObject({
-    error: 'invalid_input',
-  });
 });

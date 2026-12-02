@@ -1,6 +1,7 @@
 import type { Review } from '@pantheon/domain';
 import { t } from '../i18n';
 import { runtimeName } from './RuntimeGlyph';
+import { shortSha } from '../data/format';
 import './review-coverage.css';
 
 const STATES = {
@@ -106,7 +107,7 @@ export function ReviewCoverage({
         <p className="mono" title={`${review.range.from_sha}..${review.range.to_sha}`}>
           {t(
             { id: 'components.reviewCoverage.range', defaultMessage: 'Reviewed {from}…{to}' },
-            { from: review.range.from_sha.slice(0, 8), to: review.range.to_sha.slice(0, 8) },
+            { from: shortSha(review.range.from_sha), to: shortSha(review.range.to_sha) },
           )}
         </p>
       )}

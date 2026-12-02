@@ -4,7 +4,7 @@ import type { CommandType } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { useBoard } from './board';
 import { runCommand } from './commands';
-import { failureText } from './needs-you';
+import { failureText } from '../lib/daemon-text';
 import type { DaemonEvent } from './sync';
 import { useRefetchTick } from './workbench-sessions';
 
@@ -223,8 +223,6 @@ export async function refreshVisuals(visuals: readonly Visual[]): Promise<string
   );
   return failures.find((failed) => failed !== null) ?? null;
 }
-
-export const refreshVisual = (visual: Visual) => refreshVisuals([visual]);
 
 function useRedraws(visuals: readonly Visual[] | null): ReadonlyMap<string, 'waiting' | 'failed'> {
   const asked = useSyncExternalStore(subscribeRefreshes, askedRefreshes, askedRefreshes);

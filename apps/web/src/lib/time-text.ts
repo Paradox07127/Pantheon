@@ -1,9 +1,10 @@
+import { useEffect, useState } from 'react';
 import { currentLocale, t } from '../i18n';
 
 const SECOND = 1000;
-const MINUTE = 60 * SECOND;
+export const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
+export const DAY = 24 * HOUR;
 
 export function durationText(ms: number): string {
   const at = Math.max(0, ms);
@@ -70,6 +71,21 @@ export function clockText(at: number, opts?: { seconds?: boolean }): string {
   }).format(at);
 }
 
+export function stampText(at: number): string {
+  return dateFormat({ month: '2-digit', day: '2-digit', ...CLOCK }).format(at);
+}
+
+export function clockDayText(at: number, now: number): string {
+  const today = new Date(at).toDateString() === new Date(now).toDateString();
+  return dateFormat({ ...(today ? {} : { month: 'short', day: 'numeric' }), ...CLOCK }).format(at);
+}
+
+export function localInputText(at: number, opts?: { seconds?: boolean }): string {
+  return new Date(at - new Date(at).getTimezoneOffset() * MINUTE)
+    .toISOString()
+    .slice(0, opts?.seconds ? 19 : 16);
+}
+
 export function shortDateText(at: number | Date): string {
   return dateFormat({ month: 'short', day: 'numeric' }).format(at);
 }
@@ -94,4 +110,48 @@ export function dayText(at: number, now: number, opts?: { time?: boolean }): str
     day: 'numeric',
     ...(opts?.time ? CLOCK : {}),
   }).format(at);
+}
+
+export const whenText = (at: number): string => dayText(at, Date.now(), { time: true });
+
+export function ageText(created_at: number, now: number): string {
+  const ms = Math.max(0, now - created_at);
+  if (ms < MINUTE) return t({ id: 'data.age.justNow', defaultMessage: 'just now' });
+  if (ms < HOUR)
+    return t(
+      { id: 'data.age.minutes', defaultMessage: '{count}min' },
+      { count: Math.floor(ms / MINUTE) },
+    );
+  if (ms < DAY)
+    return t(
+      { id: 'data.age.hours', defaultMessage: '{count}h' },
+      { count: Math.floor(ms / HOUR) },
+    );
+  if (ms < 30 * DAY)
+    return t({ id: 'data.age.days', defaultMessage: '{count}d' }, { count: Math.floor(ms / DAY) });
+  return t(
+    { id: 'data.age.months', defaultMessage: '{count}mo' },
+    { count: Math.floor(ms / (30 * DAY)) },
+  );
+}
+
+export function useNow(interval = 1000, on = true): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const id = setInterval(() => setNow(Date.now()), interval);
+    return () => clearInterval(id);
+  }, [interval, on]);
+  return now;
+}
+
+export function useMidnights(): number {
+  const [midnights, setMidnights] = useState(0);
+  useEffect(() => {
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const timer = setTimeout(() => setMidnights((n) => n + 1), next.getTime() - now.getTime());
+    return () => clearTimeout(timer);
+  }, [midnights]);
+  return midnights;
 }

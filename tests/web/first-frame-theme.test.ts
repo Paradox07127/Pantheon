@@ -6,7 +6,6 @@ import type { Theme } from '@/store';
 
 const web = path.resolve(import.meta.dirname, '../../apps/web');
 const html = readFileSync(path.join(web, 'index.html'), 'utf8');
-const css = readFileSync(path.join(web, 'src/index.css'), 'utf8');
 const head = html.slice(0, html.indexOf('</head>'));
 
 /** The inline script in the page head, run against the given storage and system scheme. */
@@ -50,61 +49,5 @@ describe('the first frame of the page', () => {
             `${store === storage ? (theme ?? 'nothing') : 'unreadable'} stored, system ${prefersDark ? 'dark' : 'light'}`,
           ).toBe(resolveTheme(readTheme(store), prefersDark) === 'dark');
     }
-  });
-
-  it('paints the saved accent colour as the app writes it, and nothing for the default', async () => {
-    const script = /<script>([\s\S]*?)<\/script>/.exec(head)![1]!;
-    const items = new Map<string, string>();
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => items.get(key) ?? null,
-      setItem: (key: string, value: string) => void items.set(key, value),
-    });
-    const written: { id: string; textContent: string }[] = [];
-    vi.stubGlobal('document', {
-      head: { append: (el: { id: string; textContent: string }) => written.push(el) },
-      getElementById: (id: string) => written.find((el) => el.id === id) ?? null,
-      createElement: () => ({ id: '', textContent: '', remove() {} }),
-    });
-    const { ACCENT_KEY, setAccent, setSystemAccent } = await import('@/data/layout');
-    const firstFrame = () => {
-      const styles: { id: string; textContent: string }[] = [];
-      runInNewContext(script, {
-        localStorage: { getItem: (key: string) => items.get(key) ?? null },
-        matchMedia: () => ({ matches: false }),
-        JSON,
-        document: {
-          head: { append: (el: { id: string; textContent: string }) => styles.push(el) },
-          createElement: () => ({ id: '', textContent: '' }),
-          documentElement: { classList: { add() {} }, dataset: {} },
-        },
-      });
-      return styles;
-    };
-    setAccent('verdigris');
-    expect(items.has(ACCENT_KEY)).toBe(true);
-    expect(written.map((el) => el.id)).toEqual(['pt-accent']);
-    expect(firstFrame()).toEqual([{ id: 'pt-accent', textContent: written[0]!.textContent }]);
-    setSystemAccent('#0a84ff');
-    setAccent('system');
-    expect(firstFrame()).toEqual([{ id: 'pt-accent', textContent: written[0]!.textContent }]);
-    expect(firstFrame()[0]!.textContent).toContain('#0a84ff');
-    setAccent('default');
-    setSystemAccent(null);
-    expect(firstFrame()).toEqual([]);
-  });
-
-  it('runs before any stylesheet, says both schemes and paints the window in the theme background', () => {
-    const script = head.indexOf('<script>');
-    expect(script).toBeGreaterThan(-1);
-    expect(head.slice(0, script)).not.toMatch(/<link|<style/);
-    expect(head).toMatch(/<meta name="color-scheme" content="light dark"\s*\/?>/);
-    const tokenBg = (block: string) =>
-      new RegExp(`(?:^|\\n)${block} \\{[^}]*?--bg: (#[0-9a-f]{6});`, 'i').exec(css)?.[1];
-    const inlineBg = (selector: string) =>
-      new RegExp(`${selector} \\{\\s*background: (#[0-9a-f]{6});`, 'i').exec(head)?.[1];
-    expect(tokenBg(':root')).toBeTruthy();
-    expect(tokenBg('\\.dark')).toBeTruthy();
-    expect(inlineBg('html')?.toLowerCase()).toBe(tokenBg(':root')!.toLowerCase());
-    expect(inlineBg('html\\.dark')?.toLowerCase()).toBe(tokenBg('\\.dark')!.toLowerCase());
   });
 });

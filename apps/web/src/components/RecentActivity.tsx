@@ -1,11 +1,11 @@
+import type { SessionTurn } from '@pantheon/domain';
 import { isValidElement, useMemo, type ReactElement } from 'react';
 import { CircleCheck, OctagonX, Square, type LucideIcon } from 'lucide-react';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import { useBoard } from '../data/board';
 import { useEventHistory } from '../data/logs';
-import { ageText, useNow } from '../data/needs-you';
+import { ageText, useNow } from '../lib/time-text';
 import { isActivityEvent, recentActivity, type ActivityKind } from '../data/recent-activity';
-import type { SessionTurn } from '../data/transcript';
 import { t } from '../i18n';
 import { sessionRow } from '../screens/sessions/model';
 import { LoadError } from './LoadError';

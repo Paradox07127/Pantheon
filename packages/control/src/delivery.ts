@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs';
+import { realpathOr } from '@pantheon/adapters';
 import path from 'node:path';
 import {
   id,
@@ -16,9 +16,9 @@ import {
   type DeliveryLandingAttempt,
 } from '@pantheon/protocol';
 import {
+  liveProject,
   gitFolderAsync,
   insert,
-  projectAccess,
   revision,
   userOnly,
   type ControlContext,
@@ -34,20 +34,11 @@ import { blockingUnresolved, failingVerdict, passingReviewers } from './review-v
 
 function projectFor(ctx: ControlContext, p: Principal, projectId: string) {
   userOnly(p);
-  projectAccess(ctx, p, projectId, 'project.deliveries');
-  const project = ctx.store.must<Project>('projects', projectId);
-  requireThat(project.removed_at === undefined, 'not_found', 'Project was removed');
-  return project;
+  return liveProject(ctx, p, projectId, 'project.deliveries');
 }
 
-const canonicalRoot = (root: string) => {
-  if (!path.isAbsolute(root)) return;
-  try {
-    return realpathSync(root);
-  } catch {
-    return;
-  }
-};
+const canonicalRoot = (root: string) =>
+  path.isAbsolute(root) ? realpathOr(root, undefined) : undefined;
 
 function projectRoot(project: Project, named: string) {
   const root = canonicalRoot(named);
@@ -375,7 +366,7 @@ export async function buildDeliveryView(
         : at('writing', delivery.writer, 'no_committed_changes');
     const difference = await runGit(
       delivery.root,
-      ['diff', '--quiet', '--no-ext-diff', '--no-textconv', result.base_sha, result.head_sha, '--'],
+      ['diff', '--quiet', result.base_sha, result.head_sha, '--'],
       undefined,
       true,
       bounds,

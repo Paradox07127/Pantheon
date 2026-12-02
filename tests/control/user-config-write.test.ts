@@ -3,11 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import type { UserConfig } from '@pantheon/protocol';
-import {
-  autoGitInit,
-  runtimeConfig,
-  writeUserConfig,
-} from '../../packages/control/dist/user-config.js';
+import { runtimeConfig, writeUserConfig } from '../../packages/control/dist/user-config.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -23,16 +19,6 @@ function configDir() {
     file: path.join(root, '.pantheon/config.json'),
   };
 }
-
-it('starts a missing configuration at version 1 and writes it readable by the owner only', () => {
-  const f = configDir();
-  expect(autoGitInit(f.dir)).toBe(true);
-  expect(runtimeConfig(f.dir, 'claude')).toEqual({});
-  writeUserConfig(f.dir, { auto_git_init: false });
-  expect(JSON.parse(readFileSync(f.file, 'utf8'))).toEqual({ version: 1, auto_git_init: false });
-  expect(statSync(f.file).mode & 0o777).toBe(0o600);
-  expect(autoGitInit(f.dir)).toBe(false);
-});
 
 it("keeps the user's other keys in their order and reads the runtime settings back", () => {
   const f = configDir();

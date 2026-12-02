@@ -12,9 +12,7 @@ import { gateFailed } from './landing.js';
 import { needsYou } from './needs-you.js';
 import { currentReviewRejection } from './review.js';
 import { blockingUnresolved } from './review-verdict.js';
-import { sessionList } from './workbench-session.js';
-
-export type { ChangeRow };
+import { sessionList } from './workbench-session-list.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 

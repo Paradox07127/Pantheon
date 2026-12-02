@@ -4,7 +4,6 @@ import {
   id,
   requireThat,
   type Delivery,
-  type DeliveryWatch,
   type Principal,
   type Project,
 } from '@pantheon/domain';
@@ -21,7 +20,7 @@ import { deliveryRead } from './delivery.js';
 import type { StoredHandoff } from './delivery-handoff-state.js';
 import { readAcceptedWriterCheckout, validateAcceptedWriter } from './delivery-handoff.js';
 import { cancelWatchDispatch, insertReviewDispatch } from './delivery-dispatch.js';
-import { publicWatch, type StoredWatch } from './delivery-watch-state.js';
+import { latestHandoffId, publicWatch, type StoredWatch } from './delivery-watch-state.js';
 import { mergeBase } from './merge-preview.js';
 import { runGit } from './git.js';
 
@@ -68,13 +67,8 @@ function watchContract(
     'The signed contract or reviewer changed.',
   );
   const h = ctx.store.must<StoredHandoff>('delivery_handoffs', w.handoff_id);
-  const latest = ctx.store
-    .statement(
-      "SELECT id FROM delivery_handoffs WHERE data->>'$.delivery_id'=? ORDER BY rowid DESC LIMIT 1",
-    )
-    .get(d.id);
   requireThat(
-    latest?.id === h.id && h.session_id === w.session_id,
+    latestHandoffId(ctx, d.id) === h.id && h.session_id === w.session_id,
     'watch_handoff_changed',
     'The writer handoff was replaced.',
   );
@@ -243,13 +237,7 @@ export const deliveryWatchHandlers: Handlers = {
 };
 
 async function hasChanges(root: string, from: string, to: string) {
-  const result = await runGit(
-    root,
-    ['diff', '--quiet', '--no-ext-diff', '--no-textconv', from, to, '--'],
-    undefined,
-    true,
-    bounds,
-  );
+  const result = await runGit(root, ['diff', '--quiet', from, to, '--'], undefined, true, bounds);
   requireThat(
     result.exit_code === 0 || result.exit_code === 1,
     'watch_workspace_changed',

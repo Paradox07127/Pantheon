@@ -3,7 +3,7 @@ import { LoadError } from '../../components/LoadError';
 import { BookOpen, Plus } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { Skeleton } from '../../components/Skeleton';
-import { useNow } from '../../data/needs-you';
+import { useNow } from '../../lib/time-text';
 import { useDelayed } from '../../lib/use-delayed';
 import { t } from '../../i18n';
 import './entries-footer.css';

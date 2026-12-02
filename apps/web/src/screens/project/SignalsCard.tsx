@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Failure } from '../../components/PanelBoundary';
-import { ageText, useNow } from '../../data/needs-you';
+import { LoadError } from '../../components/LoadError';
+import { ageText, useNow } from '../../lib/time-text';
 import { sendProjectCommand } from '../../data/project-read';
 import { useProjectSignals, type SignalIssue } from '../../data/signals';
 import { t } from '../../i18n';
@@ -33,7 +33,7 @@ export function SignalsCard({ projectId }: { projectId: string }) {
       <div className="pj-ch">
         <h2 className="pj-h2">{title}</h2>
       </div>
-      {signals.error && <Failure error={signals.error} onRetry={signals.reload} />}
+      {signals.error && <LoadError message={signals.error} onRetry={signals.reload} />}
       {shown.length > 0 && (
         <ul className="pj-ros">
           {shown.map((issue) => {

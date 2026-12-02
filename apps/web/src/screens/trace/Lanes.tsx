@@ -1,3 +1,4 @@
+import type { TraceSpan } from '@pantheon/domain';
 import {
   memo,
   useCallback,
@@ -18,7 +19,8 @@ import type { StateInterval } from '../../data/trace';
 import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
 import { BREAK_SHARE } from '../../lib/time-axis';
-import { Empty, useSize } from '../../components/ChartParts';
+import { EmptyState } from '../../components/EmptyState';
+import { useSize } from '../../components/ChartParts';
 import { dayText, durationText } from '../../lib/time-text';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { eventText, eventTone } from './ActivityList';
@@ -40,7 +42,6 @@ import {
   type ReplayMode,
   type ReplaySpeed,
   type TraceRow,
-  type TraceSpan,
   type TraceSteps,
   type TraceSubagent,
   type TraceTurn,
@@ -310,7 +311,7 @@ export function Lanes({
         onRange={onRange}
       />
       {trace.lanes.length === 0 && !indexing ? (
-        <Empty text={empty} />
+        <EmptyState inline title={empty} />
       ) : (
         <div className="trc-lcard">
           <div className="trc-axis" aria-hidden="true">

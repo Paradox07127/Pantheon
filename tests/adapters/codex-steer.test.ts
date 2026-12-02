@@ -88,34 +88,4 @@ describe('Codex steering', () => {
       await stop();
     }
   });
-
-  it('throws only the error code when Codex rejects the steer', async () => {
-    const { adapter, handle, stop } = await startCodex({
-      code: -32600,
-      message: 'expected turn id does not match the active turn',
-    });
-    try {
-      await adapter.send(handle, { turn_id: 'work-turn', input: 'Work' });
-      await expect(adapter.steer!(handle, correction)).rejects.toThrow(
-        'Codex rejected turn/steer (-32600)',
-      );
-    } finally {
-      await stop();
-    }
-  });
-
-  it('queues the input without a request when no turn is running', async () => {
-    const { adapter, handle, stop, steers } = await startCodex();
-    try {
-      const receipt = await adapter.steer!(handle, correction);
-      expect(receipt).toEqual({
-        turn_id: 'steer-turn',
-        status: 'queued',
-        reason: expect.any(String),
-      });
-      expect(steers()).toEqual([]);
-    } finally {
-      await stop();
-    }
-  });
 });

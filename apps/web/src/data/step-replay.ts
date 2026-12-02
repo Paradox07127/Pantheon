@@ -1,11 +1,10 @@
+import type { TraceSpan } from '@pantheon/domain';
 import { useMemo } from 'react';
-import type { SessionStepDiff, SessionTrace } from '@pantheon/protocol';
+import type { SessionStepDiff } from '@pantheon/protocol';
 import type { DiffRead } from '../components/DiffReview';
 import { parsePatch } from './patch';
 import { COMMANDS, EDITS } from './tool-calls';
 import { useQuery } from './workbench-sessions';
-
-type TraceSpan = SessionTrace['spans'][number];
 
 export type StepKind = 'read' | 'search' | 'edit' | 'run' | 'other';
 
@@ -113,7 +112,7 @@ const acceptStepDiff = (value: unknown): SessionStepDiff | null =>
     ? (value as SessionStepDiff)
     : null;
 
-export function stepDiffFiles(diff: SessionStepDiff): NonNullable<DiffRead['data']> {
+function stepDiffFiles(diff: SessionStepDiff): NonNullable<DiffRead['data']> {
   return {
     files: diff.files.map((f) => {
       const lines = parsePatch(f.patch ?? '').flatMap((file) => file.hunks.flatMap((h) => h.lines));

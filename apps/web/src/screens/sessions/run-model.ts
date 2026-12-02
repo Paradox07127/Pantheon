@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 
 export type RunTone = 'ok' | 'bad' | 'idle' | 'run' | 'wait';
 
-export function turnTone(view: TurnView): RunTone {
+function turnTone(view: TurnView): RunTone {
   const state = view.end?.state ?? view.turn.state;
   if (state === 'completed') return 'ok';
   if (state === 'failed') return 'bad';
@@ -22,7 +22,7 @@ interface PackSpan {
   to: number;
 }
 
-export function packRows(spans: readonly PackSpan[]): number[] {
+function packRows(spans: readonly PackSpan[]): number[] {
   const index = new Map(spans.map((span, i) => [span.id, i]));
   const parentOf = (i: number) => {
     const j = index.get(spans[i]!.parent ?? '');

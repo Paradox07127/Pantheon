@@ -89,7 +89,7 @@ scheduler 比较来源签名，持久化去重的 memory job；每 tick 最多�
 
 维护不会自行调用模型，新增后台模型 token 成本为零。研究 agent 在其已有任务里调用 `memory_propose` 产出有解释性的报告。此版本没有另外启动“自动阅读所有聊天、抽取隐含决定”的 LLM，不把用户讨论猜成授权。以后若加模型型提炼器，也必须走相同候选和签名门禁。
 
-维护失败可由用户 `memory.maintain` 重试。记忆屏(概览、条目、图解三页)的条目页默认只列当前版本，可筛选草稿、归档或全部版本。目录 `memory.read` 每页默认 20、最多 50 条，只返回精简元数据；cursor 绑定筛选和结果版本，期间内容变化会拒绝旧 cursor，用户可刷新回首页。点选才调用 `memory.item` 读取该历史或当前版本的正文；展开进度文档才调用 `memory.document`。读失败或刷新期间不把旧缓存显示成最新状态。
+维护失败可由用户 `memory.maintain` 重试。记忆屏(概览、条目、图解三页)的条目页默认只列当前版本，可筛选草稿、归档或全部版本。目录 `memory.read` 每页默认 20、最多 50 条，只返回精简元数据；cursor 绑定筛选和结果版本，期间内容变化会拒绝旧 cursor，用户可刷新回首页。点选才调用 `memory.item` 读取该历史或当前版本的正文。读失败或刷新期间不把旧缓存显示成最新状态。
 
 目录与关系图共享筛选。`memory.graph {"project_id":"项目 ID"}` 返回全部符合共享筛选条件的记录图，默认 80 节点；`memory.graph {"project_id":"项目 ID","memory_id":"版本 ID","depth":2}` 保持以所选记忆为中心的邻域，默认 40 节点、最多两跳。两种模式均可传 `max_nodes`（1–200）和 `include_tags`，仍最多 160 边、48,000 bytes；`total` 是筛选后、截断前的节点数（包括来源和启用的标签节点），`truncated` 标记节点、边或字节截断。记忆节点增加最多 120 字符的首行 `summary`；任务记忆增加 `task: { id, title }`，title 是任务 ID。来源节点的 `uri` 保留完整引用 URI，会话来源使用 `session:<id>`。箭头分别表示依赖、替代、恢复和原始来源。同标签仅用于筛选或可选标签节点，不制造依赖边。查看跨状态的历史版本关系时选择“所有版本”。已有运行分析来源通过 `session.runtime_review.memory_id` 建立来源节点，不扩展专用诊断会话权限。
 
@@ -105,11 +105,8 @@ FTS5 保留全部状态的本地索引，搜索结果经过统一有效性与权
 
 ## 验证范围
 
-- `tests/control/project-memory.test.ts`：替代和依赖失效、已替代 ID、过期关键词、请求重放、签名冲突、时间过期、角色与作用域、迟到任务、迟到送达回执、任务 generation、事务回滚、租约恢复、预算门禁、有界重试、agent 报告即时生效、文件同步与未变 packet 不重复注入。
-- `tests/daemon/project-memory.test.ts`：隔离 daemon、真实 HTTP、真实独立 CLI MCP 子进程、两个 fixture 会话的 adapter 输入、后台文档与重启恢复。
-- `tests/control/memory-catalog.test.ts`：无全文读取分页、中文/元数据检索、过期与历史门禁、版本/依赖/标签关系边界、损坏索引补建、来源文件变化与路径范围。
-- `tests/web/memory-read.test.ts`：按需读取、切换选中项与刷新期间隐藏上一条的正文。
+- `tests/control/project-memory.test.ts`、`tests/control/memory-catalog.test.ts`：记忆的主路径、权限与作用域。
 - `node tests/acceptance/memory-catalog-smoke.mjs`：先构建 desktop，在隔离数据库和 Electron 实例中验证分页、中文搜索、关系图与归档/恢复/确认，不启动模型。
-- 原有会话、压缩、MCP 权限、迁移与界面守卫一起回归。
+- 原有会话、压缩、MCP 权限与界面守卫一起回归。
 
 这些测试验证存储和调用链合同；fixture 不是 Claude/Codex 的真实推理评测。没有据此声称长程任务成功率提升或模型必然理解记忆。大项目索引性能、真实模型冲突处理与 token 对照实验需要单独测量。

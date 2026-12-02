@@ -1,4 +1,5 @@
 import { t } from '../../i18n';
+import { joinArgv, splitArgv } from '../../lib/argv';
 
 export type GateCommand = {
   name: string;
@@ -41,54 +42,6 @@ export const knownGitFolder = (
 ): boolean =>
   project.gates?.[root] !== undefined ||
   (baseline?.result?.folders ?? []).some((f) => f.root === root && f.gate.length > 0);
-
-export function splitArgv(
-  line: string,
-): { ok: true; argv: string[] } | { ok: false; error: string } {
-  const argv: string[] = [];
-  let word: string | null = null;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i]!;
-    if (/\s/.test(c)) {
-      if (word !== null) argv.push(word);
-      word = null;
-    } else if (c === "'") {
-      const end = line.indexOf("'", i + 1);
-      if (end < 0)
-        return {
-          ok: false,
-          error: t({ id: 'settings.gate.unclosedSingle', defaultMessage: 'Unclosed single quote' }),
-        };
-      word = (word ?? '') + line.slice(i + 1, end);
-      i = end;
-    } else if (c === '"') {
-      word ??= '';
-      for (i++; ; i++) {
-        if (i >= line.length)
-          return {
-            ok: false,
-            error: t({
-              id: 'settings.gate.unclosedDouble',
-              defaultMessage: 'Unclosed double quote',
-            }),
-          };
-        const d = line[i]!;
-        if (d === '"') break;
-        if (d === '\\' && (line[i + 1] === '"' || line[i + 1] === '\\')) word += line[++i]!;
-        else word += d;
-      }
-    } else if (c === '\\' && i + 1 < line.length) {
-      word = (word ?? '') + line[++i]!;
-    } else {
-      word = (word ?? '') + c;
-    }
-  }
-  if (word !== null) argv.push(word);
-  return { ok: true, argv };
-}
-
-export const joinArgv = (argv: readonly string[]): string =>
-  argv.map((a) => (/^[^\s'"\\]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)).join(' ');
 
 export const rowsOf = (gate: readonly GateCommand[], ids: readonly number[] = []): GateRow[] => {
   const next = Math.max(-1, ...ids) + 1;

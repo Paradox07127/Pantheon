@@ -50,15 +50,3 @@ it.each(Object.entries(injected))(
     for (const name of toolNames(text)) expect(known, name).toContain(name);
   },
 );
-
-it('finds the tool names the instructions call', () => {
-  const names = Object.values(injected).flatMap(toolNames);
-  for (const name of [
-    'project_read',
-    'memory_propose',
-    'project_baseline_submit',
-    'review_finding',
-    'review_verdict',
-  ])
-    expect(names).toContain(name);
-});

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { BridgeResult, DesktopBridge } from '@pantheon/protocol';
+import type { BridgeResult, ShellPrefs } from '@pantheon/protocol';
 import { Select } from '../../components/Select';
 import { toast } from '../../components/Toast';
 import { useAppSettings } from '../../data/app-settings';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
+import { nameFromPath } from '../../data/projects';
 import { setNotificationPrefs, useNotificationPrefs } from '../../data/notifications';
 import { voiceSettingsChanged } from '../../data/voice';
+import { ipcFailed } from '../../data/workbench-sessions';
 import {
   chooseLocale,
   LOCALE_NAMES,
@@ -14,7 +16,6 @@ import {
   t,
   type LocaleChoice,
 } from '../../i18n';
-import { ipcFailure } from './editors';
 import { Row, Section } from './parts';
 import { AutoGitInitRow } from './ProjectsPage';
 import './general-page.css';
@@ -36,7 +37,7 @@ export function GeneralPage() {
   const chosen = localeChoice();
   const choose = (next: LocaleChoice) =>
     void chooseLocale(next)
-      ?.catch(ipcFailure)
+      ?.catch(ipcFailed)
       .then((result) => {
         const saved = result as BridgeResult<unknown>;
         if (!saved.ok) toast({ title: failureText(saved.error), kind: 'failure' });
@@ -72,7 +73,7 @@ function OpenAtLoginRow() {
   useEffect(() => {
     void window.pantheon
       ?.openAtLogin()
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (result.ok) setOn(result.value);
         else
@@ -91,7 +92,7 @@ function OpenAtLoginRow() {
     setError(null);
     void window.pantheon
       ?.setOpenAtLogin(next)
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (result.ok) setOn(result.value);
         else
@@ -187,7 +188,6 @@ function SessionRecapRow() {
   );
 }
 
-type ShellPrefs = Required<Parameters<DesktopBridge['setShellPrefs']>[0]>;
 type ShellSwitch = 'keep_running_on_close' | 'show_tray_icon' | 'voice_input';
 type IconShape = ShellPrefs['tray_icon'];
 type IconColour = ShellPrefs['app_icon'] extends `${string}-${infer Colour}` ? Colour : never;
@@ -258,8 +258,6 @@ function TrayGlyph({ shape }: { shape: IconShape }) {
   );
 }
 
-const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
-
 function ShellRows() {
   const [prefs, setPrefs] = useState<ShellPrefs | null>(null);
   const [error, setError] = useState<{ key: keyof ShellPrefs | null; message: string } | null>(
@@ -268,7 +266,7 @@ function ShellRows() {
   useEffect(() => {
     void window.pantheon
       ?.shellPrefs()
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (result.ok) setPrefs(result.value);
         else
@@ -301,7 +299,7 @@ function ShellRows() {
     const at = ++latest.current;
     void window.pantheon
       ?.setShellPrefs(patch)
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (!result.ok) return failed(key, result.error.message);
         if (at === latest.current) setPrefs(result.value);
@@ -313,7 +311,7 @@ function ShellRows() {
     const at = ++latest.current;
     void window.pantheon
       ?.chooseVoiceEngine()
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (!result.ok) return failed('voice_engine', result.error.message);
         const path = result.value;
@@ -457,7 +455,7 @@ function ShellRows() {
           </span>
         ) : (
           <span className="gp-engine mono" title={engine}>
-            {fileName(engine)}
+            {nameFromPath(engine) || engine}
           </span>
         )}
         <button type="button" className="btn" disabled={!prefs.voice_input} onClick={choose}>

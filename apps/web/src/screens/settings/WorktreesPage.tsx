@@ -1,34 +1,32 @@
+import type { Project } from '@pantheon/domain';
 import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Folder, Plus, X } from 'lucide-react';
 import { create } from 'zustand';
-import type { BoardSnapshot } from '@pantheon/protocol';
 import { PathText } from '../../components/PathText';
 import { toast } from '../../components/Toast';
 import {
-  argvLine,
   copyPathProblem,
   pruneStale,
   setWorktree,
   sizeText,
-  splitArgv,
   useStaleWorkspaces,
   type CopyPathProblem,
   type WorktreeSetup,
 } from '../../data/worktree-setup';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
+import { joinArgv, splitArgv } from '../../lib/argv';
 import { revealText } from '../../lib/platform-text';
-import { ipcFailure } from './editors';
-import { failureText, Row, Section, type Failure } from './parts';
+import { failureText } from '../../lib/daemon-text';
+import { Row, Section } from './parts';
 import './worktrees-page.css';
-
-type Project = BoardSnapshot['projects'][number];
 
 type SetupRow = 'copyPaths' | 'command';
 
 const useWorktreeSave = create<{
   sent: { project_id: string; worktree: WorktreeSetup; revision: number | null } | null;
-  failure: { project_id: string; row: SetupRow; failure: Failure } | null;
+  failure: { project_id: string; row: SetupRow; failure: string } | null;
 }>(() => ({ sent: null, failure: null }));
 
 async function saveWorktree(project: Project, worktree: WorktreeSetup, row: SetupRow) {
@@ -48,7 +46,10 @@ async function saveWorktree(project: Project, worktree: WorktreeSetup, row: Setu
           },
           failure: null,
         }
-      : { sent: null, failure: { project_id: project.id, row, failure: result.error } },
+      : {
+          sent: null,
+          failure: { project_id: project.id, row, failure: failureText(result.error) },
+        },
   );
 }
 
@@ -94,7 +95,7 @@ export function WorktreesPage({ project }: { project: Project }) {
     setRevealFailure(null);
     void bridge
       ?.revealPath(path)
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (!result.ok)
           setRevealFailure(
@@ -129,8 +130,15 @@ export function WorktreesPage({ project }: { project: Project }) {
   };
   const commitCommand = () => {
     if (draft === null) return;
+    const split = splitArgv(draft);
+    if (!split.ok) {
+      useWorktreeSave.setState({
+        failure: { project_id: project.id, row: 'command', failure: split.error },
+      });
+      return;
+    }
     setDraft(null);
-    const argv = splitArgv(draft);
+    const { argv } = split;
     if (JSON.stringify(argv) === JSON.stringify(worktree.command?.argv ?? [])) return;
     const { command, ...rest } = worktree;
     void saveWorktree(
@@ -164,7 +172,7 @@ export function WorktreesPage({ project }: { project: Project }) {
   const setupError = (row: SetupRow) =>
     setupFailure?.row === row && (
       <div className="ps-err wt-err" role="alert">
-        {failureText(setupFailure.failure)}
+        {setupFailure.failure}
       </div>
     );
   const commandLabel = t({ id: 'settings.worktreeSetup.command', defaultMessage: 'Setup command' });
@@ -289,7 +297,7 @@ export function WorktreesPage({ project }: { project: Project }) {
               className="inp mono wt-cmd"
               spellCheck={false}
               aria-label={commandLabel}
-              value={draft ?? argvLine(worktree.command?.argv ?? [])}
+              value={draft ?? joinArgv(worktree.command?.argv ?? [])}
               disabled={savingSetup}
               onChange={(e) => setDraft(e.target.value)}
               onBlur={commitCommand}

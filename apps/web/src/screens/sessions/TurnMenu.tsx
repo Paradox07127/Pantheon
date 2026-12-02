@@ -10,12 +10,12 @@ import { create } from 'zustand';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
 import type { DraftAttachment, GithubRef, SkillRef } from '../../data/drafts';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { copyText } from '../../lib/clipboard';
 import { useShell } from '../../store';
 import { usePrefill } from './parts';
-import { fail } from './shared';
 import { useThreadFind } from './ThreadFind';
 import './runtime-events.css';
 
@@ -326,7 +326,7 @@ export function ForkDialog(props: {
         ...(props.refs?.length ? { refs: props.refs } : {}),
       },
       null,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setBusy(false);
     if (!result.ok) {
       setError(failureText(result.error));
@@ -416,7 +416,7 @@ export function RollbackDialog(props: {
       'session.rollback',
       { session_id: props.sessionId, turn_id: props.turnId, scope: scoped ? scope : 'files' },
       revisionNow(props.sessionId),
-    ).catch(fail);
+    ).catch(ipcFailed);
     setBusy(false);
     if (!result.ok) {
       setError(failureText(result.error));

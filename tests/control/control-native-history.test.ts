@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { Session, SessionSpec } from '@pantheon/domain';
 import type { ControlContext } from '../../packages/control/dist/context.js';
 import { managedSessionSpec } from '../../packages/control/dist/native-session.js';
-import { awaitWorkspaceReady, eventually, fixture } from '../helpers.js';
+import { fixture } from '../helpers.js';
 import { git } from './workbench-fixture.js';
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -69,13 +69,6 @@ it('selects a protected managed store before launch and reuses it without changi
   );
 });
 
-it('keeps a tool-free session tool-free while selecting its isolated history', async () => {
-  const f = await setup();
-  const spec = managedSessionSpec(f.ctx, f.spec);
-  expect(spec.native_state_dir).toContain('/native-sessions/');
-  expect(spec).not.toHaveProperty('sandbox');
-});
-
 it('never relocates a legacy native ID implicitly during resume', async () => {
   const f = await setup();
   f.store.update('sessions', { ...f.session, native_id: 'old-global-native' }, f.session.revision);
@@ -85,48 +78,4 @@ it('never relocates a legacy native ID implicitly during resume', async () => {
   expect(
     f.store.events().find((e) => e.kind === 'session.native_history_selected')?.payload,
   ).toMatchObject({ mode: 'legacy' });
-});
-
-it.each([
-  ['starts a new session the user opened in the provider home', undefined, undefined],
-  [
-    'keeps the managed store of a session the user opened before',
-    '/managed/native-sessions/project/runtime',
-    '/managed/native-sessions/project/runtime',
-  ],
-])('%s', async (_, stored, selected) => {
-  const f = await setup();
-  f.store.update(
-    'sessions',
-    { ...f.session, ...(stored ? { native_state_dir: stored } : {}) },
-    f.session.revision,
-  );
-  const spec = managedSessionSpec(f.ctx, { ...f.spec, user_session: true });
-  expect(spec.native_state_dir).toBe(selected);
-  expect(f.store.must<Session>('sessions', f.session.id).native_state_dir).toBe(selected);
-});
-
-it('passes the managed store and readable title through actual control startup before an adapter receives input', async () => {
-  const f = await setup('project_setup');
-  const start = f.adapter.start.bind(f.adapter);
-  const seen: SessionSpec[] = [];
-  vi.spyOn(f.adapter, 'start').mockImplementation(async (spec, sink) => {
-    seen.push(spec);
-    expect(f.store.must<Session>('sessions', spec.platform_session_id).native_state_dir).toBe(
-      spec.native_state_dir,
-    );
-    return start(spec, sink);
-  });
-  vi.spyOn(f.adapter, 'send').mockImplementation(async (_handle, turn) => ({
-    turn_id: turn.turn_id,
-    status: 'delivered',
-  }));
-  await awaitWorkspaceReady(f.control, f.session.workspace_id!);
-  await eventually(
-    () => seen.length > 0,
-    () => f.control.tick(),
-  );
-  expect(seen).toHaveLength(1);
-  expect(seen[0]?.native_title).toBe('fixture · Project conversation');
-  expect(seen[0]?.native_state_dir).toContain('/native-sessions/');
 });

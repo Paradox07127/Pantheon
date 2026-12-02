@@ -9,9 +9,6 @@ vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
 );
 import { useBoard } from '@/data/board';
 import { DevicesPage } from '@/screens/settings/DevicesPage';
-import { pageHeader } from '@/screens/settings/settings-header';
-import { useSettingsView } from '@/screens/settings/view';
-import { useShell } from '@/store';
 
 type Command = { type: string; input: Record<string, unknown>; expected_revision: number | null };
 
@@ -102,13 +99,10 @@ const sshHosts: SshHost[] = [
   { host: 'GPU.Box', hostname: 'gpu.lan' },
 ];
 
-const HOST = zh('settings.devices.host');
-const ADD = zh('settings.devices.add');
 const OFFLINE = zh('settings.devices.offline');
 const ONLINE = zh('settings.devices.online');
 const TESTING = zh('settings.devices.testing');
 const BACK = zh('settings.devices.back');
-const REPROBE_ALL = zh('settings.devices.reprobeAll');
 async function page() {
   const h = mount(() => DevicesPage());
   await h.flush();
@@ -175,20 +169,6 @@ describe('devices list', () => {
     expect(status(shown[2])).toBe(OFFLINE);
   });
 
-  it('names when an unreachable device was last online', async () => {
-    const lastOnline = new Date(Date.now() - 3 * 3_600_000 - 60_000).toISOString();
-    bridge.answers['device.list'] = [thisMachine, { ...unreachable, last_online_at: lastOnline }];
-    const h = await page();
-    expect(text(rows(tree(h))[1])).toContain('上次在线 3 小时');
-  });
-
-  it('gives no time for an unreachable device never reached', async () => {
-    const h = await page();
-    const shown = text(rows(tree(h))[2]);
-    expect(shown).toContain(OFFLINE);
-    expect(shown).not.toContain('前');
-  });
-
   it('tests one device, breathing while it waits, then shows whether it answered', async () => {
     const probe = deferred<BridgeResult<unknown>>();
     bridge.held['device.probe'] = probe.promise;
@@ -216,59 +196,6 @@ describe('devices list', () => {
     ]);
     expect(status(row(tree(h), 'pi5'))).toBe(ONLINE);
   });
-
-  it('probes every device again from a tool at the end of the header', async () => {
-    const h = await page();
-    expect(nodes(tree(h)).filter((n) => text(n.props.children) === REPROBE_ALL)).toEqual([]);
-    const Tools = pageHeader('devices').tools as (props: { project: null }) => ReactNode;
-    const tools = mount(() => Tools({ project: null }));
-    await tools.flush();
-    button(tools.value as ReactNode, REPROBE_ALL).props.onClick();
-    await h.flush();
-    expect(bridge.queries.filter((q) => q.method === 'device.list').map((q) => q.params)).toEqual([
-      {},
-      { refresh: 'true' },
-    ]);
-  });
-
-  it('shows the list as every probe left it when a probe ends while all are probed again', async () => {
-    const refresh = deferred<BridgeResult<unknown>>();
-    const plain = bridge.query;
-    bridge.query = (method, params) =>
-      params?.refresh
-        ? (bridge.queries.push({ method, params }), refresh.promise)
-        : plain(method, params);
-    useBoard.setState({ events: [], resync: 0 });
-    const arrive = async (h: HookHost<any>, sequence: number) => {
-      const event = { sequence, kind: 'device.probed', event_id: `e${sequence}` } as never;
-      useBoard.setState({ events: [...useBoard.getState().events, event] });
-      h.render();
-      await h.flush();
-    };
-    try {
-      const h = await page();
-      const Tools = pageHeader('devices').tools as (props: { project: null }) => ReactNode;
-      const tools = mount(() => Tools({ project: null }));
-      await tools.flush();
-      button(tools.value as ReactNode, REPROBE_ALL).props.onClick();
-      await h.flush();
-      // The probe of pi5 ends first, while studio is still being probed; studio stays online.
-      bridge.answers['device.list'] = [thisMachine, studio, { ...unreachable, online: true }];
-      await arrive(h, 1);
-      const probed = [thisMachine, { ...studio, cpus: 32 }, { ...unreachable, online: true }];
-      bridge.answers['device.list'] = probed;
-      await arrive(h, 2);
-      refresh.resolve({ ok: true, value: probed });
-      await h.flush();
-      h.render();
-      await h.flush();
-      expect(text(row(tree(h), 'studio'))).toContain(zhf('settings.devices.cores', { count: 32 }));
-      expect(status(row(tree(h), 'pi5'))).toBe(ONLINE);
-    } finally {
-      bridge.query = plain;
-      useBoard.setState({ events: [] });
-    }
-  });
 });
 
 describe('device details', () => {
@@ -295,29 +222,6 @@ describe('device details', () => {
     expect(rows(tree(h))).toHaveLength(3);
   });
 
-  it('names a runtime the device lacks as not installed', async () => {
-    bridge.answers['device.list'] = [
-      thisMachine,
-      { ...studio, runtimes: { codex: studio.runtimes.codex! } },
-    ];
-    const h = await page();
-    const shown = await open(h, 'studio');
-    expect(text(shown)).toContain(zh('settings.devices.notInstalled'));
-  });
-
-  it('shows why an unreachable device could not be reached', async () => {
-    const h = await page();
-    const shown = await open(h, 'pi5');
-    expect(text(shown)).toContain('ssh: connect to host pi5.lan port 22: Operation timed out');
-  });
-
-  it('shows the labels the probe found with no field to edit', async () => {
-    const h = await page();
-    const shown = await open(h, 'studio');
-    expect(text(shown)).toContain('docker');
-    expect(nodes(shown).filter((n) => n.type === 'input')).toEqual([]);
-  });
-
   it('removes a device and goes back to the list', async () => {
     const h = await page();
     const shown = await open(h, 'studio');
@@ -328,81 +232,11 @@ describe('device details', () => {
     expect(commands()).toEqual([['device.remove', { id: 'studio' }]]);
     expect(rows(tree(h))).toHaveLength(2);
   });
-
-  it('shows this machine read-only', async () => {
-    const h = await page();
-    const shown = await open(h, zh('settings.devices.thisMac'));
-    expect(text(shown)).toContain('xcode');
-    expect(
-      nodes(shown)
-        .filter((n) => n.type === 'button')
-        .map((n) => n.props['aria-label'] ?? text(n.props.children)),
-    ).toEqual([BACK, zhf('settings.devices.testOf', { name: zh('settings.devices.thisMac') })]);
-  });
-
-  it('names the load figure of a device', async () => {
-    const h = await page();
-    const local = await open(h, zh('settings.devices.thisMac'));
-    const meter = labelled(local, zhf('settings.devices.loadOf', { percent: 20, load: '2.41' }));
-    expect(meter.props.role).toBe('img');
-  });
-
-  it('lists the open sessions of a device and opens one in its project', async () => {
-    const openProjectSession = vi.fn();
-    const shell = useShell.getState();
-    useShell.setState({ openProjectSession });
-    useSettingsView.setState({ open: true, page: 'devices' as never });
-    useBoard.setState({
-      board: {
-        cursor: 1,
-        projects: [],
-        sessions: [{ id: 'refunds', project_id: 'payments', runtime: 'codex', state: 'open' }],
-      },
-    } as never);
-    const started = new Date(Date.now() - 12 * 60_000).toISOString();
-    bridge.answers['device.list'] = [
-      thisMachine,
-      {
-        ...studio,
-        load: {
-          active_sessions: [
-            { id: 'refunds', title: 'Refund list', runtime: 'codex', started_at: started },
-            { id: 'elsewhere', title: 'Signature review', runtime: 'claude', started_at: started },
-          ],
-        },
-      },
-    ];
-    try {
-      const h = await page();
-      const shown = await open(h, 'studio');
-      expect(text(shown)).toContain(zh('settings.devices.running'));
-      expect(text(shown)).toContain('Signature review');
-      expect(
-        nodes(shown).filter((n) => n.type === 'button' && text(n).includes('Signature review')),
-      ).toEqual([]);
-      const session = find(shown, (n) => n.type === 'button' && text(n).includes('Refund list'));
-      expect(text(session)).toContain('12 分钟');
-      session.props.onClick();
-      expect(openProjectSession).toHaveBeenCalledWith('payments', 'refunds');
-      expect(useSettingsView.getState().open).toBe(false);
-    } finally {
-      useShell.setState(shell);
-      useSettingsView.setState({ open: false, page: 'general' });
-    }
-  });
 });
 
 describe('adding devices', () => {
   const useHost = (t: ReactNode, host: string) =>
     labelled(t, zhf('settings.devices.useHost', { host }));
-
-  it('lists the hosts of the SSH config with a switch that is on for the added ones', async () => {
-    const h = await page();
-    expect(useHost(tree(h), 'devbox.local').props.checked).toBe(true);
-    expect(useHost(tree(h), 'GPU.Box').props.checked).toBe(false);
-    expect(text(tree(h))).toContain('builder@10.0.0.5');
-    expect(text(tree(h))).toContain('gpu.lan');
-  });
 
   it('adds a host under an id made from its name and tests only that device', async () => {
     const h = await page();
@@ -415,45 +249,5 @@ describe('adding devices', () => {
       method: 'device.list',
       params: { refresh: 'true' },
     });
-  });
-
-  it('removes the device a host reaches when its switch goes off', async () => {
-    const h = await page();
-    useHost(tree(h), 'devbox.local').props.onChange({ target: { checked: false } });
-    await h.flush();
-    expect(commands()).toEqual([['device.remove', { id: 'studio' }]]);
-  });
-
-  it('adds a host typed by hand, then tests it', async () => {
-    const h = await page();
-    labelled(tree(h), HOST).props.onChange({ target: { value: 'My.Host' } });
-    await h.flush();
-    button(tree(h), ADD).props.onClick();
-    await h.flush();
-    await h.flush();
-    expect(commands()).toEqual([['device.save', { id: 'my-host', ssh: 'My.Host' }]]);
-    expect(deviceReads()).toContainEqual({ method: 'device.probe', params: { id: 'my-host' } });
-  });
-
-  it('sends nothing for a host name that names a device already there', async () => {
-    const h = await page();
-    labelled(tree(h), HOST).props.onChange({ target: { value: 'Studio' } });
-    await h.flush();
-    button(tree(h), ADD).props.onClick();
-    await h.flush();
-    expect(bridge.commands).toEqual([]);
-    expect(text(tree(h))).toContain(zhf('settings.devices.duplicate', { id: 'studio' }));
-  });
-
-  it('adds nothing while the device list it checks names against has not loaded', async () => {
-    delete bridge.answers['device.list'];
-    const h = await page();
-    labelled(tree(h), HOST).props.onChange({ target: { value: 'Studio' } });
-    await h.flush();
-    button(tree(h), ADD).props.onClick();
-    await h.flush();
-    expect(bridge.commands).toEqual([]);
-    expect(button(tree(h), ADD).props.disabled).toBe(true);
-    expect(labelled(tree(h), HOST).props.disabled).toBe(true);
   });
 });

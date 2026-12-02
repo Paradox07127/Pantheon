@@ -2,17 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Terminal as Xterm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { SquareTerminal, X } from 'lucide-react';
-import {
-  command,
-  USER_PRINCIPAL_ID,
-  type BridgeResult,
-  type CommandType,
-} from '@pantheon/protocol';
+import type { BridgeResult, CommandType } from '@pantheon/protocol';
 import { token, useThemeTick } from '../../components/visual/shared';
+import { runCommand } from '../../data/commands';
 import { useLook } from '../../data/layout';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
-import { fail } from './shared';
 import './terminal-panel.css';
 
 const opened = new Map<string, string>();
@@ -30,7 +25,7 @@ const colors = (at: Element) => ({
 });
 
 const send = (type: CommandType, input: Record<string, unknown>): Promise<BridgeResult<unknown>> =>
-  window.pantheon!.command(command(USER_PRINCIPAL_ID, type, input)).catch(fail);
+  runCommand(type, input, null, { refresh: false });
 
 const pieces = (data: string) => {
   const out: string[] = [];

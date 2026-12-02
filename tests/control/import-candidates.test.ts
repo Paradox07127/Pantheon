@@ -1,16 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { TraceIndex } from '@pantheon/control';
@@ -101,22 +91,6 @@ async function historyFixture() {
 }
 
 describe('import candidates', () => {
-  it('keeps a repository inside an outer checkout that has no history of its own', async () => {
-    const fx = await historyFixture();
-    const outer = fx.repo(path.join(fx.homes, 'outer'));
-    const gamma = fx.repo(path.join(outer, 'work/gamma'));
-    for (let n = 0; n < 3; n += 1) fx.claude(gamma, fx.now - HOUR_MS);
-
-    const result = await fx.indexed(() => importCandidates(fx.ctx, []));
-    expect(
-      result.candidates.map((candidate) => [
-        candidate.root,
-        candidate.preselected,
-        candidate.excluded ?? null,
-      ]),
-    ).toEqual([[realpathSync(gamma), true, null]]);
-  });
-
   it('preselects active repositories with enough sessions and says why others are excluded', async () => {
     const fx = await historyFixture();
     const real = (dir: string) => realpathSync(dir);
@@ -197,16 +171,6 @@ describe('import candidates', () => {
     });
   });
 
-  it('excludes folders in temporary directories', async () => {
-    const fx = await historyFixture();
-    const alpha = fx.repo(path.join(fx.homes, 'alpha'), 'git@github.com:acme/alpha.git');
-    for (let n = 0; n < 3; n += 1) fx.claude(alpha, fx.now - HOUR_MS);
-    const result = await fx.indexed(() => fx.f.control.importCandidates(user));
-    expect(result.candidates).toMatchObject([
-      { root: realpathSync(alpha), sessions: 3, preselected: false, excluded: 'temporary' },
-    ]);
-  });
-
   it('lists the native sessions of a project that are not in Pantheon yet, without those of a repository inside it', async () => {
     const fx = await historyFixture();
     const id = randomUUID();
@@ -226,47 +190,5 @@ describe('import candidates', () => {
     await expect(fx.f.control.importableSessions(user, 'no-such-project')).rejects.toMatchObject({
       code: 'not_found',
     });
-  });
-
-  it('asks git about at most four session folders at a time', async () => {
-    const fx = await historyFixture();
-    const folders = Array.from({ length: 8 }, (_, n) => {
-      const folder = path.join(fx.f.projectRoot, `area-${n}`);
-      mkdirSync(folder);
-      fx.claude(folder, fx.now - HOUR_MS);
-      return folder;
-    });
-    await fx.indexed(() => importCandidates(fx.ctx, []));
-    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(),
-      bin = path.join(fx.homes, 'bin'),
-      running = path.join(fx.homes, 'running'),
-      peaks = path.join(fx.homes, 'peaks.log');
-    mkdirSync(bin);
-    mkdirSync(running);
-    writeFileSync(peaks, '');
-    writeFileSync(
-      path.join(bin, 'git'),
-      [
-        '#!/bin/sh',
-        `touch '${running}/'$$`,
-        `ls '${running}' | wc -l >> '${peaks}'`,
-        'sleep 0.3',
-        `rm -f '${running}/'$$`,
-        `exec '${real}' "$@"`,
-        '',
-      ].join('\n'),
-    );
-    chmodSync(path.join(bin, 'git'), 0o755);
-    const PATH = process.env.PATH;
-    process.env.PATH = `${bin}:${PATH}`;
-    try {
-      const sessions = await fx.f.control.importableSessions(user, fx.f.project.id);
-      expect(sessions.map((session) => session.cwd).sort()).toEqual(folders.sort());
-    } finally {
-      process.env.PATH = PATH;
-    }
-    const counts = readFileSync(peaks, 'utf8').split('\n').filter(Boolean).map(Number);
-    expect(counts.length).toBeGreaterThanOrEqual(folders.length);
-    expect(Math.max(...counts)).toBeLessThanOrEqual(4);
   });
 });

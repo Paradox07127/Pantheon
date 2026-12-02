@@ -3,7 +3,7 @@ import { cp, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process';
-import { nativeEnvironment, terminate } from '@pantheon/adapters';
+import { nativeEnvironment, terminate, realTarget } from '@pantheon/adapters';
 import {
   requireThat,
   type CancelReceipt,
@@ -12,7 +12,7 @@ import {
   type SessionTurn,
   type Workspace,
 } from '@pantheon/domain';
-import { inside, managedRootOf, resolvedPath, type ControlContext } from './context.js';
+import { inside, managedRootOf, type ControlContext } from './context.js';
 import { copyDependencyFolders } from './dependency-folders.js';
 import { restoreCheckpoint } from './checkpoint.js';
 import { runGit } from './git.js';
@@ -315,7 +315,7 @@ export function startWorkspaceProvisioning(ctx: ControlContext, workspaceId: str
           const from = path.resolve(source, entry),
             to = path.resolve(workspace.path, entry);
           requireThat(
-            inside(source, resolvedPath(from)) && inside(workspace.path, resolvedPath(to)),
+            inside(source, realTarget(from)) && inside(workspace.path, realTarget(to)),
             'scope_violation',
             'Copy path escapes the project folder or worktree',
           );

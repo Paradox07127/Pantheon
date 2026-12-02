@@ -1,14 +1,15 @@
 import { useId, useState } from 'react';
 import type { RangeReviewSummary } from '@pantheon/protocol';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { ReviewCoverage } from '../../components/ReviewCoverage';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { Select } from '../../components/Select';
 import { useBoard } from '../../data/board';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
 import { useReview } from '../../data/changes';
 import { runCommand } from '../../data/commands';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { useProjectQuery } from '../../data/project-read';
 import { useRepoBranches, useRepoCompare } from '../../data/repo';
 import { useRuntimeStatus } from '../../data/runtime-status';
@@ -21,10 +22,11 @@ import {
   findingState,
   type FindingOutcome,
 } from '../sessions/inspector-model';
+import { shortSha } from '../../data/format';
 
 const rangeEvents = new Set(['review.requested', 'review.reviewer_replaced']);
 const shortRef = (ref: string) =>
-  /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(ref) ? ref.slice(0, 8) : ref.replace(/^refs\/heads\//, '');
+  /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(ref) ? shortSha(ref) : ref.replace(/^refs\/heads\//, '');
 export const branchReviewTitle = () =>
   t({ id: 'project.review.title', defaultMessage: 'Review branch' });
 
@@ -56,7 +58,7 @@ export function ReviewReceipt({
   }
   return (
     <>
-      {detail.error && <Failure error={detail.error} onRetry={detail.reload} />}
+      {detail.error && <LoadError message={detail.error} onRetry={detail.reload} />}
       {!review && !detail.error && <Skeleton />}
       {error && <p role="alert">{error}</p>}
       {review && (
@@ -96,7 +98,7 @@ export function ReviewReceipt({
                     defaultMessage:
                       'Current checkout {head} differs from reviewed commit {reviewed}.',
                   },
-                  { head: checkout.slice(0, 8), reviewed: review.range.to_sha.slice(0, 8) },
+                  { head: shortSha(checkout), reviewed: shortSha(review.range.to_sha) },
                 )}
               </p>
             )}
@@ -359,12 +361,12 @@ export function BranchReview({ projectId }: { projectId: string }) {
           <span className="mono">HEAD · {checkedOut.name}</span>
         )}
       </div>
-      {preview && compare.error && <Failure error={compare.error} onRetry={compare.reload} />}
+      {preview && compare.error && <LoadError message={compare.error} onRetry={compare.reload} />}
       {preview && !diff && !compare.error && <Skeleton />}
       {diff && (
         <>
           <p className="mono">
-            {diff.source} · {diff.from_sha.slice(0, 8)}…{diff.to_sha.slice(0, 8)}
+            {diff.source} · {shortSha(diff.from_sha)}…{shortSha(diff.to_sha)}
           </p>
           {!diff.merge_base ? (
             <p>
@@ -449,11 +451,11 @@ export function BranchReview({ projectId }: { projectId: string }) {
             {runtime.read.state === 'loading' ? (
               <Skeleton />
             ) : runtime.read.state === 'failed' ? (
-              <Failure error={runtime.read.text} onRetry={runtime.refresh} />
+              <LoadError message={runtime.read.text} onRetry={runtime.refresh} />
             ) : (
               !runtimes.length && (
-                <Failure
-                  error={t({
+                <LoadError
+                  message={t({
                     id: 'project.review.noReviewer',
                     defaultMessage: 'Connect a runtime with read-only review support.',
                   })}
@@ -473,7 +475,7 @@ export function BranchReview({ projectId }: { projectId: string }) {
         </>
       )}
       {error && <p role="alert">{error}</p>}
-      {history.error && <Failure error={history.error} onRetry={history.reload} />}
+      {history.error && <LoadError message={history.error} onRetry={history.reload} />}
       {!!history.read?.length && (
         <Select
           value={current ?? ''}
@@ -483,10 +485,8 @@ export function BranchReview({ projectId }: { projectId: string }) {
             label: [
               r.runtimes.map(runtimeName).join(', '),
               `${shortRef(r.base)} → ${shortRef(r.head)}`,
-              r.to_sha.slice(0, 8),
-              r.started_at === null
-                ? r.id.slice(0, 8)
-                : dayText(r.started_at, Date.now(), { time: true }),
+              shortSha(r.to_sha),
+              r.started_at === null ? r.id.slice(0, 8) : whenText(r.started_at),
             ].join(' · '),
           }))}
           aria-label={t({ id: 'project.review.recent', defaultMessage: 'Recent branch reviews' })}

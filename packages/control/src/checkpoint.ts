@@ -28,10 +28,10 @@ import {
   type ControlContext,
   type Handler,
 } from './context.js';
-import { gitFailure, runGit, type GitResult } from './git.js';
+import { gitFailure, nulList, runGit, type GitResult } from './git.js';
 import { nativeTurnActive, releaseIdleConversation, withoutNativeConversation } from './session.js';
 import { workspaceReadAccess } from './workspace.js';
-import { forgetStatusReads } from './workbench-session.js';
+import { forgetStatusReads } from './workbench-worktree-reads.js';
 
 export const CHECKPOINTS = 'refs/pantheon/checkpoints';
 
@@ -350,22 +350,21 @@ export async function restoreCheckpoint(worktree: string, checkpoint: string): P
       forgetStatusReads(worktree);
     }
   };
-  const paths = (output: string) => output.split('\0').filter(Boolean);
   if (await step(['symbolic-ref', '-q', 'HEAD'], undefined, [0, 1])) throw attachedHead();
   const head = (await step(['rev-parse', '--verify', `${checkpoint}^`])).trim();
   const inCheckpoint = new Set(
-    paths(await step(['ls-tree', '-r', '-z', '--name-only', checkpoint])),
+    nulList(await step(['ls-tree', '-r', '-z', '--name-only', checkpoint])),
   );
   const outside = [
-    ...paths(await step(['ls-files', '-z'])),
-    ...paths(
+    ...nulList(await step(['ls-files', '-z'])),
+    ...nulList(
       await step([...(await globalExcludes()), 'ls-files', '-z', '--others', '--exclude-standard']),
     ),
   ].filter((file) => !inCheckpoint.has(file));
   await step(['read-tree', '--reset', '-u', checkpoint]);
   const ignoredThen = new Set(
     outside.length
-      ? paths(
+      ? nulList(
           await step(
             [...(await globalExcludes()), 'check-ignore', '-z', '--stdin'],
             Buffer.from(outside.map((file) => `${file}\0`).join('')),

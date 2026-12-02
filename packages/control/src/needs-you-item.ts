@@ -99,5 +99,3 @@ export interface NeedsYouScope {
   removed: Set<string>;
   listedProject: (id: string) => boolean;
 }
-
-export type NeedsYouDraft = NeedsYouItem;

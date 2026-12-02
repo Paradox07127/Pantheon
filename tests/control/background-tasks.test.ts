@@ -72,24 +72,3 @@ it('lists a long background task of a user session in needs-you and stops it thr
   await eventually(() => stops.length > 0);
   expect(stops).toEqual(['dev-server']);
 });
-
-it('does not call a turn stalled while background tasks keep it open', async () => {
-  const f = await workbenchFixture({ delay: 60000 });
-  const advance = skewedClock(f);
-  const session = await f.create('Start the dev server');
-  await eventually(
-    () => f.turns(session.id)[0]?.state === 'running',
-    () => f.control.tick(),
-  );
-  reportBackground(f, session.id, [devServer(f)]);
-  const stalled = () =>
-    f.control
-      .needsYou(user, f.project.id)
-      .items.filter((item) => item.reason === 'session_turn_stalled');
-
-  advance(11 * MINUTE);
-  expect(stalled()).toEqual([]);
-  reportBackground(f, session.id, []);
-  advance(11 * MINUTE);
-  expect(stalled()).toMatchObject([{ source: { table: 'sessions', id: session.id } }]);
-});

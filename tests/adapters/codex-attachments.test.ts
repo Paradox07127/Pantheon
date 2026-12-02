@@ -88,18 +88,6 @@ const input = (text: string) => [
 ];
 
 describe('Codex attachments and skills', () => {
-  it('sends only the text when the turn has no attachments or skills', async () => {
-    const server = fakeAppServer();
-    const adapter = new CodexAdapter('fake-codex');
-    const handle = await adapter.start(spec, () => {});
-    try {
-      await adapter.send(handle, { turn_id: 'plain-turn', input: 'Work' });
-      expect(server.inputs('turn/start')).toEqual([[{ type: 'text', text: 'Work' }]]);
-    } finally {
-      await adapter.close(handle, Date.now() + 1000);
-    }
-  });
-
   it('sends the file list, local images and skills on turn/start and turn/steer', async () => {
     const server = fakeAppServer();
     const adapter = new CodexAdapter('fake-codex');

@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import type { ReviewExperiment, ReviewExperimentReport } from '@pantheon/domain';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { runCommand } from '../../data/commands';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { REPOSITORY_KINDS, useProjectQuery } from '../../data/project-read';
 import { t } from '../../i18n';
 import { numberText } from '../../lib/number-text';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
 import { useReviewStrategies } from './review-strategy-model';
 import { ReviewStrategyPanel } from './ReviewStrategyPanel';
 import { versionLabel } from './DeliveryContract';
+import { shortSha } from '../../data/format';
 
 const events = new Set([
   ...REPOSITORY_KINDS,
@@ -28,7 +30,7 @@ const armLabel = (arm: (typeof arms)[number]) =>
     ? t({ id: 'project.experiment.control', defaultMessage: 'Current review policy' })
     : t({ id: 'project.experiment.candidate', defaultMessage: 'Include prior rejection evidence' });
 
-export function ExperimentCounts({ report }: { report: ReviewExperimentReport }) {
+function ExperimentCounts({ report }: { report: ReviewExperimentReport }) {
   const metrics = [
     ['enrolled', t({ id: 'project.experiment.enrolled', defaultMessage: 'Enrolled' })],
     ['settled', t({ id: 'project.experiment.settled', defaultMessage: 'Ended' })],
@@ -110,7 +112,7 @@ export function ExperimentCounts({ report }: { report: ReviewExperimentReport })
             {report.recent.map((r) => (
               <li key={r.review_id}>
                 <span>{armLabel(r.exposure.arm)}</span>{' '}
-                <code title={r.head_sha}>{r.head_sha.slice(0, 8)}</code>{' '}
+                <code title={r.head_sha}>{shortSha(r.head_sha)}</code>{' '}
                 {versionLabel(r.contract_version)}{' '}
                 {t(
                   {
@@ -198,7 +200,7 @@ export function ReviewExperiments({ projectId, wanted }: { projectId: string; wa
               </button>
             </div>
           )}
-          {reports.error && <Failure error={reports.error} onRetry={reports.reload} />}
+          {reports.error && <LoadError message={reports.error} onRetry={reports.reload} />}
           {!reports.read && !reports.error && <Skeleton />}
           {reports.read && !current && strategyActive && (
             <p>
@@ -245,7 +247,7 @@ export function ReviewExperiments({ projectId, wanted }: { projectId: string; wa
                     ? t({ id: 'project.experiment.active', defaultMessage: 'Enrolling reviews' })
                     : t(
                         { id: 'project.experiment.stopped', defaultMessage: 'Stopped on {date}' },
-                        { date: dayText(report.experiment.stopped_at, Date.now(), { time: true }) },
+                        { date: whenText(report.experiment.stopped_at) },
                       )}
                 </span>
                 {report.experiment.stopped_at === undefined && (

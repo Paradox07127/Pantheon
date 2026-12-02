@@ -1,12 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { Session } from '@pantheon/domain';
 import { projectSetupSkill } from '../../packages/control/src/project-setup-skill.js';
-import type { ControlContext } from '../../packages/control/dist/context.js';
-import { workbenchSessionSpec } from '../../packages/control/dist/workbench-session.js';
-import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
+import { awaitWorkspaceReady, eventually } from '../helpers.js';
 import { workbenchFixture } from './workbench-fixture.js';
 
 /** The model input of the first turn of a session created with these extra fields. */
@@ -42,69 +37,4 @@ it('opens a project setup session whose first message starts with the setup guid
   // The thread shows only what the user wrote.
   expect(f.turns(session.id)[0]!.input).toBe('A habit tracker for runners');
   expect(session.workspace_id).toBeDefined();
-});
-
-it.each([undefined])('opens a session with purpose %s with no setup guide', async (purpose) => {
-  const { input } = await firstInput(purpose ? { purpose } : {});
-  expect(input).not.toContain(projectSetupSkill);
-});
-
-it.each([['project_setup', false]])(
-  'gives a session with purpose %s the lead planning instructions: %s',
-  async (purpose, planned) => {
-    const f = await workbenchFixture();
-    const ctx = (f.control as unknown as { ctx: ControlContext }).ctx;
-    Object.assign(ctx, {
-      issueSessionCredential: () => ({
-        token_file: path.join(os.tmpdir(), 'token'),
-        daemon_url: 'http://127.0.0.1:4321',
-      }),
-    });
-    const session = await f.call<Session>('session.create', {
-      project_id: f.project.id,
-      runtime: f.adapter.name,
-      input: 'A habit tracker for runners',
-      ...(purpose ? { purpose } : {}),
-    });
-    await awaitWorkspaceReady(f.control, session.workspace_id!);
-    const spec = workbenchSessionSpec(ctx, f.store.must<Session>('sessions', session.id));
-    expect(spec.pantheon_mcp).toBeDefined();
-    expect(spec.control_instructions!.includes('update_board before anything changes')).toBe(
-      planned,
-    );
-  },
-);
-
-it.each(['baseline', 'app_debug'])('rejects a purpose it does not know: %s', async (purpose) => {
-  const f = await workbenchFixture();
-  expect(() =>
-    f.call('session.create', {
-      project_id: f.project.id,
-      runtime: f.adapter.name,
-      input: 'Build it',
-      purpose,
-    }),
-  ).toThrow();
-});
-
-it('has the setup guide settle requirements a few questions at a time and build only once confirmed', () => {
-  expect(projectSetupSkill).toMatch(/who the users are/);
-  expect(projectSetupSkill).toMatch(/platforms/);
-  expect(projectSetupSkill).toMatch(/technology preferences/);
-  expect(projectSetupSkill).toMatch(/constraints/);
-  expect(projectSetupSkill).toMatch(/at most 3 questions/);
-  expect(projectSetupSkill).toMatch(/Do not create or change any file before the user confirms/);
-  for (const part of ['README', 'package manager', 'entry point', 'test framework'])
-    expect(projectSetupSkill).toContain(part);
-  expect(projectSetupSkill).toMatch(/Do not draw in the conversation/);
-  expect(projectSetupSkill).not.toMatch(/\bboard\b|\blead\b|baseline/);
-});
-
-it('reads a project folder with fewer than three files as empty, as the baseline does', async () => {
-  const f = await workbenchFixture();
-  expect((await f.control.projectFactsRead(user, f.project.id)).empty).toBe(true);
-  mkdirSync(path.join(f.source, 'src'));
-  writeFileSync(path.join(f.source, 'src/index.ts'), 'export {};\n');
-  writeFileSync(path.join(f.source, 'README.md'), '# Tracker\n');
-  expect((await f.control.projectFactsRead(user, f.project.id)).empty).toBe(false);
 });

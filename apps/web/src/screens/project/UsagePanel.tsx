@@ -4,15 +4,15 @@ import { Collapsible } from '@base-ui/react/collapsible';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import type { RoleUsage } from '@pantheon/domain';
-import { Empty, useFloatTip, useSize, type TipContent } from '../../components/ChartParts';
-import { Failure } from '../../components/PanelBoundary';
+import { EmptyState } from '../../components/EmptyState';
+import { useFloatTip, useSize, type TipContent } from '../../components/ChartParts';
+import { LoadError } from '../../components/LoadError';
 import { readStorage, writeStorage } from '../../data/local-storage';
 import { useDailyUsage, useRoleUsage } from '../../data/project-usage';
 import { t } from '../../i18n';
 import { tokenText } from '../../lib/number-text';
 import {
   dailyStack,
-  metricValue,
   niceScale,
   ROLE_LABEL,
   roleBars,
@@ -58,7 +58,9 @@ export function RoleBars({ rows }: { rows: readonly RoleUsage[] }) {
   const tip = useFloatTip();
   const bars = roleBars(rows);
   if (bars.length === 0)
-    return <Empty text={t({ id: 'project.usage.empty', defaultMessage: 'No usage yet' })} />;
+    return (
+      <EmptyState inline title={t({ id: 'project.usage.empty', defaultMessage: 'No usage yet' })} />
+    );
   const input = t({ id: 'project.usage.input', defaultMessage: 'Input' });
   const cachedInput = t({ id: 'project.usage.cachedInput', defaultMessage: 'Cached input' });
   const output = t({ id: 'project.usage.output', defaultMessage: 'Output' });
@@ -158,7 +160,7 @@ export function RoleBars({ rows }: { rows: readonly RoleUsage[] }) {
 
 const MARGIN = { l: 48, r: 16, t: 8, b: 24 };
 
-export function DailyChart({ days, metric }: { days: StackDay[]; metric: UsageMetric }) {
+function DailyChart({ days, metric }: { days: StackDay[]; metric: UsageMetric }) {
   const [setBox, size] = useSize();
   const [hover, setHover] = useState<number | null>(null);
   const tip = useFloatTip();
@@ -312,7 +314,7 @@ export function UsageBody({ projectId }: { projectId: string }) {
     <>
       <section className="pj-ublk" aria-label={byRole} aria-busy={roles.loading || undefined}>
         <h3 className="pj-h2">{byRole}</h3>
-        {roles.error && <Failure error={roles.error} onRetry={roles.reload} />}
+        {roles.error && <LoadError message={roles.error} onRetry={roles.reload} />}
         {roles.read && <RoleBars rows={roles.read} />}
       </section>
       <section className="pj-ublk" aria-label={byDay} aria-busy={daily.loading || undefined}>
@@ -332,7 +334,7 @@ export function UsageBody({ projectId }: { projectId: string }) {
             </Radio.Root>
           </RadioGroup>
         </div>
-        {daily.error && <Failure error={daily.error} onRetry={daily.reload} />}
+        {daily.error && <LoadError message={daily.error} onRetry={daily.reload} />}
         {days && (
           <>
             <div className="pj-ulg">

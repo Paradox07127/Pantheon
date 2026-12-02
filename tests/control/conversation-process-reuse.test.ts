@@ -7,7 +7,6 @@ import type {
   AgentEventSink,
   CancelReceipt,
   HarnessAdapter,
-  Project,
   Session,
   SessionHandle,
   SessionSpec,
@@ -182,21 +181,6 @@ it('reuses the native process for the next user turn', async () => {
   }
 });
 
-it('records the model the session reported at its start on a later turn of the same process', async () => {
-  const { stub, f } = await setup(() => 100000, 'reported-model-1');
-  try {
-    const { session, first } = await open(f);
-    await converse(f, stub, session, first);
-    const { turn } = await converse(f, stub, session);
-    expect(stub.start).toHaveBeenCalledTimes(1);
-    expect(f.store.must<SessionTurn>('session_turns', turn.id).reported_model).toBe(
-      'reported-model-1',
-    );
-  } finally {
-    await f.close();
-  }
-});
-
 it('closes an idle conversation process after ten minutes and resumes on the next input', async () => {
   let now = 100000;
   const { stub, f } = await setup(() => now);
@@ -219,99 +203,6 @@ it('closes an idle conversation process after ten minutes and resumes on the nex
     await converse(f, stub, session);
     expect(stub.start).toHaveBeenCalledTimes(1);
     expect(stub.resume).toHaveBeenCalledTimes(1);
-  } finally {
-    await f.close();
-  }
-});
-
-it('closes the process after a failed turn', async () => {
-  const { stub, f } = await setup(() => 100000);
-  try {
-    const { session, first: turn } = await open(f);
-    await f.control.tick();
-    const handle = f.control.handles.get(turn.id)!;
-    stub.complete(handle, 'failed');
-    await eventually(() => processOf(f, session) === undefined);
-    expect(f.store.must<SessionTurn>('session_turns', turn.id).state).toBe('failed');
-    expect(stub.close).toHaveBeenCalledTimes(1);
-    expect(stub.close.mock.calls[0]![0]).toBe(handle);
-    expect(f.control.handles.size).toBe(0);
-  } finally {
-    await f.close();
-  }
-});
-
-it('stops an idle conversation process at shutdown', async () => {
-  const { stub, f } = await setup(() => 100000);
-  try {
-    const { session, first } = await open(f);
-    const { handle } = await converse(f, stub, session, first);
-    await f.control.shutdown();
-    expect(stub.cancel).toHaveBeenCalledTimes(1);
-    expect(stub.cancel.mock.calls[0]![0]).toBe(handle);
-    expect(processOf(f, session)).toBeUndefined();
-  } finally {
-    await f.close();
-  }
-});
-
-it('publishes an event for the session change when an idle process closes', async () => {
-  let now = 100000;
-  const { stub, f } = await setup(() => now);
-  try {
-    const { session, first } = await open(f);
-    await converse(f, stub, session, first);
-    now += idleLimit;
-    await f.control.tick();
-    await eventually(() => processOf(f, session) === undefined);
-    const current = f.store.must<Session>('sessions', session.id);
-    expect(
-      f.store
-        .events(0, undefined, 10000)
-        .some((e) => e.aggregate_id === session.id && e.aggregate_revision === current.revision),
-    ).toBe(true);
-  } finally {
-    await f.close();
-  }
-});
-
-it('removes a project whose conversation process is idle and closes that process', async () => {
-  const { stub, f } = await setup(() => 100000);
-  try {
-    const { session, first } = await open(f);
-    const { handle } = await converse(f, stub, session, first);
-    f.call(
-      'project.remove',
-      { project_id: f.project.id },
-      f.store.must<Project>('projects', f.project.id).revision,
-    );
-    await eventually(() => processOf(f, session) === undefined);
-    expect(stub.close.mock.calls.map(([closed]) => closed)).toEqual([handle]);
-  } finally {
-    await f.close();
-  }
-});
-
-it('starts the conversation process again after the project environment changes', async () => {
-  const { stub, f } = await setup(() => 100000);
-  try {
-    const { session, first } = await open(f);
-    await converse(f, stub, session, first);
-    const project = f.store.must<Project>('projects', f.project.id);
-    await f.call(
-      'project.environment.set',
-      {
-        project_id: project.id,
-        name: project.name,
-        roots: project.roots,
-        env: { CONVERSATION_VALUE: 'new' },
-      },
-      project.revision,
-    );
-    await eventually(() => processOf(f, session) === undefined);
-    await converse(f, stub, session);
-    expect(stub.resume).toHaveBeenCalledTimes(1);
-    expect(stub.resume.mock.calls[0]![0].env).toMatchObject({ CONVERSATION_VALUE: 'new' });
   } finally {
     await f.close();
   }

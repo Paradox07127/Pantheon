@@ -12,7 +12,7 @@ import { Bot, File, GitBranch, Search, SquarePen, User } from 'lucide-react';
 import type { SessionSearchHit } from '@pantheon/protocol';
 import { useBoard } from '../data/board';
 import { useCurrentProject } from '../data/current-project';
-import { failureText } from '../data/needs-you';
+import { failureText } from '../lib/daemon-text';
 import { searchProjects, visibleProjects } from '../data/projects';
 import { searchFiles } from '../data/runtime-models';
 import { searchSessions } from '../data/session-search';

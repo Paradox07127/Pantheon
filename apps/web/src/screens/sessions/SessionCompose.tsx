@@ -1,3 +1,4 @@
+import type { Session, SessionTurn } from '@pantheon/domain';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { Popover } from '@base-ui/react/popover';
@@ -35,16 +36,17 @@ import {
   type SkillRef,
 } from '../../data/drafts';
 import { useFeedback, withFeedback, type FeedbackItem } from '../../data/feedback';
-import { failureText, useNow } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { useBackends } from '../../data/backends';
 import { getLook } from '../../data/layout';
 import { useConnectors, useRuntimeModels, useSkills } from '../../data/runtime-models';
 import { offeredRuntimes, supports, useRuntimeStatus } from '../../data/runtime-status';
 import { useSessionDisplay } from '../../data/session-display';
-import type { Session, SessionTurn, TurnView } from '../../data/transcript';
+import type { TurnView } from '../../data/transcript';
 import { insertVoiceText, useVoice } from '../../data/voice';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
-import { durationText } from '../../lib/time-text';
+import { durationText, useNow } from '../../lib/time-text';
 import { keyText, onMac, shortcutKeys, shortcutMatches, useShortcut } from '../../lib/shortcuts';
 import { useShell } from '../../store';
 import { useSettingsView } from '../settings/view';
@@ -74,7 +76,7 @@ import {
 import { commentSent, refsInput, type ComposeNotice } from './compose';
 import { QueueDock } from './QueueDock';
 import { contextRing } from './run-model';
-import { fail, FIT_MENU, NO_FEEDBACK, ON, useFileInput } from './shared';
+import { FIT_MENU, NO_FEEDBACK, ON, useFileInput } from './shared';
 import { statusTicks, turnStatusLabel } from './thread-model';
 import { VoiceBar } from './VoiceBar';
 import './compose.css';
@@ -533,7 +535,7 @@ export function SessionCompose({
       'session.setPermissionMode',
       { session_id: session.id, permission_mode },
       session.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setSwitching(false);
     if (!result.ok) setModeError(failureText(result.error));
   }
@@ -546,7 +548,7 @@ export function SessionCompose({
       'session.setConnectors',
       { session_id: session.id, enabled: on ? [...rest, name] : rest },
       session.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setConnecting(false);
     if (!result.ok) setModeError(failureText(result.error));
   }
@@ -556,7 +558,7 @@ export function SessionCompose({
       'session.setFastMode',
       { session_id: session.id, fast },
       session.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     return result.ok ? null : failureText(result.error);
   }
 
@@ -565,7 +567,7 @@ export function SessionCompose({
       'session.setUltracode',
       { session_id: session.id, ultracode },
       session.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     return result.ok ? null : failureText(result.error);
   }
 
@@ -581,7 +583,7 @@ export function SessionCompose({
         ...(next.effort ? { effort: next.effort } : {}),
       },
       session.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setSwitching(false);
     if (!result.ok) setModeError(failureText(result.error));
   }
@@ -599,7 +601,7 @@ export function SessionCompose({
         ...(next.effort ? { effort: next.effort } : {}),
       },
       session.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setSwitching(false);
     if (!result.ok) setModeError(failureText(result.error));
   }
@@ -653,7 +655,7 @@ export function SessionCompose({
         ...refsInput(carriedRefs, carriedGithub),
       },
       null,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setForking(false);
     if (!result.ok) return setForkError(failureText(result.error));
     useDrafts.getState().sent(key, {

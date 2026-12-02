@@ -29,7 +29,8 @@ import { t } from '../../i18n';
 import { dayText } from '../../lib/time-text';
 import { SCREEN_NAMES } from '../../screens';
 import { useShell } from '../../store';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { TellBox } from '../changes/TellBox';
 import { decisionDeliveryRows } from '../settings/NotificationsPage';
 import './approved-for-you.css';
@@ -117,7 +118,7 @@ export function ApprovedForYou({
       <main className="trc">
         <Tabs.Panel className="trc-body" value="approved">
           <div className="trc-main afy">
-            {read.error && <Failure error={read.error} onRetry={read.reload} />}
+            {read.error && <LoadError message={read.error} onRetry={read.reload} />}
             {rows === null ? (
               !read.error && <Skeleton />
             ) : rows.length === 0 ? (

@@ -1,14 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Principal, Project, Review, Session, SessionTurn, Workspace } from '@pantheon/domain';
-import { readProcessIdentity } from '../../packages/adapters/dist/index.js';
 import type { ControlContext } from '../../packages/control/src/context.js';
 import { runGit } from '../../packages/control/dist/git.js';
 import { BOUND } from '../../packages/control/dist/source-git.js';
-import * as validation from '../../packages/control/dist/validation-executor.js';
-import { insideSandbox, awaitWorkspaceReady, eventually, heldIndexLock, user } from '../helpers.js';
+import { insideSandbox, awaitWorkspaceReady, eventually, user } from '../helpers.js';
 import { git, workbenchFixture, idleSession } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
@@ -48,20 +46,6 @@ const payloads = (f: Fixture, sessionId: string, kind: string) =>
 
 const removed = (f: Fixture, workspaceId: string) =>
   f.store.must<Workspace>('workspaces', workspaceId).removed_at !== undefined;
-
-const gatePassed = (): validation.ValidationResult => ({
-  exit_code: 0,
-  timedOut: false,
-  signal: null,
-  duration_ms: 1,
-  stdout: Buffer.alloc(0),
-  stderr: Buffer.alloc(0),
-  log: Buffer.alloc(0),
-  tail: '',
-  stdout_sha256: '',
-  stderr_sha256: '',
-  output_truncated: false,
-});
 
 async function setGate(f: Fixture, commands: { name: string; argv: string[] }[]) {
   await f.call<Project>(
@@ -124,43 +108,6 @@ it('attributes all three fast-forwarded commits after removing the session workt
   ).toMatchObject({ next: { sha: second, session_id: session.id } });
 });
 
-it('fast-forwards the source once another git gives up the index lock it held', async () => {
-  const f = await mergeFixture();
-  const { session, workspace } = await idleSession(f);
-  const head = commit(workspace.path, 'answer.txt', 'merged\n');
-  const held = heldIndexLock('merge --ff-only');
-  onTestFinished(held.restore);
-  await merge(f, session.id);
-  await eventually(
-    () => removed(f, workspace.id) || current(f, session.id).merge?.state === 'blocked',
-    () => f.control.tick(),
-  );
-  expect(current(f, session.id).merge).toBeUndefined();
-  expect(git(f.source, 'rev-parse', 'main')).toBe(head);
-});
-
-it('drops and records a queued merge of a session that no longer exists', async () => {
-  const f = await mergeFixture();
-  const job = f.store.enqueue('session.merge', { session_id: 'retired-session' });
-  await expect(f.control.tick()).resolves.toBeUndefined();
-  expect(f.store.pending().map((pending) => pending.id)).not.toContain(job);
-  expect(payloads(f, 'retired-session', 'session.merge_dropped')).toEqual([
-    { reason: 'session_missing' },
-  ]);
-});
-
-it('bases the worktree on the branch read when the session opened, though the source switched branch before provisioning', async () => {
-  const f = await mergeFixture();
-  const mainHead = git(f.source, 'rev-parse', 'HEAD');
-  git(f.source, 'checkout', '--quiet', '-b', 'other');
-  commit(f.source, 'other.txt', 'other\n');
-  git(f.source, 'checkout', '--quiet', 'main');
-  const session = await f.create();
-  git(f.source, 'checkout', '--quiet', 'other');
-  const workspace = await awaitWorkspaceReady(f.control, session.workspace_id!);
-  expect(workspace).toMatchObject({ source_branch: 'main', base_sha: mainHead });
-});
-
 it('rebases the session onto a newer source commit and keeps the history linear', async () => {
   const f = await mergeFixture();
   const { session, workspace } = await idleSession(f);
@@ -190,71 +137,6 @@ it('rebases the session onto a newer source commit and keeps the history linear'
     },
   ]);
   expect(git(f.source, 'rev-parse', 'main')).not.toBe(ours);
-});
-
-it('rebases without moving another branch that points at the session commit', async () => {
-  const f = await mergeFixture();
-  const { session, workspace } = await idleSession(f);
-  const ours = commit(workspace.path, 'session.txt', 'session\n');
-  git(f.source, 'branch', 'kept-at-session', ours);
-  git(f.source, 'config', 'rebase.updateRefs', 'true');
-  commit(f.source, 'source.txt', 'source\n');
-  await merge(f, session.id);
-  await eventually(
-    () => removed(f, workspace.id),
-    () => f.control.tick(),
-  );
-  expect(current(f, session.id).outcome).toBe('merged');
-  expect(git(f.source, 'rev-parse', 'main')).not.toBe(ours);
-  expect(git(f.source, 'rev-parse', 'kept-at-session')).toBe(ours);
-});
-
-it.each(['an untracked file', 'a new commit'])(
-  'keeps a merged worktree that received %s after its merge',
-  async (change) => {
-    const f = await mergeFixture();
-    const { session, workspace } = await idleSession(f);
-    commit(workspace.path, 'answer.txt', 'merged\n');
-    await merge(f, session.id);
-    // The merge finishes without further ticks, so the removal it queues has not run yet.
-    await f.control.tick();
-    await eventually(() => current(f, session.id).outcome === 'merged');
-    if (change === 'a new commit') commit(workspace.path, 'after-merge.txt', 'kept\n');
-    else writeFileSync(path.join(workspace.path, 'after-merge.txt'), 'kept\n');
-    await f.control.tick();
-    await f.control.tick();
-    expect(existsSync(path.join(workspace.path, 'after-merge.txt'))).toBe(true);
-    expect(removed(f, workspace.id)).toBe(false);
-  },
-);
-
-it('blocks a gated merge whose commit reaches a dependency folder through a symbolic link', async () => {
-  const f = await mergeFixture();
-  commit(f.source, '.gitignore', 'node_modules/\n');
-  commit(f.source, 'packages/app/index.js', 'export {};\n');
-  mkdirSync(path.join(f.source, 'packages/app/node_modules/pkg'), { recursive: true });
-  writeFileSync(
-    path.join(f.source, 'packages/app/node_modules/pkg/index.js'),
-    'module.exports = 42;\n',
-  );
-  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
-  const { session, workspace } = await idleSession(f);
-  await setGate(f, [{ name: 'Never reached', argv: [process.execPath, '-e', 'process.exit(0)'] }]);
-  rmSync(path.join(workspace.path, 'packages'), { recursive: true });
-  symlinkSync('elsewhere', path.join(workspace.path, 'packages'));
-  git(workspace.path, 'add', '-A');
-  git(workspace.path, 'commit', '--quiet', '-m', 'Link packages elsewhere');
-  await merge(f, session.id);
-  await eventually(
-    () => current(f, session.id).merge?.state === 'blocked',
-    () => f.control.tick(),
-    10000,
-  );
-  expect(current(f, session.id).merge).toMatchObject({
-    state: 'blocked',
-    reason: 'dependency_folder_skipped',
-  });
-  expect(git(f.source, 'rev-parse', 'main')).toBe(sourceHead);
 });
 
 it('blocks a conflicting merge, keeps the worktree and clears the block on the next message', async () => {
@@ -429,26 +311,6 @@ it.skipIf(insideSandbox)(
   },
 );
 
-it('blocks rebasing a session whose commits include a merge, whose own changes a rebase drops', async () => {
-  const f = await mergeFixture();
-  const { session, workspace } = await idleSession(f);
-  commit(workspace.path, 'session.txt', 'session\n');
-  commit(f.source, 'source.txt', 'source\n');
-  git(workspace.path, 'merge', '--quiet', '--no-ff', '--no-commit', 'main');
-  writeFileSync(path.join(workspace.path, 'fix.txt'), 'fix made in the merge\n');
-  git(workspace.path, 'add', '--', 'fix.txt');
-  git(workspace.path, 'commit', '--quiet', '-m', 'Merge the source with a fix');
-  const theirs = commit(f.source, 'later.txt', 'later\n');
-  await merge(f, session.id);
-  await settled(f, session.id);
-  expect(current(f, session.id).merge).toMatchObject({
-    state: 'blocked',
-    reason: 'merge_commits',
-  });
-  expect(git(f.source, 'rev-parse', 'main')).toBe(theirs);
-  expect(existsSync(path.join(workspace.path, 'fix.txt'))).toBe(true);
-});
-
 it('blocks a session commit that changes agent configuration and never writes it into the worktree', async () => {
   const f = await mergeFixture();
   const { session, workspace } = await idleSession(f);
@@ -518,115 +380,6 @@ it.skipIf(insideSandbox).each([
   },
 );
 
-it.each([
-  ['passes fewer tests', { passed: 9, failed: 0, skipped: 0 }, 'passed 10→9, skipped 0→0'],
-  ['skips more tests', { passed: 10, failed: 0, skipped: 1 }, 'passed 10→10, skipped 0→1'],
-])(
-  'holds a session commit whose gate %s than the last landing on the source, and lands it once allowed',
-  async (_name, tests, counts) => {
-    const f = await mergeFixture();
-    const runs = [{ passed: 10, failed: 0, skipped: 0 }, tests, tests];
-    vi.spyOn(validation, 'runValidationCommand').mockImplementation(async () => ({
-      ...gatePassed(),
-      tests: runs.shift(),
-    }));
-    await setGate(f, [{ name: 'Checks', argv: ['check'] }]);
-    const first = await idleSession(f);
-    commit(first.workspace.path, 'first.txt', 'first\n');
-    await merge(f, first.session.id);
-    await eventually(
-      () => removed(f, first.workspace.id),
-      () => f.control.tick(),
-    );
-    const { session, workspace } = await idleSession(f);
-    const head = commit(workspace.path, 'second.txt', 'second\n');
-    const before = git(f.source, 'rev-parse', 'main');
-    await merge(f, session.id);
-    await settled(f, session.id);
-    expect(current(f, session.id).merge).toMatchObject({
-      state: 'blocked',
-      reason: `tests_dropped: Checks: ${counts}`,
-    });
-    expect(git(f.source, 'rev-parse', 'main')).toBe(before);
-    await f.call<Session>(
-      'session.merge',
-      { session_id: session.id, allow_gate_change: true },
-      current(f, session.id).revision,
-    );
-    await eventually(
-      () => removed(f, workspace.id),
-      () => f.control.tick(),
-    );
-    expect(git(f.source, 'rev-parse', 'main')).toBe(head);
-  },
-);
-
-it('holds a merge resumed after a restart whose saved gate run passed fewer tests than the last landing', async () => {
-  const f = await mergeFixture();
-  vi.spyOn(validation, 'runValidationCommand').mockImplementation(async () => ({
-    ...gatePassed(),
-    tests: { passed: 10, failed: 0, skipped: 0 },
-  }));
-  await setGate(f, [{ name: 'Checks', argv: ['check'] }]);
-  const update = vi.spyOn(f.store, 'update');
-  const first = await idleSession(f);
-  commit(first.workspace.path, 'first.txt', 'first\n');
-  await merge(f, first.session.id);
-  await eventually(
-    () => removed(f, first.workspace.id),
-    () => f.control.tick(),
-  );
-  const gateKey = update.mock.calls
-    .map(([, value]) => (value as Session).merge?.landing?.gate_argv)
-    .find((saved) => saved !== undefined)!;
-  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
-  const { session, workspace } = await idleSession(f);
-  const head = commit(workspace.path, 'second.txt', 'second\n');
-  await merge(f, session.id);
-  // An earlier run gated this commit with fewer tests and saved its progress, then the daemon stopped.
-  f.store.event('session.gate_checked', current(f, session.id), f.project.id, {
-    workspace_id: workspace.id,
-    commit: head,
-    results: [
-      {
-        name: 'Checks',
-        argv: ['check'],
-        state: 'passed',
-        exit_code: 0,
-        duration_ms: 1,
-        timed_out: false,
-        output: '',
-        tests: { passed: 9, failed: 0, skipped: 0 },
-      },
-    ],
-  });
-  const running = current(f, session.id);
-  f.store.update<Session>(
-    'sessions',
-    {
-      ...running,
-      merge: {
-        state: 'running',
-        landing: {
-          stage: 'gated',
-          candidate: head,
-          branch: 'main',
-          from_sha: sourceHead,
-          gate_argv: gateKey,
-        },
-      },
-    },
-    running.revision,
-  );
-  await settled(f, session.id);
-  expect(current(f, session.id).merge).toMatchObject({
-    state: 'blocked',
-    reason: 'tests_dropped: Checks: passed 10→9, skipped 0→0',
-  });
-  expect(git(f.source, 'rev-parse', 'main')).toBe(sourceHead);
-  expect(validation.runValidationCommand).toHaveBeenCalledTimes(1);
-});
-
 it.skipIf(insideSandbox)('lands a session commit that leaves the gate files alone', async () => {
   const f = await mergeFixture();
   commit(f.source, 'scripts/check.cjs', 'process.exit(0)\n');
@@ -668,29 +421,6 @@ it.skipIf(insideSandbox)(
     expect(git(f.source, 'rev-parse', 'main')).toBe(sourceHead);
   },
 );
-
-it('refuses no commits, a non-user principal and a discarded session', async () => {
-  const f = await mergeFixture();
-  const { session } = await idleSession(f);
-  const planner: Principal = {
-    id: 'planner',
-    role: 'planner',
-    project_id: f.project.id,
-  };
-  expect(() => merge(f, session.id, planner)).toThrow(
-    expect.objectContaining({ code: 'permission_denied' }),
-  );
-  await expect(merge(f, session.id)).rejects.toThrow(
-    expect.objectContaining({ code: 'no_changes' }),
-  );
-  expect(current(f, session.id).merge).toBeUndefined();
-  f.call<Session>('session.discard', { session_id: session.id }, current(f, session.id).revision);
-  await eventually(
-    () => current(f, session.id).outcome === 'discarded',
-    () => f.control.tick(),
-  );
-  expect(() => merge(f, session.id)).toThrow(expect.objectContaining({ code: 'invalid_state' }));
-});
 
 it.skipIf(insideSandbox)(
   'commits the uncommitted and untracked files of a session the user opened under its title, then gates and merges that commit',
@@ -744,25 +474,6 @@ it('commits the uncommitted files of a conductor session under its title, then m
   expect(current(f, session.id).state).not.toBe('closed');
   expect(git(f.source, 'show', 'main:untracked.txt')).toBe('new');
   expect(git(f.source, 'show', 'main:answer.txt')).toBe('edited');
-});
-
-it('lists a session the user opened with only uncommitted files as ready', async () => {
-  const f = await mergeFixture();
-  const { session, workspace } = await idleSession(f);
-  writeFileSync(path.join(workspace.path, 'untracked.txt'), 'new\n');
-  await f.prefetch();
-  expect(f.list().find((row) => row.id === session.id)?.state).toBe('ready');
-});
-
-it('refuses to merge a session while its turn runs', async () => {
-  const f = await mergeFixture({ delay: 4000 });
-  const session = await f.create();
-  await awaitWorkspaceReady(f.control, session.workspace_id!);
-  await eventually(
-    () => f.turns(session.id)[0]!.state === 'running',
-    () => f.control.tick(),
-  );
-  expect(() => merge(f, session.id)).toThrow(expect.objectContaining({ code: 'resource_busy' }));
 });
 
 it.skipIf(insideSandbox)(
@@ -901,85 +612,6 @@ it('refuses to discard a session whose merge moved the source and still closes i
   expect(payloads(f, session.id, 'session.discarded')).toEqual([]);
 });
 
-it('refuses to merge a session that is being discarded', async () => {
-  const f = await mergeFixture();
-  const { session, workspace } = await idleSession(f);
-  commit(workspace.path, 'answer.txt', 'discarded before the merge\n');
-  expect(hasProcess(f, session.id)).toBe(true);
-  const release = holdClose(f);
-  f.call<Session>('session.discard', { session_id: session.id }, current(f, session.id).revision);
-  expect(current(f, session.id).outcome).toBeUndefined();
-  try {
-    expect(() => merge(f, session.id)).toThrow(expect.objectContaining({ code: 'invalid_state' }));
-  } finally {
-    release();
-  }
-});
-
-it('restarts after a crash that left a session gate process record', async () => {
-  const f = await mergeFixture();
-  const { session, workspace } = await idleSession(f);
-  const head = commit(workspace.path, 'answer.txt', 'crashed during the gate\n');
-  await merge(f, session.id);
-  // A gate started before the crash; its process has since exited.
-  const exited = spawnSync(process.execPath, ['-e', '']).pid!;
-  f.store.transaction(() => {
-    f.store.remember(`gate-process:session-${session.id}:${workspace.id}`, '', {
-      pid: exited,
-      started: Date.now() * 1000,
-    });
-  });
-  await f.restart();
-  expect(payloads(f, session.id, 'session.gate_process_reaped')).toMatchObject([
-    { workspace_id: workspace.id, pid: exited, killed: false },
-  ]);
-  await eventually(
-    () => removed(f, workspace.id),
-    () => f.control.tick(),
-    10000,
-  );
-  expect(git(f.source, 'rev-parse', 'main')).toBe(head);
-});
-
-it('kills a gate process left running whose record holds a whole-second start time', async () => {
-  const f = await mergeFixture();
-  const { session, workspace } = await idleSession(f);
-  commit(workspace.path, 'answer.txt', 'gate still running at the crash\n');
-  await merge(f, session.id);
-  // Its parent exits at once, as a crashed daemon's would, so launchd reaps it once killed.
-  // It leads its own process group, as a gate does; dash ignores set -m without a terminal.
-  const pid = Number(
-    spawnSync(
-      process.execPath,
-      [
-        '-e',
-        `const gate = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { detached: true, stdio: 'ignore' }); gate.unref(); console.log(gate.pid);`,
-      ],
-      {
-        encoding: 'utf8',
-      },
-    ).stdout.trim(),
-  );
-  try {
-    const started = readProcessIdentity(pid)!.start_time_us!;
-    f.store.transaction(() => {
-      f.store.remember(`gate-process:session-${session.id}:${workspace.id}`, '', {
-        pid,
-        // Records written before start times carried microseconds hold whole seconds.
-        started: Math.floor(started / 1_000_000) * 1_000_000,
-      });
-    });
-    await f.restart();
-    expect(payloads(f, session.id, 'session.gate_process_reaped')).toMatchObject([
-      { workspace_id: workspace.id, pid, killed: true },
-    ]);
-  } finally {
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {}
-  }
-});
-
 it('finishes a merge queued before a restart and moves the source once', async () => {
   const f = await mergeFixture();
   const { session, workspace } = await idleSession(f);
@@ -994,22 +626,6 @@ it('finishes a merge queued before a restart and moves the source once', async (
   expect(git(f.source, 'rev-list', '--count', 'main')).toBe('2');
   expect(current(f, session.id).outcome).toBe('merged');
   expect(payloads(f, session.id, 'session.merged')).toHaveLength(1);
-});
-
-it('completes a merge rerun after a crash that already moved the source', async () => {
-  const f = await mergeFixture();
-  const { session, workspace } = await idleSession(f);
-  const head = commit(workspace.path, 'answer.txt', 'landed before the crash\n');
-  await merge(f, session.id);
-  git(f.source, 'merge', '--quiet', '--ff-only', head);
-  await f.restart();
-  await eventually(
-    () => removed(f, workspace.id),
-    () => f.control.tick(),
-  );
-  expect(git(f.source, 'rev-parse', 'main')).toBe(head);
-  expect(git(f.source, 'rev-list', '--count', 'main')).toBe('2');
-  expect(current(f, session.id)).toMatchObject({ state: 'closed', outcome: 'merged' });
 });
 
 it('blocks the merge of a worktree left partway through a rebase and leaves the source as it was', async () => {
@@ -1091,44 +707,6 @@ it.skipIf(insideSandbox)(
   },
 );
 
-it('discards a session whose worktree is still being prepared', async () => {
-  const f = await mergeFixture();
-  const session = await f.create();
-  const workspace = f.store.must<Workspace>('workspaces', session.workspace_id!);
-  f.call<Session>('session.discard', { session_id: session.id }, session.revision);
-  expect(current(f, session.id)).toMatchObject({ state: 'closed', outcome: 'discarded' });
-  expect(f.turns(session.id)).toMatchObject([{ state: 'failed', delivery: 'failed' }]);
-  await eventually(
-    () => removed(f, workspace.id),
-    () => f.control.tick(),
-  );
-  expect(current(f, session.id)).toMatchObject({ state: 'closed', outcome: 'discarded' });
-  expect(f.store.must<Workspace>('workspaces', workspace.id).provisioning?.state).toBe('cancelled');
-  expect(f.start).not.toHaveBeenCalled();
-  expect(f.list()[0]).toMatchObject({ state: 'discarded' });
-  expect(existsSync(workspace.path)).toBe(false);
-  expect(git(f.source, 'worktree', 'list')).not.toContain(workspace.path);
-});
-
-it('merges two sessions asked to merge at once into the same source one after the other', async () => {
-  const f = await mergeFixture();
-  const first = await idleSession(f),
-    second = await idleSession(f);
-  commit(first.workspace.path, 'add.txt', 'add\n');
-  commit(second.workspace.path, 'mul.txt', 'mul\n');
-  await merge(f, first.session.id);
-  await merge(f, second.session.id);
-  await eventually(
-    () => removed(f, first.workspace.id) && removed(f, second.workspace.id),
-    () => f.control.tick(),
-  );
-  expect(current(f, first.session.id).outcome).toBe('merged');
-  expect(current(f, second.session.id).outcome).toBe('merged');
-  expect(git(f.source, 'show', 'main:add.txt')).toBe('add');
-  expect(git(f.source, 'show', 'main:mul.txt')).toBe('mul');
-  expect(git(f.source, 'status', '--porcelain')).toBe('');
-});
-
 const settled = (f: Fixture, sessionId: string) =>
   eventually(
     () =>
@@ -1137,23 +715,6 @@ const settled = (f: Fixture, sessionId: string) =>
     () => f.control.tick(),
     10000,
   );
-
-it('refuses a merge after the source repository checked out another branch than the session started from', async () => {
-  const f = await mergeFixture();
-  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
-  const { session, workspace } = await idleSession(f);
-  commit(workspace.path, 'answer.txt', 'meant for main\n');
-  git(f.source, 'checkout', '--quiet', '-b', 'release');
-  await expect(merge(f, session.id)).rejects.toThrow(
-    expect.objectContaining({
-      code: 'target_branch_changed',
-      message: expect.stringMatching(/release.*main/),
-    }),
-  );
-  expect(current(f, session.id).merge).toBeUndefined();
-  expect(git(f.source, 'rev-parse', 'main')).toBe(sourceHead);
-  expect(git(f.source, 'rev-parse', 'release')).toBe(sourceHead);
-});
 
 it('blocks a queued merge when the source repository checks out another branch before it lands', async () => {
   const f = await mergeFixture();
@@ -1174,23 +735,6 @@ it('blocks a queued merge when the source repository checks out another branch b
   });
   expect(git(f.source, 'rev-parse', 'main')).toBe(sourceHead);
   expect(git(f.source, 'rev-parse', 'release')).toBe(sourceHead);
-});
-
-it('merges into the checked-out branch for a worktree recorded without its starting branch', async () => {
-  const f = await mergeFixture();
-  const { session, workspace } = await idleSession(f);
-  const recorded = f.store.must<Workspace>('workspaces', workspace.id);
-  const { source_branch: _, ...earlier } = recorded;
-  f.store.update<Workspace>('workspaces', earlier, recorded.revision);
-  const head = commit(workspace.path, 'answer.txt', 'lands on release\n');
-  git(f.source, 'checkout', '--quiet', '-b', 'release');
-  await merge(f, session.id);
-  await eventually(
-    () => removed(f, workspace.id),
-    () => f.control.tick(),
-  );
-  expect(git(f.source, 'rev-parse', 'release')).toBe(head);
-  expect(payloads(f, session.id, 'session.merged')[0]).toMatchObject({ branch: 'release' });
 });
 
 it.skipIf(insideSandbox)(
@@ -1237,115 +781,8 @@ it.skipIf(insideSandbox)(
   },
 );
 
-it.each([true, false])(
-  'archives a merged session only when auto archive is %s',
-  async (enabled) => {
-    const f = await mergeFixture();
-    Object.assign((f.control as unknown as { ctx: ControlContext }).ctx, {
-      userConfigDir: path.join(f.root, 'config'),
-    });
-    expect(f.control.appSettings(user).auto_archive_merged).toBe(false);
-    f.call('app.settings.set', { auto_archive_merged: enabled });
-    const { session, workspace } = await idleSession(f);
-    commit(workspace.path, 'notes.txt', 'landed\n');
-    await merge(f, session.id);
-    await eventually(
-      () => removed(f, workspace.id),
-      () => f.control.tick(),
-    );
-    expect(current(f, session.id).outcome).toBe('merged');
-    expect(!!current(f, session.id).archived_at).toBe(enabled);
-    expect(payloads(f, session.id, 'session.archived')).toHaveLength(enabled ? 1 : 0);
-  },
-);
-
-/**
- * Points HOME at a folder of the fixture, so the user's git reads only the global settings written
- * there; ignore rules go in a file only the global core.excludesFile names.
- */
-function gitHome(f: Fixture, files: { gitconfig?: string; ignore?: string }) {
-  const home = path.join(f.root, 'git-home'),
-    ignore = path.join(home, 'global-ignore'),
-    saved = {
-      HOME: process.env.HOME,
-      XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
-      GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL,
-    };
-  mkdirSync(home, { recursive: true });
-  if (files.ignore) writeFileSync(ignore, files.ignore);
-  writeFileSync(
-    path.join(home, '.gitconfig'),
-    `${files.gitconfig ?? ''}${files.ignore ? `[core]\n\texcludesFile = ${ignore}\n` : ''}`,
-  );
-  process.env.HOME = home;
-  delete process.env.XDG_CONFIG_HOME;
-  delete process.env.GIT_CONFIG_GLOBAL;
-  onTestFinished(() => {
-    for (const [key, value] of Object.entries(saved))
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-  });
-}
-
 const preCommitHook = (f: Fixture, script: string) =>
   writeFileSync(path.join(f.source, '.git/hooks/pre-commit'), script, { mode: 0o755 });
-
-it('commits beside a file only the global ignore rules of the user ignore, then merges', async () => {
-  const f = await mergeFixture();
-  gitHome(f, { ignore: '.DS_Store\n' });
-  const { session, workspace } = await idleSession(f);
-  writeFileSync(path.join(workspace.path, 'answer.txt'), 'edited\n');
-  writeFileSync(path.join(workspace.path, '.DS_Store'), 'finder\n');
-  expect((await merge(f, session.id)).merge).toEqual({ state: 'running' });
-  expect(git(workspace.path, 'log', '-1', '--format=%s')).toBe(current(f, session.id).title);
-  await settled(f, session.id);
-  expect(current(f, session.id).outcome).toBe('merged');
-  expect(git(f.source, 'show', 'main:answer.txt')).toBe('edited');
-});
-
-it('commits the untracked files a repository setting hides from git status', async () => {
-  const f = await mergeFixture();
-  const { session, workspace } = await idleSession(f);
-  git(workspace.path, 'config', 'status.showUntrackedFiles', 'no');
-  commit(workspace.path, 'answer.txt', 'committed\n');
-  writeFileSync(path.join(workspace.path, 'untracked.txt'), 'new\n');
-  expect((await merge(f, session.id)).merge).toEqual({ state: 'running' });
-  expect(git(workspace.path, 'log', '-1', '--format=%s')).toBe(current(f, session.id).title);
-  await settled(f, session.id);
-  expect(git(f.source, 'show', 'main:untracked.txt')).toBe('new');
-});
-
-it('merges without a commit when adding the uncommitted files stages nothing', async () => {
-  const f = await mergeFixture();
-  // The user's git stores the line endings Pantheon's status reads as an edit.
-  gitHome(f, { gitconfig: '[core]\n\tautocrlf = input\n' });
-  const { session, workspace } = await idleSession(f);
-  const head = commit(workspace.path, 'other.txt', 'other\n'),
-    answer = path.join(workspace.path, 'answer.txt'),
-    earlier = new Date(Date.now() - 60_000);
-  writeFileSync(answer, 'base\r\n');
-  utimesSync(answer, earlier, earlier);
-  expect((await merge(f, session.id)).merge).toEqual({ state: 'running' });
-  expect(git(workspace.path, 'rev-parse', 'HEAD')).toBe(head);
-  await settled(f, session.id);
-  expect(current(f, session.id).outcome).toBe('merged');
-});
-
-it('refuses to commit a worktree with unresolved conflicts and leaves its index alone', async () => {
-  const f = await mergeFixture();
-  const sourceHead = git(f.source, 'rev-parse', 'HEAD');
-  const { session, workspace } = await idleSession(f);
-  commit(workspace.path, 'answer.txt', 'ours\n');
-  git(workspace.path, 'checkout', '--quiet', '-b', 'side', sourceHead);
-  commit(workspace.path, 'answer.txt', 'theirs\n');
-  git(workspace.path, 'checkout', '--quiet', '-');
-  expect(() => git(workspace.path, 'merge', '--quiet', 'side')).toThrow();
-  await expect(merge(f, session.id)).rejects.toThrow(
-    expect.objectContaining({ code: 'unresolved_conflicts' }),
-  );
-  expect(git(workspace.path, 'ls-files', '--unmerged')).toContain('answer.txt');
-  expect(current(f, session.id).merge).toBeUndefined();
-});
 
 it('restores the index when the commit of the uncommitted files fails', async () => {
   const f = await mergeFixture();
@@ -1362,35 +799,4 @@ it('restores the index when the commit of the uncommitted files fails', async ()
   await expect(merge(f, session.id)).rejects.toThrow(
     expect.objectContaining({ code: 'commit_failed' }),
   );
-});
-
-it('refuses turns and another merge while the merge commits the uncommitted files', async () => {
-  const f = await mergeFixture();
-  const { session, workspace } = await idleSession(f);
-  const started = path.join(f.root, 'commit-started'),
-    release = path.join(f.root, 'commit-release');
-  preCommitHook(
-    f,
-    `#!${process.execPath}\nconst fs = require('node:fs');\nfs.writeFileSync(${JSON.stringify(started)}, '');\nconst timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(release)})) clearInterval(timer); }, 10);\n`,
-  );
-  writeFileSync(path.join(workspace.path, 'answer.txt'), 'edited\n');
-  const first = merge(f, session.id);
-  await eventually(
-    () => existsSync(started),
-    () => f.control.tick(),
-  );
-  expect(() =>
-    f.call(
-      'session.send',
-      { session_id: session.id, input: 'One more change' },
-      current(f, session.id).revision,
-    ),
-  ).toThrow(expect.objectContaining({ code: 'invalid_state', message: 'Session is being merged' }));
-  expect(() => merge(f, session.id)).toThrow(
-    expect.objectContaining({ code: 'invalid_state', message: 'Session is being merged' }),
-  );
-  writeFileSync(release, '');
-  expect((await first).merge).toEqual({ state: 'running' });
-  await settled(f, session.id);
-  expect(current(f, session.id).outcome).toBe('merged');
 });

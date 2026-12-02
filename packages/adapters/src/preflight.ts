@@ -10,7 +10,7 @@ export function parseVersion(text: string): string | null {
   return /\d+\.\d+\.\d+/.exec(text)?.[0] ?? null;
 }
 
-export function versionAtLeast(version: string, minimum: string): boolean {
+function versionAtLeast(version: string, minimum: string): boolean {
   const have = parseVersion(version)?.split('.').map(Number);
   const need = parseVersion(minimum)?.split('.').map(Number);
   if (!have || !need) return false;

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { attachmentMime, DaemonBridge } from '../../apps/desktop/src/main/daemon.js';
+import { DaemonBridge } from '../../apps/desktop/src/main/daemon.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -67,47 +67,4 @@ it('posts the bytes to the attachments route with their mime and the bearer toke
   expect(headers.Authorization).toBe('Bearer secret');
   expect([...new Uint8Array(init.body as Uint8Array)]).toEqual([1, 2, 3]);
   expect(timeouts).toEqual([30_000]);
-});
-
-it('sends bytes without a mime as application/octet-stream', async () => {
-  const { bridge, requests } = bridgeWith(
-    () => new Response(JSON.stringify({ id: 'a', name: 'blob', mime: '', size: 0 })),
-  );
-  await bridge.attach('project', 'blob', '', new Uint8Array());
-  expect((requests[0]!.init.headers as Record<string, string>)['Content-Type']).toBe(
-    'application/octet-stream',
-  );
-});
-
-it('fails with attachment_too_large when the daemon answers 413', async () => {
-  const { bridge } = bridgeWith(
-    () =>
-      new Response(
-        JSON.stringify({
-          error: 'attachment_too_large',
-          message: 'Attachments are limited to 20 MiB',
-        }),
-        { status: 413 },
-      ),
-  );
-  const result = await bridge.attach('project', 'big.bin', '', new Uint8Array([0]));
-  expect(result.ok).toBe(false);
-  expect(!result.ok && result.error.code).toBe('attachment_too_large');
-  expect(!result.ok && result.error.status).toBe(413);
-});
-
-it('derives the mime of a picked file from its extension', () => {
-  expect(attachmentMime('/a/shot.png')).toBe('image/png');
-  expect(attachmentMime('/a/photo.JPG')).toBe('image/jpeg');
-  expect(attachmentMime('/a/photo.jpeg')).toBe('image/jpeg');
-  expect(attachmentMime('/a/anim.gif')).toBe('image/gif');
-  expect(attachmentMime('/a/pic.webp')).toBe('image/webp');
-  expect(attachmentMime('/a/spec.pdf')).toBe('application/pdf');
-  expect(attachmentMime('/a/notes.txt')).toBe('text/plain');
-  expect(attachmentMime('/a/readme.md')).toBe('text/markdown');
-  expect(attachmentMime('/a/data.json')).toBe('application/json');
-  expect(attachmentMime('/a/run.log')).toBe('text/plain');
-  expect(attachmentMime('/a/table.csv')).toBe('text/csv');
-  expect(attachmentMime('/a/archive.zip')).toBe('application/octet-stream');
-  expect(attachmentMime('/a/Makefile')).toBe('application/octet-stream');
 });

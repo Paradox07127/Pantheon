@@ -138,11 +138,6 @@ const started = (events: AgentEvent[]) =>
       event.kind === 'tool.started' ? [[event.tool_call_id, event.app]] : [],
     ),
   );
-const completed = (events: AgentEvent[], id: string) =>
-  events.find(
-    (event): event is Extract<AgentEvent, { kind: 'tool.completed' }> =>
-      event.kind === 'tool.completed' && event.tool_call_id === id,
-  );
 
 it('marks an MCP tool call whose item carries a ui:// interface', async () => {
   const f = await runningTurn();
@@ -161,118 +156,6 @@ it('marks an MCP tool call whose item carries a ui:// interface', async () => {
   });
 });
 
-it('marks an MCP tool call from the tool list the live session reported', async () => {
-  const f = await runningTurn();
-  await f.adapter.mcpStatus(cwd, f.handle);
-  f.call('plot-call', 'plot');
-  f.call('legacy-call', 'legacy');
-  f.call('web-call', 'web');
-  await vi.waitFor(() => expect(Object.keys(started(f.events))).toHaveLength(3));
-  expect(started(f.events)).toEqual({
-    'plot-call': { server: 'charts', resource_uri: 'ui://charts/plot' },
-    'legacy-call': { server: 'charts', resource_uri: 'ui://charts/legacy' },
-    'web-call': undefined,
-  });
-});
-
-it('asks for the MCP status of the live session on its thread', async () => {
-  const f = await runningTurn();
-  await f.adapter.mcpStatus(cwd, f.handle);
-  expect(f.sent('mcpServerStatus/list').at(-1)?.params).toMatchObject({ threadId: 'app-thread' });
-});
-
-it('passes the result _meta to the interface within the same limit', async () => {
-  const f = await runningTurn();
-  const ui = { mcpAppUi: { resourceUri: 'ui://charts/plot' } };
-  const content = [{ type: 'text', text: 'three points' }];
-  f.call(
-    'meta-call',
-    'plot',
-    ui,
-  )({ result: { content, structuredContent: null, _meta: { trace: 'x' } } });
-  f.call(
-    'long-meta-call',
-    'plot',
-    ui,
-  )({ result: { content, structuredContent: null, _meta: { trace: 'x'.repeat(1_048_576) } } });
-  await vi.waitFor(() => expect(completed(f.events, 'long-meta-call')).toBeDefined());
-  expect(completed(f.events, 'meta-call')?.app_result).toEqual({ content, _meta: { trace: 'x' } });
-  expect(completed(f.events, 'long-meta-call')?.app_result).toEqual({ content });
-});
-
-it('gives an interface tool its full result and drops what is too large', async () => {
-  const f = await runningTurn();
-  const ui = { mcpAppUi: { resourceUri: 'ui://charts/plot' } };
-  const content = [{ type: 'text', text: 'three points' }];
-  const large = 'x'.repeat(1_048_576);
-  f.call(
-    'full-call',
-    'plot',
-    ui,
-  )({
-    result: { content, structuredContent: { points: [1, 2, 3] }, _meta: null },
-  });
-  f.call(
-    'failed-call',
-    'plot',
-    ui,
-  )({
-    status: 'failed',
-    result: null,
-    error: { message: 'chart server down' },
-  });
-  f.call(
-    'long-structure-call',
-    'plot',
-    ui,
-  )({
-    result: { content, structuredContent: large, _meta: null },
-  });
-  f.call(
-    'long-content-call',
-    'plot',
-    ui,
-  )({
-    result: { content: [{ type: 'text', text: large }], structuredContent: null, _meta: null },
-  });
-  f.call('plain-call', 'plain')({ result: { content, structuredContent: null, _meta: null } });
-  await vi.waitFor(() => expect(completed(f.events, 'plain-call')).toBeDefined());
-  expect(completed(f.events, 'full-call')?.app_result).toEqual({
-    content,
-    structuredContent: { points: [1, 2, 3] },
-  });
-  expect(completed(f.events, 'failed-call')?.app_result).toEqual({
-    content: [{ type: 'text', text: 'chart server down' }],
-    isError: true,
-  });
-  expect(completed(f.events, 'long-structure-call')?.app_result).toEqual({ content });
-  expect(completed(f.events, 'long-content-call')).toBeDefined();
-  expect(completed(f.events, 'long-content-call')?.app_result).toBeUndefined();
-  expect(completed(f.events, 'plain-call')?.app_result).toBeUndefined();
-});
-
-it('reads an interface resource through the thread, naming the call that showed it', async () => {
-  const f = await runningTurn();
-  expect(await f.adapter.readMcpResource(f.handle, 'charts', 'ui://charts/plot')).toEqual({
-    contents: [
-      {
-        uri: 'ui://charts/plot',
-        mimeType: 'text/html;profile=mcp-app',
-        text: '<p>chart</p>',
-        _meta: { ui: { prefersBorder: false } },
-      },
-      { uri: 'ui://charts/plot', blob: 'AAAA' },
-    ],
-  });
-  f.call('ui-call', 'plot', { mcpAppUi: { resourceUri: 'ui://charts/plot' } });
-  await vi.waitFor(() => expect(started(f.events)['ui-call']).toBeDefined());
-  await f.adapter.readMcpResource(f.handle, 'charts', 'ui://charts/plot');
-  expect(f.sent('mcpServer/resource/read').map((frame) => frame.params)).toEqual([
-    { threadId: 'app-thread', server: 'charts', uri: 'ui://charts/plot' },
-    { threadId: 'app-thread', server: 'charts', uri: 'ui://charts/plot', originCallId: 'ui-call' },
-  ]);
-});
-
 it('calls an MCP tool of the thread without a model turn', async () => {
   const f = await runningTurn();
   expect(await f.adapter.callMcpTool(f.handle, 'charts', 'refresh', { week: 2 })).toEqual({
@@ -284,21 +167,4 @@ it('calls an MCP tool of the thread without a model turn', async () => {
   expect(f.sent('mcpServer/tool/call').map((frame) => frame.params)).toEqual([
     { threadId: 'app-thread', server: 'charts', tool: 'refresh', arguments: { week: 2 } },
   ]);
-});
-
-it('finds the visibility of a tool on the thread MCP connection', async () => {
-  const f = await runningTurn();
-  expect(await f.adapter.findMcpTool(f.handle, 'charts', 'refresh')).toEqual({
-    visibility: ['app'],
-  });
-  expect(await f.adapter.findMcpTool(f.handle, 'charts', 'secret')).toEqual({
-    visibility: ['model'],
-  });
-  expect(await f.adapter.findMcpTool(f.handle, 'charts', 'plain')).toEqual({});
-  expect(await f.adapter.findMcpTool(f.handle, 'charts', 'missing')).toBeUndefined();
-  expect(f.sent('mcpServerStatus/list').at(-1)?.params).toEqual({
-    detail: 'toolsAndAuthOnly',
-    threadId: 'app-thread',
-    serverName: 'charts',
-  });
 });

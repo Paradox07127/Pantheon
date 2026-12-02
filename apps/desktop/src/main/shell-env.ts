@@ -8,7 +8,7 @@ interface ShellOptions {
   timeout?: number;
 }
 
-export const parseShellPath = (stdout: string, marker: string): string | undefined => {
+const parseShellPath = (stdout: string, marker: string): string | undefined => {
   const start = stdout.indexOf(marker);
   if (start === -1) return undefined;
   const end = stdout.indexOf(marker, start + marker.length);
@@ -17,7 +17,7 @@ export const parseShellPath = (stdout: string, marker: string): string | undefin
   return value && !value.includes('\n') ? value : undefined;
 };
 
-export const captureShellPath = ({
+const captureShellPath = ({
   shell = process.env.SHELL || '/bin/zsh',
   timeout = 5000,
 }: ShellOptions = {}): Promise<string | undefined> => {

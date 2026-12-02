@@ -31,6 +31,7 @@ import { SessionStateIcon, sessionStateLabel } from '../../components/SessionSta
 import { Skeleton } from '../../components/Skeleton';
 import { Tip } from '../../components/Tip';
 import { listGithubItems, type GithubItem } from '../../data/code-refs';
+import { viaBridge } from '../../data/commands';
 import {
   EMPTY_DRAFT,
   githubRefKey,
@@ -40,7 +41,7 @@ import {
   type GithubRef,
 } from '../../data/drafts';
 import { type FeedbackItem } from '../../data/feedback';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { ipcFailed, NO_BRIDGE } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { sessionRow } from './model';
@@ -176,10 +177,7 @@ export function useAttachments(project_id: string, key: string) {
     const at = ++begun;
     const work = beginWork(key);
     update((draft) => ({ uploading: draft.uploading + 1 }));
-    const bridge = window.pantheon;
-    const result: BridgeResult<AttachmentMeta[]> = bridge
-      ? await bridge.chooseFiles(project_id).catch(ipcFailed)
-      : { ok: false as const, error: NO_BRIDGE };
+    const result = await viaBridge((bridge) => bridge.chooseFiles(project_id));
     const failed = result.ok ? null : failureText(result.error);
     endWork(key, work, failed);
     const chosen = result.ok
@@ -205,10 +203,7 @@ export function useAttachments(project_id: string, key: string) {
     const work = beginWork(key);
     snapping.set(key, (snapping.get(key) ?? 0) + 1);
     update((draft) => ({ uploading: draft.uploading + 1 }));
-    const bridge = window.pantheon;
-    const result = bridge
-      ? await bridge.snapshotWindow(project_id, id).catch(ipcFailed)
-      : { ok: false as const, error: NO_BRIDGE };
+    const result = await viaBridge((bridge) => bridge.snapshotWindow(project_id, id));
     const left = snapping.get(key)! - 1;
     if (left) snapping.set(key, left);
     else snapping.delete(key);
@@ -339,12 +334,7 @@ export function WindowSnapshots({
     let live = true;
     setList(null);
     setSettingsError(null);
-    const bridge = window.pantheon;
-    void (
-      bridge
-        ? bridge.listWindowSnapshots().catch(ipcFailed)
-        : Promise.resolve<WindowList>({ ok: false, error: NO_BRIDGE })
-    ).then((result) => {
+    void viaBridge((bridge) => bridge.listWindowSnapshots()).then((result) => {
       if (live) setList(result);
     });
     return () => {
@@ -352,10 +342,7 @@ export function WindowSnapshots({
     };
   }, [open]);
   async function openSettings() {
-    const bridge = window.pantheon;
-    const result = bridge
-      ? await bridge.openPrivacySettings('screen').catch(ipcFailed)
-      : { ok: false as const, error: NO_BRIDGE };
+    const result = await viaBridge((bridge) => bridge.openPrivacySettings('screen'));
     if (!result.ok) setSettingsError(failureText(result.error));
   }
   const title = t({ id: 'sessions.composer.windowSnapshots', defaultMessage: 'App windows' });

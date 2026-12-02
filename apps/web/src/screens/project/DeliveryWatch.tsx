@@ -3,21 +3,16 @@ import type { DeliveryDispatch, DeliveryWatch as Watch } from '@pantheon/domain'
 import type { DeliveryView } from '@pantheon/protocol';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { runCommand } from '../../data/commands';
-import { failureText, reasonText } from '../../data/needs-you';
+import { failureText, reasonText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { DAY, localInputText, whenText } from '../../lib/time-text';
 import { ReviewReceipt } from './BranchReview';
 import { versionLabel } from './DeliveryContract';
 import { PathText } from '../../components/PathText';
 import { StateGlyph } from '../../components/SessionStateIcon';
 import { Digest, Flow, Place, Sha, Steps, Who, lifecycle } from './delivery-visuals';
+import { shortSha } from '../../data/format';
 
-const day = 86400000;
-const localInput = (at: number) => {
-  const date = new Date(at);
-  return new Date(at - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
-const when = (at: number) => dayText(at, Date.now(), { time: true });
 const canCancel = (watch: Watch) =>
   watch.state === 'armed' || (watch.state === 'consumed' && watch.dispatch_state === 'queued');
 const stateName = (watch: Watch) =>
@@ -64,7 +59,7 @@ export function DeliveryWatch({
       (h.review_id ?? null) === (view.stage === 'fix' ? view.review_id : null),
   );
 
-  const [expiry, setExpiry] = useState(() => (decision ? localInput(Date.now() + day) : ''));
+  const [expiry, setExpiry] = useState(() => (decision ? localInputText(Date.now() + DAY) : ''));
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{ id: string; cancel: boolean } | null>(null);
   const [error, setError] = useState('');
@@ -90,13 +85,13 @@ export function DeliveryWatch({
   const changed = preview !== null && preview !== binding;
   const expires = new Date(expiry).getTime();
   const validExpiry = () =>
-    Number.isFinite(expires) && expires > Date.now() && expires <= Date.now() + 7 * day;
+    Number.isFinite(expires) && expires > Date.now() && expires <= Date.now() + 7 * DAY;
   const waiting =
     pending && !rows.some((w) => w.id === pending.id && (!pending.cancel || !canCancel(w)));
   const locked = busy || stale || !!waiting;
   const setup = () => {
     setPreview(binding);
-    setExpiry(localInput(Date.now() + day));
+    setExpiry(localInputText(Date.now() + DAY));
     setError('');
   };
   async function submit(cancel?: Watch) {
@@ -196,8 +191,8 @@ export function DeliveryWatch({
               type="datetime-local"
               className="inp"
               value={expiry}
-              min={localInput(Date.now())}
-              max={localInput(Date.now() + 7 * day)}
+              min={localInputText(Date.now())}
+              max={localInputText(Date.now() + 7 * DAY)}
               disabled={busy}
               onChange={(e) => setExpiry(e.target.value)}
             />
@@ -266,7 +261,7 @@ export function DeliveryWatch({
                 <span className="chip">
                   {t(
                     { id: 'project.watch.deadline', defaultMessage: 'Until {at}' },
-                    { at: when(w.expires_at) },
+                    { at: whenText(w.expires_at) },
                   )}
                 </span>
               )}
@@ -315,7 +310,7 @@ export function DeliveryWatch({
                           className="dv-sha"
                           title={w.observed_base_sha + '..' + w.observed_head_sha}
                         >
-                          {w.observed_head_sha.slice(0, 8)}
+                          {shortSha(w.observed_head_sha)}
                         </code>
                       </>
                     ),

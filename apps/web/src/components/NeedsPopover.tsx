@@ -10,23 +10,15 @@ import {
 import { Menu } from '@base-ui/react/menu';
 import { Popover } from '@base-ui/react/popover';
 import { CircleCheck, Ellipsis } from 'lucide-react';
+import type { NeedsYouItem } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import { decisionText, nextKey, primaryAction } from '../data/attention';
 import { useBoard } from '../data/board';
 import { runCommand } from '../data/commands';
 import { useCurrentProject } from '../data/current-project';
 import { useDecisionsToday } from '../data/decisions-for-user';
-import {
-  ageText,
-  deliveryAttentionText,
-  reloadDeliveryAttention,
-  failureText,
-  needRowKey,
-  reasonText,
-  sharedPaths,
-  useNow,
-  type NeedsYouItem,
-} from '../data/needs-you';
+import { failureText, reasonText, sharedPaths } from '../lib/daemon-text';
+import { deliveryAttentionText, reloadDeliveryAttention, needRowKey } from '../data/needs-you';
 import { visibleProjects } from '../data/projects';
 import { sessionTitle } from '../data/transcript';
 import { t } from '../i18n';
@@ -39,7 +31,7 @@ import {
   type NeedAction,
   type SharedRefusal,
 } from '../data/need-actions';
-import { durationText } from '../lib/time-text';
+import { durationText, ageText, useNow } from '../lib/time-text';
 import { openSettingsPage } from '../screens/settings/settings-jump';
 import { runningSince, useProjectSessions } from '../shell/TrayPopover';
 import { useShell } from '../store';
@@ -171,7 +163,7 @@ function listPopover(props: {
   );
 }
 
-export function needsGlyph(item: NeedsYouItem): ReactNode {
+function needsGlyph(item: NeedsYouItem): ReactNode {
   switch (item.kind) {
     case 'permission':
       return <StateGlyph name={item.questions?.length ? 'question' : 'approval'} />;
@@ -197,9 +189,6 @@ const answerable = (item: NeedsYouItem) =>
   item.reason === 'permission_requested' &&
   !item.questions?.length &&
   item.actions.find((a) => a.command === 'approval.respond')?.allowed === true;
-
-// Every file shows: the approval lands all of them.
-const filesText = (files: readonly string[]) => listText(...files);
 
 /** The short name of the setting a proposal changes; an unknown command shows as it is. */
 function settingName(command: string): string {
@@ -486,7 +475,7 @@ export function NeedsPopover({
       ) : named ? (
         reason
       ) : undefined,
-      ...(item.files?.length ? { files: filesText(item.files) } : {}),
+      ...(item.files?.length ? { files: listText(...item.files) } : {}),
       ...(item.setting && setting ? { body: settingBody(item.setting, setting) } : {}),
       end: ageText(item.created_at, now),
       on: key === current,

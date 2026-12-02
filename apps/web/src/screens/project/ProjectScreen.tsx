@@ -4,7 +4,7 @@ import { Radio } from '@base-ui/react/radio';
 import { Plus } from 'lucide-react';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import type { WorkbenchSession } from '@pantheon/protocol';
-import { Failure } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
 import { TopBar } from '../../components/TopBar';
 import { draftKey, useDrafts } from '../../data/drafts';
 import { useIntroRead } from '../../data/intro-read';
@@ -15,7 +15,7 @@ import { useProjectResident } from '../../data/project-resident';
 import { useProjectsSummary } from '../../data/projects-summary';
 import { t } from '../../i18n';
 import { SCREEN_NAMES } from '../../screens';
-import { useShell } from '../../store';
+import { DELIVERIES_OPEN_KEY, useShell } from '../../store';
 import { IntroView } from '../memory/IntroView';
 import { BranchReview, branchReviewTitle } from './BranchReview';
 import { Deliveries, deliveriesTitle } from './Deliveries';
@@ -96,7 +96,7 @@ export function ProjectScreen({
   const [reviewProject, setReviewProject] = useState<string | null>(null);
   const jump = useShell((s) => (s.deliveryJump?.projectId === projectId ? s.deliveryJump : null));
   const [requested, setRequested] = useState<typeof jump>(null);
-  const deliveryKey = `pantheon.deliveries.open.${projectId}`;
+  const deliveryKey = DELIVERIES_OPEN_KEY + projectId;
   const [deliveryPanel, setDeliveryPanel] = useState(() => ({
     projectId,
     open: readStorage(deliveryKey) === '1',
@@ -270,8 +270,8 @@ export function ProjectScreen({
                 </button>
               </div>
             )}
-            {summaries.error && <Failure error={summaries.error} onRetry={summaries.reload} />}
-            {plan.error && <Failure error={plan.error} onRetry={plan.reload} />}
+            {summaries.error && <LoadError message={summaries.error} onRetry={summaries.reload} />}
+            {plan.error && <LoadError message={plan.error} onRetry={plan.reload} />}
             {view === 'history' && shown && projectId ? (
               <PlanHistory
                 projectId={projectId}

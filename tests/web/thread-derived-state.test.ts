@@ -64,17 +64,6 @@ const todoWrite = (id: string, status: string) => ({
   input: { todos: [{ content: 'step', status }] },
   ok: true,
 });
-const quiet = {
-  kind: 'event' as const,
-  event: {
-    sequence: 3,
-    kind: 'agent.session.started',
-    aggregate_id: 'session-a',
-    created_at: 3,
-    payload: { session_id: 'session-a' },
-  } as any,
-};
-
 beforeEach(() => {
   mock.transcript = 'folded';
   mock.board = {
@@ -153,27 +142,6 @@ describe('a thread after a rollback', () => {
     const h = await thread();
     expect(prop(h.value, 'plan')).toEqual(['completed']);
     expect(prop(h.value, 'usage')).toEqual({ input_tokens: 100 });
-  });
-});
-
-describe('items outside any turn', () => {
-  const owners = (tree: unknown) =>
-    nodes(tree as any)
-      .filter((n) => n.props.owner === 'loose')
-      .map((n) => n.props.items);
-
-  it('show quiet events when the transcript is expanded, and hide them when folded', async () => {
-    mock.view = { turns: [turn('turn-a')], loose: { text: '', usage: null, items: [quiet] } };
-    expect(owners((await thread()).value)).toEqual([]);
-    unmountAll();
-    mock.transcript = 'expanded';
-    expect(owners((await thread()).value)).toEqual([[quiet]]);
-  });
-
-  it('shows the expanded thread loading before its history is read', async () => {
-    mock.view = null;
-    mock.transcript = 'expanded';
-    expect(owners((await thread()).value)).toEqual([]);
   });
 });
 

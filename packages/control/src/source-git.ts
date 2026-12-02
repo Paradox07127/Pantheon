@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { nativeEnvironment } from '@pantheon/adapters';
+import { nativeEnvironment, realTarget } from '@pantheon/adapters';
 import {
   DomainError,
   NATIVE_ENV_ALLOWLIST,
@@ -10,8 +10,14 @@ import {
   type Workspace,
 } from '@pantheon/domain';
 import type { ImportCandidate } from '@pantheon/protocol';
-import { checkedPath, projectAccess, resolvedPath, type ControlContext } from './context.js';
-import { retryingIndexLock, runGit, type GitExecutionOptions, type GitResult } from './git.js';
+import { checkedPath, projectAccess, type ControlContext } from './context.js';
+import {
+  nulList,
+  retryingIndexLock,
+  runGit,
+  type GitExecutionOptions,
+  type GitResult,
+} from './git.js';
 import { onWslAutomount } from './wsl-mount.js';
 
 export const PATCH_BOUND = 1024 * 1024;
@@ -53,7 +59,7 @@ export async function listedWorktrees(
   for (const line of (await git(root, ['worktree', 'list', '--porcelain', '-z'])).split('\0')) {
     if (line.startsWith('worktree '))
       listed.push({
-        path: resolvedPath(line.slice('worktree '.length)),
+        path: realTarget(line.slice('worktree '.length)),
         head_sha: '',
         branch: null,
       });
@@ -234,7 +240,7 @@ export async function changedSinceBase(
   for (const result of results)
     if (result.exit_code !== 0)
       throw new DomainError('workspace_read_failed', result.error ?? result.stderr.toString());
-  return results.flatMap((result) => result.stdout.toString().split('\0').filter(Boolean));
+  return results.flatMap((result) => nulList(result.stdout));
 }
 
 export function remoteOf(root: string): Promise<Remote> {

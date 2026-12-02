@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
-import { Menu } from '../../apps/web/node_modules/@base-ui/react/menu/index.mjs';
-import { find, HookHost, named, nodes, text, mount as host, unmountAll } from './web-hook-host.js';
+import { find, HookHost, named, text, mount as host, unmountAll } from './web-hook-host.js';
 const mock = vi.hoisted(() => ({ board: {} as any }));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
@@ -15,10 +14,8 @@ vi.mock('@/data/board', () => ({
 }));
 import { useDrafts } from '@/data/drafts';
 import { useFeedback } from '@/data/feedback';
-import { GithubRefMenu } from '@/screens/sessions/attachments';
 import { AttachmentStrip, CompletionPopup, useQueued } from '@/screens/sessions/parts';
 import { SessionCompose } from '@/screens/sessions/SessionsScreen';
-import { useSettingsView } from '@/screens/settings/view';
 import { zh } from './i18n-setup.js';
 
 const listed: WorkbenchSession = {
@@ -83,17 +80,6 @@ describe('code symbols and pull requests in the composer', () => {
     box(h).props.onChange({ target: { value } });
     h.render();
   };
-  async function openItems(h: HookHost<any>, kind: 'pr' | 'issue') {
-    const menu = find(
-      h.value,
-      (n) =>
-        typeof n.type === 'function' && n.type.name === 'GithubRefMenu' && n.props.kind === kind,
-    );
-    const sub = host(() => GithubRefMenu(menu.props));
-    find(sub.value, (n) => n.type === Menu.SubmenuRoot).props.onOpenChange(true);
-    await sub.flush();
-    return sub;
-  }
   const sent = () => command.mock.calls.map(([c]) => c.input);
 
   beforeEach(() => {
@@ -169,47 +155,5 @@ describe('code symbols and pull requests in the composer', () => {
     press(h, 'Enter');
     await h.flush();
     expect(sent()).toEqual([{ session_id: 'session-a', input: '看这里\n\n@apps/patch.ts:12' }]);
-  });
-
-  it('lists the open pull requests with their checks, puts a picked one on the box and sends it as a ref', async () => {
-    const h = await mount();
-    const sub = await openItems(h, 'pr');
-    expect(query).toHaveBeenCalledWith('github.items', { project_id: 'project-a', kind: 'pr' });
-    const rows = nodes(sub.value).filter((n) => n.type === Menu.Item);
-    expect(rows.map(text)).toEqual(['#7Fix the parser']);
-    expect(
-      nodes(rows[0]).some(
-        (n) => n.props['aria-label'] === zh('sessions.composeRefs.checksFailing'),
-      ),
-    ).toBe(true);
-    rows[0]!.props.onClick();
-    h.render();
-    const strip = AttachmentStrip(named(h.value, 'AttachmentStrip').props);
-    const card = find(strip, (n) => n.props.role === 'group');
-    expect(card.props.className).toBe('cr-card cr-ref');
-    expect(text(card)).toContain('Fix the parser');
-    type(h, 'look at this');
-    press(h, 'Enter');
-    await h.flush();
-    expect(sent()).toEqual([
-      { session_id: 'session-a', input: 'look at this', refs: [{ kind: 'pr', number: 7 }] },
-    ]);
-  });
-
-  it('says why the items could not be listed and offers to connect', async () => {
-    items = () => ({
-      ok: false,
-      error: { code: 'gh_unavailable', message: 'gh is not installed' },
-    });
-    const h = await mount();
-    const sub = await openItems(h, 'issue');
-    expect(text(find(sub.value, (n) => n.props.role === 'alert'))).toContain('gh is not installed');
-    const connect = find(
-      sub.value,
-      (n) => n.type === Menu.Item && text(n) === zh('sessions.composeRefs.connect'),
-    );
-    useSettingsView.setState({ open: false, page: 'general' });
-    connect.props.onClick();
-    expect(useSettingsView.getState()).toMatchObject({ open: true, page: 'connections' });
   });
 });

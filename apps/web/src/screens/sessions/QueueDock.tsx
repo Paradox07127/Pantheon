@@ -1,12 +1,13 @@
+import type { Session } from '@pantheon/domain';
 import { useState } from 'react';
 import { ArrowUp, ChevronDown, Paperclip, Pencil, X } from 'lucide-react';
 import { runCommand } from '../../data/commands';
-import { failureText } from '../../data/needs-you';
-import { composeState, type Session } from '../../data/transcript';
+import { failureText } from '../../lib/daemon-text';
+import { composeState } from '../../data/transcript';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { shortcutKeys, useShortcut } from '../../lib/shortcuts';
 import { commentSent, refsInput, usePrefill, useQueued, type QueuedMessage } from './compose';
-import { fail } from './shared';
 
 const NO_MESSAGES: readonly QueuedMessage[] = [];
 const SHOWN = 3;
@@ -54,7 +55,7 @@ export function QueueDock({ session }: { session: Session }) {
         ...refsInput(message.refs, message.github),
       },
       session.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setSteering(null);
     if (result.ok) {
       for (const comment of message.comments ?? []) void commentSent(comment);

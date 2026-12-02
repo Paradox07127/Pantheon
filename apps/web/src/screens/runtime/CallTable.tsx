@@ -22,8 +22,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import type { ApprovalQuestion } from '@pantheon/domain';
-import type { SessionTrace } from '@pantheon/protocol';
+import type { ApprovalQuestion, TraceSpan } from '@pantheon/domain';
 import { Equalizer } from '../../components/Equalizer';
 import { QuestionCard } from '../../components/QuestionCard';
 import { StateGlyph } from '../../components/SessionStateIcon';
@@ -44,8 +43,6 @@ import {
 } from './call-rows';
 import type { RunForest } from './run-tree';
 import './call-table.css';
-
-type TraceSpan = SessionTrace['spans'][number];
 
 const STATE_LABEL: Record<CallState, string> = {
   get run() {

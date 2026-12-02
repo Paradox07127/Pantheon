@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { ArrowLeft, FileDiff } from 'lucide-react';
 import { Clip } from '../../components/Clip';
 import { EmptyState } from '../../components/EmptyState';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { Select } from '../../components/Select';
 import { useRepoBranches, useRepoCompare, type RepoCompare } from '../../data/repo';
 import { t } from '../../i18n';
@@ -110,7 +111,7 @@ export function BranchCompare({ projectId }: { projectId: string | null }) {
     head ? `refs/heads/${head.name}` : '',
   );
   const branchFailure = branches.error && (
-    <Failure error={branches.error} onRetry={branches.reload} />
+    <LoadError message={branches.error} onRetry={branches.reload} />
   );
   if (!branches.read) return branchFailure || <Skeleton />;
   if (!base || !head)
@@ -155,7 +156,7 @@ export function BranchCompare({ projectId }: { projectId: string | null }) {
           }
         />
       </div>
-      {compare.error && <Failure error={compare.error} onRetry={compare.reload} />}
+      {compare.error && <LoadError message={compare.error} onRetry={compare.reload} />}
       {read ? (
         <>
           {facts(read)}

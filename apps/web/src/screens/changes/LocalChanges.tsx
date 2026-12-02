@@ -4,7 +4,8 @@ import { Tabs } from '@base-ui/react/tabs';
 import { GitBranch, Undo2 } from 'lucide-react';
 import { numbered } from '../../components/DiffReview';
 import { EmptyState } from '../../components/EmptyState';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { closeNotice, holdToastAction, toast } from '../../components/Toast';
 import { parsePatch } from '../../data/patch';
 import {
@@ -17,11 +18,12 @@ import {
   type LocalResult,
   type RepoWorkingFile,
 } from '../../data/repo-local';
-import { useNow } from '../../data/needs-you';
+import { useNow } from '../../lib/time-text';
 import { t } from '../../i18n';
 import { useShell, type ShellState } from '../../store';
 import { fileBars } from './ChangedFiles';
 import { discardPatch, fileHeaders, lineKey } from './line-patch';
+import { shortSha } from '../../data/format';
 import './local-changes.css';
 
 const SIGN = { add: '+', del: '−', ctx: '' } as const;
@@ -114,7 +116,7 @@ export function LocalChanges({ projectId }: { projectId: string | null }) {
     toast({
       title: t(
         { id: 'changes.local.committed', defaultMessage: 'Committed {sha}' },
-        { sha: done.value.sha.slice(0, 7) },
+        { sha: shortSha(done.value.sha) },
       ),
     });
   }
@@ -176,7 +178,7 @@ export function LocalChanges({ projectId }: { projectId: string | null }) {
     <Tabs.Panel className="chg" value="local">
       <div className="chg-main">
         {diff.read && where()}
-        {diff.error && <Failure error={diff.error} onRetry={diff.reload} />}
+        {diff.error && <LoadError message={diff.error} onRetry={diff.reload} />}
         {discarded && (
           <div
             className="chl-undo"

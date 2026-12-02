@@ -4,7 +4,7 @@ import type { BridgeResult, CommandType } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { useBoard } from './board';
 import { runCommand } from './commands';
-import { failureText } from './needs-you';
+import { failureText } from '../lib/daemon-text';
 import { cachedQuery, noteResync, readCached, storeQuery } from './query-cache';
 import { SLOW_CODES, SLOW_RETRY_MS, type DaemonEvent } from './sync';
 import { readQuery } from './workbench-sessions';

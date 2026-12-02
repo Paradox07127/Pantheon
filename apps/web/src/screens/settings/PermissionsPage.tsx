@@ -1,3 +1,4 @@
+import type { Project } from '@pantheon/domain';
 import { useRef, useState } from 'react';
 import { LoadError } from '../../components/LoadError';
 import { Dialog } from '@base-ui/react/dialog';
@@ -17,11 +18,10 @@ import { dayText } from '../../lib/time-text';
 import { scrimFlag } from '../../lib/root-flag';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useShell } from '../../store';
-import { failureText, Loading, type Failure } from './parts';
+import { failureText } from '../../lib/daemon-text';
+import { Loading } from './parts';
 import { useSettingsView } from './view';
 import './permissions-page.css';
-
-type Project = BoardSnapshot['projects'][number];
 
 const removeLabel = (rule: string) =>
   t({ id: 'settings.permissions.removeRule', defaultMessage: 'Remove rule {rule}' }, { rule });
@@ -64,7 +64,7 @@ export function GlobalPermissions() {
   const board = useBoard((s) => s.board);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [viewing, setViewing] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const rules = defaults.data?.permission_rules ?? null;
@@ -82,7 +82,7 @@ export function GlobalPermissions() {
     setFailure(null);
     const result = await command();
     setBusy(false);
-    if (!result.ok) setFailure(result.error);
+    if (!result.ok) setFailure(failureText(result.error));
     return result.ok;
   };
   const add = async () => {
@@ -155,7 +155,7 @@ export function GlobalPermissions() {
       )}
       {failure && (
         <div className="ps-err" role="alert">
-          {failureText(failure)}
+          {failure}
         </div>
       )}
       {picked && (
@@ -215,7 +215,7 @@ export function PermissionsPage({ project, readOnly }: { project: Project; readO
   const named = useRef('');
   if (asked !== null) named.current = asked;
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const allowProject = t({
     id: 'sessions.card.allowProject',
     defaultMessage: 'Always allow for this project',
@@ -228,7 +228,7 @@ export function PermissionsPage({ project, readOnly }: { project: Project; readO
     const result = await removePermissionRule(project.id, asked);
     setBusy(false);
     if (!result.ok) {
-      setFailure(result.error);
+      setFailure(failureText(result.error));
       return;
     }
     setAsked(null);
@@ -340,7 +340,7 @@ export function PermissionsPage({ project, readOnly }: { project: Project; readO
           defaultMessage:
             'Requests this rule lets through will wait for your approval again, in every session of this project.',
         })}
-        error={failure && failureText(failure)}
+        error={failure}
         cancelClassName="btn ghost"
         cancelLabel={t({ id: 'settings.permissions.cancel', defaultMessage: 'Cancel' })}
         confirmClassName="btn dng"

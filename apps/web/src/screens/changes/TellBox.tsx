@@ -6,7 +6,7 @@ import { Tip } from '../../components/Tip';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
 import { draftKey, useDrafts } from '../../data/drafts';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
 import { tellDraft, tellState } from './tell-model';
 import './tell-box.css';

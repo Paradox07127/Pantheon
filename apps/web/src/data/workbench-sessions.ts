@@ -8,7 +8,7 @@ import type {
 } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { useBoard } from './board';
-import { reasonText } from './needs-you';
+import { reasonText } from '../lib/daemon-text';
 import { cachedQuery, forgetQuery, noteResync, readCached, storeQuery } from './query-cache';
 import {
   REFRESH_DELAY_MS,
@@ -368,16 +368,14 @@ export function useQuery<T>(
   };
 }
 
+export const sessionParams = (session_id: string) => ({ session_id });
 const listParams = (project_id: string) => ({ project_id });
 const acceptList = (value: unknown): WorkbenchSession[] | null =>
   Array.isArray(value) ? (value as WorkbenchSession[]) : null;
 
-export const listedSessions = (projectId: string): readonly WorkbenchSession[] | undefined =>
-  acceptList(cachedQuery('session.list', projectId)?.data) ?? undefined;
-
 const SESSION_PREFIXES = ['session.', 'turn.', 'workspace.', 'approval.', 'agent.', 'permission.'];
 
-export function sessionScope(
+function sessionScope(
   event: DaemonEvent,
   listed: readonly WorkbenchSession[],
   board: Pick<BoardSnapshot, 'sessions' | 'session_turns'> | null,
@@ -557,7 +555,6 @@ export function useSessionList(projectId: string | null): QueryState<WorkbenchSe
   return ahead ? { ...full, data: shown, error: null, stale: !live } : { ...full, data: shown };
 }
 
-const diffParams = (session_id: string) => ({ session_id });
 const acceptDiff = (value: unknown): SessionDiff | null => {
   const diff = value as Partial<SessionDiff> | null;
   return Array.isArray(diff?.files) && typeof diff.truncated === 'boolean'
@@ -573,7 +570,7 @@ export function useSessionDiff(sessionId: string | null): QueryState<SessionDiff
   const sequence = last?.sequence ?? 0;
   const stream = STREAM_KINDS.has(last?.kind ?? '');
   const tick = useRefetchTick(sequence, stream, ['session.diff', sessionId]) + useFocusTick();
-  return useQuery('session.diff', sessionId, diffParams, acceptDiff, tick, DIFF_TEXT);
+  return useQuery('session.diff', sessionId, sessionParams, acceptDiff, tick, DIFF_TEXT);
 }
 
 const turnDiffParams = (key: string) => {

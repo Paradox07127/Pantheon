@@ -1,6 +1,6 @@
+import type { SessionTurn } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import type { DaemonEvent } from './sync';
-import type { SessionTurn } from './transcript';
 
 export type ActivityKind = 'merged' | 'merge_blocked' | 'failed' | 'completed' | 'cancelled';
 

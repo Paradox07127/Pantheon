@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, X } from 'lucide-react';
 import { PathText } from '../../components/PathText';
-import { reasonText } from '../../data/needs-you';
+import { reasonText } from '../../lib/daemon-text';
 import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { addEnvRow, addRoots, checkEnvironment, rootErrors, type EnvRow } from './environment';

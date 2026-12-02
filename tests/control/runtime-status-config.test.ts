@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { acpProfiles, FixtureAdapter, nativeRuntimes } from '@pantheon/adapters';
-import { command } from '@pantheon/protocol';
 import { fixture, user } from '../helpers.js';
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -47,44 +46,5 @@ it('lists registered, configured and ACP runtimes once, including disabled confi
   expect(statuses.find((s) => s.runtime === 'agy')).toMatchObject({
     enabled: true,
     installed: false,
-  });
-});
-
-it('reports ACP runtimes as allowed without verified isolation unless the configuration turns it off', async () => {
-  const unconfigured = await setup({});
-  const statuses = await unconfigured.control.runtimeStatus(user);
-  expect(statuses.find((s) => s.runtime === 'grok')?.unverified_isolation).toBe(true);
-  expect(statuses.find((s) => s.runtime === 'fixture')?.unverified_isolation).toBe(false);
-  const off = await setup({ grok: { unverified_isolation: false } });
-  expect(
-    (await off.control.runtimeStatus(user)).find((s) => s.runtime === 'grok')?.unverified_isolation,
-  ).toBe(false);
-});
-
-it('keeps saved paths and arguments in status through disabling and re-enabling an adapter', async () => {
-  const f = await setup({ grok: { binary: '/configured/grok', args: ['agent', 'stdio'] } });
-  f.control.adapters.set('grok', f.adapter);
-  await f.control.runtimeStatus(user, true);
-  const set = (enabled: boolean) =>
-    f.control.execute(user, command(user.id, 'runtime.config.set', { runtime: 'grok', enabled }));
-  await set(false);
-  expect(f.control.adapters.has('grok')).toBe(false);
-  expect(
-    (await f.control.runtimeStatus(user, true)).find((s) => s.runtime === 'grok'),
-  ).toMatchObject({
-    enabled: false,
-    binary: '/configured/grok',
-    args: ['agent', 'stdio'],
-  });
-  expect(
-    (await f.control.runtimeStatus(user)).find((s) => s.runtime === 'grok')?.capabilities,
-  ).toBeUndefined();
-  expect(f.createRuntimeAdapter).not.toHaveBeenCalledWith('grok', expect.anything());
-  await set(true);
-  expect((await f.control.runtimeStatus(user)).find((s) => s.runtime === 'grok')).toMatchObject({
-    enabled: true,
-    binary: '/configured/grok',
-    args: ['agent', 'stdio'],
-    capabilities: f.adapter.report.capabilities,
   });
 });

@@ -3,13 +3,9 @@ import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { ArrowDown, ArrowUp, Plus, Undo2, X } from 'lucide-react';
 import { create } from 'zustand';
-import type { RuntimeChoice } from '@pantheon/domain';
+import type { Project, RuntimeChoice } from '@pantheon/domain';
 import { canonical } from '@pantheon/domain/canonical';
-import {
-  MAIN_AGENT_TOOL_GROUPS,
-  SPAWNED_SESSION_LIMIT,
-  type BoardSnapshot,
-} from '@pantheon/protocol';
+import { MAIN_AGENT_TOOL_GROUPS, SPAWNED_SESSION_LIMIT } from '@pantheon/protocol';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { useRuntimeModels } from '../../data/runtime-models';
 import { offeredRuntimes, useRuntimeStatus } from '../../data/runtime-status';
@@ -26,7 +22,6 @@ import { ModelMenu, type ModelChoice } from '../sessions/parts';
 import { Row, Section } from './parts';
 import './spawn-policy.css';
 
-type Project = BoardSnapshot['projects'][number];
 type Group = 'spawn' | 'routes';
 type Field = 'max_spawned' | 'runtime_parallel' | 'task_size' | 'verify_timing' | 'kind_routes';
 type KindRoute = NonNullable<WorkflowPolicy['kind_routes']>[number];

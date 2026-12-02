@@ -36,13 +36,9 @@ import {
   canOfferHandoff,
   changeHandoff,
   deliveryHandoffs,
+  pendingTurnOutbox,
   publicHandoff,
   type StoredHandoff,
-} from './delivery-handoff-state.js';
-export {
-  observeHandoffEvent,
-  recordHandoffTransport,
-  recoverDeliveryHandoffs,
 } from './delivery-handoff-state.js';
 
 type OfferInput = ReturnType<(typeof inputSchemas)['delivery.handoff.offer']['parse']>;
@@ -362,11 +358,7 @@ function cancelPendingTurn(ctx: ControlContext, h: StoredHandoff, cause: string)
   if (!h.turn_id || h.state !== 'assigned') return;
   const turn = ctx.store.get<SessionTurn>('session_turns', h.turn_id);
   if (turn?.state !== 'queued' || turn.handoff_id !== h.id) return;
-  const out = ctx.store
-    .statement(
-      "SELECT id FROM outbox WHERE kind='session.turn' AND state='pending' AND payload->>'$.turn_id'=?",
-    )
-    .get(turn.id);
+  const out = pendingTurnOutbox(ctx, turn.id);
   if (!out) return;
   ctx.store.mark(String(out.id), 'done');
   const next = ctx.store.update<SessionTurn>(

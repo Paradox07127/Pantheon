@@ -267,8 +267,19 @@ export const EFFORT_LEVELS = [
   'ultra',
 ] as const satisfies readonly EffortLevel[];
 // Fails to compile when EFFORT_LEVELS misses a level of EffortLevel.
-const effortLevelsComplete: [EffortLevel] extends [(typeof EFFORT_LEVELS)[number]] ? true : false =
-  true;
+true satisfies [EffortLevel] extends [(typeof EFFORT_LEVELS)[number]] ? true : false;
+
+const PERMISSION_MODES = [
+  'ask',
+  'auto_edit',
+  'plan',
+  'auto',
+  'full_access',
+] as const satisfies readonly PermissionMode[];
+true satisfies [PermissionMode] extends [(typeof PERMISSION_MODES)[number]] ? true : false;
+
+export const LOGIN_RUNTIMES = ['claude', 'codex'] as const;
+export type LoginRuntime = (typeof LOGIN_RUNTIMES)[number];
 
 const memoryTools = {
   memory_context: 'memory.context',
@@ -349,7 +360,7 @@ export type {
 export { ZOOM_FACTORS } from './bridge.js';
 export const PROTOCOL_VERSION = 1;
 /** The commands whose change a main agent may propose for the user to approve. */
-export const PROPOSABLE_SETTING_COMMANDS = [
+const PROPOSABLE_SETTING_COMMANDS = [
   'project.gate.set',
   'workflow.policy.set',
   'project.sessionDefaults.set',
@@ -558,13 +569,8 @@ export const pantheonConfigSchema = z.strictObject({
 });
 /** `.pantheon/config.local.json`; unknown keys, such as retired settings, are dropped instead of rejecting the project. */
 export const pantheonLocalConfigSchema = z.object(pantheonConfigSchema.shape).partial();
-export const BACKEND_PROTOCOLS = [
-  'anthropic',
-  'openai-responses',
-  'openai-chat',
-  'gemini',
-] as const;
-export const backendProfileSchema = z.strictObject({
+const BACKEND_PROTOCOLS = ['anthropic', 'openai-responses', 'openai-chat', 'gemini'] as const;
+const backendProfileSchema = z.strictObject({
   id: str.regex(/^[a-z0-9-]+$/),
   protocol: z.enum(BACKEND_PROTOCOLS),
   base_url: z.url(),
@@ -574,7 +580,7 @@ export const backendProfileSchema = z.strictObject({
 /** `local` names this machine. */
 const deviceId = str.regex(/^(?!local$)[a-z0-9][a-z0-9-]*$/);
 /** An execution device reached over SSH. */
-export const deviceConfigSchema = z.strictObject({
+const deviceConfigSchema = z.strictObject({
   /** The SSH target, usually a host alias of `~/.ssh/config`. */
   ssh: str,
   name: str.optional(),
@@ -589,7 +595,7 @@ const storedDeviceConfigSchema = deviceConfigSchema.extend({
 });
 const sessionDefaults = {
   runtime: str,
-  permission_mode: z.enum(['ask', 'auto_edit', 'plan', 'auto', 'full_access']),
+  permission_mode: z.enum(PERMISSION_MODES),
   model: str.optional(),
   effort: z.enum(EFFORT_LEVELS).optional(),
   single_model: z.boolean().optional(),
@@ -687,7 +693,7 @@ export const DEFAULT_ATTENTION_DELIVERY = Object.fromEntries(
   ATTENTION_KINDS.map((kind) => [kind, BRIEF_BY_DEFAULT.includes(kind) ? 'brief' : 'now']),
 ) as Record<AttentionKind, AttentionDelivery>;
 /** A question that has waited this long reaches the user now, whatever the rules say. */
-export const OVERDUE_QUESTION_MS = 4 * 3_600_000;
+const OVERDUE_QUESTION_MS = 4 * 3_600_000;
 /** Whether the local time of `at` is inside the HH:MM range, which can cross midnight. */
 export function withinHours(hours: { from: string; to: string }, at: number): boolean {
   const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -834,7 +840,7 @@ const visualTime = z.union([
   z.number(),
 ]);
 /** The icons a graph node may name in place of its kind's icon, lucide's names. */
-export const GRAPH_ICONS = [
+const GRAPH_ICONS = [
   'monitor',
   'smartphone',
   'globe',
@@ -1456,7 +1462,6 @@ export const inputSchemas = {
     }),
   'project.read': z.strictObject({ project_id: str }),
   /** Removes the project's own workflow policy values, so it follows the global ones; the user only. */
-  'workflow.policy.reset': z.strictObject({ project_id: str }),
   /** Changes the given workflow policy parameters of a project; the user only. */
   'workflow.policy.set': z.strictObject({
     project_id: str,
@@ -1676,10 +1681,6 @@ export const inputSchemas = {
   /** The user only; stops a queued or running landing, which ends blocked with the reason `cancelled`, and returns the Landing. */
   'project.landing.cancel': z.strictObject({ landing_id: str }),
   'project.resident.set': z.strictObject({ project_id: str, session_id: str.nullable() }),
-  'project.resident.instructions.set': z.strictObject({
-    project_id: str,
-    instructions: residentInstructions,
-  }),
   'project.routine.save': z.strictObject({ project_id: str, routine: routineInput }),
   'project.routine.remove': routineRef,
   'project.routine.run': routineRef,
@@ -1689,7 +1690,6 @@ export const inputSchemas = {
     copy_paths: z.array(worktreePath),
     command: gateCommand.omit({ name: true }).optional(),
   }),
-  'permission.rule.add': z.strictObject({ project_id: str, rule: str, session_id: str }),
   'permission.rule.remove': z.strictObject({ project_id: str, rule: str }),
   /** A rule every project's matching permission requests are answered by; the user only. */
   'permission.globalRule.add': z.strictObject({ rule: str }),
@@ -1743,7 +1743,7 @@ export const inputSchemas = {
       backend: str.optional(),
       model: str.optional(),
       effort: z.enum(EFFORT_LEVELS).optional(),
-      permission_mode: z.enum(['ask', 'auto_edit', 'plan', 'auto', 'full_access']).default('ask'),
+      permission_mode: z.enum(PERMISSION_MODES).default('ask'),
       fast: z.boolean().optional(),
       ultracode: z.boolean().optional(),
       input: str,
@@ -1786,10 +1786,10 @@ export const inputSchemas = {
   /** Takes over a native session the runtime already has, working in the user's own folder; the user only. */
   'session.adopt': z.strictObject({
     project_id: str,
-    runtime: z.enum(['claude', 'codex']),
+    runtime: z.enum(LOGIN_RUNTIMES),
     native_session_id: str,
     title: str.optional(),
-    permission_mode: z.enum(['ask', 'auto_edit', 'plan', 'auto', 'full_access']).optional(),
+    permission_mode: z.enum(PERMISSION_MODES).optional(),
   }),
   'session.rename': z.strictObject({
     session_id: str,
@@ -1871,7 +1871,7 @@ export const inputSchemas = {
     evidence: z.string().trim().min(1).max(512),
   }),
   'session.steer': sessionInput,
-  /** Retries a failed remote workspace pull; returns SessionReconnectResult. */
+  /** Retries a failed remote workspace pull. */
   'session.reconnect': z.strictObject({ session_id: str }),
   'session.interrupt': z.strictObject({ session_id: str }),
   /** Stops one background task of the session, by the id its background list gives. */
@@ -1885,7 +1885,7 @@ export const inputSchemas = {
   'session.setConnectors': z.strictObject({ session_id: str, enabled: strings }),
   'session.setPermissionMode': z.strictObject({
     session_id: str,
-    permission_mode: z.enum(['ask', 'auto_edit', 'plan', 'auto', 'full_access']),
+    permission_mode: z.enum(PERMISSION_MODES),
   }),
   'session.setFastMode': z.strictObject({ session_id: str, fast: z.boolean() }),
   /** Claude only: standing dynamic-workflow orchestration for the session's later turns. */
@@ -2238,7 +2238,6 @@ export const querySchemas = {
   'memory.read': memoryDirectorySchema,
   'memory.item': z.strictObject({ project_id: str, memory_id: str }),
   'memory.graph': memoryGraphSchema,
-  'memory.document': z.strictObject({ project_id: str }),
   'memory.turn': z.strictObject({ session_id: str, turn_id: str }),
   'memory.session_turns': z.strictObject({ session_id: str }),
   'memory.recent': z.strictObject({
@@ -2356,7 +2355,6 @@ export const querySchemas = {
   /** The user only; returns one Review. */
   'review.read': z.strictObject({ review_id: str }),
   'delivery.read': z.strictObject({ delivery_id: str }),
-  'delivery.watch.read': z.strictObject({ watch_id: str }),
   'delivery.handoff.candidates': z.strictObject({ delivery_id: str }),
   'project.delivery_coordinator': z.strictObject({ project_id: str }),
   'project.delivery_dispatches': z.strictObject({ project_id: str }),
@@ -2373,20 +2371,6 @@ export const querySchemas = {
   'project.review_strategy_evidence': z.strictObject({ project_id: str }),
   'change_story.list': z.strictObject({ project_id: str }),
   'change_story.diff': z.strictObject({ story_id: str }),
-  'session.create.preview': z
-    .strictObject({
-      project_id: str,
-      ...sessionWorkspace,
-      from: z.preprocess((value) => {
-        if (typeof value !== 'string') return value;
-        try {
-          return JSON.parse(value);
-        } catch {
-          return value;
-        }
-      }, sessionFrom.optional()),
-    })
-    .refine(validSessionWorkspace, { message: 'An in-place session cannot have a start point' }),
   'session.list': z.strictObject({ project_id: str }),
   /** The user only; returns SessionSearchResult, including archived sessions across projects. */
   'session.search': z.strictObject({
@@ -2428,11 +2412,6 @@ export const querySchemas = {
     .refine((input) => input.since <= input.until, {
       message: 'The time range starts after it ends',
     }),
-  'tool.calls': z.strictObject({
-    project_id: str,
-    command: z.string().optional(),
-    limit: z.coerce.number().int().min(1).max(200).default(50),
-  }),
   'project.trace.stats': z
     .strictObject({
       project_id: str,
@@ -2580,7 +2559,7 @@ export interface ImportCandidate {
   git: boolean;
   remote: { host: string; owner: string; name: string } | null;
   sessions: number;
-  runtimes: ('claude' | 'codex')[];
+  runtimes: LoginRuntime[];
   /** ISO time of the newest session; null when none has a time. */
   last_active_at: string | null;
   preselected: boolean;
@@ -2595,7 +2574,7 @@ export interface ImportCandidates {
 /** A native session the user can adopt into a project. */
 export interface ImportableSession {
   native_session_id: string;
-  runtime: 'claude' | 'codex';
+  runtime: LoginRuntime;
   title: string;
   cwd: string;
   /** ISO time; null when unknown. */
@@ -2946,7 +2925,7 @@ export interface DecisionsForUser {
  * permission: a stored rule allowed a request; question: the main agent answered one; action: the
  * main agent started, stopped or declared ready a session, or a session ran a command as the user.
  */
-export type DecisionType = 'permission' | 'question' | 'action';
+type DecisionType = 'permission' | 'question' | 'action';
 /** GET /v1/session.search; metadata first, then messages, newest first in each group. */
 export interface SessionSearchResult {
   hits: SessionSearchHit[];
@@ -2967,10 +2946,6 @@ export type SessionSearchHit = {
 } & (
   { kind: 'title' | 'branch' } | { kind: 'message'; turn_id: string; speaker: 'user' | 'agent' }
 );
-export interface SessionReconnectResult {
-  session_id: string;
-  succeeded: true;
-}
 /** The receipt of conductor.plan_set and project.plan.accept. */
 export interface ProjectPlanResult {
   revision: number;
@@ -3495,22 +3470,6 @@ export const editToolInputSchemas = {
     z.object({ value: z.string(), truncated: z.boolean().optional() }),
   ]),
 };
-
-/** GET /v1/tool.calls; newest tool and subagent calls across the project's trace lanes. */
-export interface ToolCall {
-  /** External sessions use their native trace lane key. */
-  session_id: string;
-  session_title: string;
-  turn_id: string;
-  span_id: string;
-  tool_name: string;
-  input_summary?: string;
-  start: number | null;
-  duration_ms?: number;
-  status: TraceSpan['status'];
-  exit_code?: number;
-  retry_count?: number;
-}
 
 /** GET /v1/project.trace.stats; calls and turns starting in the inclusive epoch-ms window. */
 export interface ProjectTraceStats {

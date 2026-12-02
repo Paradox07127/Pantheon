@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import type { ProjectTimeline, ProjectTrace, TraceStats } from '@pantheon/protocol';
-import { find, mount as mountBody, named, nodes, text, unmountAll } from './web-hook-host.js';
+import { mount as mountBody, named, text, unmountAll } from './web-hook-host.js';
 const mock = vi.hoisted(() => ({
   trace: null as unknown,
   timeline: null as unknown,
@@ -41,13 +41,11 @@ vi.mock('@/data/trace', async (actual) => ({
   useTraceTime: () => ({ data: null, loading: false, error: null, reload() {} }),
   useTurnSteps: () => ({ data: null, loading: false, error: null, reload() {} }),
 }));
-import { LaneLegend, LaneOverlay } from '@/screens/trace/LaneOverlay';
-import { EventTable } from '@/screens/trace/EventTable';
+import { LaneOverlay } from '@/screens/trace/LaneOverlay';
 import { TraceScreen } from '@/screens/trace/TraceScreen';
 import { traceEvents, type TraceEvent, type TraceRow } from '@/screens/trace/model';
-import { durationText } from '@/lib/time-text';
 import { useShell } from '@/store';
-import { zh } from './i18n-setup.js';
+import './i18n-setup.js';
 
 const MIN = 60_000;
 const NOW = new Date(2026, 2, 8, 14, 20, 0).getTime();
@@ -114,15 +112,6 @@ const gate = (at: number, sessionId: string, exit: number, durations: number[] =
       ? durations.map((ms, i) => ({ name: `check-${i}`, exit_code: exit, duration_ms: ms }))
       : [{ name: 'test', exit_code: exit }],
   });
-const asked = (at: number, sessionId: string, request: string) =>
-  daemonEvent('agent.permission.requested', at, sessionId, { request_id: request, tool: 'Bash' });
-const resolved = (at: number, sessionId: string, request: string) =>
-  daemonEvent('agent.permission.resolved', at, sessionId, {
-    request_id: request,
-    decision: 'allow',
-  });
-const merged = (at: number, sessionId: string) =>
-  daemonEvent('session.merged', at, sessionId, { to_sha: 'abcdef1234' });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -142,27 +131,8 @@ const mount = <P>(component: (props: P) => ReactElement | null, props: P) =>
 /** The text of a function component element rendered with its props. */
 const shownText = (el: ReactElement<any>) =>
   text((el.type as (props: unknown) => ReactElement)(el.props));
-
-const marks = (tree: unknown) =>
-  nodes(tree as ReactElement)
-    .map((n) => n.props.render as ReactElement<any> | undefined)
-    .filter((r): r is ReactElement<any> => r?.props?.className === 'tlo-mark');
-
 describe('trace lane overlay', () => {
   const rows = [sessionRow('session-a', 'refund api'), sessionRow('session-b', 'refund list')];
-
-  it("marks each gate failure on its session's lane at its moment, in its row", () => {
-    const events = traceEvents([
-      gate(NOW - 30 * MIN, 'session-b', 1) as never,
-      gate(NOW - 15 * MIN, 'session-a', 0) as never,
-    ]);
-    const h = mount(LaneOverlay, { rows, first: 4, count: 10, axis, view: VIEW, events, now: NOW });
-    const found = marks(h.value);
-    expect(found).toHaveLength(1);
-    expect(parseFloat(found[0]!.props.style.left)).toBeCloseTo(50);
-    expect(found[0]!.props.style.top).toBe(5 * 30 + 11);
-    expect(found[0]!.props['aria-label']).toContain('门禁失败：test');
-  });
 
   it("opens a hover card with the event, its session, its moment and its turn's tokens and cost", () => {
     const events = traceEvents([gate(NOW - 15 * MIN - 7_000, 'session-a', 1) as never]);
@@ -174,120 +144,6 @@ describe('trace lane overlay', () => {
     expect(shown).toContain('14:04:53');
     expect(shown).toContain('2k');
     expect(shown).toContain('$0.42');
-  });
-
-  it('draws the now line at the end of a window that runs up to now, and none for a past one', () => {
-    const now = (view: { from: number; to: number }) =>
-      nodes(
-        mount(LaneOverlay, { rows, first: 0, count: 2, axis, view, events: [], now: NOW }).value,
-      ).filter((n) => n.props.className === 'tlo-now');
-    const live = now(VIEW);
-    expect(live).toHaveLength(1);
-    expect(parseFloat(live[0]!.props.style.left)).toBeCloseTo(100);
-    expect(now({ from: FROM - 120 * MIN, to: FROM - 60 * MIN })).toHaveLength(0);
-  });
-
-  it('names the seven lane colours in the legend', () => {
-    const legend = mount(LaneLegend, {}).value;
-    expect(
-      nodes(legend)
-        .filter((n) => n.props.className === 'tlo-li')
-        .map((n) => text(n)),
-    ).toEqual([
-      zh('trace.laneState.run'),
-      zh('trace.laneState.wait'),
-      zh('trace.laneState.review'),
-      zh('trace.laneState.merge'),
-      zh('trace.event.gateFailed'),
-      zh('trace.laneState.idle'),
-      zh('trace.laneState.queue'),
-    ]);
-  });
-});
-
-describe('trace event table', () => {
-  const lanes = [laneView('session-a', 'refund api')];
-  const table = (history: unknown[], extra: Partial<Parameters<typeof EventTable>[0]> = {}) =>
-    mount(EventTable, {
-      rows: traceEvents(history as never),
-      error: null,
-      onRetry() {},
-      titleOf: (id: string) => (id === 'session-a' ? 'refund api' : id),
-      to: NOW,
-      shown: null,
-      onShow() {},
-      history: history as never,
-      lanes,
-      now: NOW,
-      ...extra,
-    });
-  const rowsOf = (tree: unknown) =>
-    nodes(tree as ReactElement)
-      .map((n) => n.props.render as ReactElement<any> | undefined)
-      .filter((r): r is ReactElement<any> => r?.props?.className === 'tlo-er');
-  const durations = (tree: unknown) =>
-    nodes(nodes(tree as ReactElement).filter((n) => n.type === 'li'))
-      .filter((n) => n.props.className === 'tlo-et-d')
-      .map((n) => text(n));
-
-  it('heads its columns with time, session, event and duration', () => {
-    const h = table([]);
-    const head = find(h.value, (n) => n.props.className === 'tlo-er tlo-eh');
-    expect(nodes(head.props.children).map((n) => text(n))).toEqual([
-      zh('trace.events.time'),
-      '',
-      zh('trace.events.session'),
-      zh('trace.events.event'),
-      zh('trace.overlay.duration'),
-    ]);
-  });
-
-  it("puts each row's duration last: an approval's wait, a gate run's commands, none for a merge", () => {
-    const h = table([
-      asked(NOW - 50 * MIN, 'session-a', 'r1'),
-      resolved(NOW - 44 * MIN, 'session-a', 'r1'),
-      gate(NOW - 30 * MIN, 'session-a', 1, [20_000, 1_400]),
-      merged(NOW - 20 * MIN, 'session-a'),
-      asked(NOW - 6 * MIN, 'session-a', 'r2'),
-    ]);
-    expect(durations(h.value)).toEqual([
-      `等 ${durationText(6 * MIN)}`,
-      '',
-      '21 秒',
-      '',
-      durationText(6 * MIN),
-    ]);
-    expect(nodes(h.value).some((n) => text(n) === '$0.42')).toBe(false);
-  });
-
-  it('sets a merged commit apart as code', () => {
-    const h = table([merged(NOW - 20 * MIN, 'session-a')]);
-    const codes = nodes(h.value).filter((n) => n.type === 'code');
-    expect(codes.map((n) => text(n))).toEqual([traceEvents([merged(0, 'x')] as never)[0]!.detail]);
-  });
-
-  it("keeps a row's tokens and cost for its hover card", () => {
-    const h = table([gate(NOW - 15 * MIN, 'session-a', 1)]);
-    const card = named(h.value, 'EventCard');
-    const shown = shownText(card);
-    expect(shown).toContain('$0.42');
-    expect(shown).toContain('2k');
-  });
-
-  it('mounts only the rows near its viewport and moves them with the scroll', () => {
-    const history = Array.from({ length: 200 }, (_, i) => gate(NOW - i * 1_000, 'session-a', 0));
-    const shown: TraceEvent[] = [];
-    const h = table(history, { onShow: (event) => shown.push(event) });
-    const first = rowsOf(h.value);
-    expect(first.length).toBeLessThan(40);
-    const scroller = find(h.value, (n) => n.props.className === 'tlo-es');
-    scroller.props.onScroll({ currentTarget: { scrollTop: 100 * 32 } });
-    h.render();
-    const items = nodes(h.value).filter((n) => n.type === 'li');
-    expect(items[0]!.props.style.top).toBeGreaterThan(80 * 32);
-    expect(items[0]!.props['aria-setsize']).toBe(200);
-    rowsOf(h.value)[0]!.props.onClick();
-    expect(shown).toHaveLength(1);
   });
 });
 

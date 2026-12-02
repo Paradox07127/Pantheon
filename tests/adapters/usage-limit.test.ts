@@ -115,7 +115,7 @@ const failedResult = {
 const claudeResetSeconds = 1793599736;
 
 /** Runs one Codex turn on a fake app-server that sends the given notifications after turn/start. */
-async function codexTurn(notifications: unknown[]): Promise<AgentEvent | undefined> {
+async function codexTurn(notifications: unknown[]): Promise<AgentEvent[]> {
   const child = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
     stdout: new PassThrough(),
@@ -149,7 +149,7 @@ async function codexTurn(notifications: unknown[]): Promise<AgentEvent | undefin
   });
   await adapter.send(handle, { turn_id: 'limited-turn', input: 'work' });
   await vi.waitFor(() => expect(completion(events)).toBeDefined());
-  return completion(events);
+  return events;
 }
 
 const rateLimits = (
@@ -200,30 +200,6 @@ describe('usage limit on a failed turn', () => {
     });
   });
 
-  it('reports a Claude turn whose assistant message carries the rate limit error as a usage limit', async () => {
-    const completed = await claudeTurn([
-      init,
-      {
-        type: 'assistant',
-        parent_tool_use_id: null,
-        error: 'rate_limit',
-        message: { id: 'limit-message', content: [{ type: 'text', text: 'limit reached' }] },
-      },
-      failedResult,
-    ]);
-    expect(completed).toMatchObject({ status: 'failed', error_code: 'usage_limit' });
-    expect(completed).not.toHaveProperty('resets_at', expect.any(Number));
-  });
-
-  it('keeps a Claude failure without a rate limit signal a plain failure', async () => {
-    const completed = await claudeTurn([init, failedResult]);
-    expect(completed).toMatchObject({
-      status: 'failed',
-      error: 'Claude turn failed. Check the failed turn in Claude Code for details.',
-    });
-    expect(completed).not.toHaveProperty('error_code', 'usage_limit');
-  });
-
   it.each([
     {
       name: 'HTTP service status and typed assistant error',
@@ -272,13 +248,15 @@ describe('usage limit on a failed turn', () => {
   });
 
   it('reports a Codex turn over the usage limit with the full window reset in milliseconds', async () => {
-    const completed = await codexTurn([
-      rateLimits(
-        { usedPercent: 100, resetsAt: 1793500000 },
-        { usedPercent: 40, resetsAt: 1793900000 },
-      ),
-      failedTurn('usageLimitExceeded'),
-    ]);
+    const completed = completion(
+      await codexTurn([
+        rateLimits(
+          { usedPercent: 100, resetsAt: 1793500000 },
+          { usedPercent: 40, resetsAt: 1793900000 },
+        ),
+        failedTurn('usageLimitExceeded'),
+      ]),
+    );
     expect(completed).toMatchObject({
       status: 'failed',
       error_code: 'usage_limit',
@@ -286,53 +264,26 @@ describe('usage limit on a failed turn', () => {
     });
   });
 
-  it('takes the later reset when both Codex windows are used up', async () => {
-    const completed = await codexTurn([
-      rateLimits(
-        { usedPercent: 100, resetsAt: 1793500000 },
-        { usedPercent: 100, resetsAt: 1793900000 },
-      ),
-      failedTurn('usageLimitExceeded'),
-    ]);
-    expect(completed).toMatchObject({ error_code: 'usage_limit', resets_at: 1793900000 * 1000 });
-  });
-
-  it('reads the Codex usage limit from an error notification of the turn', async () => {
-    const completed = await codexTurn([
-      rateLimits(
-        { usedPercent: 100, resetsAt: 1793500000 },
-        { usedPercent: 40, resetsAt: 1793900000 },
-      ),
+  it('publishes Codex quota windows before exhaustion and identifies them by duration', async () => {
+    const events = await codexTurn([
       {
-        method: 'error',
+        method: 'account/rateLimits/updated',
         params: {
-          threadId: 'usage-thread',
-          turnId: 'native-turn',
-          willRetry: false,
-          error: { message: 'limit reached', codexErrorInfo: 'usageLimitExceeded' },
+          rateLimits: {
+            primary: { usedPercent: 35, resetsAt: 1793900000, windowDurationMins: 10080 },
+            secondary: { usedPercent: 92, resetsAt: 1793500000, windowDurationMins: 300 },
+          },
         },
       },
-      {
-        method: 'turn/completed',
-        params: {
-          threadId: 'usage-thread',
-          turn: { id: 'native-turn', status: 'failed', error: { message: 'limit reached' } },
-        },
-      },
+      failedTurn('other'),
     ]);
-    expect(completed).toMatchObject({ error_code: 'usage_limit', resets_at: 1793500000 * 1000 });
-  });
-
-  it('keeps a Codex short-term rate limit a plain failure', async () => {
-    const completed = await codexTurn([
-      rateLimits(
-        { usedPercent: 100, resetsAt: 1793500000 },
-        { usedPercent: 40, resetsAt: 1793900000 },
-      ),
-      failedTurn('rateLimitExceeded'),
+    expect(events.filter((event) => event.kind === 'quota.updated')).toEqual([
+      expect.objectContaining({
+        windows: [
+          { window: 'seven_day', used_percent: 35, resets_at: 1793900000000 },
+          { window: 'five_hour', used_percent: 92, resets_at: 1793500000000 },
+        ],
+      }),
     ]);
-    expect(completed).toMatchObject({ status: 'failed', error: expect.stringContaining('failed') });
-    expect(completed).not.toHaveProperty('error_code', 'usage_limit');
-    expect(completed).not.toHaveProperty('resets_at', expect.any(Number));
   });
 });

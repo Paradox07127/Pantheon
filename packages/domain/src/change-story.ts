@@ -81,7 +81,6 @@ export interface StoryContext {
   goal: string;
   acceptance: string[];
   task?: import('./memory.js').MemoryTaskScope;
-  contract_available: boolean;
   checks: {
     state: 'none' | 'stale' | 'recorded';
     spec_hash: string;

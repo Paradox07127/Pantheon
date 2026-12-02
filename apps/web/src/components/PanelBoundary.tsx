@@ -4,10 +4,6 @@ import { LoadError } from './LoadError';
 import { Skeleton as LoadingBlock } from './Skeleton';
 import './panel-boundary.css';
 
-export function Failure({ error, onRetry }: { error: string; onRetry: () => void }) {
-  return <LoadError message={error} onRetry={onRetry} />;
-}
-
 interface PanelBoundaryProps {
   title?: string;
   className?: string;
@@ -45,8 +41,8 @@ export class PanelBoundary extends Component<PanelBoundaryProps, PanelBoundarySt
     const { error } = this.state;
     if (!error) return this.props.children;
     const line = (
-      <Failure
-        error={
+      <LoadError
+        message={
           error.message || t({ id: 'board.panel.renderFailed', defaultMessage: 'Failed to render' })
         }
         onRetry={this.retry}

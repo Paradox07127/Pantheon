@@ -7,7 +7,8 @@ import { RuntimeGlyph } from '../../components/RuntimeGlyph';
 import { t } from '../../i18n';
 import { kindIcon } from './memory-kind';
 import { diffLines } from '../../lib/text-diff';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
+import { shortSha } from '../../data/format';
 import './entry-detail.css';
 
 export type EntryItem = MemoryItem & {
@@ -192,13 +193,13 @@ export function EntryDetail({
           {item.committed_at !== undefined && (
             <>
               <dt>{t({ id: 'memory.detail.committed', defaultMessage: 'In effect' })}</dt>
-              <dd className="ed-num">{dayText(item.committed_at, Date.now(), { time: true })}</dd>
+              <dd className="ed-num">{whenText(item.committed_at)}</dd>
             </>
           )}
           {item.last_used_at !== undefined && (
             <>
               <dt>{t({ id: 'memory.detail.lastRead', defaultMessage: 'Last read' })}</dt>
-              <dd className="ed-num">{dayText(item.last_used_at, Date.now(), { time: true })}</dd>
+              <dd className="ed-num">{whenText(item.last_used_at)}</dd>
             </>
           )}
           {draft && (
@@ -207,9 +208,7 @@ export function EntryDetail({
               <dd>
                 {author && <RuntimeGlyph runtime={author.runtime} size={14} />}
                 {author && <span className="ed-rt">{author.title}</span>}
-                <span className="ed-mu ed-num">
-                  {dayText(item.created_at, Date.now(), { time: true })}
-                </span>
+                <span className="ed-mu ed-num">{whenText(item.created_at)}</span>
               </dd>
               <dt>{t({ id: 'memory.detail.basedOn', defaultMessage: 'Based on' })}</dt>
               <dd>
@@ -276,7 +275,7 @@ export function EntryDetail({
             <dl className="ed-kv">
               <dt>{t({ id: 'memory.detail.checkedAt', defaultMessage: 'Checked at' })}</dt>
               <dd>
-                <span className="ed-sig">{item.verified_commit.slice(0, 7)}</span>
+                <span className="ed-sig">{shortSha(item.verified_commit)}</span>
               </dd>
             </dl>
           )}
@@ -345,9 +344,7 @@ export function EntryDetail({
               <span className="chip ed-st" data-st={stateTone(v)}>
                 {stateText(v)}
               </span>
-              <span className="ed-ct">
-                {dayText(v.committed_at ?? v.created_at, Date.now(), { time: true })}
-              </span>
+              <span className="ed-ct">{whenText(v.committed_at ?? v.created_at)}</span>
             </button>
           );
         })}

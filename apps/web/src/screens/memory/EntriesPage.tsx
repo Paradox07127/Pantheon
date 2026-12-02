@@ -7,7 +7,7 @@ import { runCommand } from '../../data/commands';
 import { useMemoryQuery } from '../../data/memory';
 import { budgetRefusal, maintainMemory, type BudgetRefusal } from '../../data/memory-context';
 import { useMemoryView } from '../../data/memory-view';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { STREAM_KINDS } from '../../data/sync';
 import { sessionTitle } from '../../data/transcript';
 import { readQuery, useFocusTick, useRefetchTick } from '../../data/workbench-sessions';

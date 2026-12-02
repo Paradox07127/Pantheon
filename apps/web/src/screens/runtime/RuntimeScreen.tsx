@@ -10,11 +10,13 @@ import { StateGlyph, type GlyphName } from '../../components/SessionStateIcon';
 import { Skeleton } from '../../components/Skeleton';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
-import { failureText, reasonText, useNeedsYou, useNow } from '../../data/needs-you';
+import { clockText, useNow } from '../../lib/time-text';
+import { failureText, reasonText } from '../../lib/daemon-text';
+import { useNeedsYou } from '../../data/needs-you';
 import { useRunHistory } from '../../data/run-history';
 import { useRunSpans } from '../../data/trace';
 import { elapsedText } from '../../data/transcript';
-import { currentLocale, t } from '../../i18n';
+import { t } from '../../i18n';
 import { shortcutKeys } from '../../lib/shortcuts';
 import { useShell } from '../../store';
 import { percentText, tokenText } from '../../lib/number-text';
@@ -33,7 +35,7 @@ import { laneFigures, liveFigures, rangeFigures, type RunFigures } from './run-s
 import { onlySession, runtimeSessions, sessionFacts, splitEnded } from './runtime-model';
 import './runs-page.css';
 
-export const SLOW_MS = 5_000;
+const SLOW_MS = 5_000;
 
 type Only = CallFilter['only'];
 
@@ -86,13 +88,6 @@ const traceFailure = (summary: string, errors: string[]): string =>
         },
       )
     : summary;
-
-const clock = (at: number) =>
-  new Intl.DateTimeFormat(currentLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(at);
 
 function newestCall(rows: readonly CallRow[]): CallLine | null {
   let newest: CallLine | null = null;
@@ -670,7 +665,7 @@ export function RunsView({
                         >
                           {t({ id: 'runs.page.inHistory', defaultMessage: 'Show in history' })}
                         </button>
-                        <span className="rpg-at">{clock(at)}</span>
+                        <span className="rpg-at">{clockText(at)}</span>
                       </span>
                     </div>
                   );

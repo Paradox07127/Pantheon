@@ -5,20 +5,13 @@ import type {
   ReviewStrategyAdoption,
 } from '@pantheon/domain';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { useNow } from '../../data/needs-you';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { DAY, localInputText, useNow, whenText } from '../../lib/time-text';
 import { ReviewReceipt } from './BranchReview';
 import { strategyReason, type StrategyRequest } from './review-strategy-model';
 import { Digest, Place } from './delivery-visuals';
 
-const day = 86400000;
-const localDate = (at: number) => {
-  const d = new Date(at);
-  return new Date(at - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
-};
-const when = (at: number) => dayText(at, Date.now(), { time: true });
 const outcome = (value: string) =>
   t(
     {
@@ -76,7 +69,11 @@ function Proof({ e }: { e: ReviewStrategyEvidence }) {
             id: 'project.strategy.provenance',
             defaultMessage: 'Mapping v{revision}, verified {at}, expires {expires}',
           },
-          { revision: e.mapping_revision, at: when(e.verified_at), expires: when(e.expires_at) },
+          {
+            revision: e.mapping_revision,
+            at: whenText(e.verified_at),
+            expires: whenText(e.expires_at),
+          },
         )}
       </p>
       <dl>
@@ -216,13 +213,13 @@ export function ReviewStrategyEvidencePanel({
     max >= 1 &&
     max <= 100 &&
     expires > Date.now() &&
-    expires <= Math.min(Date.now() + 7 * day, current.expires_at);
+    expires <= Math.min(Date.now() + 7 * DAY, current.expires_at);
   const canConfirm = !!current && eligible(current) && withinLimits && !locked && !submitting;
   const show = (e: ReviewStrategyEvidence) => {
     clearError();
     setPreview(e);
     setUses('1');
-    setDeadline(localDate(Math.min(Date.now() + day, e.expires_at)));
+    setDeadline(localInputText(Math.min(Date.now() + DAY, e.expires_at), { seconds: true }));
   };
   async function adopt() {
     if (!canConfirm || !current || !eligible(current) || expires <= Date.now()) return;
@@ -332,8 +329,8 @@ export function ReviewStrategyEvidencePanel({
               },
               {
                 by: a.adopted_by,
-                at: when(a.adopted_at),
-                expires: when(a.expires_at),
+                at: whenText(a.adopted_at),
+                expires: whenText(a.expires_at),
                 used: a.used_count,
                 remaining: a.status === 'active' ? Math.max(0, a.max_uses - a.used_count) : 0,
                 max: a.max_uses,
@@ -354,7 +351,7 @@ export function ReviewStrategyEvidencePanel({
             <p>
               {t(
                 { id: 'project.strategy.revoked', defaultMessage: 'Rolled back by {by} on {at}' },
-                { by: a.revoked_by ?? '—', at: when(a.revoked_at) },
+                { by: a.revoked_by ?? '—', at: whenText(a.revoked_at) },
               )}
             </p>
           )}
@@ -460,8 +457,10 @@ export function ReviewStrategyEvidencePanel({
                 className="inp"
                 type="datetime-local"
                 step={1}
-                min={localDate(Date.now())}
-                max={localDate(Math.min(preview.expires_at, Date.now() + 7 * day))}
+                min={localInputText(Date.now(), { seconds: true })}
+                max={localInputText(Math.min(preview.expires_at, Date.now() + 7 * DAY), {
+                  seconds: true,
+                })}
                 disabled={submitting}
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}

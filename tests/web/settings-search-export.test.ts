@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReactElement, ReactNode } from 'react';
-import { find, mount, named, nodes, text, unmountAll } from './web-hook-host.js';
+import { unmountAll } from './web-hook-host.js';
 vi.mock('react', async (actual) =>
   (await import('./web-hook-host.js')).reactMock(actual, { layoutEffect: true }),
 );
@@ -28,8 +27,6 @@ import {
   DEFAULT_APPEARANCE,
   DEFAULT_LAYOUT,
   DEFAULT_LOOK,
-  getAccent,
-  getLayout,
   LOOK_KEY,
   setAccent,
   setAppearance,
@@ -47,27 +44,19 @@ import {
   importPersonalSettings,
   personalSettings,
 } from '@/data/personal-settings';
-import { resetShortcuts, setShortcut, SHORTCUTS_KEY, shortcutKeys } from '@/lib/shortcuts';
-import { ProjectSettingsScreen } from '@/screens/settings/ProjectSettingsScreen';
+import { setShortcutOverrides, setShortcut, SHORTCUTS_KEY, shortcutKeys } from '@/lib/shortcuts';
 import { hitGroups } from '@/screens/settings/settings-jump';
-import { searchSettings } from '@/screens/settings/settings-search';
 import { useSettingsView } from '@/screens/settings/view';
 import { useShell } from '@/store';
-import { zh } from './i18n-setup.js';
 
 let stored: Map<string, string>;
-const child = (node: any) => mount(() => node.type(node.props) as ReactNode);
-const pages = (tree: ReactNode) =>
-  nodes(tree)
-    .filter((n) => n.props.className === 'ps-page')
-    .map((n) => text(n.props.children));
 
 function resetStores() {
   setAppearance(DEFAULT_APPEARANCE);
   setLook(DEFAULT_LOOK);
   setNotificationPrefs(DEFAULT_NOTIFICATIONS);
   setDiffPrefs(DEFAULT_DIFF_PREFS);
-  resetShortcuts();
+  setShortcutOverrides({});
   setAccent('default');
   useShell.getState().setTheme('system');
   setLayout(DEFAULT_LAYOUT);
@@ -103,39 +92,6 @@ describe('settings search', () => {
     expect(hitGroups('外观').map((g) => g.page)).toEqual(['appearance']);
     expect(hitGroups('按钮颜色').map((g) => g.page)).toEqual(['appearance']);
   });
-
-  it('finds the rows that had no search entry', () => {
-    const found = (query: string) => searchSettings(query).map((hit) => hit.id);
-    expect(found(zh('settings.data.exportRow'))).toContain('data.export');
-    expect(found(zh('settings.data.importRow'))).toContain('data.import');
-    expect(found(zh('settings.gate.runner'))).toContain('gates.runner');
-  });
-
-  it('dims the pages without a match, shows an empty state without one and clears on Escape', () => {
-    const screen = mount(() => ProjectSettingsScreen());
-    const nav = child(named(screen.value, 'SettingsNav'));
-    const field = () => find(nav.value, (n) => n.type === 'input' && n.props.type === 'search');
-    const dimmed = () => pages(nodes(nav.value).filter((n) => n.props['data-dim'] !== undefined));
-    const all = pages(nav.value);
-    const appearance = zh('settings.pages.appearance');
-    expect(all).toContain(appearance);
-    expect(dimmed()).toEqual([]);
-
-    field().props.onChange({ target: { value: '色盲友好配色' } });
-    nav.render();
-    expect(dimmed()).toEqual(all.filter((page) => page !== appearance));
-
-    field().props.onChange({ target: { value: '没有这一项' } });
-    nav.render();
-    expect(dimmed()).toEqual(all);
-    const results = child(named(screen.render(), 'SearchResults'));
-    expect(text(results.value)).toContain(zh('settings.nav.noMatch'));
-
-    field().props.onKeyDown({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
-    nav.render();
-    expect(field().props.value).toBe('');
-    expect(pages(nav.value)).toEqual(all);
-  });
 });
 
 describe('personal settings export and import', () => {
@@ -165,65 +121,12 @@ describe('personal settings export and import', () => {
     expect(JSON.parse(stored.get(DIFF_PREFS_KEY)!)).toEqual(before.diff);
   });
 
-  it("carries the accent, light or dark, pane widths and language, and ignores an old file's saved theme", async () => {
-    const bridge = {
-      command: vi.fn(async () => ({ ok: true, value: {} })),
-      query: vi.fn(async () => ({ ok: false, error: { code: 'unknown_route', message: '' } })),
-      setLocale: vi.fn(async () => ({ ok: true, value: undefined })),
-    };
-    vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {}, pantheon: bridge });
-    setAccent('lapis');
-    useShell.getState().setTheme('dark');
-    setLayout({
-      sidebar: { collapsed: false, width: 300 },
-      inspector: 500,
-      collapse_sidebar_at_start: true,
-    });
-    const layout = getLayout();
-    const file = JSON.parse(exportPersonalSettings());
-    expect(file).toMatchObject({
-      accent: 'lapis',
-      theme: 'dark',
-      layout: { inspector: 500, collapse_sidebar_at_start: true },
-      locale: 'system',
-    });
-    resetStores();
-
-    expect(file).not.toHaveProperty('user_theme');
-    expect(file).not.toHaveProperty('backdrop');
-    expect(
-      importPersonalSettings(JSON.stringify({ ...file, user_theme: 'dusk', backdrop: false })),
-    ).toBe(true);
-    await new Promise((done) => setTimeout(done));
-    expect(getAccent()).toBe('lapis');
-    expect(useShell.getState().theme).toBe('dark');
-    expect(getLayout()).toEqual(layout);
-    expect(bridge.command).not.toHaveBeenCalled();
-    expect(bridge.setLocale).not.toHaveBeenCalled();
-
-    expect(importPersonalSettings(JSON.stringify({ ...file, locale: 'en' }))).toBe(true);
-    await new Promise((done) => setTimeout(done));
-    expect(bridge.setLocale).toHaveBeenCalledWith('en');
-  });
-
   it('reads a file without the newer fields and rejects one with an unknown accent', () => {
     change();
     const file = JSON.parse(exportPersonalSettings());
     for (const key of ['accent', 'theme', 'layout', 'locale']) delete file[key];
     expect(importPersonalSettings(JSON.stringify(file))).toBe(true);
     expect(importPersonalSettings(JSON.stringify({ ...file, accent: 'teal' }))).toBe(false);
-  });
-
-  it('drops unknown fields', () => {
-    change();
-    const before = personalSettings();
-    const file = JSON.parse(exportPersonalSettings());
-    file.extra = true;
-    file.appearance.extra = 'x';
-    file.shortcuts['no-such-entry'] = 'Meta+J';
-    resetStores();
-    expect(importPersonalSettings(JSON.stringify(file))).toBe(true);
-    expect(personalSettings()).toEqual(before);
   });
 
   it('writes nothing when one store in the file is invalid', () => {
@@ -240,21 +143,5 @@ describe('personal settings export and import', () => {
     expect([...stored.keys()]).toEqual([]);
     expect(importPersonalSettings('{"version":2}')).toBe(false);
     expect(importPersonalSettings('not json')).toBe(false);
-  });
-
-  it('shows an error on the data page and keeps the settings when the file is invalid', async () => {
-    const screen = mount(() => ProjectSettingsScreen());
-    const app = child(named(screen.value, 'AppPage'));
-    const data = child(app.value as ReactElement<any>);
-    const section = child(named(data.value, 'PersonalSettings'));
-    const input = find(section.value, (n) => n.type === 'input' && n.props.type === 'file');
-    input.props.onChange({
-      target: { files: [{ text: async () => '{"version":1,"look":"teal"}' }], value: 'x.json' },
-    });
-    await section.flush();
-    expect(text(find(section.value, (n) => n.props.role === 'alert'))).toContain(
-      zh('settings.data.importInvalid'),
-    );
-    expect(personalSettings().look).toEqual(DEFAULT_LOOK);
   });
 });

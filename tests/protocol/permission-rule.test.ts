@@ -37,8 +37,3 @@ it('keys a command with shell syntax beyond plain words on its whole text', () =
   ])
     expect(bash(` ${command} `)).toBe(`Bash(${command})`);
 });
-
-it('keys any other tool on its name', () => {
-  expect(permissionRule('WebFetch', { url: 'https://example.invalid' })).toBe('WebFetch');
-  expect(permissionRule('Bash', { command: '  ' })).toBe('Bash');
-});

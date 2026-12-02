@@ -2,7 +2,7 @@ import { useBoard } from '../data/board';
 import { cachedQuery } from '../data/query-cache';
 import { useProjectHead } from '../data/runtime-models';
 import { t } from '../i18n';
-import { dayText } from '../lib/time-text';
+import { whenText } from '../lib/time-text';
 import './read-status.css';
 
 export function ReadStatus({
@@ -79,7 +79,7 @@ function KeptStatus({
                   id: 'components.readStatus.offline',
                   defaultMessage: 'Disconnected; showing data read at {time}',
                 },
-                { time: dayText(readAt, Date.now(), { time: true }) },
+                { time: whenText(readAt) },
               )
             : disconnected}
         </span>

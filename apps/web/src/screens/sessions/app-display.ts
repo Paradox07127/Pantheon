@@ -11,19 +11,14 @@ interface AppPlace {
   back?: 'pip';
 }
 
-export type AppPlaces = Readonly<Record<string, AppPlace>>;
+type AppPlaces = Readonly<Record<string, AppPlace>>;
 
 const without = (places: AppPlaces, session: string): AppPlaces => {
   const { [session]: _gone, ...rest } = places;
   return rest;
 };
 
-export function placeApp(
-  places: AppPlaces,
-  session: string,
-  call: string,
-  mode: AppMode,
-): AppPlaces {
+function placeApp(places: AppPlaces, session: string, call: string, mode: AppMode): AppPlaces {
   const now = places[session];
   if (mode === 'inline') return now?.call === call ? without(places, session) : places;
   if (mode === 'pip') return { ...places, [session]: { call, mode } };
@@ -40,7 +35,7 @@ export function toggleDock(places: AppPlaces, session: string): AppPlaces {
   };
 }
 
-export function escapeFullscreen(places: AppPlaces, session: string, key: string): AppPlaces {
+function escapeFullscreen(places: AppPlaces, session: string, key: string): AppPlaces {
   const now = places[session];
   if (key !== 'Escape' || now?.mode !== 'fullscreen') return places;
   return now.back

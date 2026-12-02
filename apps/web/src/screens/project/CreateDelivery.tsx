@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { Delivery } from '@pantheon/domain';
 import type { ProjectBranch } from '@pantheon/protocol';
-import { Failure } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { Select } from '../../components/Select';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { REPOSITORY_KINDS, useProjectQuery } from '../../data/project-read';
 import { useRuntimeStatus } from '../../data/runtime-status';
 import { t } from '../../i18n';
@@ -182,12 +182,12 @@ export function CreateDelivery({
         />
       </label>
       <CriteriaInput value={criteria} disabled={busy} change={setCriteria} />
-      {branches.error && <Failure error={branches.error} onRetry={branches.reload} />}
+      {branches.error && <LoadError message={branches.error} onRetry={branches.reload} />}
       {writers.read.state === 'failed' && (
-        <Failure error={writers.read.text} onRetry={writers.refresh} />
+        <LoadError message={writers.read.text} onRetry={writers.refresh} />
       )}
       {reviewers.read.state === 'failed' && (
-        <Failure error={reviewers.read.text} onRetry={reviewers.refresh} />
+        <LoadError message={reviewers.read.text} onRetry={reviewers.refresh} />
       )}
       {branches.read && refs.length < 2 && (
         <p className="dl-wide">

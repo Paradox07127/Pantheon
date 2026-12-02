@@ -10,6 +10,7 @@ import type {
 } from '@pantheon/domain';
 import type { ControlContext } from './context.js';
 import { backgroundTasks } from './progress.js';
+import { TURN_ENDS } from './lifecycle-events.js';
 
 const SECOND = 1000;
 const RUNTIME_LOOKBACK_MS = 60 * 60 * SECOND;
@@ -52,7 +53,6 @@ const MIN_MS: Partial<Record<RuntimeFindingKind, number>> = {
   slow_tool: SLOW_TOOL_MS,
   background_task: 30 * SECOND,
 };
-const END_TURN = new Set(['turn.completed', 'turn.failed', 'turn.cancelled']);
 const pairKey = (a: string, b: string) => JSON.stringify([a, b]);
 const payloadOf = (event: Event) => (event.payload ?? {}) as Record<string, unknown>;
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
@@ -100,7 +100,7 @@ export function runtimeDiagnostics(
     compactionCount = 0;
   const pending = new Map<string, { event: Event; finding: Finding }>();
   const terminalTurns = new Set(
-    events.filter((event) => END_TURN.has(event.kind)).map((event) => event.aggregate_id),
+    events.filter((event) => TURN_ENDS.includes(event.kind)).map((event) => event.aggregate_id),
   );
   const background = new Map<string, Event>();
   const turns = new Map<string, SessionTurn | undefined>();
@@ -263,7 +263,7 @@ export function runtimeDiagnostics(
       event.kind === 'turn.queued' ||
       event.kind === 'turn.prepare_started' ||
       event.kind === 'turn.running' ||
-      END_TURN.has(event.kind)
+      TURN_ENDS.includes(event.kind)
     ) {
       const lane_key = turnOf(id)?.session_id;
       if (!lane_key || !inScope(lane_key, id)) continue;

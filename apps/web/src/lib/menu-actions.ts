@@ -26,7 +26,7 @@ function toggleCurrentSettings(): void {
   useShell.getState().openSettings(project?.id ?? null);
 }
 
-export function runMenuAction(action: MenuAction): void {
+function runMenuAction(action: MenuAction): void {
   const shortcut = SHORTCUT_ITEMS[action];
   if (shortcut) runShortcut(shortcut);
   else if (action === 'new-session') runShortcut('new');

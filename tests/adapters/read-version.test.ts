@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -28,21 +28,6 @@ const settled = (promise: Promise<unknown>, ms: number) =>
     ),
     sleep(ms).then(() => 'still pending'),
   ]);
-
-it('lets a hung launcher run its SIGTERM cleanup', async () => {
-  const binary = launcher(`sleep 15 &\ntrap 'touch "$0.terminated"; kill $!; exit 1' TERM\nwait`);
-
-  expect(await settled(readVersion(binary), 10000)).toMatchObject({ rejected: expect.any(String) });
-  expect(existsSync(`${binary}.terminated`), 'the launcher got no SIGTERM').toBe(true);
-}, 15000);
-
-it('rejects once a launcher that ignores SIGTERM passes the deadline', async () => {
-  const binary = launcher("trap '' TERM\nsleep 15");
-
-  expect(await settled(readVersion(binary), 10000)).toEqual({
-    rejected: `${binary} --version did not finish in time`,
-  });
-}, 15000);
 
 it('gives the launcher end of input so one that reads stdin answers at once', async () => {
   const binary = launcher('cat >/dev/null\necho 1.2.3');

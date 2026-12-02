@@ -27,12 +27,12 @@ import {
   type ProjectSettingOverview,
   type ProjectSettingValues,
 } from '@pantheon/protocol';
+import { realTarget } from '@pantheon/adapters';
 import {
   inside,
   projectAccess,
   revision,
   gitFolderAsync,
-  resolvedPath,
   userOnly,
   type ControlContext,
   type Handler,
@@ -308,7 +308,7 @@ export async function projectBranches(
 ): Promise<ProjectBranch[]> {
   projectAccess(ctx, p, projectId, 'project.read');
   const project = ctx.store.must<Project>('projects', projectId);
-  const root = requestedRoot === undefined ? project.roots[0]! : resolvedPath(requestedRoot);
+  const root = requestedRoot === undefined ? project.roots[0]! : realTarget(requestedRoot);
   requireThat(project.roots.includes(root), 'scope_violation', 'Branch root is not a project root');
   const result = await runGit(
     root,
@@ -401,7 +401,7 @@ function gateTarget(ctx: ControlContext, p: Principal, c: Command) {
       'project.gate.set'
     ].parse(c.input),
     project = ctx.store.must<Project>('projects', project_id),
-    root = resolvedPath(input.root);
+    root = realTarget(input.root);
   revision(ctx, c, project);
   requireThat(project.roots.includes(root), 'scope_violation', 'Gate root is not a project root');
   return { project, root, commands, protected_paths };
@@ -466,7 +466,7 @@ export function setProjectWorktree(
   for (const root of project.roots)
     for (const entry of worktree.copy_paths)
       requireThat(
-        inside(root, resolvedPath(path.resolve(root, entry))),
+        inside(root, realTarget(path.resolve(root, entry))),
         'scope_violation',
         'Copy path escapes the project folder',
       );

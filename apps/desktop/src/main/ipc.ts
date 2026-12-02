@@ -1,6 +1,5 @@
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import type { BridgeResult } from '@pantheon/protocol';
-import type { WindowContext } from './window.js';
+import type { BridgeResult, WindowContext } from '@pantheon/protocol';
 
 export const createIpc = (windows: Map<BrowserWindow, WindowContext>) => {
   const senderWindow = (event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | undefined =>

@@ -10,7 +10,8 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { requireThat } from '@pantheon/domain';
-import { inside, resolvedPath } from './context.js';
+import { realTarget } from '@pantheon/adapters';
+import { inside } from './context.js';
 import { runGit } from './git.js';
 
 export interface ProtectionPaths {
@@ -31,8 +32,8 @@ export interface ProtectionEntry {
 }
 
 function entryPaths(target: string): string[] {
-  const named = path.join(resolvedPath(path.dirname(target)), path.basename(target)),
-    resolved = resolvedPath(target);
+  const named = path.join(realTarget(path.dirname(target)), path.basename(target)),
+    resolved = realTarget(target);
   return named === resolved ? [resolved] : [named, resolved];
 }
 
@@ -49,7 +50,7 @@ export async function protectionList(input: ProtectionPaths): Promise<Protection
     const repository = [path.join(commonDir, 'config'), path.join(gitDir, 'config.worktree')];
     for (const file of repository) add(file, 'write', 'Workspace git configuration');
     for (const target of await configFiles(
-      [input.workspacePath, gitDir, commonDir].map(resolvedPath),
+      [input.workspacePath, gitDir, commonDir].map(realTarget),
       input.home,
       [...repository, ...(await userConfigFiles(input.home))],
     ))
@@ -278,7 +279,7 @@ export function worktreeSandbox(
     tempDir: string;
   },
 ): { writable_roots: string[]; protected_entries: ProtectionEntry[] } {
-  const source = resolvedPath(input.sourceRepo),
+  const source = realTarget(input.sourceRepo),
     metadata = path.join(source, '.git'),
     worktrees = path.join(metadata, 'worktrees');
   requireThat(
@@ -300,7 +301,7 @@ export function worktreeSandbox(
       `A writable sandbox root is no longer a real directory: ${root}`,
     );
   }
-  const writable_roots = roots.map(resolvedPath);
+  const writable_roots = roots.map(realTarget);
   const entries = protectionListWithoutWorkspace({ ...input, sourceRepo: undefined });
   const add = (targets: string[], reason: string) => {
     for (const target of targets)
@@ -382,11 +383,11 @@ export async function inPlaceSandbox(
   for (const root of roots)
     requireThat(
       lstatSync(root, { throwIfNoEntry: false })?.isDirectory() &&
-        resolvedPath(root) === path.resolve(root),
+        realTarget(root) === path.resolve(root),
       'sandbox_path_replaced',
       `A writable sandbox root is no longer a real directory: ${root}`,
     );
-  const writable_roots = roots.map(resolvedPath);
+  const writable_roots = roots.map(realTarget);
   assertNoHardLinks(entries, writable_roots);
   return { writable_roots, protected_entries: entries };
 }
@@ -458,10 +459,10 @@ export function assertManagedLocation(
   temporaryRoots: readonly string[] = ['/tmp', '/private/tmp', '/private/var/folders', os.tmpdir()],
 ): void {
   const absolute = path.resolve(target),
-    resolved = resolvedPath(absolute);
+    resolved = realTarget(absolute);
   for (const root of temporaryRoots)
     requireThat(
-      !inside(path.resolve(root), absolute) && !inside(resolvedPath(root), resolved),
+      !inside(path.resolve(root), absolute) && !inside(realTarget(root), resolved),
       'scope_violation',
       'Managed workspaces and backups cannot be in temporary directories',
     );

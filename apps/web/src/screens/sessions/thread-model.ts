@@ -1,6 +1,8 @@
+import type { Session, SessionTurn } from '@pantheon/domain';
 import type {
   ApprovalQuestion,
   EffortLevel,
+  LoginRuntime,
   RuntimeModel,
   WorkbenchSession,
 } from '@pantheon/protocol';
@@ -9,7 +11,7 @@ import ReactMarkdown from 'react-markdown';
 import { normalizeMathDelimiters } from '../../components/markdownMath';
 import { rehypePlugins, remarkPlugins } from '../../components/markdownPlugins';
 import { KNOWN_RUNTIMES, runtimeTraits } from '../../components/RuntimeGlyph';
-import { reasonText } from '../../data/needs-you';
+import { reasonText } from '../../lib/daemon-text';
 import { listText } from '../../lib/list-text';
 import { durationText } from '../../lib/time-text';
 import type { DaemonEvent } from '../../data/sync';
@@ -17,8 +19,6 @@ import { pantheonTool, subagentCall, toolLabel } from '../../data/tool-calls';
 import {
   composeState,
   isQuietEvent,
-  type Session,
-  type SessionTurn,
   type Transcript,
   type TranscriptItem,
   type TurnView,
@@ -30,7 +30,7 @@ export const turnErrorText = (s: WorkbenchSession): string | undefined =>
 
 const LOGIN_FIXES = new Set(['billing_channel_mismatch', 'account_check_timeout']);
 
-export function turnLogin(s: WorkbenchSession): 'claude' | 'codex' | null {
+export function turnLogin(s: WorkbenchSession): LoginRuntime | null {
   const code = s.last_turn?.state === 'failed' ? s.last_turn.error_code : undefined;
   if (code === undefined || !LOGIN_FIXES.has(code)) return null;
   return s.runtime === 'claude' || s.runtime === 'codex' ? s.runtime : null;

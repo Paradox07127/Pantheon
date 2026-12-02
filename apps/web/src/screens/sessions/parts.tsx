@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { type WorkbenchSession } from '@pantheon/protocol';
+import type { NeedsYouItem } from '@pantheon/domain';
+import type { WorkbenchSession } from '@pantheon/protocol';
 import { DiffCounts } from '../../components/DiffCounts';
 import { Tip } from '../../components/Tip';
 import { runCommand } from '../../data/commands';
-import { failureText, reasonText, type NeedsYouItem } from '../../data/needs-you';
-import { ipcFailed } from '../../data/workbench-sessions';
+import { failureText, reasonText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
 export {
   AnsweredRequest,
@@ -57,7 +57,7 @@ export function ResolveButtons({ item, title }: { item: NeedsYouItem; title: str
       'session.resolve',
       { session_id: item.source.id, choice },
       item.source.revision,
-    ).catch(ipcFailed);
+    );
     setBusy(false);
     if (!result.ok) setError(failureText(result.error));
   }
@@ -133,7 +133,7 @@ export function DiscardDialog(props: {
       'session.discard',
       { session_id: props.sessionId },
       props.revision,
-    ).catch(ipcFailed);
+    );
     setBusy(false);
     if (!result.ok) {
       setError(failureText(result.error));

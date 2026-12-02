@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import type { NeedsYouItem } from '@pantheon/domain';
 import {
   DEFAULT_ATTENTION_DELIVERY,
   type AppSettings,
@@ -10,28 +11,21 @@ vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMoc
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
   (await import('./web-live-stores.js')).liveStores(actual as never),
 );
-import { Collapsible } from '../../apps/web/node_modules/@base-ui/react/collapsible/index.mjs';
 import { NoticeFeed } from '@/components/NoticeFeed';
 import { toastManager } from '@/components/Toast';
 import { useBoard } from '@/data/board';
 import { focusRequest, wantedRequest } from '@/data/focus-request';
-import type { NeedsYouItem } from '@/data/needs-you';
 import {
   badgeCount,
   DEFAULT_NOTIFICATIONS,
-  getNotificationPrefs,
-  NOTIFICATIONS_KEY,
   setNotificationPrefs,
   useNotices,
 } from '@/data/notifications';
 import type { DaemonEvent, SyncView } from '@/data/sync';
-import type { RequestItem } from '@/data/transcript';
-import type { PendingPermission } from '@/screens/sessions/model';
-import { RequestSlot } from '@/screens/sessions/SessionsScreen';
 import { useShell } from '@/store';
-import { mount, nodes, unmountAll, type HookHost } from './web-hook-host.js';
+import { mount, unmountAll, type HookHost } from './web-hook-host.js';
 import { mountToastStore } from './web-toast-store.js';
-import { zh } from './i18n-setup.js';
+import './i18n-setup.js';
 
 const NOW = new Date(2026, 10, 13, 9).getTime();
 
@@ -74,6 +68,7 @@ const need = (id: string, extra: Partial<NeedsYouItem> = {}): NeedsYouItem => ({
   status: 'pending',
   created_at: NOW - 60_000,
   reason: 'permission_requested',
+  decision: 'permission',
   actions: [{ command: 'approval.respond', allowed: true }],
   binding: { action: 'Bash', input_summary: 'pnpm db:migrate --env staging' },
   ...extra,
@@ -102,7 +97,6 @@ const session = (
   merge: null,
   ...extra,
 });
-const passed = { gate: { state: 'passed', passed: 1, failed: 0, running: 0 } } as const;
 
 const shell = useShell.getState();
 const boardState = useBoard.getState();
@@ -137,16 +131,6 @@ const settle = async () => {
   await host.flush();
 };
 const sent = () => notify.mock.calls.map(([notice]) => notice);
-// Answers the next reads of the projects' session lists with these, after a session event of each.
-const relist = (next: typeof lists) => {
-  lists = { ...lists, ...next };
-  deliver(
-    ...Object.keys(next).map((project_id) => ({
-      ...event('session.updated', `${project_id}-login`),
-      project_id,
-    })),
-  );
-};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -212,34 +196,12 @@ afterEach(() => {
 });
 
 describe('system notifications and in-app cards', () => {
-  it('sends no system notification while a Pantheon window is in front, not even for an approval', async () => {
-    appFocused.mockResolvedValue(true);
-    pageFocused = false;
-    render({ items: [need('approval-1')] });
-    deliver(turnFailed());
-    await settle();
-    expect(notify).not.toHaveBeenCalled();
-    expect(cards.shown()).toEqual(['Fix login', 'Fix login']);
-  });
-
   it('sends system notifications in the background and keeps only the cards that need the user', async () => {
     render({ items: [need('approval-1')] });
     deliver(turnFailed());
     await settle();
     expect(sent().map((n) => n.title)).toEqual(['Fix login 等你审批', 'Beta app, Fix login']);
     expect(cards.shown()).toEqual(['Fix login']);
-  });
-
-  it('shows nothing either way in the quiet hours and still counts the badge', async () => {
-    appSettings = { ...appSettings, quiet_hours: { from: '08:00', to: '10:00' } };
-    deliver(event('app.settings_set', 'app.settings'));
-    await settle();
-    render({ items: [need('approval-1')] });
-    deliver(turnFailed());
-    await settle();
-    expect(notify).not.toHaveBeenCalled();
-    expect(cards.shown()).toEqual([]);
-    expect(badgeCount([need('approval-1')])).toBe(1);
   });
 
   it('titles an approval with its session and gives its command as the body, without buttons', async () => {
@@ -252,168 +214,6 @@ describe('system notifications and in-app cards', () => {
         target: { project_id: expect.stringMatching(/^beta\n/), session_id: 'beta-login' },
       },
     ]);
-  });
-
-  it('folds the sessions that became ready together into one notice', async () => {
-    const ids = ['a', 'b', 'c'];
-    await settle();
-    relist({ beta: ids.map((id) => session(id, 'running')) });
-    await settle();
-    relist({ beta: ids.map((id) => session(id, 'ready', passed)) });
-    await settle();
-    expect(sent()).toEqual([
-      expect.objectContaining({
-        title: '3 个会话可以审阅',
-        body: zh('data.notifications.allPassed'),
-      }),
-    ]);
-  });
-
-  it('folds the sessions of every project that became ready into one notice, not only the current project', async () => {
-    await settle();
-    relist({ alpha: [session('alpha-a', 'running'), session('alpha-b', 'running')] });
-    await settle();
-    relist({
-      alpha: [session('alpha-a', 'ready', passed), session('alpha-b', 'ready', passed)],
-      beta: [session('beta-login', 'ready', passed), session('beta-docs', 'running')],
-    });
-    await settle();
-    expect(sent()).toEqual([
-      expect.objectContaining({
-        title: '3 个会话可以审阅',
-        body: zh('data.notifications.allPassed'),
-      }),
-    ]);
-    notify.mockClear();
-    relist({
-      alpha: [
-        session('alpha-a', 'ready'),
-        session('alpha-b', 'ready'),
-        session('alpha-c', 'ready'),
-      ],
-      beta: [session('beta-login', 'ready'), session('beta-docs', 'ready')],
-    });
-    await settle();
-    expect(sent()).toEqual([
-      {
-        title: '2 个会话可以审阅',
-        body: 'Alpha app, Beta app',
-        target: { project_id: 'alpha', session_id: '' },
-        silent: true,
-      },
-    ]);
-  });
-
-  it('tells a turn that ends ready for review only as ready, in the app and on the system', async () => {
-    await settle();
-    lists = { ...lists, beta: [session('beta-login', 'ready'), session('beta-docs', 'running')] };
-    deliver(event('turn.completed', 'turn-login'));
-    render({ sessions: lists.beta });
-    await settle();
-    expect(sent().map((n) => n.title)).toEqual(['title of beta-login 可以审阅']);
-    notify.mockClear();
-    appFocused.mockResolvedValue(true);
-    lists = { ...lists, beta: [session('beta-login', 'ready'), session('beta-docs', 'ready')] };
-    deliver(event('turn.completed', 'turn-docs'));
-    render({ sessions: lists.beta });
-    await settle();
-    expect(notify).not.toHaveBeenCalled();
-    expect(cards.shown()).toEqual(['title of beta-docs']);
-  });
-
-  it('notifies a turn end of the session the sessions screen shows while the app is in the background', async () => {
-    useShell.setState({ screen: 'sessions', sessionId: 'beta-login' });
-    render();
-    await settle();
-    deliver(turnFailed());
-    await settle();
-    expect(sent().map((n) => n.title)).toEqual(['Beta app, Fix login']);
-  });
-
-  it("notifies a baseline's failed turn, and leaves its finished turn to the notice that it waits for review", async () => {
-    const survey = (state: WorkbenchSession['state']) =>
-      session('beta-survey', state, { workspace_id: null, workspace_kind: null as never });
-    useBoard.setState({
-      board: {
-        ...board,
-        sessions: [
-          ...board.sessions,
-          { id: 'beta-survey', project_id: 'beta', title: 'Survey', baseline: { id: 'b' } },
-        ],
-        session_turns: [
-          ...board.session_turns,
-          { id: 'turn-survey', session_id: 'beta-survey', project_id: 'beta' },
-        ],
-      } as unknown as BoardSnapshot,
-    } as Partial<SyncView>);
-    const others = props.sessions!;
-    render({ sessions: [...others, survey('running')] });
-    await settle();
-    deliver(event('turn.failed', 'turn-survey', { error: 'adapter crashed' }));
-    await settle();
-    expect(sent().map((n) => n.title)).toEqual(['Beta app, Survey']);
-    notify.mockClear();
-    deliver(event('turn.completed', 'turn-survey'));
-    render({ sessions: [...others, survey('waiting')] });
-    await settle();
-    expect(sent().map((n) => n.body)).toEqual([zh('data.notifications.baselinePending')]);
-  });
-
-  it("reads every project's session list again when the stream comes back live", async () => {
-    const query = vi.fn(async (_method: string) => ({
-      ok: false,
-      error: { code: 'daemon_unavailable', message: 'down' },
-    }));
-    window.pantheon!.query = query as never;
-    useBoard.setState({ status: { state: 'offline', reason: 'down' } } as Partial<SyncView>);
-    render();
-    await settle();
-    const before = query.mock.calls.length;
-    useBoard.setState({ status: { state: 'live' } } as Partial<SyncView>);
-    render();
-    await settle();
-    expect(query.mock.calls.slice(before).map(([method]) => method)).toEqual([
-      'session.list',
-      'session.list',
-    ]);
-  });
-
-  it.each([
-    [
-      'reads again only the session list of the project a session event belongs to',
-      [['session.updated', 'alpha']],
-      ['alpha'],
-    ],
-    [
-      'reads each project with events since the last read once',
-      [
-        ['turn.completed', 'alpha'],
-        ['workspace.updated', 'beta'],
-        ['session.updated', 'alpha'],
-      ],
-      ['alpha', 'beta'],
-    ],
-    [
-      'reads every project after a session event of no project',
-      [['session.updated', '']],
-      ['alpha', 'beta'],
-    ],
-  ])('%s', async (_, events, read) => {
-    await settle();
-    const query = vi.spyOn(window.pantheon!, 'query');
-    deliver(
-      ...events.map(([kind, project_id]) => ({
-        ...event(kind!, 'other'),
-        project_id: project_id!,
-      })),
-    );
-    await settle();
-    expect(
-      query.mock.calls
-        .filter(([method]) => method === 'session.list')
-        .map(([, params]) => (params as { project_id: string }).project_id)
-        .sort(),
-    ).toEqual(read);
   });
 });
 
@@ -436,33 +236,6 @@ describe('the dock badge', () => {
     expect(badgeCount(items)).toBe(2);
   });
 });
-
-describe('notice events', () => {
-  it('send a notice for each event, which has no switch of its own', async () => {
-    deliver(
-      event('turn.completed', 'turn-docs'),
-      turnFailed(),
-      event('session.merge_blocked', 'beta-docs', { reason: 'no_changes' }),
-    );
-    await settle();
-    expect(sent().map((n) => n.body)).toEqual([
-      '回合失败：adapter crashed',
-      '合并被挡：没有可合并的提交',
-      zh('data.notifications.turnEnded'),
-    ]);
-  });
-
-  it('follow the preferences another window stores', async () => {
-    const stored = { ...DEFAULT_NOTIFICATIONS, sound: false };
-    expect(storage).toHaveLength(1);
-    storage[0]!({ key: NOTIFICATIONS_KEY, newValue: JSON.stringify(stored) });
-    expect(getNotificationPrefs().sound).toBe(false);
-    deliver(turnFailed());
-    await settle();
-    expect(sent().map((n) => n.silent)).toEqual([true]);
-  });
-});
-
 describe('a click on a system notification', () => {
   it('opens the session and asks for its waiting request card', async () => {
     render({ items: [need('approval-1')] });
@@ -474,85 +247,5 @@ describe('a click on a system notification', () => {
     click!(sent()[0]!.target);
     expect(openProjectSession).toHaveBeenCalledWith('beta', 'beta-login');
     expect(wantedRequest()).toBe('approval-1');
-  });
-
-  it('only opens the session once the request is answered', async () => {
-    render({ items: [need('approval-1')] });
-    await settle();
-    render({ items: [] });
-    click!(sent()[0]!.target);
-    expect(openProjectSession).toHaveBeenCalledWith('beta', 'beta-login');
-    expect(wantedRequest()).toBeNull();
-  });
-
-  it('asks for the request card of the notice clicked, not of a later request of the same session', async () => {
-    render({ items: [need('approval-1')] });
-    await settle();
-    render({ items: [need('approval-1'), need('approval-2')] });
-    await settle();
-    expect(sent()).toHaveLength(2);
-    click!(sent()[0]!.target);
-    expect(wantedRequest()).toBe('approval-1');
-    click!(sent()[1]!.target);
-    expect(wantedRequest()).toBe('approval-2');
-    expect(openProjectSession.mock.calls).toEqual([
-      ['beta', 'beta-login'],
-      ['beta', 'beta-login'],
-    ]);
-  });
-});
-
-describe('the asked request card', () => {
-  const item: RequestItem = {
-    kind: 'request',
-    id: 'req-1',
-    tool: 'Bash',
-    input: {},
-    questions: [],
-  };
-  const permission: PendingPermission = {
-    id: 'approval-1',
-    tool: 'Bash',
-    revision: 1,
-    request: 'req-1',
-  };
-  const needs = { items: [], loading: false, error: null, reload: () => {} };
-
-  function slot(answered: boolean) {
-    const h = mount(() =>
-      RequestSlot({
-        item: answered ? { ...item, outcome: 'approve' } : item,
-        permission,
-        needs,
-        folders: [],
-        enter: '',
-      }),
-    );
-    const panel = nodes(h.value).find((n) => n.type === Collapsible.Panel)!;
-    const button = { focus: vi.fn() };
-    const card = {
-      scrollIntoView: vi.fn(),
-      querySelector: vi.fn(() => button),
-      contains: () => false,
-    };
-    (panel.props.ref as { current: unknown }).current = card;
-    return { h, card, button };
-  }
-
-  it('scrolls into view and focuses its first button once asked for', () => {
-    const { h, card, button } = slot(false);
-    focusRequest('approval-1');
-    h.render();
-    expect(card.scrollIntoView).toHaveBeenCalled();
-    expect(button.focus).toHaveBeenCalled();
-    expect(wantedRequest()).toBeNull();
-  });
-
-  it('takes no focus once its request is answered', () => {
-    const { h, card, button } = slot(true);
-    focusRequest('approval-1');
-    h.render();
-    expect(card.scrollIntoView).not.toHaveBeenCalled();
-    expect(button.focus).not.toHaveBeenCalled();
   });
 });

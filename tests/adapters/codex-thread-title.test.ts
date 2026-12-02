@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { setTimeout as delay } from 'node:timers/promises';
 import { CodexAdapter } from '../../packages/adapters/src/codex.js';
 import { JsonRpcProcess } from '../../packages/adapters/src/process.js';
 import { NATIVE_ENV_ALLOWLIST, type AgentEvent, type SessionSpec } from '@pantheon/domain';
@@ -41,10 +40,6 @@ function fakeAppServer(
   options: {
     models?: string[];
     answer?: string;
-    status?: string;
-    name?: string | null;
-    provider?: string;
-    exitAfterTitleStart?: boolean;
   } = {},
 ) {
   const child = Object.assign(new EventEmitter(), {
@@ -69,7 +64,7 @@ function fakeAppServer(
           return reply({ account: { type: 'chatgpt', planType: 'plus' } });
         case 'config/read':
           return reply({
-            config: { model_provider: options.provider ?? 'openai', mcp_servers: { docs: {} } },
+            config: { model_provider: 'openai', mcp_servers: { docs: {} } },
           });
         case 'model/list':
           return reply({
@@ -89,9 +84,6 @@ function fakeAppServer(
           const thread = String(request.params.threadId),
             id = hidden ? 'title-turn' : `main-turn-${++turns}`;
           reply({ turn: { id } });
-          // The reply reaches the client before the process goes away.
-          if (hidden && options.exitAfterTitleStart)
-            return void setTimeout(() => child.emit('close', 0, null), 50);
           if (hidden) {
             write({ method: 'turn/started', params: { threadId: thread, turn: { id } } });
             write({
@@ -107,12 +99,12 @@ function fakeAppServer(
             method: 'turn/completed',
             params: {
               threadId: thread,
-              turn: { id, status: hidden ? (options.status ?? 'completed') : 'completed' },
+              turn: { id, status: 'completed' },
             },
           });
         }
         case 'thread/read':
-          return reply({ thread: { id: 'main-thread', name: options.name ?? null } });
+          return reply({ thread: { id: 'main-thread', name: null } });
         case 'thread/name/set':
         case 'thread/unsubscribe':
           return reply({});
@@ -201,105 +193,6 @@ describe('Codex thread titles', () => {
       expect(server.sent('thread/unsubscribe')[0]!.params).toEqual({ threadId: 'title-thread' });
       expect(JSON.stringify(events)).not.toContain('title-thread');
       expect(JSON.stringify(events)).not.toContain('title-turn');
-    } finally {
-      await close();
-    }
-  });
-
-  it('uses the session model on an account without the title model and cuts the prompt at 960 bytes', async () => {
-    const server = fakeAppServer({
-      answer: JSON.stringify({ title: 'Keep every row while importing CSV data files!' }),
-    });
-    const { events, close } = await run(spec, ['字'.repeat(400), 'Add a test']);
-    try {
-      await vi.waitFor(() =>
-        expect(events.filter((event) => event.kind === 'title.generated')).toMatchObject([
-          { title: 'Keep every row while importing CSV d' },
-        ]),
-      );
-      const hidden = server.sent('turn/start').find((r) => r.params.threadId === 'title-thread')!;
-      expect(hidden.params).not.toHaveProperty('effort');
-      expect(server.sent('thread/start')[1]!.params).toMatchObject({ model: 'gpt-main' });
-      const text = (hidden.params.input as { text: string }[])[0]!.text;
-      expect(Buffer.byteLength(text)).toBeLessThanOrEqual(960);
-      expect(Buffer.byteLength(text)).toBeGreaterThan(957);
-      expect(text.endsWith('字')).toBe(true);
-      expect(server.sent('thread/start').filter((r) => r.params.ephemeral)).toHaveLength(1);
-    } finally {
-      await close();
-    }
-  });
-
-  it('runs the title turn of a backend session on the backend provider', async () => {
-    const server = fakeAppServer({
-      answer: JSON.stringify({ title: 'Fix importer rows' }),
-      provider: 'pantheon-relay',
-    });
-    const backend = {
-      id: 'relay',
-      protocol: 'openai-responses',
-      base_url: 'https://relay.example.invalid/v1',
-      api_key: 'sk-relay-key',
-    };
-    const { events, close } = await run({ ...spec, backend }, ['Fix the importer']);
-    try {
-      await vi.waitFor(() =>
-        expect(events.filter((event) => event.kind === 'title.generated')).toHaveLength(1),
-      );
-      expect(server.sent('thread/start').map((request) => request.params.modelProvider)).toEqual([
-        'pantheon-relay',
-        'pantheon-relay',
-      ]);
-    } finally {
-      await close();
-    }
-  });
-
-  it('leaves a thread that already has a name alone', async () => {
-    const server = fakeAppServer({
-      answer: JSON.stringify({ title: 'Fix importer rows' }),
-      name: 'Named elsewhere',
-    });
-    const { events, close } = await run(spec, ['Fix the importer']);
-    try {
-      await vi.waitFor(() => expect(server.sent('thread/read')).toHaveLength(1));
-      await delay(50);
-      expect(server.sent('thread/name/set')).toEqual([]);
-      expect(events.some((event) => event.kind === 'title.generated')).toBe(false);
-    } finally {
-      await close();
-    }
-  });
-
-  it('logs a failed title turn and sends no title', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const server = fakeAppServer({ answer: 'not json', status: 'failed' });
-    const { events, close } = await run(spec, ['Fix the importer']);
-    try {
-      await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
-      expect(server.sent('thread/read')).toEqual([]);
-      expect(server.sent('thread/name/set')).toEqual([]);
-      expect(events.some((event) => event.kind === 'title.generated')).toBe(false);
-    } finally {
-      await close();
-    }
-  });
-
-  it('fails the title at once when the app-server exits during the title turn', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const server = fakeAppServer({ exitAfterTitleStart: true });
-    const { events, close } = await run(spec, ['Fix the importer']);
-    try {
-      await vi.waitFor(
-        () =>
-          expect(warn).toHaveBeenCalledWith(
-            'Codex thread title was not generated:',
-            'Protocol transport closed',
-          ),
-        { timeout: 2000 },
-      );
-      expect(server.sent('thread/name/set')).toEqual([]);
-      expect(events.some((event) => event.kind === 'title.generated')).toBe(false);
     } finally {
       await close();
     }

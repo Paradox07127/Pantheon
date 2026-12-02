@@ -8,11 +8,6 @@ export interface Availability {
 const ENABLED: Availability = { enabled: true, reason: null };
 const disabled = (reason: string): Availability => ({ enabled: false, reason });
 
-export const ipcFailure = (reason: unknown) => ({
-  ok: false as const,
-  error: { code: 'ipc_failed', message: String(reason) },
-});
-
 export type EditorList =
   | { status: 'loading' }
   | { status: 'ready'; items: { id: string; name: string }[]; selected: string | null }

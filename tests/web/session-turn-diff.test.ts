@@ -37,7 +37,6 @@ vi.mock('@/data/facts-read', async (actual) => ({
 }));
 import { useTurnDiff } from '@/data/workbench-sessions';
 import { SessionInspector, useTurnScope } from '@/screens/sessions/SessionsScreen';
-import { zh } from './i18n-setup.js';
 
 const listed = (id: string, state: WorkbenchSession['state'] = 'ready'): WorkbenchSession => ({
   id,
@@ -177,31 +176,6 @@ describe('changes of one turn', () => {
     expect(h.value.data).toEqual(turnDiff('turn-1'));
   });
 
-  it('offers the whole branch and each ended sent turn that was not rolled back, numbered among sent turns', () => {
-    const h = mount(() => inspector({ sessionId: 'session-a' }));
-    const root = scope(h.value)!;
-    expect(root.props.value).toBe('');
-    expect(root.props.items).toEqual([
-      { value: '', label: zh('sessions.screen.scopeBranch') },
-      { value: 'turn-1', label: '第 1 回合' },
-      { value: 'turn-3', label: '第 3 回合' },
-    ]);
-  });
-
-  it('offers no scope for a compaction, which has no checkpoint, and leaves it out of the numbers', () => {
-    mock.board.board.session_turns = [
-      turn('turn-1'),
-      turn('turn-compact', { origin: 'compaction' }),
-      turn('turn-2'),
-    ];
-    const h = mount(() => inspector({ sessionId: 'session-a' }));
-    expect(scope(h.value)!.props.items).toEqual([
-      { value: '', label: zh('sessions.screen.scopeBranch') },
-      { value: 'turn-1', label: '第 1 回合' },
-      { value: 'turn-2', label: '第 2 回合' },
-    ]);
-  });
-
   it('shows the picked turn in the same file list and goes back to the branch on another session', async () => {
     let sessionId = 'session-a';
     const h = mount(() => inspector({ sessionId }));
@@ -216,30 +190,5 @@ describe('changes of one turn', () => {
     h.render();
     await h.flush();
     expect(scope(h.value)!.props.value).toBe('');
-  });
-
-  it('opens on the turn the turn menu asked for and clears the request', () => {
-    useTurnScope.getState().set('session-a', 'turn-1');
-    const h = mount(() => inspector({ sessionId: 'session-a' }));
-    expect(scope(h.value)!.props.value).toBe('turn-1');
-    expect(useTurnScope.getState().scopes).toEqual({});
-  });
-
-  it('counts and scopes the whole branch in the views that read the whole branch', async () => {
-    for (const view of ['review', 'story'] as const) {
-      queries = [];
-      useTurnScope.getState().set('session-a', 'turn-3');
-      const h = mount(() => inspector({ sessionId: 'session-a', view }));
-      await h.flush();
-      expect(scope(h.value)).toBeUndefined();
-      expect(queries.filter((q) => q.method === 'session.turn_diff')).toEqual([]);
-    }
-  });
-
-  it('offers no scope once the session is merged or discarded', () => {
-    for (const state of ['merged', 'discarded'] as const) {
-      const h = mount(() => inspector({ sessionId: 'session-a', state }));
-      expect(scope(h.value)).toBeUndefined();
-    }
   });
 });

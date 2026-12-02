@@ -10,9 +10,10 @@ import {
 import { ArrowLeft, FileText } from 'lucide-react';
 import type { RepoBlame, RepoFileHistory, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { shortSha } from '../../data/format';
-import { ageText, useNow } from '../../data/needs-you';
+import { ageText, useNow } from '../../lib/time-text';
 import { useRepoBlame, useRepoFileHistory } from '../../data/repo';
 import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
@@ -371,14 +372,14 @@ export function FileHistory({
       </div>
       <div className="chg-insp-b" ref={scroller} onScroll={() => follow()}>
         <section className="chg-sec" aria-label={historyName}>
-          {history.error && <Failure error={history.error} onRetry={history.reload} />}
+          {history.error && <LoadError message={history.error} onRetry={history.reload} />}
           {history.read
             ? historyParts(history.read, sessions, now, onOpenCommit, onOpenFile)
             : !history.error && <Skeleton />}
         </section>
         <section className="chg-sec" aria-label={blameName}>
           <b>{blameName}</b>
-          {blame.error && <Failure error={blame.error} onRetry={blame.reload} />}
+          {blame.error && <LoadError message={blame.error} onRetry={blame.reload} />}
           {blame.read
             ? blameLines(blame.read, parsed, sizes, view, list, sessions, now, onOpenCommit)
             : !blame.error && <Skeleton />}

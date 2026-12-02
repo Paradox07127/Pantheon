@@ -1,4 +1,5 @@
-import type { BoardSnapshot, RuntimeModel } from '@pantheon/protocol';
+import type { Project, Session, SessionTurn } from '@pantheon/domain';
+import type { RuntimeModel } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { durationText } from '../lib/time-text';
 import { shortId } from './format';
@@ -6,9 +7,6 @@ import { mergeEvents } from './logs';
 import type { Availability } from './needs-you';
 import type { DaemonEvent } from './sync';
 import { orchestrationLabel } from './tool-calls';
-
-export type Session = BoardSnapshot['sessions'][number];
-export type SessionTurn = BoardSnapshot['session_turns'][number];
 
 export type SessionPurpose = 'conversation' | 'reviewer';
 
@@ -29,7 +27,7 @@ export function sessionPurpose(session: Pick<Session, 'review_id'>): SessionPurp
 }
 
 interface TitleContext {
-  projects?: readonly Pick<BoardSnapshot['projects'][number], 'id' | 'name'>[];
+  projects?: readonly Pick<Project, 'id' | 'name'>[];
   session_turns?: readonly Pick<SessionTurn, 'session_id' | 'input' | 'origin'>[];
 }
 

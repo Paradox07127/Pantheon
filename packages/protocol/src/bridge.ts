@@ -6,7 +6,7 @@ import type {
   SessionTurn,
   Workspace,
 } from '@pantheon/domain';
-import type { AttachmentMeta, BrowserPage, Command } from './index.js';
+import type { AttachmentMeta, BrowserPage, Command, LoginRuntime } from './index.js';
 
 export type BridgeResult<T> =
   | { ok: true; value: T }
@@ -252,7 +252,7 @@ export interface DesktopBridge {
   popupMenu(items: PopupMenuItem[]): Promise<string | null>;
   onMenuAction(listener: (action: MenuAction) => void): () => void;
   onNotificationClick(listener: (target: NotificationTarget) => void): () => void;
-  runtimeLogin(runtime: 'claude' | 'codex'): Promise<BridgeResult<void>>;
+  runtimeLogin(runtime: LoginRuntime): Promise<BridgeResult<void>>;
   openWindow(request: WindowRequest): Promise<BridgeResult<null>>;
   windowContext(): WindowContext;
   showInMainWindow(place: WindowPlace): Promise<BridgeResult<null>>;

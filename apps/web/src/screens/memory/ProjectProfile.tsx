@@ -2,7 +2,7 @@ import { Clock, GitBranch } from 'lucide-react';
 import type { ProjectIntro } from '@pantheon/domain';
 import { ProjectMonogram } from '../../components/ProjectMonogram';
 import { Tip } from '../../components/Tip';
-import { ageText } from '../../data/needs-you';
+import { ageText } from '../../lib/time-text';
 import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
 import { percentText } from '../../lib/number-text';

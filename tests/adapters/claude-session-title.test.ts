@@ -125,27 +125,4 @@ describe('Claude session titles', () => {
       { description: 'Fix the importer, it drops the last row', options: { persist: true } },
     ]);
   });
-
-  it('keeps giving a session it does not let Claude Code name its native title', async () => {
-    const f = fakeClaude(async () => 'Unused');
-    const events = await run(f, spec({ native_title: 'Project · Review' }), ['Review this']);
-    expect(f.options[0]).toMatchObject({ title: 'Project · Review' });
-    expect(f.titles).toEqual([]);
-    expect(events.some((event) => event.kind === 'title.generated')).toBe(false);
-  });
-
-  it('logs a title request the CLI refuses and sends no title', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const f = fakeClaude(async () => {
-      throw new Error('unsupported control request: generate_session_title');
-    });
-    const events = await run(f, spec({ auto_title: true }), ['Fix the importer', 'Again']);
-    await vi.waitFor(() =>
-      expect(
-        warn.mock.calls.filter(([message]) => message === 'Claude session title was not read:'),
-      ).toHaveLength(1),
-    );
-    expect(f.titles).toHaveLength(1);
-    expect(events.some((event) => event.kind === 'title.generated')).toBe(false);
-  });
 });

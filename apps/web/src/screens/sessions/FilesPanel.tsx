@@ -14,7 +14,7 @@ import { Markdown, openFailureText } from '../../components/Markdown';
 import { Tip } from '../../components/Tip';
 import { SandboxFrame } from '../../components/visual/SandboxFrame';
 import { useBoard } from '../../data/board';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { STREAM_KINDS } from '../../data/sync';
 import {
   readQuery,

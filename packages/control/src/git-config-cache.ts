@@ -1,4 +1,5 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { realpathOr } from '@pantheon/adapters';
 import path from 'node:path';
 import { wslAutomountRoot, wslDrivePath } from './wsl-mount.js';
 
@@ -47,14 +48,6 @@ function snapshot(paths: string[]) {
     state.set(file, value);
   }
   return state;
-}
-
-function real(file: string) {
-  try {
-    return realpathSync(file);
-  } catch {
-    return undefined;
-  }
 }
 
 function repositoryLayout(start: string) {
@@ -117,7 +110,7 @@ export function cachedDriverConfig(
   cwd: string,
   workTree: string | undefined,
 ): { overrides: string[] } | ConfigMiss | undefined {
-  const start = real(cwd);
+  const start = realpathOr(cwd, undefined);
   if (!start) return undefined;
   const key = `${start}\0${workTree ?? ''}`;
   const previous = entries.get(key);
@@ -144,12 +137,12 @@ export function cachedDriverConfig(
     key,
     located(output) {
       const [gitdir = '', commondir = '', top = '', rest] = output.split('\n');
-      toplevel = real(top) ?? '';
+      toplevel = realpathOr(top, undefined) ?? '';
       const known =
         rest === '' &&
         toplevel !== '' &&
-        real(gitdir) === layout.gitdir &&
-        real(commondir) === layout.commondir;
+        realpathOr(gitdir, undefined) === layout.gitdir &&
+        realpathOr(commondir, undefined) === layout.commondir;
       if (!known) remember(key, { paths, state: before, checked: now });
       return known;
     },

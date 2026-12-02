@@ -118,7 +118,7 @@ const strings = (value: unknown): string[] =>
 
 export function receiptOf(output: unknown): Record<string, unknown> | null {
   try {
-    return record(record(JSON.parse(outputText(output)))?.receipt);
+    return record(record(JSON.parse(toolOutputText(output)))?.receipt);
   } catch {
     return null;
   }
@@ -176,7 +176,7 @@ const firstSentence = (value: string): string =>
 
 export function orchestrationResult(name: string, output: unknown, ok: boolean): string {
   if (!ok) {
-    const said = outputText(output).trim();
+    const said = toolOutputText(output).trim();
     const refused = REFUSED.exec(said);
     if (refused)
       return t(
@@ -624,7 +624,7 @@ export function toolFiles(
 
 export const isImageFile = (path: string): boolean => /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
 
-function outputText(value: unknown): string {
+export function toolOutputText(value: unknown): string {
   if (typeof value === 'string') return value;
   if (Array.isArray(value))
     return value
@@ -634,13 +634,11 @@ function outputText(value: unknown): string {
   const r = record(value);
   if (!r) return '';
   for (const key of ['content', 'text', 'contentItems', 'result', 'error', 'output']) {
-    const found = outputText(r[key]);
+    const found = toolOutputText(r[key]);
     if (found) return found;
   }
   return '';
 }
-
-export const toolOutputText = (output: unknown): string => outputText(output);
 
 export function toolOutcome(output: unknown, ok: boolean): string {
   const exitCode = record(output)?.exitCode;
@@ -648,7 +646,7 @@ export function toolOutcome(output: unknown, ok: boolean): string {
     typeof exitCode === 'number'
       ? t({ id: 'data.toolCalls.exitCode', defaultMessage: 'Exit code {code}' }, { code: exitCode })
       : null;
-  const lines = outputText(output).replace(/\s+$/, '').split('\n');
+  const lines = toolOutputText(output).replace(/\s+$/, '').split('\n');
   const first = flat(lines.find((line) => line.trim() !== '') ?? '', 120);
   if (!ok)
     return listText(t({ id: 'data.toolCalls.failed', defaultMessage: 'Failed' }), exit, first);

@@ -29,17 +29,18 @@ import {
 } from '../../data/trace';
 import { runCommand } from '../../data/commands';
 import { useDecisionsToday } from '../../data/decisions-for-user';
-import { reasonText, useNow } from '../../data/needs-you';
 import { TURN_HOLDING_STATES } from '../sessions/session-groups';
 import { useSessionList } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
-import { listedTitle } from '../../lib/daemon-text';
+import { listedTitle, reasonText } from '../../lib/daemon-text';
 import { useShortcut } from '../../lib/shortcuts';
 import { useDelayed } from '../../lib/use-delayed';
 import { SCREEN_NAMES } from '../../screens';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
-import { Empty, useSize } from '../../components/ChartParts';
-import { dayText, durationText } from '../../lib/time-text';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
+import { EmptyState } from '../../components/EmptyState';
+import { useSize } from '../../components/ChartParts';
+import { dayText, durationText, useNow } from '../../lib/time-text';
 
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { tokenText } from '../../lib/number-text';
@@ -1030,10 +1031,11 @@ function TraceView({
                   onAllTime={period === 'all' ? undefined : () => setPeriod('all')}
                 />
               ) : trace.error ? (
-                <Failure error={trace.error} onRetry={trace.reload} />
+                <LoadError message={trace.error} onRetry={trace.reload} />
               ) : shownTrace ? (
-                <Empty
-                  text={t({
+                <EmptyState
+                  inline
+                  title={t({
                     id: 'trace.runtime.unavailable',
                     defaultMessage: 'Runtime diagnostics unavailable.',
                   })}
@@ -1066,7 +1068,7 @@ function TraceView({
                         />
                       )
                     ) : heat.error ? (
-                      <Failure error={heat.error} onRetry={heat.reload} />
+                      <LoadError message={heat.error} onRetry={heat.reload} />
                     ) : (
                       <Skeleton />
                     )
@@ -1122,13 +1124,13 @@ function TraceView({
                       now={now}
                     />
                   ) : trace.error ? (
-                    <Failure error={trace.error} onRetry={trace.reload} />
+                    <LoadError message={trace.error} onRetry={trace.reload} />
                   ) : (
                     <Skeleton />
                   )}
                   {lanesShown && adoptFailure && (
-                    <Failure
-                      error={adoptFailure.text}
+                    <LoadError
+                      message={adoptFailure.text}
                       onRetry={() => void adopt(adoptFailure.lane)}
                     />
                   )}
@@ -1142,7 +1144,7 @@ function TraceView({
                       />
                     ) : (
                       turnSteps.error && (
-                        <Failure error={turnSteps.error} onRetry={turnSteps.reload} />
+                        <LoadError message={turnSteps.error} onRetry={turnSteps.reload} />
                       )
                     ))}
                   {lanesShown && shownTrace && lineSettled && (

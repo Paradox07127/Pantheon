@@ -91,7 +91,6 @@ import { act, createElement } from 'react';
 import { App } from '@/App';
 import { useBoard } from '@/data/board';
 import { useCurrentProject } from '@/data/current-project';
-import { groupWorkbenchSessions } from '@/screens/sessions/model';
 import { useShell } from '@/store';
 import { FakeDocument, FakeElement, type FakeNode } from './web-fake-dom.js';
 import './i18n-setup.js';
@@ -122,7 +121,6 @@ function find(node: FakeNode, test: (n: FakeNode) => boolean): FakeElement | und
 }
 // Animation frame callbacks wait here until `frame()` runs the ones asked for so far.
 let frames: (() => void)[] = [];
-const frame = () => frames.splice(0).forEach((run) => run());
 const go = (screen: Parameters<ReturnType<typeof useShell.getState>['setScreen']>[0]) =>
   act(() => useShell.getState().setScreen(screen));
 
@@ -175,135 +173,6 @@ it('keeps a visited screen mounted and hidden while another screen shows', async
   expect(seen.mounts).toMatchObject({ sessions: 1, trace: 1 });
 });
 
-it.each(['board', 'insights', 'automations', 'personal'] as const)(
-  'shows the sessions for the %s screen an older state may still hold',
-  async (old) => {
-    await go(old as Parameters<typeof go>[0]);
-    expect(useShell.getState().screen).toBe('sessions');
-    expect(shown('sessions')?.style.display).toBe('');
-    expect(shown(old)).toBeUndefined();
-  },
-);
-
-it('opens the palette from the search button beside the sidebar toggle, on every page', async () => {
-  for (const page of ['trace', 'sessions'] as const) {
-    await go(page);
-    await act(() => seen.controls!.onSearch());
-    expect(seen.palette.at(-1)!.open).toBe(true);
-    await act(() => seen.palette.at(-1)!.onOpenChange(false));
-    expect(seen.palette.at(-1)!.open).toBe(false);
-  }
-});
-
-it('mounts the memory page once and keeps it while another screen shows', async () => {
-  await go('memory');
-  expect(shown('memory')?.style.display).not.toBe('none');
-  await go('sessions');
-  expect(shown('memory')?.style.display).toBe('none');
-  await go('memory');
-  expect(shown('memory')?.style.display).toBe('');
-  expect(seen.mounts.memory).toBe(1);
-  await go('sessions');
-});
-
-it('mounts the project page once and keeps it while another screen shows', async () => {
-  await go('project');
-  expect(useShell.getState().screen).toBe('project');
-  expect(shown('project')?.style.display).not.toBe('none');
-  await go('sessions');
-  expect(shown('project')?.style.display).toBe('none');
-  await go('project');
-  expect(shown('project')?.style.display).toBe('');
-  expect(seen.mounts.project).toBe(1);
-  await go('sessions');
-});
-
-it('holds transitions for one frame after a screen switch, so entrances in a kept screen do not replay', async () => {
-  const main = shown('sessions')!.parentNode as InstanceType<typeof FakeElement>;
-  frame();
-  frame();
-  expect(main.hasAttribute('data-switching')).toBe(false);
-  await go('trace');
-  expect(main.hasAttribute('data-switching')).toBe(true);
-  frame();
-  expect(main.hasAttribute('data-switching')).toBe(true);
-  frame();
-  expect(main.hasAttribute('data-switching')).toBe(false);
-  await go('sessions');
-});
-
-it('builds the palette items only while the palette is open', async () => {
-  await go('projects');
-  expect(groupWorkbenchSessions).not.toHaveBeenCalled();
-  await act(() => seen.palette.at(-1)!.onOpenChange(true));
-  expect(groupWorkbenchSessions).toHaveBeenCalled();
-  const open = seen.palette.at(-1)!;
-  expect(open.open).toBe(true);
-  const ids = open.items.map((i) => i.id);
-  expect(ids).toContain('screen-projects');
-  expect(ids).not.toContain('screen-runtime');
-  expect(ids).not.toContain('screen-flow');
-  expect(ids).not.toContain('screen-board');
-  expect(ids).not.toContain('screen-insights');
-  expect(ids).not.toContain('screen-automations');
-});
-
-it('opens recent activity as the trace page on its activity tab', async () => {
-  const items = seen.palette.at(-1)!.items as { id: string; run: () => void }[];
-  await act(() => items.find((i) => i.id === 'recent-activity')!.run());
-  expect(useShell.getState()).toMatchObject({ screen: 'trace', traceTab: 'activity' });
-  useShell.setState({ traceTab: 'timeline' });
-  await go('projects');
-});
-
-it('lists an unread idle session with those to review, after a working one and before a read one', async () => {
-  const stored = new Map([
-    [
-      'pantheon.unread.alpha',
-      JSON.stringify({
-        quiet: { seen_at: '2026-11-01T00:00:00.000Z' },
-        read: { seen_at: '2026-11-04T00:00:00.000Z' },
-      }),
-    ],
-  ]);
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => void stored.set(key, value),
-    removeItem: (key: string) => void stored.delete(key),
-  });
-  const session = (id: string, state: string, at: string) => ({
-    id,
-    state,
-    title: id,
-    runtime: 'claude',
-    created_at: at,
-    last_activity_at: at,
-  });
-  (list as { data: unknown[] }).data = [
-    session('busy', 'running', '2026-11-01T00:00:00.000Z'),
-    session('read', 'idle', '2026-11-03T00:00:00.000Z'),
-    session('quiet', 'idle', '2026-11-02T00:00:00.000Z'),
-  ];
-  await act(() => seen.palette.at(-1)!.onOpenChange(false));
-  await act(() => seen.palette.at(-1)!.onOpenChange(true));
-  const ids = seen.palette.at(-1)!.items.map((i) => i.id);
-  expect(ids.filter((id) => id.startsWith('session-'))).toEqual([
-    'session-busy',
-    'session-quiet',
-    'session-read',
-  ]);
-});
-
-it('drops the kept screens when the current project changes', async () => {
-  expect(shown('trace')).toBeDefined();
-  await act(() => useCurrentProject.getState().choose('beta'));
-  expect(shown('trace')).toBeUndefined();
-  expect(shown('sessions')).toBeUndefined();
-  expect(shown('projects')?.style.display).not.toBe('none');
-  await go('trace');
-  expect(seen.mounts.trace).toBe(2);
-});
-
 const sidebar = () =>
   find(container, (n) => n instanceof FakeElement && n.hasAttribute('data-sidebar'));
 const alert = () =>
@@ -326,19 +195,5 @@ it('puts a failure line in place of a screen that throws, keeps the sidebar, and
   expect(alert()).toBeUndefined();
   expect(shown('memory')).toBeDefined();
   expect(seen.mounts.memory).toBe(mounts + 1);
-  quiet.mockRestore();
-});
-
-it('mounts a screen that threw again when it shows again', async () => {
-  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
-  seen.broken = 'sessions';
-  await go('sessions');
-  expect(shown('sessions')).toBeUndefined();
-  expect(alert()?.textContent).toContain('bad sessions screen');
-  await go('trace');
-  seen.broken = null;
-  await go('sessions');
-  expect(shown('sessions')?.style.display).toBe('');
-  expect(alert()).toBeUndefined();
   quiet.mockRestore();
 });

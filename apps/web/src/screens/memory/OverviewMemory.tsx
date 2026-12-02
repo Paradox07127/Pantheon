@@ -35,12 +35,12 @@ import {
   type Waiting,
 } from '../../data/memory-context';
 import { useMemoryView } from '../../data/memory-view';
-import { ageText, failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { cachedQuery, storeQuery } from '../../data/query-cache';
 import { shortId } from '../../data/format';
 import { sessionTitle } from '../../data/transcript';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { dayText, ageText } from '../../lib/time-text';
 import { useShell } from '../../store';
 import { numberText } from '../../lib/number-text';
 import { AgentContextDialog, KIND_LABEL, versionText } from './AgentContextDialog';

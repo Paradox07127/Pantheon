@@ -3,7 +3,7 @@ import type { PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-br
 import type { BridgeResult, McpAppResource } from '@pantheon/protocol';
 import { useBoard } from '../../data/board';
 import { appSender, appToolCaller, readAppResource } from '../../data/mcp-app';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import type { ToolItem, ToolState } from '../../data/transcript';
 import { ipcFailed } from '../../data/workbench-sessions';
 import { currentLocale, t } from '../../i18n';
@@ -20,7 +20,7 @@ const INLINE = { min: 120, initial: 240, max: 800 } as const;
 export const appAllow = (permissions: McpAppResource['permissions'] = {}): string =>
   permissions.clipboardWrite ? 'clipboard-write' : '';
 
-export const frameGesture = (frame: Element | null): boolean =>
+const frameGesture = (frame: Element | null): boolean =>
   frame !== null && document.activeElement === frame && navigator.userActivation?.isActive === true;
 
 const SOURCE = /^(https|wss):\/\/[^\s;,'"`<>]+$/;
@@ -30,7 +30,7 @@ const sources = (domains: string[] = []): string =>
     .map((domain) => ` ${domain}`)
     .join('');
 
-export function appSrcdoc(html: string, csp?: McpAppResource['csp']): string {
+function appSrcdoc(html: string, csp?: McpAppResource['csp']): string {
   const resource = sources(csp?.resourceDomains);
   const connect = sources(csp?.connectDomains);
   const frame = sources(csp?.frameDomains);
@@ -50,7 +50,7 @@ export function appSrcdoc(html: string, csp?: McpAppResource['csp']): string {
   return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">${html}`;
 }
 
-export const inlineHeight = (height: number | undefined): number | null =>
+const inlineHeight = (height: number | undefined): number | null =>
   height === undefined || !Number.isFinite(height)
     ? null
     : Math.round(Math.min(INLINE.max, Math.max(INLINE.min, height)));

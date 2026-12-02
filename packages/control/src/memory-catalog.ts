@@ -1,4 +1,5 @@
 import { readFileSync, statSync, realpathSync } from 'node:fs';
+import { realpathOr } from '@pantheon/adapters';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import {
@@ -419,22 +420,6 @@ export function memoryItem(ctx: ControlContext, p: Principal, project: string, m
       .map((s) => ({ id: s.id, title: s.title })),
   };
 }
-export function memoryDocument(ctx: ControlContext, p: Principal, project: string) {
-  userOnly(p);
-  ensureProject(ctx, p, project, 'memory.document');
-  const stamp = signature(ctx, project),
-    job = rows<MemoryJob>(ctx, 'memory_jobs', project).findLast(
-      (j) => j.signature === stamp && j.state === 'done' && j.body_hash,
-    );
-  return {
-    signature: stamp,
-    text:
-      job?.body_hash && ctx.files.valid(job.body_hash)
-        ? readFileSync(path.join(ctx.files.directory, job.body_hash), 'utf8')
-        : null,
-  };
-}
-
 export function memoryTurn(ctx: ControlContext, p: Principal, sessionId: string, turnId: string) {
   userOnly(p);
   const session = ctx.store.must<Session>('sessions', sessionId);
@@ -548,10 +533,7 @@ export function captureReferences(
       'invalid_input',
       'File references need a project-relative path and valid root',
     );
-    let file: string | undefined;
-    try {
-      file = realpathSync(path.resolve(root, ref.uri));
-    } catch {}
+    const file = realpathOr(path.resolve(root, ref.uri), undefined);
     requireThat(file, 'invalid_input', 'Referenced project file is unavailable');
     requireThat(
       inside(realpathSync(root), file),

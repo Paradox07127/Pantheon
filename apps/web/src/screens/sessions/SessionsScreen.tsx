@@ -9,7 +9,7 @@ import { SessionStateIcon } from '../../components/SessionStateIcon';
 import { Splitter } from '../../components/Splitter';
 import { Tip } from '../../components/Tip';
 import { useBoard } from '../../data/board';
-import { writeStorage } from '../../data/local-storage';
+import { readStorage, writeStorage } from '../../data/local-storage';
 import {
   inspectorIsSheet,
   PANEL_WIDTHS_KEY,
@@ -654,12 +654,8 @@ const TERMINAL_HEIGHT = { initial: 240, min: 120, room: 200 } as const;
 const ENDED: ReadonlySet<WorkbenchSession['state']> = new Set(['merged', 'discarded', 'failed']);
 
 function storedTerminalHeight(): number {
-  try {
-    const stored = Number(localStorage.getItem(TERMINAL_HEIGHT_KEY));
-    return stored >= TERMINAL_HEIGHT.min ? stored : TERMINAL_HEIGHT.initial;
-  } catch {
-    return TERMINAL_HEIGHT.initial;
-  }
+  const stored = Number(readStorage(TERMINAL_HEIGHT_KEY));
+  return stored >= TERMINAL_HEIGHT.min ? stored : TERMINAL_HEIGHT.initial;
 }
 
 const NO_PANELS: readonly Panel[] = [];
@@ -754,17 +750,9 @@ function SplitHead(props: {
 const inspectorKey = (sessionId: string) => `pantheon.inspector.${sessionId}`;
 
 function storedInspector(sessionId: string): InspectorPlace {
-  try {
-    return readInspector(localStorage.getItem(inspectorKey(sessionId)));
-  } catch {
-    return {};
-  }
+  return readInspector(readStorage(inspectorKey(sessionId)));
 }
 
 function storedWidths(): Record<Panel, number> {
-  try {
-    return readPanelWidths(localStorage.getItem(PANEL_WIDTHS_KEY));
-  } catch {
-    return readPanelWidths(null);
-  }
+  return readPanelWidths(readStorage(PANEL_WIDTHS_KEY));
 }

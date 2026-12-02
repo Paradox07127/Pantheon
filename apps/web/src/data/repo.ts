@@ -8,6 +8,7 @@ import type {
   RepoFileHistory,
   RepoLog,
 } from '@pantheon/protocol';
+import { isObject } from '../lib/is-object';
 import { REPOSITORY_KINDS, useProjectQuery } from './project-read';
 
 export type {
@@ -21,13 +22,11 @@ export type {
   RepoLog,
 };
 
-const isObject = (value: unknown) => typeof value === 'object' && value !== null;
-
 export const useRepoLog = (projectId: string | null, limit: number, skip = 0, ref?: string) =>
   useProjectQuery<RepoLog>(
     'repo.log',
     projectId,
-    (value) => isObject(value) && Array.isArray((value as RepoLog).commits),
+    (value) => isObject(value) && Array.isArray(value.commits),
     { limit: String(limit), skip: String(skip), ...(ref !== undefined ? { ref } : {}) },
     { kinds: REPOSITORY_KINDS },
   );
@@ -36,7 +35,7 @@ export const useRepoCommitDiff = (projectId: string | null, sha: string) =>
   useProjectQuery<LandingDiff>(
     'repo.commit_diff',
     projectId,
-    (value) => isObject(value) && Array.isArray((value as LandingDiff).files),
+    (value) => isObject(value) && Array.isArray(value.files),
     { sha },
     { kinds: REPOSITORY_KINDS },
   );
@@ -54,10 +53,7 @@ export const useRepoBlame = (projectId: string | null, path: string, ref?: strin
   useProjectQuery<RepoBlame>(
     'repo.blame',
     projectId,
-    (value) =>
-      isObject(value) &&
-      Array.isArray((value as RepoBlame).chunks) &&
-      Array.isArray((value as RepoBlame).pending),
+    (value) => isObject(value) && Array.isArray(value.chunks) && Array.isArray(value.pending),
     { path, ...(ref !== undefined ? { ref } : {}) },
     { kinds: REPOSITORY_KINDS },
   );
@@ -68,9 +64,9 @@ export const useRepoFileHistory = (projectId: string | null, path: string) =>
     projectId,
     (value) =>
       isObject(value) &&
-      Array.isArray((value as RepoFileHistory).changes) &&
-      Array.isArray((value as RepoFileHistory).weekly) &&
-      Array.isArray((value as RepoFileHistory).cochange),
+      Array.isArray(value.changes) &&
+      Array.isArray(value.weekly) &&
+      Array.isArray(value.cochange),
     { path },
     { kinds: REPOSITORY_KINDS },
   );
@@ -79,10 +75,7 @@ export const useRepoCompare = (projectId: string | null, base: string, head: str
   useProjectQuery<RepoCompare>(
     'repo.compare',
     projectId,
-    (value) =>
-      isObject(value) &&
-      Array.isArray((value as RepoCompare).files) &&
-      typeof (value as RepoCompare).ahead === 'number',
+    (value) => isObject(value) && Array.isArray(value.files) && typeof value.ahead === 'number',
     { base, head },
     { kinds: REPOSITORY_KINDS },
   );

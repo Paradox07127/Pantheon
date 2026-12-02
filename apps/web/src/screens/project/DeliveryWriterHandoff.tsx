@@ -1,15 +1,16 @@
 import { useRef, useState } from 'react';
 import type { DeliveryHandoff } from '@pantheon/domain';
 import type { DeliveryHandoffCandidate, DeliveryView } from '@pantheon/protocol';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { Select } from '../../components/Select';
 import { runCommand } from '../../data/commands';
 import { readStorage, writeStorage } from '../../data/local-storage';
-import { failureText, reasonText } from '../../data/needs-you';
+import { failureText, reasonText } from '../../lib/daemon-text';
 import { useQuery } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
 import { useShell } from '../../store';
 import { versionLabel } from './DeliveryContract';
 import { StateGlyph } from '../../components/SessionStateIcon';
@@ -27,7 +28,6 @@ const recallable: ReadonlySet<DeliveryHandoff['state']> = new Set([
   'unknown',
   'unconfirmed',
 ]);
-const when = (at: number) => dayText(at, Date.now(), { time: true });
 const stateLabel = (state: DeliveryHandoff['state']) =>
   t(
     {
@@ -203,7 +203,7 @@ export function DeliveryWriterHandoff({
       )}
       {canOffer && picking && (
         <div className="dl-form">
-          {candidates.error && <Failure error={candidates.error} onRetry={candidates.reload} />}
+          {candidates.error && <LoadError message={candidates.error} onRetry={candidates.reload} />}
           {!candidates.data && !candidates.error && <Skeleton />}
           {candidates.data && (
             <div className="dl-wide pj-rf-fld">
@@ -425,7 +425,7 @@ export function DeliveryWriterHandoff({
               <p>
                 {t(
                   { id: 'project.handoff.recalled', defaultMessage: 'Recalled on {date}' },
-                  { date: when(h.recalled_at) },
+                  { date: whenText(h.recalled_at) },
                 )}
               </p>
             )}

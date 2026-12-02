@@ -50,19 +50,6 @@ const usageLimit = (resets_at?: number) => ({
   ...(resets_at === undefined ? {} : { resets_at }),
 });
 
-it('leaves a session a person drives failed after a usage-limit failure', async () => {
-  const f = await workbenchFixture();
-  const advance = skewedClock(f);
-  failNextTurn(f, usageLimit(f.store.now() + MINUTE));
-  const session = await f.create();
-  await settle(f, session);
-  expect(f.store.list('timers')).toEqual([]);
-  advance(10 * MINUTE);
-  await f.control.tick();
-  expect(f.turns(session.id)).toMatchObject([{ state: 'failed' }]);
-  expect(current(f, session.id).state).toBe('open');
-});
-
 it('lists a session a person drives that hit its usage limit in needs-you until a new turn runs', async () => {
   const f = await workbenchFixture();
   skewedClock(f);

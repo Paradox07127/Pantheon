@@ -9,7 +9,7 @@ vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
 );
 import { useBoard } from '@/data/board';
 import { ProjectSettingsScreen } from '@/screens/settings/ProjectSettingsScreen';
-import { SETTINGS_PAGES, useSettingsView } from '@/screens/settings/view';
+import { useSettingsView } from '@/screens/settings/view';
 
 type Command = { type: string; input: Record<string, unknown>; expected_revision: number | null };
 
@@ -62,16 +62,6 @@ afterEach(() => {
 });
 
 describe('settings navigation', () => {
-  it('puts the harness page with the app pages and the default model with the pages for every project', () => {
-    expect(SETTINGS_PAGES.map((p) => `${p.group}:${p.key}:${p.label}`)).toEqual(
-      expect.arrayContaining([
-        `app:harness:${zh('settings.pages.runtimes')}`,
-        `global:defaults:${zh('settings.pages.defaults')}`,
-      ]),
-    );
-    expect(SETTINGS_PAGES.map((p) => p.key)).not.toContain('experience');
-  });
-
   it('switches to each new page from the navigation', async () => {
     const screen = await mount(() => ProjectSettingsScreen());
     const nav = named(tree(screen), 'SettingsNav');

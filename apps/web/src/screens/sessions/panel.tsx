@@ -25,16 +25,16 @@ import { runCommand } from '../../data/commands';
 import { useFeedback, withFeedback, type FeedbackItem } from '../../data/feedback';
 import { shortId } from '../../data/format';
 import {
-  ageText,
   failureText,
   reasonText,
-  sharedPathSessions,
-  sharedPaths,
   type SharedPath,
-} from '../../data/needs-you';
+  sharedPaths,
+  sharedPathSessions,
+} from '../../lib/daemon-text';
 import { offeredRuntimes, useRuntimeStatus } from '../../data/runtime-status';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { listText } from '../../lib/list-text';
-import { ageParts } from '../../lib/time-text';
+import { ageParts, ageText } from '../../lib/time-text';
 import { scrimFlag } from '../../lib/root-flag';
 import { useShell } from '../../store';
 import { FindGate } from '../projects/BaselineBlocks';
@@ -82,11 +82,6 @@ interface Read<T> {
   loading?: boolean;
   readAt?: number | null;
 }
-
-const fail = (reason: unknown): BridgeResult<unknown> => ({
-  ok: false,
-  error: { code: 'ipc_failed', message: String(reason) },
-});
 
 function ReadFailed({ read }: { read: Read<unknown> }) {
   return <LoadError message={read.error!} onRetry={read.reload} />;
@@ -294,7 +289,7 @@ export function ChecksTab(props: {
       'session.gates.run',
       { session_id: props.sessionId, only_failed: true },
       props.revision ?? null,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setRetrying(false);
     if (result.ok) {
       setRetriedFrom(gates.data);
@@ -541,7 +536,7 @@ export function PlanTab(props: {
 }
 
 /** Who interpreted the story and how long ago. */
-export const storyByText = (story: ChangeStory, now: number) =>
+const storyByText = (story: ChangeStory, now: number) =>
   t(
     {
       id: 'repo.changes.storyBy',
@@ -575,7 +570,7 @@ export function StoryTab(props: {
       'change_story.start',
       { session_id: props.sessionId },
       null,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setBusy(false);
     if (result.ok) stories.reload();
     else if (result.error.code === 'invalid_state')
@@ -738,7 +733,7 @@ export function ReviewTab(props: {
       'review.request',
       { session_id: props.sessionId, runtimes: [reviewer] },
       null,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setBusy(false);
     if (result.ok) {
       setAccepted((result.value as { review_id?: string } | null)?.review_id ?? null);
@@ -755,7 +750,7 @@ export function ReviewTab(props: {
       'review.finding.resolve',
       { review_id: review.id, finding_id: finding.id, outcome },
       review.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setResolving(false);
     if (result.ok) {
       setResolved({ id: review.id, revision: review.revision });
@@ -1093,7 +1088,7 @@ export async function askFix(
       ...(attachments?.length ? { attachments: [...attachments] } : {}),
     },
     revision,
-  ).catch(fail);
+  ).catch(ipcFailed);
   if (result.ok) {
     useFeedback.getState().clear(
       sessionId,
@@ -1212,7 +1207,7 @@ export function MergeBar(props: {
     const bridge = window.pantheon;
     if (!bridge) return;
     setError(null);
-    const result = await bridge.revealPath(path).catch(fail);
+    const result = await bridge.revealPath(path).catch(ipcFailed);
     if (!result.ok) setError(failureText(result.error));
   };
   const rerun = async () => {
@@ -1223,7 +1218,7 @@ export function MergeBar(props: {
       'session.gates.run',
       { session_id: props.sessionId },
       props.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setBusy(null);
     if (result.ok) {
       setRerunFrom(gates);
@@ -1551,7 +1546,7 @@ export function MergeDialog(props: {
         ...(shared ? { allow_shared_paths: shared.map((file) => file.path) } : {}),
       },
       props.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setBusy(false);
     if (!result.ok) {
       const files = sharedPaths(result.error);

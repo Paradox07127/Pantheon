@@ -1,8 +1,7 @@
-import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { sshAgentEnvironment } from '@pantheon/adapters';
+import { quote, runOnTransport, sshAgentEnvironment } from '@pantheon/adapters';
 import {
   NATIVE_ENV_ALLOWLIST,
   requireThat,
@@ -115,47 +114,24 @@ export function remoteSessionSpec(
   };
 }
 
-const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
-
 const GIT =
   'GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgsign=false -c core.autocrlf=false';
 
 const DEVICE_COMMAND_TIMEOUT_MS = 10 * 60_000;
 
-function deviceRun(remote: RemoteSession, script: string, input?: Buffer): Promise<string> {
-  const [command, ...args] = remote.link.transport;
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      command!,
-      [...args, `PATH=${quote(remote.device.path!)}; export PATH\n${script}`],
-      { stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] },
+async function deviceRun(remote: RemoteSession, script: string, input?: Buffer): Promise<string> {
+  const { code, stdout, stderr, timedOut, error } = await runOnTransport(
+    remote.link.transport,
+    `PATH=${quote(remote.device.path!)}; export PATH\n${script}`,
+    { timeoutMs: DEVICE_COMMAND_TIMEOUT_MS, input },
+  );
+  if (timedOut)
+    throw new Error(
+      `Device command did not finish within ${DEVICE_COMMAND_TIMEOUT_MS / 60_000} minutes`,
     );
-    child.stdin?.on('error', () => {}).end(input);
-    let stdout = '',
-      stderr = '';
-    child.stdout!.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
-    child.stderr!.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
-    const deadline = setTimeout(() => {
-      child.kill('SIGKILL');
-      reject(
-        new Error(
-          `Device command did not finish within ${DEVICE_COMMAND_TIMEOUT_MS / 60_000} minutes`,
-        ),
-      );
-    }, DEVICE_COMMAND_TIMEOUT_MS);
-    child.on('error', (error) => {
-      clearTimeout(deadline);
-      reject(error);
-    });
-    child.on('close', (code) => {
-      clearTimeout(deadline);
-      if (code === 0) resolve(stdout);
-      else
-        reject(
-          new Error(stderr.trim().split('\n').at(-1) || `Device command exited with code ${code}`),
-        );
-    });
-  });
+  if (error) throw error;
+  if (code === 0) return stdout;
+  throw new Error(stderr.trim().split('\n').at(-1) || `Device command exited with code ${code}`);
 }
 
 async function localGit(

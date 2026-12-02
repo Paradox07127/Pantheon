@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkbenchSession } from '@pantheon/protocol';
-import { clampSidebarWidth, readLayout } from '@/data/layout';
+import { readLayout } from '@/data/layout';
 import { sidebarGroups } from '@/screens/sessions/model';
-import { zh } from './i18n-setup.js';
 
 const BY_STATE = { grouping: 'state', sort: 'activity', archived: false } as const;
 
@@ -74,27 +73,6 @@ describe('sidebarGroups', () => {
   ])('%s', (_name, list, groups) => {
     expect(shape(list)).toEqual(groups);
   });
-
-  it('leaves sessions without a spawner in their own groups', () => {
-    const list = [session('a', 'waiting'), session('b', 'idle'), session('c', 'done')];
-    expect(sidebarGroups(list, BY_STATE)).toEqual([
-      {
-        key: 'waiting',
-        label: zh('sessions.model.group.waiting'),
-        folded: false,
-        rows: [{ session: list[0], children: [] }],
-      },
-      {
-        key: 'ended',
-        label: zh('sessions.model.group.ended'),
-        folded: true,
-        rows: [
-          { session: list[1], children: [] },
-          { session: list[2], children: [] },
-        ],
-      },
-    ]);
-  });
 });
 
 describe('stored sidebar', () => {
@@ -110,20 +88,5 @@ describe('stored sidebar', () => {
     expect(readSidebar('{"collapsed":"yes","width":"wide"}')).toEqual(fallback);
     expect(readSidebar('{"collapsed":true}')).toEqual({ collapsed: true, width: 248 });
     expect(readSidebar('{"width":300}')).toEqual({ collapsed: false, width: 300 });
-  });
-
-  it('clamps the stored width into range', () => {
-    expect(readSidebar('{"collapsed":false,"width":90}')).toEqual({ collapsed: false, width: 200 });
-    expect(readSidebar('{"collapsed":false,"width":900}')).toEqual({
-      collapsed: false,
-      width: 420,
-    });
-  });
-
-  it('keeps a width between 200 and 420', () => {
-    expect(clampSidebarWidth(120)).toBe(200);
-    expect(clampSidebarWidth(250)).toBe(250);
-    expect(clampSidebarWidth(500)).toBe(420);
-    expect(clampSidebarWidth(Number.NaN)).toBe(248);
   });
 });

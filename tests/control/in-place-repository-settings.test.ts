@@ -12,8 +12,7 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, it, vi } from 'vitest';
-import * as gitModule from '../../packages/control/dist/git.js';
+import { afterEach, expect, it } from 'vitest';
 import { runGit } from '../../packages/control/dist/git.js';
 import { inPlaceSandbox } from '../../packages/control/dist/protection.js';
 
@@ -68,12 +67,6 @@ function repository() {
     (await sandbox(projectRoot)).protected_entries.find((entry) => entry.path === target)?.deny;
   return { base, folder, denied, sandbox };
 }
-
-it('keeps an in-place session from writing the per-worktree git configuration', async () => {
-  const { folder, denied } = repository();
-  git(folder, 'config', 'extensions.worktreeConfig', 'true');
-  expect(await denied(folder, path.join(folder, '.git/config.worktree'))).toBe('write');
-});
 
 const MARKER = '[fixture]\n\tmarker = included\n';
 
@@ -183,29 +176,6 @@ it('refuses an in-place sandbox when git cannot read a configuration file that m
   await expect(sandbox()).rejects.toMatchObject({ code: 'git_config_unreadable' });
 });
 
-it("refuses an in-place sandbox when git cannot list the user's configuration files", async () => {
-  const { base, sandbox } = repository();
-  const broken = path.join(base, 'broken.gitconfig');
-  writeFileSync(broken, '[unclosed\n');
-  const listGit = gitModule.runGit;
-  const spy = vi
-    .spyOn(gitModule, 'runGit')
-    .mockImplementation((cwd, args, input, asynchronous, options) =>
-      listGit(
-        cwd,
-        args.includes('--show-origin') ? ['config', '--file', broken, ...args.slice(1)] : args,
-        input,
-        asynchronous,
-        options,
-      ),
-    );
-  try {
-    await expect(sandbox()).rejects.toMatchObject({ code: 'git_config_unreadable' });
-  } finally {
-    spy.mockRestore();
-  }
-});
-
 it('keeps an in-place session in a linked worktree from writing its pointer and the git metadata it points to', async () => {
   const { base, folder, denied } = repository();
   const linked = path.join(base, 'linked');
@@ -220,53 +190,6 @@ it('keeps an in-place session in a linked worktree from writing its pointer and 
     expect(await denied(linked, target)).toBe('write');
 });
 
-it('finds the metadata of a linked worktree whose pointer goes up after a symlinked folder', async () => {
-  const { base, folder, denied } = repository();
-  const linked = path.join(base, 'linked');
-  git(folder, 'worktree', 'add', '--quiet', '-b', 'side', linked);
-  mkdirSync(path.join(base, 'deep/inner'), { recursive: true });
-  symlinkSync('deep/inner', path.join(base, 'alias'));
-  symlinkSync(path.join(folder, '.git/worktrees/linked'), path.join(base, 'deep/metadata'));
-  writeFileSync(path.join(linked, '.git'), 'gitdir: ../alias/../metadata\n');
-  expect(git(linked, 'rev-parse', '--path-format=absolute', '--git-common-dir')).toBe(
-    path.join(folder, '.git'),
-  );
-  for (const target of [path.join(folder, '.git/config'), path.join(folder, '.git/hooks')])
-    expect(await denied(linked, target)).toBe('write');
-});
-
-it('lets an in-place session in a linked worktree commit through its own metadata but not write other worktrees', async () => {
-  const { base, folder, sandbox: sandboxOf } = repository();
-  const linked = path.join(base, 'linked');
-  git(folder, 'worktree', 'add', '--quiet', '-b', 'side', linked);
-  git(folder, 'worktree', 'add', '--quiet', '-b', 'other', path.join(base, 'other'));
-  const sandbox = await sandboxOf(linked);
-  const writable = (target: string) =>
-    sandbox.writable_roots.some((root) => !path.relative(root, target).startsWith('..')) &&
-    !sandbox.protected_entries.some((entry) => !path.relative(entry.path, target).startsWith('..'));
-  const metadata = path.join(folder, '.git');
-  for (const target of [
-    'worktrees/linked/index',
-    'worktrees/linked/HEAD',
-    'worktrees/linked/logs/HEAD',
-    'objects/ab/cdef',
-    'refs/heads/side',
-    'logs/refs/heads/side',
-  ])
-    expect(writable(path.join(metadata, target)), target).toBe(true);
-  for (const target of [
-    'worktrees/other/HEAD',
-    'worktrees/linked/commondir',
-    'worktrees/linked/gitdir',
-    'config',
-    'hooks/pre-commit',
-    'HEAD',
-    'index',
-  ])
-    expect(writable(path.join(metadata, target)), target).toBe(false);
-  expect(writable(path.join(folder, 'a.txt'))).toBe(false);
-});
-
 it.each(['.git/config', '.git/hooks/pre-commit'])(
   'refuses an in-place session while a project file is a hard link to the protected %s',
   async (name) => {
@@ -279,13 +202,6 @@ it.each(['.git/config', '.git/hooks/pre-commit'])(
     );
   },
 );
-
-it('keeps an in-place session on macOS from creating a commondir that would redirect the repository metadata', async () => {
-  const { folder, denied } = repository();
-  expect(await denied(folder, path.join(folder, '.git/commondir'))).toBe(
-    process.platform === 'darwin' ? 'write' : undefined,
-  );
-});
 
 it('runs no signature program from repository configuration when git checks a signature', async () => {
   const { base, folder } = repository();

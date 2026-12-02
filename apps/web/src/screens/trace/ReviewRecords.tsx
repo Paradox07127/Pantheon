@@ -16,7 +16,7 @@ import { RunningFor, RUNNING } from '../../components/RunningFor';
 import { RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { runCommand } from '../../data/commands';
 import { useMemoryView } from '../../data/memory-view';
-import { reasonText } from '../../data/needs-you';
+import { reasonText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
 import { useShell } from '../../store';
 import { numberText } from '../../lib/number-text';

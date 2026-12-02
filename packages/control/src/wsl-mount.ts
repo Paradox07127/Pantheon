@@ -1,6 +1,7 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { realpathOr } from '@pantheon/adapters';
 
-export function automountRootFromConf(conf: string): string {
+function automountRootFromConf(conf: string): string {
   let section = '';
   let root = '/mnt/';
   for (const line of conf.split(/\r?\n/)) {
@@ -28,12 +29,8 @@ export function wslAutomountRoot(env: NodeJS.ProcessEnv = process.env): string |
 
 export function onWslAutomount(file: string, root = wslAutomountRoot()): boolean {
   if (root === undefined) return false;
-  let real: string;
-  try {
-    real = realpathSync(file);
-  } catch {
-    return false;
-  }
+  const real = realpathOr(file, undefined);
+  if (real === undefined) return false;
   return real.startsWith(root) && /^[a-z](\/|$)/i.test(real.slice(root.length));
 }
 

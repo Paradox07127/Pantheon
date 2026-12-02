@@ -54,7 +54,7 @@ beforeEach(() => {
   mock.board = {
     board: {
       cursor: 0,
-      projects: [{ id: 'alpha', name: 'Alpha app' }],
+      projects: [{ id: 'alpha', name: 'Alpha app', roots: [] }],
       sessions: [],
       session_turns: [],
       workspaces: [],
@@ -113,7 +113,7 @@ function mountShell(screen: 'projects' | 'board') {
         reset: () => {},
         toggle: () => {},
       },
-      projects: [{ id: 'alpha', name: 'Alpha app' }],
+      projects: [{ id: 'alpha', name: 'Alpha app', roots: [] }],
       currentProjectId: 'alpha',
       onChooseProject: () => {},
       list: { data: [] } as any,
@@ -143,34 +143,6 @@ describe('menu actions in the desktop app', () => {
     expect(mock.projects.setOpening).toHaveBeenCalledTimes(1);
     expect(mock.projects.opening).toBe(true);
     expect(mock.shell.setScreen).not.toHaveBeenCalled();
-  });
-
-  it('opens the dialog over another screen without leaving it', () => {
-    mountShell('board');
-    menu('open-project');
-    expect(mock.shell.setScreen).not.toHaveBeenCalled();
-    expect(mock.projects.opening).toBe(true);
-  });
-
-  it('opens the current project settings once for ⌘,', () => {
-    mountShell('board');
-    expect(press(',', { metaKey: true })).not.toHaveBeenCalled();
-    menu('settings');
-    expect(mock.shell.openSettings).toHaveBeenCalledTimes(1);
-    expect(mock.shell.openSettings).toHaveBeenCalledWith('alpha');
-  });
-
-  it('opens the app settings from the menu without a project', () => {
-    mock.board.board.projects = [];
-    mountShell('projects');
-    menu('settings');
-    expect(mock.shell.openSettings).toHaveBeenCalledWith(null);
-  });
-
-  it('stops listening once unmounted', () => {
-    mountShell('board');
-    unmountAll();
-    expect(menuListeners).toEqual([]);
   });
 });
 

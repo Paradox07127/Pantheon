@@ -1,15 +1,18 @@
 export {
   nativeEnvironment,
   realTarget,
+  realpathOr,
+  quote,
   linuxStartMicros,
   readProcessIdentity,
   report,
+  runOnTransport,
   sshAgentEnvironment,
   terminate,
   JsonRpcProcess,
 } from './process.js';
 export { MIN_VERSIONS } from './capabilities.js';
-export { parseVersion, readVersion, versionAtLeast, withInstallFolders } from './preflight.js';
+export { parseVersion, readVersion, withInstallFolders } from './preflight.js';
 export { FixtureAdapter } from './fixture.js';
 export { claudeOneShot, claudeSubscription } from './one-shot.js';
 export { CodexAdapter } from './codex.js';
@@ -25,4 +28,4 @@ export {
   type TraceReducer,
 } from './native-transcript.js';
 
-export { toolInputSummary, toolFiles, toolCommand, reportedToolTokens } from './trace.js';
+export { toolInputSummary, toolFiles, reportedToolTokens } from './trace.js';

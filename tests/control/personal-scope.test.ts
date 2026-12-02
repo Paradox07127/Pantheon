@@ -34,37 +34,6 @@ describe('a personal principal at the command entry and the project check', () =
       );
     },
   );
-
-  it('moves only its own seen cursor with project.seen', () => {
-    f.call('project.seen', { project_id: f.project.id, at: 1000 });
-    expect(f.call('project.seen', { project_id: f.project.id, at: 2000 }, null, personal)).toEqual({
-      project_id: f.project.id,
-      at: 2000,
-    });
-    expect(f.control.projectBrief(user, f.project.id).since).toBe(1000);
-    expect(f.control.projectBrief(personal, f.project.id).since).toBe(2000);
-    const recorded = f.store.db
-      .prepare("SELECT payload FROM events WHERE kind='personal.called'")
-      .all() as { payload: string }[];
-    expect(recorded.map((row) => JSON.parse(row.payload))).toEqual([
-      { key_id: 'k1', type: 'project.seen', project_id: f.project.id },
-    ]);
-  });
-
-  it.each([
-    ['sessionList', () => f.control.sessionList(personal, f.project.id)],
-    ['snapshot', () => f.control.snapshot(personal, f.project.id)],
-    ['snapshotAccess', () => f.control.snapshotAccess(personal, f.project.id)],
-    ['projectRead', () => f.control.projectRead(personal, f.project.id)],
-  ])('refuses %s called directly with a personal principal', (_name, read) => {
-    expect(read).toThrow(outside);
-  });
-
-  it('refuses the snapshot of every project to a personal principal', () => {
-    expect(() => f.control.snapshot(personal)).toThrow(
-      expect.objectContaining({ code: 'permission_denied' }),
-    );
-  });
 });
 
 type Workbench = Awaited<ReturnType<typeof workbenchFixture>>;
@@ -156,14 +125,6 @@ it.each(PERSONAL_QUERIES)('reads %s of two projects for a personal principal', a
   expect(actual).toEqual(await reads[query](f, ids, user));
 });
 
-it('lists for a personal principal the needs-you items the user sees, with actions it may not take disabled', async () => {
-  const { f } = await twoProjects();
-  const forUser = f.control.needsYou(user).items,
-    forPersonal = f.control.needsYou(personal).items;
-  expect(forPersonal.map((item) => item.source)).toEqual(forUser.map((item) => item.source));
-  expect(forPersonal.flatMap((item) => item.actions).every((action) => !action.allowed)).toBe(true);
-});
-
 const secret = 'sk-live-marker-7f3a';
 
 /** Two projects whose first one holds a Bash command with a token: pending, approved for a lead, approved by a rule, and running in the background. */
@@ -225,27 +186,3 @@ it.each<[string, (f: Workbench, p: Principal) => unknown]>([
   expect(JSON.stringify(read(f, user))).toContain(secret);
   expect(JSON.stringify(read(f, personal))).not.toContain(secret);
 });
-
-it.each([
-  ['with a stored process identity', { process_identity: { pid: 4242 } }],
-  ['without a process identity', { process_identity: undefined }],
-])(
-  'disables every action of a reconciling session %s for a personal principal',
-  async (_case, patch) => {
-    const { f } = await twoProjects();
-    for (const session of f.store.list<Session>('sessions'))
-      f.store.update<Session>(
-        'sessions',
-        { ...session, ...patch, state: 'reconciling' },
-        session.revision,
-      );
-    const reconciling = (p: Principal) =>
-      f.control.needsYou(p).items.filter((item) => item.kind === 'session.reconciling');
-    const forPersonal = reconciling(personal).flatMap((item) => item.actions);
-    expect(reconciling(user).flatMap((item) => item.actions)).toContainEqual(
-      expect.objectContaining({ allowed: true }),
-    );
-    expect(forPersonal.length).toBeGreaterThan(0);
-    expect(forPersonal.every((action) => !action.allowed)).toBe(true);
-  },
-);

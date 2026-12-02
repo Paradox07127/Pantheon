@@ -1,8 +1,9 @@
+import type { Project } from '@pantheon/domain';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LoadError } from '../../components/LoadError';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { BoardSnapshot, ProjectSettingValues } from '@pantheon/protocol';
+import type { ProjectSettingValues } from '@pantheon/protocol';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
@@ -26,13 +27,12 @@ import {
 } from '../projects/environment';
 import { ExtensionsPage } from './ExtensionsPage';
 import { ProjectGate } from './GatesPage';
-import { failureText, Loading, Row, saveLabel, Section, type Failure } from './parts';
+import { failureText } from '../../lib/daemon-text';
+import { Loading, Row, saveLabel, Section } from './parts';
 import { allProjects } from './SettingsNav';
 import { UsagePage } from './UsagePage';
 import { useSettingsView } from './view';
 import { WorktreesPage } from './WorktreesPage';
-
-type Project = BoardSnapshot['projects'][number];
 
 const SETTING_NAME: Record<ProjectSettingKey, () => string> = {
   workflow_policy: () => t({ id: 'settings.pages.workflow', defaultMessage: 'Workflow' }),
@@ -100,7 +100,7 @@ export function ProjectListPage() {
 function ProjectDetail({ project }: { project: Project }) {
   const read = useProjectDefaults();
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const own = (read.data?.settings ?? []).flatMap((setting) => {
     const found = setting.overrides.find((o) => o.project_id === project.id);
     return found ? [{ key: setting.key, value: found.value }] : [];
@@ -112,7 +112,7 @@ function ProjectDetail({ project }: { project: Project }) {
     setFailure(null);
     const result = await clearOverride(project, key);
     setBusy(false);
-    if (!result.ok) setFailure(result.error);
+    if (!result.ok) setFailure(failureText(result.error));
   };
 
   return (
@@ -153,7 +153,7 @@ function ProjectDetail({ project }: { project: Project }) {
           </div>
           {failure && (
             <div className="ps-err" role="alert">
-              {failureText(failure)}
+              {failure}
             </div>
           )}
         </Section>
@@ -178,7 +178,7 @@ export function ProjectEnvironment({ project }: { project: Project }) {
     draft: EnvironmentDraft;
     from: number;
   } | null>(null);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const sending = useRef(false);
   const [savedAt, setSavedAt] = useState<{ revision: number; edit: typeof edit } | null>(null);
@@ -204,7 +204,7 @@ export function ProjectEnvironment({ project }: { project: Project }) {
     const result = await runCommand(request.type, request.input, request.expected_revision);
     sending.current = false;
     setSaving(false);
-    setFailure(result.ok ? null : result.error);
+    setFailure(result.ok ? null : failureText(result.error));
     if (result.ok)
       setSavedAt({
         revision: (result.value as Project).revision ?? request.expected_revision + 1,
@@ -232,7 +232,7 @@ export function ProjectEnvironment({ project }: { project: Project }) {
     >
       {failure && (
         <div className="ps-err" role="alert">
-          {failureText(failure)}
+          {failure}
         </div>
       )}
       <div className="ev">
@@ -267,7 +267,7 @@ export function ProjectEnvironment({ project }: { project: Project }) {
   );
 }
 
-export function RemoveProject({ project }: { project: Project }) {
+function RemoveProject({ project }: { project: Project }) {
   const close = useSettingsView((s) => s.close);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);

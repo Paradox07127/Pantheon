@@ -5,15 +5,14 @@ import {
   type Delivery,
   type DeliveryDispatch,
   type Principal,
-  type Project,
   type Review,
   type Session,
   type SessionTurn,
 } from '@pantheon/domain';
 import { command, inputSchemas, type Command } from '@pantheon/protocol';
 import {
+  liveProject,
   insert,
-  projectAccess,
   revision,
   userOnly,
   type ControlContext,
@@ -29,12 +28,7 @@ import { projectBudgetBlock, workflowPolicy } from './workflow-policy.js';
 
 function authorize(ctx: ControlContext, p: Principal, projectId: string) {
   userOnly(p);
-  projectAccess(ctx, p, projectId, 'project.delivery_dispatches');
-  requireThat(
-    ctx.store.must<Project>('projects', projectId).removed_at === undefined,
-    'not_found',
-    'Project was removed',
-  );
+  liveProject(ctx, p, projectId, 'project.delivery_dispatches');
 }
 
 function active(ctx: ControlContext, deliveryId: string) {

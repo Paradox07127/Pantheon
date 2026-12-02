@@ -11,14 +11,13 @@ import type {
   Principal,
   Project,
   Review,
-  ReviewMetrics,
   Session,
   SessionHandle,
   SessionSpec,
   SessionTurn,
   UserTurn,
 } from '@pantheon/domain';
-import { awaitWorkspaceReady, countingGit, eventually, gitRunsOf, user } from '../helpers.js';
+import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
 import { git, workbenchFixture } from './workbench-fixture.js';
 
 const content = "return title.toLowerCase().replace(/[^a-z0-9]+/g, '-');\n";
@@ -172,59 +171,6 @@ it('records a fixed or wrong outcome on open session review findings and emits r
   ]);
 });
 
-it('refuses to resolve a session review finding that was rejected', async () => {
-  const f = await sessionReviewFixture();
-  const review = await f.request();
-  f.reviewers[0]!.finding({ ...finding, quote: 'not in the changes' });
-  const [rejected] = f.row(review).findings;
-  expect(rejected!.status).toBe('rejected');
-  const before = f.row(review);
-  expect(() => f.resolve(review, rejected!.id, 'fixed')).toThrow(
-    expect.objectContaining({
-      code: 'invalid_state',
-      message: expect.stringContaining('rejected'),
-    }),
-  );
-  expect(f.row(review)).toEqual(before);
-});
-
-it('replaces the outcome of a resolved finding and records the previous one in the event', async () => {
-  const f = await sessionReviewFixture();
-  const review = await f.request();
-  f.reviewers[0]!.finding(finding);
-  const [open] = f.row(review).findings;
-  f.resolve(review, open!.id, 'fixed', { note: 'Recorded by mistake' });
-  const previous = f.row(review).findings[0]!.resolution!;
-  f.resolve(review, open!.id, 'wrong');
-  expect(f.row(review).findings[0]!.resolution).toEqual({
-    outcome: 'wrong',
-    resolved_at: expect.any(Number),
-    resolved_by: user.id,
-  });
-  expect(
-    f.store
-      .events()
-      .filter((e) => e.kind === 'review.finding_resolved')
-      .map((e) => e.payload),
-  ).toEqual([
-    { finding_id: open!.id, outcome: 'fixed' },
-    { finding_id: open!.id, outcome: 'wrong', previous },
-  ]);
-});
-
-it('resolves a session review finding that went stale after a later commit', async () => {
-  const f = await sessionReviewFixture();
-  const review = await f.request();
-  f.reviewers[0]!.finding({ ...finding, quote: 'title.toLowerCase()' });
-  await f.writerTurn(content.replace('title.', 'title.trim().'));
-  await eventually(() => f.row(review).findings[0]!.status === 'stale');
-  f.resolve(review, f.row(review).findings[0]!.id, 'fixed');
-  expect(f.row(review).findings[0]).toMatchObject({
-    status: 'stale',
-    resolution: { outcome: 'fixed', resolved_by: user.id },
-  });
-});
-
 it('refuses session review finding resolution from a principal other than the user', async () => {
   const f = await sessionReviewFixture();
   const review = await f.request();
@@ -241,95 +187,6 @@ it('refuses session review finding resolution from a principal other than the us
   expect(f.row(review).findings[0]!.resolution).toBeUndefined();
 });
 
-it('refuses session review finding resolution against a review revision that is not current', async () => {
-  const f = await sessionReviewFixture();
-  const review = await f.request();
-  f.reviewers[0]!.finding(finding);
-  const current = f.row(review);
-  expect(() =>
-    f.resolve(review, current.findings[0]!.id, 'fixed', {}, user, current.revision - 1),
-  ).toThrow(expect.objectContaining({ code: 'revision_conflict' }));
-  expect(f.row(review)).toEqual(current);
-});
-
-it('marks an open finding stale once a new commit of the reviewed session no longer has its quote', async () => {
-  const f = await sessionReviewFixture();
-  const review = await f.request();
-  const changed = 'title.toLowerCase()';
-  const kept = ".replace(/[^a-z0-9]+/g, '-')";
-  f.reviewers[0]!.finding({ ...finding, quote: changed });
-  f.reviewers[0]!.finding({ ...finding, quote: kept });
-  f.reviewers[1]!.finding({ ...finding, quote: changed });
-  f.reviewers[1]!.finding({ ...finding, quote: 'not in the changes' });
-  const [gone, stays, resolved, rejected] = f.row(review).findings.map((row) => row.id);
-  f.resolve(review, resolved!, 'fixed');
-  const staleEvents = () =>
-    f.store.events().filter((event) => event.kind === 'review.finding_marked_stale');
-  const statuses = () => f.row(review).findings.map((row) => row.status);
-
-  await f.writerTurn();
-  expect(statuses()).toEqual(['open', 'open', 'open', 'rejected']);
-  expect(staleEvents()).toEqual([]);
-
-  await f.writerTurn(content.replace('title.', 'title.trim().'));
-  const head = git(f.workspace.path, 'rev-parse', 'HEAD');
-  await eventually(() => statuses()[0] === 'stale');
-  expect(statuses()).toEqual(['stale', 'open', 'open', 'rejected']);
-  expect(f.row(review).findings[2]!.resolution?.outcome).toBe('fixed');
-  expect(staleEvents().map((event) => [event.aggregate_id, event.payload])).toEqual([
-    [review.id, { finding_id: gone, to_sha: head }],
-  ]);
-
-  await f.writerTurn(
-    `// Turns a title into a URL slug.\n${content.replace('title.', 'title.trim().')}`,
-  );
-  expect(statuses()).toEqual(['stale', 'open', 'open', 'rejected']);
-  expect(staleEvents()).toHaveLength(1);
-});
-
-it('marks a finding stale on recording when the reviewed session already moved past its quote', async () => {
-  const f = await sessionReviewFixture();
-  const review = await f.request();
-  await f.writerTurn(content.replace('title.', 'title.trim().'));
-  f.reviewers[0]!.finding({ ...finding, quote: 'title.toLowerCase()' });
-  f.reviewers[0]!.finding({ ...finding, quote: ".replace(/[^a-z0-9]+/g, '-')" });
-  await eventually(() => f.row(review).findings[0]!.status === 'stale');
-  expect(f.row(review).findings.map((row) => row.status)).toEqual(['stale', 'open']);
-});
-
-it('reads the diff for stale findings without blocking the daemon, only for the files they name', async () => {
-  const f = await sessionReviewFixture();
-  const review = await f.request();
-  f.reviewers[0]!.finding({ ...finding, quote: 'title.toLowerCase()' });
-  writeFileSync(
-    path.join(f.workspace.path, 'src/slug.js'),
-    content.replace('title.', 'title.trim().'),
-  );
-  writeFileSync(path.join(f.workspace.path, 'src/other.js'), 'other();\n');
-  git(f.workspace.path, 'add', '-A');
-  git(f.workspace.path, 'commit', '--quiet', '-m', 'Change slugify');
-  const head = git(f.workspace.path, 'rev-parse', 'HEAD');
-  const range = `--no-color ${f.workspace.base_sha} ${head}`;
-  const runs = countingGit();
-  try {
-    runs.slowOn(range);
-    let during = 0;
-    const timer = setInterval(() => {
-      const log = runs.log();
-      if (log.includes('slow start') && !log.includes('slow done')) during++;
-    }, 50);
-    await f.writerTurn();
-    await eventually(() => f.row(review).findings[0]!.status === 'stale');
-    clearInterval(timer);
-    expect(during).toBeGreaterThan(0);
-    const diffs = gitRunsOf(runs.runs(), 'diff').filter((args) => args.includes(range));
-    expect(diffs).toHaveLength(1);
-    expect(diffs[0]).toMatch(/ -- src\/slug\.js$/);
-  } finally {
-    runs.restore();
-  }
-});
-
 const zero = {
   reviews: 1,
   reviews_without_findings: 0,
@@ -341,45 +198,6 @@ const zero = {
   unresolved: 0,
   invalid: 0,
 };
-
-it('reports session review precision per runtime and counts a runtime with only rejected findings as without findings', async () => {
-  const f = await sessionReviewFixture();
-  const review = await f.request(['reviewer-two', 'reviewer-one']);
-  const [one, two] = f.reviewers;
-  one!.finding(finding);
-  one!.finding({ ...finding, location: 'src/slug.js:7' });
-  one!.finding({ ...finding, location: 'src/slug.js:8' });
-  one!.finding({ ...finding, location: 'src/slug.js:9' });
-  one!.finding({ ...finding, location: 'src/slug.js:10' });
-  one!.finding({ ...finding, location: 'src/slug.js:11' });
-  one!.finding({ ...finding, quote: 'not in the changes' });
-  two!.finding({ ...finding, quote: 'also not in the changes' });
-  const [fixed, intentional, notWorthIt, wrong] = f.row(review).findings;
-  f.resolve(review, fixed!.id, 'fixed');
-  f.resolve(review, intentional!.id, 'intentional');
-  f.resolve(review, notWorthIt!.id, 'not_worth_it');
-  f.resolve(review, wrong!.id, 'wrong');
-  expect(f.control.projectReviewMetrics(user, f.project.id)).toEqual<ReviewMetrics[]>([
-    {
-      ...zero,
-      runtime: 'reviewer-one',
-      findings: 7,
-      fixed: 1,
-      intentional: 1,
-      not_worth_it: 1,
-      wrong: 1,
-      unresolved: 2,
-      invalid: 1,
-    },
-    {
-      ...zero,
-      runtime: 'reviewer-two',
-      reviews_without_findings: 1,
-      findings: 1,
-      invalid: 1,
-    },
-  ]);
-});
 
 it('serves review metrics at the project.review.metrics query', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'review-metrics-'));

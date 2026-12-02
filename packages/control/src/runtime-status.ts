@@ -1,5 +1,4 @@
 import { checking, isRuntimeHeld } from './runtime-hold.js';
-export { isRuntimeHeld } from './runtime-hold.js';
 import type { RuntimeStatus } from '@pantheon/protocol';
 import {
   DomainError,
@@ -141,7 +140,7 @@ export async function runtimeStatus(
   });
 }
 
-export function runtimeConnection(ctx: ControlContext, runtime: string) {
+function runtimeConnection(ctx: ControlContext, runtime: string) {
   const status = ctx.runtimeStatus.get(runtime);
   const adapter = ctx.adapters.get(runtime);
   const installed =
@@ -166,7 +165,7 @@ export function runtimeConnection(ctx: ControlContext, runtime: string) {
   };
 }
 
-export function updateRuntimeConnection(
+function updateRuntimeConnection(
   ctx: ControlContext,
   runtime: string,
   connected: boolean,

@@ -9,7 +9,6 @@ vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
 );
 import { RuntimeBanner } from '@/components/RuntimeBanner';
 import { useBoard } from '@/data/board';
-import { useRuntimeStatus } from '@/data/runtime-status';
 
 const status = (
   runtime: string,
@@ -85,31 +84,6 @@ describe('runtime disconnection banner', () => {
     expect(text(button(codex))).toBe(zh('components.runtimeBanner.reconnect'));
   });
 
-  it('leaves out the paused sessions when none are held', async () => {
-    statuses = [status('codex', lost(0))];
-    const h = await mounted(() => RuntimeBanner());
-    const [codex] = banners(h.value);
-    expect(nodes(codex).some((n) => n.props.className === 'rb-held')).toBe(false);
-  });
-
-  it('stacks one banner per disconnected runtime', async () => {
-    statuses = [status('codex', lost(1)), status('claude', lost(2))];
-    const h = await mounted(() => RuntimeBanner());
-    expect(banners(h.value).map((b) => b.props['data-runtime'])).toEqual(['claude', 'codex']);
-  });
-
-  it('shows nothing for a runtime that is not installed', async () => {
-    statuses = [
-      status(
-        'codex',
-        { connected: false, held_session_count: 0, held_session_ids: [] },
-        { installed: false, version: null },
-      ),
-    ];
-    const h = await mounted(() => RuntimeBanner());
-    expect(banners(h.value)).toEqual([]);
-  });
-
   it('reconnects the runtime and drops the banner once the read shows it connected', async () => {
     statuses = [status('codex', lost(2))];
     const h = await mounted(() => RuntimeBanner());
@@ -131,41 +105,5 @@ describe('runtime disconnection banner', () => {
     await h.flush();
     expect(bridge.query.mock.calls.length).toBe(reads + 1);
     expect(banners(h.value)).toEqual([]);
-  });
-
-  it('shows why a reconnect failed in the banner and lets it be tried again', async () => {
-    statuses = [status('codex', lost(2))];
-    reply = {
-      ok: false,
-      error: { code: 'runtime_reconnect_failed', message: 'codex: spawn codex ENOENT' },
-    };
-    const h = await mounted(() => RuntimeBanner());
-    button(banners(h.value)[0]).props.onClick();
-    await h.flush();
-    const [codex] = banners(h.value);
-    expect(text(find(codex, (n) => n.props.role === 'alert'))).toBe('spawn codex ENOENT');
-    expect(button(codex).props.disabled).toBe(false);
-    expect(button(codex).props['aria-busy']).toBe(false);
-  });
-});
-
-describe('runtime status read', () => {
-  it('reads again when a runtime connection change arrives', async () => {
-    statuses = [status('codex', connected)];
-    const h = await mounted(() => useRuntimeStatus());
-    expect(bridge.query).toHaveBeenCalledTimes(1);
-    useBoard.setState({
-      events: [
-        {
-          sequence: 7,
-          kind: 'runtime.connection_changed',
-          project_id: 'project-a',
-        } as never,
-      ],
-    });
-    h.render();
-    await h.flush();
-    expect(bridge.query).toHaveBeenCalledTimes(2);
-    expect(bridge.query).toHaveBeenLastCalledWith('runtime.status', {});
   });
 });

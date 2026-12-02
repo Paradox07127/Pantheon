@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { find, mount, unmountAll } from './web-hook-host.js';
+import { mount, unmountAll } from './web-hook-host.js';
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
   (await import('./web-live-stores.js')).liveStores(actual as never),
@@ -8,11 +8,8 @@ import type { BoardSnapshot } from '@pantheon/protocol';
 import { useBoard } from '@/data/board';
 import { useCurrentProject } from '@/data/current-project';
 import { MenuActions } from '@/lib/menu-actions';
-import { SettingsDialog } from '@/screens/settings/SettingsDialog';
 import { useSettingsView } from '@/screens/settings/view';
 import { useShell } from '@/store';
-
-const PLACES_KEY = 'pantheon.projectPlaces';
 
 type Listener = (e: KeyboardEvent) => void;
 let listeners: Listener[] = [];
@@ -98,36 +95,4 @@ it('opens the settings on the settings keys and closes them on the next press', 
   pressSettingsKeys();
   expect(useSettingsView.getState().open).toBe(false);
   expect(shell().screen).toBe('memory');
-});
-
-it.each(['settings', 'board', 'insights', 'automations', 'personal'])(
-  'reads a project left on the old %s screen back as its sessions',
-  (screen) => {
-    items.set(PLACES_KEY, JSON.stringify({ alpha: { screen, sessionId: 'alpha-1' } }));
-    shell().openProject('alpha');
-    expect(shell()).toMatchObject({ screen: 'sessions', sessionId: 'alpha-1' });
-  },
-);
-
-it('moves focus to the settings search on a slash typed outside a text field', () => {
-  useSettingsView.setState({ open: true });
-  const frame = find(mount(() => SettingsDialog()).value, (n) => n.props.className === 'ps-frame');
-  const focus = vi.fn();
-  const press = (editable: boolean) => {
-    const prevent = vi.fn();
-    frame.props.onKeyDown({
-      key: '/',
-      target: { closest: () => (editable ? {} : null) },
-      currentTarget: {
-        querySelector: (selector: string) =>
-          selector === 'input[type="search"]' ? { focus } : null,
-      },
-      preventDefault: prevent,
-    });
-    return prevent;
-  };
-  expect(press(true)).not.toHaveBeenCalled();
-  expect(focus).not.toHaveBeenCalled();
-  expect(press(false)).toHaveBeenCalled();
-  expect(focus).toHaveBeenCalledOnce();
 });

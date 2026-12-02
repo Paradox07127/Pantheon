@@ -1,7 +1,5 @@
-import type { SessionTrace } from '@pantheon/protocol';
+import type { TraceSpan } from '@pantheon/domain';
 import type { RunCall, RunForest, RunNode, RunStatus } from './run-tree';
-
-type TraceSpan = SessionTrace['spans'][number];
 
 export type CallView = 'now' | 'history';
 export type CallVerb =

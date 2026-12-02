@@ -105,17 +105,6 @@ export function toolFiles(value: unknown): string[] | undefined {
   return files.length ? files : undefined;
 }
 
-export function toolCommand(value: unknown): string | undefined {
-  if (!value || typeof value !== 'object') return;
-  const input = value as Record<string, unknown>;
-  const command = input.command ?? input.cmd;
-  return Array.isArray(command) && command.every((part) => typeof part === 'string')
-    ? command.join(' ')
-    : typeof command === 'string'
-      ? command
-      : undefined;
-}
-
 export function reportedToolTokens(value: unknown): TraceSpan['tokens'] {
   if (!value || typeof value !== 'object') return;
   const usage = value as Record<string, unknown>;

@@ -1,10 +1,9 @@
+import type { TraceSpan } from '@pantheon/domain';
 import { useMemo } from 'react';
-import type { ProjectTrace, ProjectTraceStats, SessionTrace } from '@pantheon/protocol';
+import type { ProjectTrace, ProjectTraceStats } from '@pantheon/protocol';
 import { sessionNode, type RunForest, type RunStatus } from '../screens/runtime/run-tree';
 import { useProjectTrace, useRunSpans, useTraceTick } from './trace';
 import { useQuery } from './workbench-sessions';
-
-type TraceSpan = SessionTrace['spans'][number];
 
 export const HISTORY_BUCKET_MS = 600_000;
 
@@ -15,7 +14,7 @@ const TURN_STATUS: Record<TraceSpan['status'], RunStatus> = {
   unknown: 'idle',
 };
 
-export function historyForest(
+function historyForest(
   lanes: ProjectTrace['lanes'],
   spans: ReadonlyMap<string, readonly TraceSpan[]>,
   sessionId: string | null,

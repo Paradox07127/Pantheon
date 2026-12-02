@@ -7,9 +7,10 @@ import {
   type Workspace,
 } from '@pantheon/domain';
 import { projectAccess, type ControlContext } from './context.js';
-import { listedOutcomes, requireMergeReady } from './workbench-session.js';
+import { listedOutcomes } from './workbench-session-list.js';
+import { requireMergeReady } from './workbench-merge.js';
 import { sessionStall } from './session-stall.js';
-import { BACKGROUND_LONG_MS, longBackground } from './progress.js';
+import { HUNG_CALL_MS, longBackground } from './progress.js';
 import {
   NEXT_STEP,
   STOP_UNCONFIRMED_MS,
@@ -17,7 +18,6 @@ import {
   latestEvent,
   latestExecuted,
   stuckMerge,
-  type NeedsYouDraft,
   type NeedsYouScope,
   type SessionAttention,
 } from './needs-you-item.js';
@@ -26,9 +26,9 @@ export function sessionItems(
   ctx: ControlContext,
   scope: NeedsYouScope,
   sessions: Session[],
-): NeedsYouDraft[] {
+): NeedsYouItem[] {
   const { principal } = scope;
-  const items: NeedsYouDraft[] = [];
+  const items: NeedsYouItem[] = [];
   const listed = new Map(
     [
       ...new Set(
@@ -125,7 +125,7 @@ export function sessionItems(
         kind: 'session.failed',
         project_id: session.project_id,
         status: session.state,
-        created_at: background.started_at + BACKGROUND_LONG_MS,
+        created_at: background.started_at + HUNG_CALL_MS,
         reason: 'background_task_long',
         decision: 'other',
         primary: 'session.background.stop',

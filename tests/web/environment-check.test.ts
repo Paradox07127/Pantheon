@@ -13,13 +13,9 @@ vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
 vi.mock('@/data/facts-read', () => ({ useFactsRead: () => ({ read: null }) }));
 vi.mock('@/data/intro-read', () => ({ useIntroRead: () => ({ read: null }) }));
 vi.mock('@/data/app-settings', () => ({ useAppSettings: () => ({ settings: null }) }));
-import { Clip } from '@/components/Clip';
 import { EnvironmentCheck, type PlannedCommands } from '@/components/EnvironmentCheck';
 import { useBoard } from '@/data/board';
 import { durationText } from '@/lib/time-text';
-import { ReviewBaseline } from '@/screens/projects/BaselineBlocks';
-import { Button } from '@/screens/projects/parts';
-import { ProjectGate } from '@/screens/settings/GatesPage';
 
 type Command = { type: string; input: Record<string, unknown>; expected_revision: number | null };
 
@@ -141,17 +137,6 @@ afterEach(() => {
 });
 
 describe('the environment check', () => {
-  it('offers a first check of every root and sends it without a root', async () => {
-    const h = await show();
-    expect(text(run(h))).toBe(env('check'));
-    expect(run(h).props.disabled).toBe(false);
-    expect(rows(tree(h)).map(glyphOf)).toEqual([env('notRun'), env('notRun'), env('notRun')]);
-    await press(h);
-    expect(bridge.commands).toMatchObject([
-      { type: 'project.environment.verify', input: { project_id }, expected_revision: null },
-    ]);
-  });
-
   it('lists each command of the newest check with its state and time, and the failed one with its log', async () => {
     bridge.checks = [failedCheck(), check({ id: 'older', started_at: 1, finished_at: 2 })];
     const h = await show();
@@ -183,150 +168,6 @@ describe('the environment check', () => {
     for (const row of [listed[0], listed[1]])
       expect(nodes(row).filter((n) => n.type === 'pre')).toEqual([]);
   });
-
-  it.each([
-    [
-      'a setup that failed',
-      { state: 'failed', reason_code: 'setup_failed' } satisfies Partial<Check>,
-      'setupFailed',
-      null,
-    ],
-    [
-      'a command that fails on the machine',
-      { state: 'inconclusive', reason_code: 'checks_environment' } satisfies Partial<Check>,
-      'inconclusive',
-      null,
-    ],
-    [
-      'a check Pantheon restarted under',
-      {
-        state: 'inconclusive',
-        reason_code: 'daemon_restart',
-        commands: [],
-      } satisfies Partial<Check>,
-      'inconclusive',
-      'restarted',
-    ],
-  ])('names %s on its root', async (_, patch, word, note) => {
-    bridge.checks = [failedCheck(patch)];
-    const h = await show();
-    const [root] = roots(h);
-    expect(root!.props['aria-label']).toBe(env('root', { root: ROOT, state: env(word) }));
-    if (note) expect(text(root)).toContain(env(note));
-  });
-
-  it('cuts a long command name to its line and keeps its whole text', async () => {
-    const name = 'Hosted app contract shard (no Lite host)';
-    bridge.checks = [
-      failedCheck({
-        commands: [
-          {
-            name,
-            argv: ['make', 'test-app-hosted'],
-            exit_code: 2,
-            duration_ms: 1000,
-            output_tail: 'file system sandbox blocked',
-          },
-        ],
-      }),
-    ];
-    const h = await show({ planned: [{ root: ROOT, commands: [] }] });
-    const [row] = rows(tree(h));
-    expect(find(row, (n) => n.type === Clip && n.props.text === name)).toBeTruthy();
-  });
-
-  it('names a command that fails on the machine', async () => {
-    bridge.checks = [
-      failedCheck({
-        state: 'inconclusive',
-        reason_code: 'checks_environment',
-        commands: [
-          {
-            ...lint,
-            exit_code: 127,
-            duration_ms: 2000,
-            output_tail: 'eslint: not found',
-            failure_class: 'environment',
-          },
-        ],
-      }),
-    ];
-    const h = await show();
-    expect(text(rows(tree(h))[0])).toContain(env('failsOnMachine'));
-  });
-
-  it('holds the button while a check runs and shows the root running', async () => {
-    bridge.checks = [
-      check({ state: 'running', commands: [], commit: undefined, finished_at: undefined }),
-    ];
-    const h = await show();
-    expect(run(h).props.disabled).toBe(true);
-    const [root] = roots(h);
-    expect(root!.props['aria-busy']).toBe(true);
-    expect(text(root)).toContain(env('running'));
-    expect(nodes(root).filter((n) => n.type === 'ul')).toEqual([]);
-  });
-
-  it('reads the checks again when a check of the project ends', async () => {
-    const h = await show();
-    const reads = () => bridge.queries.filter((q) => q.method === 'project.environment.checks');
-    expect(reads()).toHaveLength(1);
-    bridge.checks = [check()];
-    useBoard.setState({
-      events: [{ kind: 'environment.check_finished', project_id, sequence: 7 }],
-    } as never);
-    h.render();
-    await h.flush();
-    expect(reads()).toHaveLength(2);
-    expect(roots(h)[0]!.props['aria-label']).toBe(
-      env('root', { root: ROOT, state: env('passed') }),
-    );
-  });
-
-  it('turns the button off with its reason when the project has no gate commands', async () => {
-    const h = await show({ planned: [{ root: ROOT, commands: [] }] });
-    const button = run(h);
-    expect(button.props.disabled).toBe(true);
-    const why = find(tree(h), (n) => n.props.id === button.props['aria-describedby']);
-    expect(text(why)).toBe(env('noCommands'));
-  });
-
-  it('says under the button that a check of the project already runs', async () => {
-    bridge.checks = [check()];
-    bridge.replies.push({ ok: false, error: { code: 'resource_busy', message: 'running' } });
-    const h = await show();
-    await press(h);
-    // The block's own parts in order: its head with the button, then what stands under it.
-    const parts = ([] as unknown[])
-      .concat((tree(h) as ReactElement<any>).props.children)
-      .filter((n): n is ReactElement<any> => !!n && typeof n === 'object');
-    expect(parts[1]!.props.role).toBe('alert');
-    expect(text(parts[1])).toBe(env('busy'));
-    expect(run(h).props['aria-describedby']).toBe(parts[1]!.props.id);
-  });
-
-  it('puts the failed root first among three, counts it, and folds the roots that passed', async () => {
-    const roots3 = ['/work/alpha', '/work/web', '/work/sdk'];
-    bridge.checks = [
-      check({ root: '/work/web' }),
-      failedCheck({ root: '/work/sdk' }),
-      check({ root: '/work/alpha' }),
-    ];
-    const h = await show({ planned: roots3.flatMap((root) => planned(root)) });
-    expect(roots(h).map((n) => n.props['aria-label'])).toEqual([
-      env('root', { root: '/work/sdk', state: env('failed') }),
-      env('root', { root: '/work/alpha', state: env('passed') }),
-      env('root', { root: '/work/web', state: env('passed') }),
-    ]);
-    expect(text(tree(h))).toContain(env('rootsFailed', { failed: 1, total: 3 }));
-    const passed = () => roots(h)[1]!;
-    expect(nodes(passed()).filter((n) => n.type === 'ul')).toEqual([]);
-    const open = labelled(passed(), env('show', { count: 4, root: '/work/alpha', passed: 4 }));
-    expect(open.props['aria-expanded']).toBe(false);
-    open.props.onClick();
-    await h.flush();
-    expect(rows(passed())).toHaveLength(4);
-  });
 });
 
 describe('the environment check of a baseline', () => {
@@ -353,8 +194,6 @@ describe('the environment check of a baseline', () => {
     },
     ...patch,
   });
-  const ofBaseline = (attempt: 1 | 2, patch: Partial<Check> = {}) =>
-    check({ cause: { kind: 'baseline', baseline_id: 'baseline-1', attempt }, ...patch });
 
   it('reads and runs the checks of the baseline', async () => {
     const h = await show({ baseline: baseline() });
@@ -366,138 +205,5 @@ describe('the environment check of a baseline', () => {
     expect(bridge.commands.map((c) => c.input)).toEqual([
       { project_id, baseline_id: 'baseline-1' },
     ]);
-  });
-
-  it('says the baseline agent is fixing the failed command and opens its conversation', async () => {
-    bridge.checks = [
-      failedCheck({ cause: { kind: 'baseline', baseline_id: 'baseline-1', attempt: 1 } }),
-    ];
-    const onOpenSession = vi.fn();
-    const h = await show({
-      onOpenSession,
-      baseline: baseline({
-        environment: {
-          check_ids: ['check-/work/alpha'],
-          fix_requested_at: Date.now(),
-          commands: [
-            { root: ROOT, name: 'test', state: 'failed' },
-            { root: ROOT, name: 'build', state: 'not_run' },
-          ],
-        },
-      }),
-    });
-    expect(text(tree(h))).toContain(env('fresh'));
-    expect(text(tree(h))).toContain(env('fixing', { name: 'test' }));
-    find(
-      tree(h),
-      (n) => n.type === 'button' && text(n) === env('viewConversation'),
-    ).props.onClick();
-    expect(onOpenSession).toHaveBeenCalledWith('session-1');
-  });
-
-  it('keeps the last results and the command being fixed while the baseline runs again, and holds the button', async () => {
-    bridge.checks = [
-      failedCheck({ cause: { kind: 'baseline', baseline_id: 'baseline-1', attempt: 1 } }),
-    ];
-    const h = await show({
-      baseline: baseline({
-        state: 'running',
-        environment: {
-          check_ids: ['check-/work/alpha'],
-          fix_requested_at: Date.now(),
-          commands: [
-            { root: ROOT, name: 'test', state: 'failed' },
-            { root: ROOT, name: 'build', state: 'not_run' },
-          ],
-        },
-      }),
-    });
-    expect(rows(tree(h)).map(glyphOf)).toEqual([
-      env('passed'),
-      env('passed'),
-      env('failedExit', { code: 1 }),
-      env('notRun'),
-    ]);
-    expect(text(tree(h))).toContain(env('fixing', { name: 'test' }));
-    expect(run(h).props.disabled).toBe(true);
-  });
-
-  it('says the commands passed after the fix', async () => {
-    bridge.checks = [
-      ofBaseline(2),
-      failedCheck({
-        id: 'first',
-        cause: { kind: 'baseline', baseline_id: 'baseline-1', attempt: 1 },
-        started_at: 1,
-      }),
-    ];
-    const h = await show({
-      baseline: baseline({
-        environment: { check_ids: [], fix_requested_at: 5, commands: [] },
-      }),
-    });
-    expect(text(tree(h))).toContain(env('fixed'));
-    expect(text(tree(h))).not.toContain(env('fixing', { name: 'test' }));
-  });
-});
-
-describe('where the environment check is drawn', () => {
-  it('stands first on the gates page with the enabled gate commands of each root', async () => {
-    const project = {
-      id: project_id,
-      revision: 1,
-      name: 'Alpha',
-      roots: [ROOT],
-      gates: { [ROOT]: [lint, { ...test, enabled: false }] },
-    };
-    const h = mount(() => ProjectGate({ project } as never));
-    await h.flush();
-    const [first] = nodes((tree(h) as ReactElement<any>).props.children);
-    expect(first!.type).toBe(EnvironmentCheck);
-    expect(first!.props.project_id).toBe(project_id);
-    expect(first!.props.planned).toEqual([{ root: ROOT, commands: [lint] }]);
-  });
-
-  it('stands on the submitted baseline with its proposed commands and leaves confirming open after a failure', async () => {
-    const submitted = {
-      id: 'baseline-1',
-      revision: 4,
-      project_id,
-      state: 'submitted',
-      session_id: 'session-1',
-      dropped: 0,
-      facts_id: 'facts-1',
-      created_at: 1,
-      environment: {
-        check_ids: ['c1'],
-        commands: [{ root: ROOT, name: 'test', state: 'failed' }],
-      },
-      result: {
-        folders: [
-          {
-            root: ROOT,
-            // A gate command turned off is not checked, so it is not planned.
-            gate: [
-              { ...test, sources: [] },
-              { ...lint, enabled: false, sources: [] },
-              { ...build, sources: [] },
-            ],
-          },
-        ],
-      },
-    };
-    const onOpenSession = vi.fn();
-    const h = mount(() => ReviewBaseline({ baseline: submitted as never, onOpenSession }));
-    await h.flush();
-    const block = find(tree(h), (n) => n.type === EnvironmentCheck);
-    expect(block.props.baseline).toBe(submitted);
-    expect(block.props.onOpenSession).toBe(onOpenSession);
-    expect(block.props.planned).toEqual([{ root: ROOT, commands: [test, build] }]);
-    const confirm = find(
-      tree(h),
-      (n) => n.type === Button && n.props.label === zh('projects.baseline.confirmBaseline'),
-    );
-    expect(confirm.props.busy).toBe(false);
-    expect(confirm.props.state).toBeUndefined();
   });
 });

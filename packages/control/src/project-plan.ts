@@ -36,10 +36,10 @@ import { gateFailed } from './landing.js';
 import { latestEvent } from './needs-you-item.js';
 import { needsYou } from './needs-you.js';
 import { landedSince } from './project-brief.js';
-import { latestReviewForEvidence, openBlockingFinding } from './review.js';
+import { firstBlockingFinding, latestReviewForEvidence, reviewsSinceLanding } from './review.js';
 import { blockedWait } from './run-state.js';
 import { sessionStall } from './session-stall.js';
-import { sessionList } from './workbench-session.js';
+import { sessionList } from './workbench-session-list.js';
 
 const TABLE = 'project_plans';
 
@@ -461,7 +461,7 @@ function placeFailure(
   place: SessionPlace,
   facts: PlanFacts,
 ): PlanItemView['failure'] {
-  const { change, listed } = place;
+  const { listed } = place;
   const lastCheck =
     listed?.gate?.state === 'stale'
       ? undefined
@@ -478,7 +478,7 @@ function placeFailure(
     Date.parse(listed.gate.finished_at) > lastCheck.created_at;
   const open =
     !failedStep && !listed?.last_turn?.error && !blocked
-      ? openBlockingFinding(ctx, place.session_id)
+      ? firstBlockingFinding(ctx, reviewsSinceLanding(ctx, place.session_id))
       : undefined;
   const found =
     failedStep && lastCheck && !runFailedLater

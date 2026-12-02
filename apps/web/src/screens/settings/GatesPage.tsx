@@ -1,16 +1,15 @@
+import type { Project } from '@pantheon/domain';
 import { useEffect, useRef, useState } from 'react';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { GripVertical, Plus, X } from 'lucide-react';
 import { create } from 'zustand';
-import type { BoardSnapshot } from '@pantheon/protocol';
 import { EnvironmentCheck } from '../../components/EnvironmentCheck';
 import { PathText } from '../../components/PathText';
 import { useBaselineRead } from '../../data/baseline-read';
 import { runCommand } from '../../data/commands';
 import {
   isPolicy,
-  PARAM_LABEL,
   setPolicy,
   useWorkflowPolicy,
   type PolicyPatch,
@@ -36,13 +35,12 @@ import {
   type GateRow,
   type GateRun,
 } from './gate';
-import { failureText, Section, type Failure } from './parts';
+import { failureText } from '../../lib/daemon-text';
+import { Section } from './parts';
 import { SpawnPolicy } from './SpawnPolicy';
 import { EmptyState } from '../../components/EmptyState';
 import './gates.css';
 import './policy-rows.css';
-
-type Project = BoardSnapshot['projects'][number];
 
 type GateSave = { revision: number; rows: GateRow[] };
 
@@ -105,7 +103,7 @@ export function FolderGate({
   const saved = savedGate(project, root);
   const [rows, setRows] = useState<GateRow[] | null>(null);
   const [ids, setIds] = useState<readonly number[]>([]);
-  const [failure, setFailure] = useState<{ row: number | null; failure: Failure } | null>(null);
+  const [failure, setFailure] = useState<{ row: number | null; failure: string } | null>(null);
   const [shown, setShown] = useState<readonly number[]>([]);
   const [saving, setSaving] = useState(false);
   const sending = useRef(false);
@@ -142,7 +140,7 @@ export function FolderGate({
     const result = await runCommand(request.type, request.input, request.expected_revision);
     sending.current = false;
     setSaving(false);
-    setFailure(result.ok ? null : { row, failure: result.error });
+    setFailure(result.ok ? null : { row, failure: failureText(result.error) });
     if (result.ok)
       setSavedAt({
         revision: (result.value as Project).revision ?? request.expected_revision + 1,
@@ -207,7 +205,7 @@ export function FolderGate({
       >
         {failure && !rowFailure && (
           <div className="ps-err" role="alert">
-            {failureText(failure.failure)}
+            {failure.failure}
           </div>
         )}
         {draft.length === 0 ? (
@@ -373,7 +371,7 @@ export function FolderGate({
                   )}
                   {rowFailure?.row === row.id && (
                     <div className="ps-err gt-err" role="alert">
-                      {failureText(rowFailure.failure)}
+                      {rowFailure.failure}
                     </div>
                   )}
                 </div>
@@ -426,7 +424,7 @@ export function ProtectedPaths({
   const [sent, setSent] = useState<{ paths: string[]; revision: number | null } | null>(null);
   const [adding, setAdding] = useState('');
   const [problem, setProblem] = useState<Exclude<CopyPathProblem, 'empty'> | null>(null);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
     if (sent?.revision != null && project.revision >= sent.revision) setSent(null);
   }, [project.revision, sent]);
@@ -447,7 +445,7 @@ export function ProtectedPaths({
           }
         : null,
     );
-    if (!result.ok) setFailure(result.error);
+    if (!result.ok) setFailure(failureText(result.error));
     return result.ok;
   };
   const add = async () => {
@@ -470,7 +468,7 @@ export function ProtectedPaths({
     <Section title={t({ id: 'settings.gate.protected', defaultMessage: 'Protected paths' })}>
       {failure && (
         <div className="ps-err" role="alert">
-          {failureText(failure)}
+          {failure}
         </div>
       )}
       <div className="ps-rows" aria-busy={sent !== null || undefined}>

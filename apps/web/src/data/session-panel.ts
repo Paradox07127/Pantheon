@@ -8,6 +8,7 @@ import type {
 import { useBoard } from './board';
 import { STREAM_KINDS, type DaemonEvent } from './sync';
 import {
+  sessionParams,
   touchesSession,
   useFocusTick,
   useNewestEvent,
@@ -24,7 +25,6 @@ export interface SessionRead<T> {
   readAt?: number | null;
 }
 
-const sessionParams = (session_id: string) => ({ session_id });
 const acceptGates = (value: unknown): SessionGates | null => {
   const gates = value as Partial<SessionGates> | null;
   return typeof gates?.configured === 'boolean' && typeof gates.running === 'boolean'

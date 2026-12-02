@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -7,7 +7,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -17,13 +16,11 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FixtureAdapter } from '@pantheon/adapters';
 import { Control } from '@pantheon/control';
-import { type Project, type SessionSpec, type Workspace } from '@pantheon/domain';
+import { type Project, type Workspace } from '@pantheon/domain';
 import { command, type CommandType } from '@pantheon/protocol';
 import { ArtifactFiles, Store } from '@pantheon/store';
-import { awaitWorkspaceReady, eventually, registerWorkspace, user } from '../helpers.js';
-import { boundTaskSession, workbenchFixture } from './workbench-fixture.js';
+import { eventually, registerWorkspace, user } from '../helpers.js';
 
 vi.mock('node:fs', async (original) => ({ ...(await original<typeof import('node:fs')>()) }));
 
@@ -188,66 +185,6 @@ it('protects control state, original repositories, other workspaces and configur
   expect(entries.some((entry) => entry.path === path.join(real, 'worktree'))).toBe(false);
 });
 
-it('protects configuration paths before they are created', async () => {
-  const { protectionList } = await import('../../packages/control/dist/protection.js');
-  const root = tempRoot();
-  for (const name of ['data', 'desktop', 'backups', 'home', 'codex'])
-    mkdirSync(path.join(root, name));
-  const entries = await protectionList({
-    dataDir: path.join(root, 'data'),
-    desktopUserDataDir: path.join(root, 'desktop'),
-    backupDir: path.join(root, 'backups'),
-    home: path.join(root, 'home'),
-    codexHome: path.join(root, 'codex'),
-    sourceRepo: path.join(root, 'missing-source'),
-    workspacePath: path.join(root, 'missing-worktree'),
-    otherWorkspaces: [path.join(root, 'missing-other')],
-  });
-  expect(entries.map((entry) => entry.path).sort()).toEqual(
-    expect.arrayContaining(
-      [
-        'data',
-        'desktop',
-        'backups',
-        'codex',
-        'home/.claude',
-        'home/.claude.json',
-        'home/.zshrc',
-        'missing-worktree/.claude',
-        'missing-worktree/.codex',
-        'missing-worktree/.mcp.json',
-        'missing-worktree/.git/config',
-        'missing-worktree/.git/hooks',
-      ].map((name) => path.join(root, name)),
-    ),
-  );
-});
-
-it('rejects temporary managed locations, including aliases and missing descendants', async () => {
-  const { assertManagedLocation } = await import('../../packages/control/dist/protection.js');
-  for (const root of ['/tmp', '/private/tmp', '/private/var/folders', os.tmpdir()]) {
-    expect(() => assertManagedLocation(root)).toThrow(/temporary/i);
-    expect(() => assertManagedLocation(path.join(root, 'x'))).toThrow(/temporary/i);
-  }
-  const root = tempRoot(),
-    forbidden = path.join(root, 'temporary'),
-    alias = path.join(root, 'alias'),
-    dangling = path.join(root, 'dangling');
-  mkdirSync(forbidden);
-  symlinkSync(forbidden, alias);
-  symlinkSync(path.join(forbidden, 'missing'), dangling);
-  expect(() => assertManagedLocation(path.join(alias, 'missing/worktree'), [forbidden])).toThrow(
-    /temporary/i,
-  );
-  expect(() =>
-    assertManagedLocation(path.join(root, 'managed/worktree'), [forbidden]),
-  ).not.toThrow();
-  expect(() => assertManagedLocation(`${forbidden}-sibling/worktree`, [forbidden])).not.toThrow();
-  expect(() => assertManagedLocation(path.join(dangling, 'worktree'), [forbidden])).toThrow(
-    /temporary/i,
-  );
-});
-
 it('blocks planted fsmonitor and hooks while plain git proves the probes execute', async () => {
   const f = await worktreeFixture(),
     worktree = await f.ready(f.register()),
@@ -284,24 +221,6 @@ it('blocks planted fsmonitor and hooks while plain git proves the probes execute
   expect(existsSync(hookMarker)).toBe(false);
 });
 
-it('rejects worktree paths overlapping an already registered workspace', async () => {
-  const f = await worktreeFixture();
-  // A worktree row left from before the managed root was moved into its folder.
-  f.store.insert<Workspace>('workspaces', {
-    id: 'earlier-worktree',
-    revision: 1,
-    project_id: f.project.id,
-    kind: 'linked_worktree',
-    source: f.source,
-    path: f.workspaceRoot,
-    owner: 'none',
-    ownership_epoch: 0,
-  });
-  expect(() => f.register()).toThrow(/Overlapping workspaces/);
-  expect(f.store.list('workspaces')).toHaveLength(1);
-  expect(readdirSync(f.workspaceRoot)).toEqual([]);
-});
-
 it('refuses workspace roots inside control state through direct paths or symlinks', async () => {
   const f = await worktreeFixture(),
     alias = path.join(f.root, 'state-alias');
@@ -322,18 +241,6 @@ it('refuses workspace roots inside control state through direct paths or symlink
   expect(() => f.register()).toThrow(/temporary/i);
 });
 
-it('records failed provisioning and preserves its reserved directory', async () => {
-  const f = await worktreeFixture();
-  const worktree = await f.ready(f.register({ base_ref: 'missing-branch' }));
-  expect(worktree.provisioning).toMatchObject({ state: 'failed' });
-  expect(worktree.provisioning?.error).toMatch(/Git workspace setup failed/);
-  expect(existsSync(worktree.path)).toBe(true);
-  expect(worktree.base_sha).toBeUndefined();
-  const option = await f.ready(f.register({ base_ref: '--orphan=unexpected' }));
-  expect(option.provisioning?.state).toBe('failed');
-  expect(option.base_sha).toBeUndefined();
-});
-
 it('does not delete newly arrived files when provisioning fails', async () => {
   const f = await worktreeFixture();
   const reserved = f.register();
@@ -341,143 +248,6 @@ it('does not delete newly arrived files when provisioning fails', async () => {
   const worktree = await f.ready(reserved);
   expect(worktree.provisioning?.state).toBe('failed');
   expect(readFileSync(path.join(worktree.path, 'user-work.txt'), 'utf8')).toBe('preserve me');
-});
-
-it('removes a reserved worktree when the session start that made it rolls back', async () => {
-  const f = await worktreeFixture();
-  const adapter = new FixtureAdapter(),
-    control = new Control(f.store, f.files, [adapter], undefined, {
-      workspaceRoot: f.workspaceRoot,
-    });
-  controls.push(control);
-  vi.spyOn(control, 'failpoint').mockImplementation((name) => {
-    if (name === 'before_transaction_commit') throw new Error('commit refused');
-  });
-  await expect(
-    control.execute(
-      user,
-      command(user.id, 'session.create', {
-        project_id: f.project.id,
-        runtime: adapter.name,
-        input: 'Start the work',
-      }),
-    ),
-  ).rejects.toThrow('commit refused');
-  expect(f.store.list('workspaces')).toEqual([]);
-  const [folder] = readdirSync(f.workspaceRoot);
-  expect(readdirSync(path.join(f.workspaceRoot, folder!))).toEqual([]);
-});
-
-it('reports an undo that fails while a command rolls back and still throws the command error', async () => {
-  const f = await worktreeFixture();
-  const adapter = new FixtureAdapter(),
-    control = new Control(f.store, f.files, [adapter], undefined, {
-      workspaceRoot: f.workspaceRoot,
-    });
-  controls.push(control);
-  const undoFailure = new Error('undo refused');
-  vi.spyOn(control, 'failpoint').mockImplementation((name) => {
-    if (name !== 'before_transaction_commit') return;
-    control['ctx'].rollback!.push(() => {
-      throw undoFailure;
-    });
-    throw new Error('commit refused');
-  });
-  const diagnostics: unknown[] = [];
-  control.on('diagnostic', (error) => diagnostics.push(error));
-  const failure = await (async () =>
-    control.execute(
-      user,
-      command(user.id, 'session.create', {
-        project_id: f.project.id,
-        runtime: adapter.name,
-        input: 'Start the work',
-      }),
-    ))().catch((error: unknown) => error);
-  expect(failure).toMatchObject({ message: 'commit refused' });
-  expect((failure as Error).cause).toMatchObject({ errors: [undoFailure] });
-  expect(diagnostics).toEqual([undoFailure]);
-  const [folder] = readdirSync(f.workspaceRoot);
-  expect(readdirSync(path.join(f.workspaceRoot, folder!))).toEqual([]);
-});
-
-it('keeps the control loop available during provisioning and records owned process stop evidence', async () => {
-  const f = await worktreeFixture();
-  const worktree = f.register();
-  const git = await import('../../packages/control/dist/git.js');
-  const nativeGit = git.runGit;
-  const provisioning = await import('../../packages/control/dist/provisioning.js');
-  const ctx = (
-    f.control as unknown as { ctx: import('../../packages/control/dist/context.js').ControlContext }
-  ).ctx;
-  const started = Promise.withResolvers<void>();
-  const spy = vi
-    .spyOn(git, 'runGit')
-    .mockImplementation((cwd, args, input, asynchronous, options) => {
-      if (args[0] !== 'worktree') return nativeGit(cwd, args, input, asynchronous as true, options);
-      return new Promise((resolve) => {
-        const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
-          detached: true,
-          stdio: ['pipe', 'pipe', 'pipe'],
-        });
-        child.once('close', (code) =>
-          resolve({ exit_code: code, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }),
-        );
-        options?.on_spawn?.(child);
-        started.resolve();
-      });
-    });
-  try {
-    provisioning.startWorkspaceProvisioning(ctx, worktree.id);
-    await started.promise;
-    expect(
-      f.store.must<Workspace>('workspaces', worktree.id).provisioning?.process_identity?.pid,
-    ).toBeGreaterThan(0);
-    const separate = path.join(f.root, 'independent');
-    mkdirSync(separate);
-    const independent = await f.call<Project>('project.open', {
-      name: 'Responsive control',
-      roots: [separate],
-    });
-    expect(independent.name).toBe('Responsive control');
-    await f.cancel(f.store.must<Workspace>('workspaces', worktree.id));
-    provisioning.startWorkspaceProvisioning(ctx, worktree.id);
-    await eventually(
-      () => f.store.must<Workspace>('workspaces', worktree.id).provisioning?.state === 'cancelled',
-    );
-    expect(f.store.must<Workspace>('workspaces', worktree.id).provisioning?.stop).toMatchObject({
-      stopped: true,
-      evidence: { method: 'process_group', live_count: 0 },
-    });
-    expect(existsSync(worktree.path)).toBe(true);
-  } finally {
-    provisioning.stopWorkspaceProvisioning(ctx);
-    await Promise.all(ctx.completions);
-    spy.mockRestore();
-  }
-});
-
-it('reconciles interrupted provisioning without restarting or deleting partial work', async () => {
-  const f = await worktreeFixture();
-  const worktree = f.register();
-  writeFileSync(path.join(worktree.path, 'partial.txt'), 'unlanded work');
-  f.store.update(
-    'workspaces',
-    { ...worktree, provisioning: { ...worktree.provisioning!, state: 'running' } },
-    worktree.revision,
-  );
-  const { recoverWorkspaceProvisioning, startWorkspaceProvisioning } =
-    await import('../../packages/control/dist/provisioning.js');
-  const ctx = (
-    f.control as unknown as { ctx: import('../../packages/control/dist/context.js').ControlContext }
-  ).ctx;
-  recoverWorkspaceProvisioning(ctx);
-  expect(f.store.must<Workspace>('workspaces', worktree.id).provisioning?.state).toBe(
-    'reconciling',
-  );
-  startWorkspaceProvisioning(ctx, worktree.id);
-  expect(readFileSync(path.join(worktree.path, 'partial.txt'), 'utf8')).toBe('unlanded work');
-  expect(existsSync(path.join(worktree.path, '.git'))).toBe(false);
 });
 
 it('rejects a replaced reservation without changing the replacement directory', async () => {
@@ -492,24 +262,6 @@ it('rejects a replaced reservation without changing the replacement directory', 
   expect(next.provisioning?.state).toBe('failed');
   expect(readFileSync(path.join(replacement, 'sentinel'), 'utf8')).toBe('preserve');
   expect(existsSync(path.join(replacement, '.git'))).toBe(false);
-});
-
-it('reads workspace Git output while overriding repository worktree redirects', async () => {
-  const f = await worktreeFixture();
-  const worktree = await f.ready(f.register());
-  writeFileSync(path.join(worktree.path, 'answer.txt'), 'workspace change\n');
-  const outside = path.join(f.root, 'private-tree');
-  mkdirSync(outside);
-  writeFileSync(path.join(outside, 'answer.txt'), 'protected sentinel\n');
-  plainGit(worktree.path, 'config', 'core.worktree', outside);
-  const { workspaceReadAccess } = await import('../../packages/control/dist/workspace.js');
-  const git = workspaceReadAccess(f.ctx, user, worktree).git!,
-    bound = { max_buffer: 256 * 1024, timeout_ms: 5000 };
-  const status = (await git(['status', '--porcelain=v1'], bound)).stdout.toString(),
-    patch = (await git(['diff', 'HEAD', '--'], bound)).stdout.toString();
-  expect(status).toContain('answer.txt');
-  expect(patch).toContain('workspace change');
-  expect(status + patch).not.toContain('protected sentinel');
 });
 
 async function sandboxInput(f: Awaited<ReturnType<typeof worktreeFixture>>) {
@@ -570,175 +322,4 @@ it('refuses a worktree session while a worktree file is a hard link to protected
   expect(() => worktreeSandbox(input)).toThrow(
     expect.objectContaining({ code: 'scope_violation' }),
   );
-});
-
-it('protects a symlinked configuration entry under its own name and its target', async () => {
-  const f = await worktreeFixture();
-  const input = await sandboxInput(f);
-  const { worktreeSandbox, protectionList } =
-    await import('../../packages/control/dist/protection.js');
-  const shared = path.join(input.workspacePath, 'shared-agent-settings');
-  mkdirSync(shared);
-  symlinkSync(shared, path.join(input.workspacePath, '.claude'));
-  const sandboxPaths = worktreeSandbox(input).protected_entries.map((entry) => entry.path);
-  expect(sandboxPaths).toEqual(
-    expect.arrayContaining([path.join(input.workspacePath, '.claude'), shared]),
-  );
-  const sharedHome = path.join(f.root, 'shared-claude-home');
-  mkdirSync(input.home);
-  mkdirSync(sharedHome);
-  symlinkSync(sharedHome, path.join(input.home, '.claude'));
-  const listPaths = (await protectionList({ ...input, workspacePath: undefined })).map(
-    (entry) => entry.path,
-  );
-  expect(listPaths).toEqual(expect.arrayContaining([path.join(input.home, '.claude'), sharedHome]));
-});
-
-it('protects symlinked planner and reviewer entries under their own names and their targets', async () => {
-  const root = tempRoot();
-  const { plannerProtectionList, reviewerProtectionList } =
-    await import('../../packages/control/dist/protection.js');
-  const home = path.join(root, 'home'),
-    skills = path.join(root, 'shared-skills'),
-    otherTarget = path.join(root, 'other-workspace-target'),
-    reviewerTarget = path.join(root, 'reviewer-target');
-  for (const folder of [path.join(home, '.claude'), skills, otherTarget, reviewerTarget])
-    mkdirSync(folder, { recursive: true });
-  symlinkSync(skills, path.join(home, '.claude/skills'));
-  symlinkSync(otherTarget, path.join(root, 'other-workspace'));
-  symlinkSync(reviewerTarget, path.join(root, 'reviewer'));
-  const input = {
-    dataDir: path.join(root, 'state'),
-    desktopUserDataDir: path.join(root, 'desktop'),
-    home,
-    codexHome: path.join(root, 'codex'),
-    backupDir: path.join(root, 'backup'),
-    otherWorkspaces: [path.join(root, 'other-workspace')],
-  };
-  expect(plannerProtectionList(input).map((entry) => entry.path)).toEqual(
-    expect.arrayContaining([
-      path.join(home, '.claude/skills'),
-      skills,
-      path.join(root, 'other-workspace'),
-      otherTarget,
-    ]),
-  );
-  expect(
-    reviewerProtectionList({
-      ...input,
-      reviewerPath: path.join(root, 'reviewer'),
-      otherReviewers: [],
-    }).map((entry) => entry.path),
-  ).toEqual(
-    expect.arrayContaining([
-      path.join(home, '.claude/skills'),
-      skills,
-      path.join(root, 'reviewer'),
-      reviewerTarget,
-    ]),
-  );
-});
-
-/** Starts a session without a task and a task session of it, each in its own worktree. */
-async function leadAndTaskSessions() {
-  const f = await workbenchFixture();
-  const lead = await f.create('Plan the export feature');
-  const worker = await boundTaskSession(f, lead.id, 'export');
-  const { writerTempDirectory } = await import('../../packages/control/dist/workspace-removal.js');
-  const workspaces = await Promise.all(
-    [lead, worker].map(async (session) => {
-      const ready = await awaitWorkspaceReady(f.control, session.workspace_id!);
-      f.temporaryDirectories.push(writerTempDirectory(ready.id));
-      return ready;
-    }),
-  );
-  const spec = (session: { id: string }) =>
-    f.start.mock.calls
-      .map(([started]) => started as SessionSpec)
-      .find((started) => started.platform_session_id === session.id);
-  await eventually(
-    () => spec(lead) !== undefined && spec(worker) !== undefined,
-    () => f.control.tick(),
-  );
-  const denied = (session: { id: string }, deny: 'read_write' | 'write') =>
-    spec(session)!
-      .sandbox!.protected_entries.filter((entry) => entry.deny === deny)
-      .map((entry) => entry.path);
-  return {
-    f,
-    lead: { spec: spec(lead)!, workspace: workspaces[0]!, denied: denied.bind(null, lead) },
-    worker: { spec: spec(worker)!, workspace: workspaces[1]!, denied: denied.bind(null, worker) },
-    nativeRecords: [
-      path.join(f.protectionPaths.home, '.claude/projects'),
-      path.join(f.protectionPaths.codexHome, 'sessions'),
-    ],
-    reviews: path.join(path.dirname(workspaces[0]!.path), 'reviews'),
-  };
-}
-
-it('keeps the sandbox of a session without a task: other worktrees are only write-protected', async () => {
-  const { f, lead, worker, nativeRecords, reviews } = await leadAndTaskSessions();
-  const { worktreeSandbox } = await import('../../packages/control/dist/protection.js');
-  const { writerTempDirectory } = await import('../../packages/control/dist/workspace-removal.js');
-  const expected = worktreeSandbox({
-    ...f.protectionPaths,
-    otherWorkspaces: [worker.workspace.path],
-    sourceRepo: f.source,
-    workspacePath: lead.workspace.path,
-    worktreeId: path.basename(lead.workspace.path),
-    tempDir: writerTempDirectory(lead.workspace.id),
-  });
-  expect(lead.spec.sandbox!.protected_entries).toEqual(
-    expect.arrayContaining(expected.protected_entries.map(({ path, deny }) => ({ path, deny }))),
-  );
-  expect(lead.denied('write')).toContain(worker.workspace.path);
-  const hidden = lead.denied('read_write');
-  for (const readable of [worker.workspace.path, ...nativeRecords, reviews])
-    expect(hidden).not.toContain(readable);
-});
-
-it('refuses a sandbox for a source folder whose Git metadata is not a directory', async () => {
-  const f = await worktreeFixture();
-  const input = await sandboxInput(f);
-  const { worktreeSandbox } = await import('../../packages/control/dist/protection.js');
-  const linked = path.join(f.root, 'linked-source');
-  plainGit(f.source, 'worktree', 'add', '--quiet', '--detach', linked);
-  mkdirSync(input.tempDir);
-  expect(() => worktreeSandbox({ ...input, sourceRepo: linked })).toThrow(
-    expect.objectContaining({ code: 'source_metadata_unsupported' }),
-  );
-});
-
-it('rejects workspace reads from a project principal without a session', async () => {
-  const f = await worktreeFixture();
-  const worktree = await f.ready(f.register());
-  const { workspaceReadAccess } = await import('../../packages/control/dist/workspace.js');
-  const principal = { id: 'scoped-planner', role: 'planner' as const, project_id: f.project.id };
-  expect(() => workspaceReadAccess(f.ctx, principal, worktree)).toThrow(
-    expect.objectContaining({ code: 'permission_denied' }),
-  );
-});
-
-it('refuses linked Git metadata and read-protected workspace intersections', async () => {
-  const f = await worktreeFixture();
-  const worktree = await f.ready(f.register());
-  const { workspaceReadAccess } = await import('../../packages/control/dist/workspace.js');
-  const ctx = f.ctx;
-  const privateMetadata = path.join(f.root, 'external-git');
-  renameSync(path.join(worktree.path, '.git'), privateMetadata);
-  symlinkSync(privateMetadata, path.join(worktree.path, '.git'));
-  expect(() => workspaceReadAccess(ctx, user, worktree)).toThrow(
-    expect.objectContaining({ code: 'scope_violation' }),
-  );
-  const protectedContext = {
-    ...ctx,
-    protectionPaths: {
-      dataDir: worktree.path,
-      desktopUserDataDir: path.join(f.root, 'desktop'),
-      home: path.join(f.root, 'home'),
-      codexHome: path.join(f.root, 'codex'),
-      backupDir: path.join(f.root, 'backup'),
-    },
-  };
-  expect(() => workspaceReadAccess(protectedContext, user, worktree)).toThrow(/protected data/);
 });

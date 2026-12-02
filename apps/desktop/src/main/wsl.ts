@@ -65,7 +65,7 @@ case "$pantheon_path" in
     export PATH="\${pantheon_path%%__PANTHEON_PATH__*}";;
 esac`;
 
-export const PREREQUISITE_SCRIPT = `${INTERACTIVE_PATH_SCRIPT}
+const PREREQUISITE_SCRIPT = `${INTERACTIVE_PATH_SCRIPT}
 printf 'home=%s\\n' "$HOME"
 for tool in git bwrap socat claude codex; do
   printf '%s=%s\\n' "$tool" "$(command -v "$tool" 2>/dev/null)"
@@ -150,7 +150,7 @@ export const wslUnavailable = (
   return [userns, install].filter(Boolean).join(' ') || undefined;
 };
 
-export const parseAutomountRoot = (conf: string): string => {
+const parseAutomountRoot = (conf: string): string => {
   let section = '';
   let root = '/mnt/';
   for (const line of conf.split(/\r?\n/)) {

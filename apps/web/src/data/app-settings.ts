@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppSettings } from '@pantheon/protocol';
 import { useBoard } from './board';
 import { runCommand } from './commands';
-import { failureText, reasonText } from './needs-you';
+import { failureText, reasonText } from '../lib/daemon-text';
 import { readQuery } from './workbench-sessions';
 
-export type AppSettingsPatch = Partial<Omit<AppSettings, 'attention_delivery' | 'quiet_hours'>> & {
+type AppSettingsPatch = Partial<Omit<AppSettings, 'attention_delivery' | 'quiet_hours'>> & {
   attention_delivery?: Partial<AppSettings['attention_delivery']>;
   quiet_hours?: AppSettings['quiet_hours'] | null;
 };

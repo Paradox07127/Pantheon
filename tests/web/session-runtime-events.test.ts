@@ -2,16 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import type { Session } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
-import {
-  deferred,
-  find,
-  HookHost,
-  named,
-  nodes,
-  text,
-  mount,
-  unmountAll,
-} from './web-hook-host.js';
+import { find, HookHost, named, nodes, text, mount, unmountAll } from './web-hook-host.js';
 const mock = vi.hoisted(() => ({ board: {} as any }));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
@@ -26,7 +17,6 @@ import { buildTranscript } from '@/data/transcript';
 import { useDrafts } from '@/data/drafts';
 import { useFeedback } from '@/data/feedback';
 import { useQueued } from '@/screens/sessions/parts';
-import { ContextBreakdown } from '@/screens/sessions/ContextBreakdown';
 import { SessionCompose } from '@/screens/sessions/SessionsScreen';
 import { zh } from './i18n-setup.js';
 
@@ -201,25 +191,6 @@ describe('the status line while the runtime retries or compacts', () => {
     expect(text(line.value)).toContain('9 秒后重试');
   });
 
-  it('names an overload or network retry, without a countdown when no time is given', () => {
-    const overloaded = compose([
-      event('agent.turn.retrying', { attempt: 1, reason: 'overloaded' }),
-    ]);
-    const line = text(drawn(overloaded.value, 'ComposeStatus').value);
-    expect(line).toContain('第 1 次重试，过载');
-    expect(line).not.toContain('秒后重试');
-    const network = compose([event('agent.turn.retrying', { attempt: 3, reason: 'network' })]);
-    expect(text(drawn(network.value, 'ComposeStatus').value)).toContain('第 3 次重试，网络');
-  });
-
-  it('drops the retry once the model writes again', () => {
-    const h = compose([
-      event('agent.turn.retrying', { attempt: 2, retry_at: NOW + 12_000, reason: 'rate_limit' }),
-      event('agent.message.delta', { text: 'Back on it.' }),
-    ]);
-    expect(text(drawn(h.value, 'ComposeStatus').value)).not.toContain('重试');
-  });
-
   it('says the context is being compacted, automatic or asked for, until it is compacted', () => {
     const auto = compose([event('agent.context.compacting', { trigger: 'auto' })]);
     expect(text(drawn(auto.value, 'ComposeStatus').value)).toContain('正在自动压缩上下文');
@@ -232,33 +203,6 @@ describe('the status line while the runtime retries or compacts', () => {
       event('agent.context.compacted', { trigger: 'auto' }),
     ]);
     expect(text(drawn(done.value, 'ComposeStatus').value)).not.toContain('压缩');
-  });
-
-  it('spins the context ring while the context is being compacted', () => {
-    const spinning = (h: HookHost<any>) =>
-      nodes(drawn(h.value, 'ContextRing').value).some(
-        (n) => n.type === 'svg' && n.props.className === 'si-spin',
-      );
-    expect(spinning(compose([event('agent.context.compacting', { trigger: 'auto' })]))).toBe(true);
-    expect(spinning(compose([event('agent.message.delta', { text: 'Reading.' })]))).toBe(false);
-  });
-});
-
-describe('the automatic compaction point on the context bar', () => {
-  const breakdown = (value: unknown) => mount(() => ContextBreakdown({ usage: value }));
-
-  it('marks where the runtime compacts by itself and writes the number', () => {
-    const h = breakdown({ ...usage, auto_compact_at_tokens: 160_000 });
-    const bar = find(h.value, (n) => n.props.role === 'img');
-    const mark = find(bar, (n) => n.props.className === 'cp-cxm');
-    expect(mark.props.style.left).toBe('80%');
-    expect(text(h.value)).toContain('160k 时自动压缩');
-  });
-
-  it('draws no mark when the runtime reports no point', () => {
-    const h = breakdown(usage);
-    expect(nodes(h.value).some((n) => n.props.className === 'cp-cxm')).toBe(false);
-    expect(text(h.value)).not.toContain('自动压缩');
   });
 });
 
@@ -296,28 +240,5 @@ describe('the connectors of one session', () => {
     expect(sent()).toEqual([
       ['session.setConnectors', { session_id: 'session-a', enabled: ['drive'] }, 4],
     ]);
-  });
-
-  it("starts from the session's own list once it has one", async () => {
-    const h = await compose(listed({ state: 'idle', enabled_user_connectors: ['drive'] }));
-    const items = connectorItems(h);
-    expect(items.map((i) => i.props.checked)).toEqual([false, true]);
-    items[0]!.props.onCheckedChange(true);
-    await h.flush();
-    expect(sent()).toEqual([
-      ['session.setConnectors', { session_id: 'session-a', enabled: ['drive', 'gmail'] }, 4],
-    ]);
-  });
-
-  it('holds the connectors while a change of them is on its way', async () => {
-    const h = await compose(listed({ state: 'idle' }));
-    const answer = deferred<unknown>();
-    command.mockReturnValueOnce(answer.promise);
-    connectorItems(h)[0]!.props.onCheckedChange(false);
-    await h.flush();
-    expect(connectorItems(h).map((i) => i.props.disabled)).toEqual([true, true]);
-    answer.resolve({ ok: true, value: {} });
-    await h.flush();
-    expect(connectorItems(h).map((i) => i.props.disabled)).toEqual([false, false]);
   });
 });

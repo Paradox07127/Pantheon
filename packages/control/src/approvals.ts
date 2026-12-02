@@ -406,23 +406,6 @@ export async function deliverPermissionAnswer(
 }
 
 export const approvalHandlers: Handlers = {
-  'permission.rule.add': (ctx, p, c) => {
-    requireThat(p.role === 'user', 'permission_denied', 'Only the user can add permission rules');
-    const { project_id, rule, session_id } = c.input as ReturnType<
-      (typeof inputSchemas)['permission.rule.add']['parse']
-    >;
-    projectAccess(ctx, p, project_id, c.type);
-    const project = ctx.store.must<Project>('projects', project_id);
-    if (project.permission_rules?.some((entry) => entry.rule === rule)) return project;
-    const entry = { rule, session_id, added_at: ctx.store.now() };
-    const next = ctx.store.update<Project>(
-      'projects',
-      { ...project, permission_rules: [...(project.permission_rules ?? []), entry] },
-      project.revision,
-    );
-    ctx.store.event('project.rule_allowed', next, project_id, entry, c.command_id);
-    return next;
-  },
   'permission.rule.remove': (ctx, p, c) => {
     requireThat(
       p.role === 'user',

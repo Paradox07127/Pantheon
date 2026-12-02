@@ -7,11 +7,11 @@ import {
   createClaudeReducer,
   createCodexReducer,
   probeMeta,
-  toolCommand,
+  realTarget,
   type TraceReducer,
 } from '@pantheon/adapters';
 import type { TraceLane, TraceMeta, TraceSpan } from '@pantheon/domain';
-import { inside, resolvedPath } from './context.js';
+import { inside } from './context.js';
 import { runGit } from './git.js';
 
 const PARSER_VERSION = 8;
@@ -199,23 +199,6 @@ export class TraceIndex {
       )
       .all(projectId) as { lane_key: string; count: number }[];
     return new Map(rows.map((row) => [row.lane_key, row.count]));
-  }
-
-  matchingCommands(projectId: string, command: string): Map<string, Set<string>> {
-    const rows = this.db
-      .prepare('SELECT lane_key, state FROM files WHERE project_id = ? AND state IS NOT NULL')
-      .all(projectId) as { lane_key: string; state: string }[];
-    const matches = new Map<string, Set<string>>();
-    for (const row of rows) {
-      const state = JSON.parse(row.state) as { tool_inputs: Record<string, string> };
-      const ids = matches.get(row.lane_key) ?? new Set<string>();
-      for (const [id, signature] of Object.entries(state.tool_inputs)) {
-        const [, , input] = JSON.parse(signature) as [string, string, unknown];
-        if (toolCommand(input)?.includes(command)) ids.add(id);
-      }
-      matches.set(row.lane_key, ids);
-    }
-    return matches;
   }
 
   private readLanes(
@@ -617,13 +600,13 @@ export class TraceIndex {
           .get(meta.runtime, meta.parent_native_id) as Lane | undefined);
       return parent ? { lane_key: parent.lane_key, project_id: parent.project_id } : null;
     }
-    const cwd = resolvedPath(meta.cwd);
+    const cwd = realTarget(meta.cwd);
     const external = (project: TraceProject): Lane => ({
       lane_key: `native:${meta.runtime}:${meta.native_id}`,
       project_id: project.id,
     });
     const containing = projects.find((project) =>
-      [...project.roots, ...project.workspaces].some((root) => inside(resolvedPath(root), cwd)),
+      [...project.roots, ...project.workspaces].some((root) => inside(realTarget(root), cwd)),
     );
     if (containing) return external(containing);
     if (existsSync(cwd)) {
@@ -631,7 +614,7 @@ export class TraceIndex {
       if (common !== null)
         for (const project of projects)
           for (const root of project.roots)
-            if ((await this.commonDir(resolvedPath(root))) === common) return external(project);
+            if ((await this.commonDir(realTarget(root))) === common) return external(project);
     }
     return { lane_key: UNASSIGNED, project_id: UNASSIGNED };
   }

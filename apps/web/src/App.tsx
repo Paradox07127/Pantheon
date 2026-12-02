@@ -40,7 +40,8 @@ import {
   type Look,
 } from './data/layout';
 import { onStorageFailure } from './data/local-storage';
-import { failureText, reasonText, useNeedsYou } from './data/needs-you';
+import { failureText, reasonText } from './lib/daemon-text';
+import { useNeedsYou } from './data/needs-you';
 import { visibleProjects } from './data/projects';
 import { applySessionDisplay, useSessionDisplay } from './data/session-display';
 import { useSystemReducedMotion, windowColours } from './data/theme';
@@ -79,7 +80,7 @@ function showsMissingProject(screen: Screen, current: string | null): boolean {
   return current === null;
 }
 
-export function settingsPaletteItems(look: Look): PaletteItem[] {
+function settingsPaletteItems(look: Look): PaletteItem[] {
   const action = (id: string, label: string, run: () => void, keys?: string): PaletteItem => ({
     id,
     group: 'action',
@@ -173,7 +174,7 @@ export function settingsPaletteItems(look: Look): PaletteItem[] {
   ];
 }
 
-export function sessionPaletteItem(
+function sessionPaletteItem(
   session: WorkbenchSession,
   open: (sessionId: string) => void,
 ): PaletteItem {
@@ -187,7 +188,7 @@ export function sessionPaletteItem(
   };
 }
 
-export function paletteNewSession(projectId: string, text: string, start: () => void) {
+function paletteNewSession(projectId: string, text: string, start: () => void) {
   useDrafts.getState().put(draftKey(projectId, null), { text, attachments: [], skills: [] });
   start();
 }

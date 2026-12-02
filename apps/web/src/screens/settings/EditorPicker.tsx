@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Select } from '@base-ui/react/select';
 import { Check, ChevronDown } from 'lucide-react';
 import { Tip } from '../../components/Tip';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
-import { editorPickerAvailability, ipcFailure, type EditorList } from './editors';
+import { editorPickerAvailability, type EditorList } from './editors';
 
 export function EditorPicker({
   label,
@@ -24,7 +25,7 @@ export function EditorPicker({
     const bridge = window.pantheon;
     if (!bridge) return;
     void bridge[listMethod]()
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) =>
         setList(
           result.ok
@@ -47,7 +48,7 @@ export function EditorPicker({
     if (!bridge) return;
     setError(null);
     void bridge[chooseMethod](id)
-      .catch(ipcFailure)
+      .catch(ipcFailed)
       .then((result) => {
         if (result.ok)
           setList((prev) => (prev.status === 'ready' ? { ...prev, selected: id } : prev));

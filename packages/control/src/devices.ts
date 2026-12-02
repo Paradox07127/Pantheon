@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { runOnTransport } from '@pantheon/adapters';
 import {
   requireThat,
   type Entity,
@@ -101,32 +101,20 @@ export function parseDeviceProbe(output: string): DeviceProbe {
   return found;
 }
 
-export function probeDevice(transport: string[]): Promise<DeviceProbeResult> {
-  const [command, ...args] = transport;
-  return new Promise((resolve) => {
-    const child = spawn(command!, [...args, DEVICE_PROBE_SCRIPT], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: PROBE_TIMEOUT_MS,
-    });
-    let stdout = '',
-      stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
-    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
-    child.on('error', (error) => resolve({ online: false, error: error.message }));
-    child.on('close', (code) => {
-      if (code === 0) resolve({ online: true, ...parseDeviceProbe(stdout) });
-      else if (child.killed)
-        resolve({
-          online: false,
-          error: `Probe timed out after ${PROBE_TIMEOUT_MS / 1000} seconds`,
-        });
-      else
-        resolve({
-          online: false,
-          error: stderr.trim().split('\n').at(-1) || `Probe exited with code ${code}`,
-        });
-    });
-  });
+async function probeDevice(transport: string[]): Promise<DeviceProbeResult> {
+  const { code, stdout, stderr, timedOut, error } = await runOnTransport(
+    transport,
+    DEVICE_PROBE_SCRIPT,
+    { timeoutMs: PROBE_TIMEOUT_MS },
+  );
+  if (error) return { online: false, error: error.message };
+  if (code === 0) return { online: true, ...parseDeviceProbe(stdout) };
+  if (timedOut)
+    return { online: false, error: `Probe timed out after ${PROBE_TIMEOUT_MS / 1000} seconds` };
+  return {
+    online: false,
+    error: stderr.trim().split('\n').at(-1) || `Probe exited with code ${code}`,
+  };
 }
 
 function localDevice(): DeviceStatus {

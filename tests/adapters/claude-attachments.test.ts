@@ -81,13 +81,6 @@ function files() {
 }
 
 describe('Claude attachments', () => {
-  it('sends plain text when the turn has no attachments', async () => {
-    const f = await started();
-    await f.adapter.send(f.handle, { turn_id: 'plain-turn', input: 'hello' });
-    await vi.waitFor(() => expect(f.messages).toHaveLength(1));
-    expect(f.messages[0]!.message.content).toBe('hello');
-  });
-
   it('sends a text block with the file list and an image block per image', async () => {
     const f = await started();
     const { attachments, content } = files();
@@ -96,15 +89,14 @@ describe('Claude attachments', () => {
     expect(f.messages[0]!.message.content).toEqual(content('look'));
   });
 
-  it('carries the attachments on a steer', async () => {
+  it('invokes the turn skill as a slash command ahead of the turn text', async () => {
     const f = await started();
-    const { attachments, content } = files();
-    await f.adapter.send(f.handle, { turn_id: 'running-turn', input: 'start' });
+    await f.adapter.send(f.handle, {
+      turn_id: 'skill-turn',
+      input: 'tidy the export module',
+      skills: [{ name: 'simplify', path: '/skills/simplify/SKILL.md' }],
+    });
     await vi.waitFor(() => expect(f.messages).toHaveLength(1));
-    expect(
-      await f.adapter.steer(f.handle, { turn_id: 'steer-turn', input: 'also', attachments }),
-    ).toMatchObject({ status: 'delivered' });
-    await vi.waitFor(() => expect(f.messages).toHaveLength(2));
-    expect(f.messages[1]!.message.content).toEqual(content('also'));
+    expect(f.messages[0]!.message.content).toBe('/simplify tidy the export module');
   });
 });

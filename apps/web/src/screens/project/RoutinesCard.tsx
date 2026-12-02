@@ -4,9 +4,9 @@ import { Dialog } from '@base-ui/react/dialog';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { Clip } from '../../components/Clip';
-import { Failure } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
 import { Skeleton } from '../../components/Skeleton';
-import { ageText, useNow } from '../../data/needs-you';
+import { ageText, useNow } from '../../lib/time-text';
 import { sendProjectCommand } from '../../data/project-read';
 import { useProjectRoutines, type Routine } from '../../data/project-routines';
 import { t } from '../../i18n';
@@ -326,7 +326,7 @@ export function RoutinesCard({ projectId, wanted }: { projectId: string; wanted:
           {t({ id: 'project.routines.new', defaultMessage: 'New routine' })}
         </button>
       </div>
-      {routines.error && <Failure error={routines.error} onRetry={routines.reload} />}
+      {routines.error && <LoadError message={routines.error} onRetry={routines.reload} />}
       {failed && (
         <div className="pj-cerr" role="alert">
           {failed}

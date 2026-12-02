@@ -3,7 +3,7 @@ import { Check, CircleAlert, Clock, RefreshCw, Undo2 } from 'lucide-react';
 import type { MemoryRecord } from '@pantheon/domain';
 import { toast } from '../../components/Toast';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
 import './entry-actions.css';
 
 export interface EntryActionsProps {
@@ -145,7 +145,7 @@ export function EntryActions({
             </>
           )}
           {item.archived_at !== undefined && (
-            <span className="ma-time">{dayText(item.archived_at, Date.now(), { time: true })}</span>
+            <span className="ma-time">{whenText(item.archived_at)}</span>
           )}
         </div>
       )}

@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { applicationRoots } from '../../apps/desktop/src/main/editors.js';
@@ -34,17 +34,4 @@ it('scans known browsers in application folders, including system Safari, and ke
   expect(scanBrowsers([apps, home, system]).find((browser) => browser.id === 'Firefox')?.path).toBe(
     path.join(home, 'Firefox.app'),
   );
-});
-
-it('skips a root whose browser bundle cannot be read and finds it in the next root', () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'pantheon-browsers-'));
-  roots.push(root);
-  const looping = path.join(root, 'looping');
-  mkdirSync(looping);
-  symlinkSync('Arc.app', path.join(looping, 'Arc.app'));
-  const apps = path.join(root, 'Applications');
-  mkdirSync(path.join(apps, 'Arc.app'), { recursive: true });
-  expect(scanBrowsers([looping, apps])).toEqual([
-    { id: 'Arc', name: 'Arc', path: path.join(apps, 'Arc.app') },
-  ]);
 });

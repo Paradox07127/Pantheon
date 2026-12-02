@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { ChevronDown } from 'lucide-react';
-import type { RuntimeChoice } from '@pantheon/domain';
-import type { BoardSnapshot, EffortLevel, WorkbenchSession } from '@pantheon/protocol';
+import type { Project, RuntimeChoice } from '@pantheon/domain';
+import type { EffortLevel, WorkbenchSession } from '@pantheon/protocol';
 import { Menu, MenuRadioGroup, MenuRadioItem, MenuSeparator } from '../../components/Menu';
 import { RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { useBoard } from '../../data/board';
@@ -23,11 +23,11 @@ import {
 } from '../sessions/model';
 import { ModelMenu } from '../sessions/parts';
 import { Overrides } from './Overrides';
-import { failureText, Row, Section, type Failure } from './parts';
+import { failureText } from '../../lib/daemon-text';
+import { Row, Section } from './parts';
 import { registerPageHeader } from './settings-header';
 import './defaults-page.css';
 
-type Project = BoardSnapshot['projects'][number];
 type Group = 'new' | 'review';
 type Role = 'lead' | 'writer' | 'reviewer';
 
@@ -143,7 +143,7 @@ export function SessionDefaults({ project }: { project: Project | null }) {
     project ? project.id : (visibleProjects(s.board?.projects ?? [])[0]?.id ?? null),
   );
   const [draft, setDraft] = useState<Defaults | null>(null);
-  const [failure, setFailure] = useState<{ at: Group; failure: Failure } | null>(null);
+  const [failure, setFailure] = useState<{ at: Group; failure: string } | null>(null);
   const changedIn = useRef<Group>('new');
   const sending = useRef(false);
   const [savedAt, setSavedAt] = useState<{ revision: number; at: number; sent: Defaults } | null>(
@@ -198,7 +198,7 @@ export function SessionDefaults({ project }: { project: Project | null }) {
         )
       : await setGlobal('session_defaults', value);
     sending.current = false;
-    setFailure(result.ok ? null : { at: changedIn.current, failure: result.error });
+    setFailure(result.ok ? null : { at: changedIn.current, failure: failureText(result.error) });
     if (result.ok)
       setSavedAt({
         revision: project ? ((result.value as Project).revision ?? project.revision + 1) : 0,
@@ -258,7 +258,7 @@ export function SessionDefaults({ project }: { project: Project | null }) {
   const error = (at: Group) =>
     failure?.at === at && (
       <div className="ps-err" role="alert">
-        {failureText(failure.failure)}
+        {failure.failure}
       </div>
     );
   return (

@@ -73,7 +73,7 @@ function newer(a: readonly number[], b: readonly number[]): boolean {
   return false;
 }
 
-export function supersededModels(ids: readonly string[]): Set<string> {
+function supersededModels(ids: readonly string[]): Set<string> {
   const parsed = ids.flatMap((id) => {
     const found = familyVersion(id);
     return found ? [{ id, ...found }] : [];

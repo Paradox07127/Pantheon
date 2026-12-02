@@ -40,7 +40,7 @@ function refTitle(ctx: ControlContext, ref: ProjectBriefRef): string | undefined
   return session ? ctx.store.get<Session>('sessions', session)?.title : undefined;
 }
 
-export function briefFacts(
+function briefFacts(
   ctx: ControlContext,
   projectId: string,
   items: ReturnType<typeof proseItems>,

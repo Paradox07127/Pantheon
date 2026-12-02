@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import type { DeliveryDispatch } from '@pantheon/domain';
 import type { DeliveryView } from '@pantheon/protocol';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { useBoard } from '../../data/board';
-import { useShell } from '../../store';
+import { DELIVERY_SELECTION_KEY, useShell } from '../../store';
 import { runCommand } from '../../data/commands';
 import { useReview } from '../../data/changes';
 import { readStorage, writeStorage } from '../../data/local-storage';
-import { failureText, reasonText } from '../../data/needs-you';
+import { failureText, reasonText } from '../../lib/daemon-text';
 import { REPOSITORY_KINDS, useProjectQuery } from '../../data/project-read';
 import { t } from '../../i18n';
 import { copyText } from '../../lib/clipboard';
@@ -23,6 +24,7 @@ import { DeliveryWriterHandoff } from './DeliveryWriterHandoff';
 import { DeliveryHistory } from './DeliveryHistory';
 import { findingOpen } from '../sessions/inspector-model';
 import { Flow, Place, Sha, Steps, deliverySteps, stageTone } from './delivery-visuals';
+import { shortSha } from '../../data/format';
 
 const events = new Set([
   ...REPOSITORY_KINDS,
@@ -332,7 +334,7 @@ export function DeliveryDetail({
       {view.can_review && (view.stage === 'review' || view.stage === 'fix') && (
         <div className="pj-rf-row">
           <code>
-            {view.base_sha?.slice(0, 8)}…{view.head_sha?.slice(0, 8)}
+            {view.base_sha && shortSha(view.base_sha)}…{view.head_sha && shortSha(view.head_sha)}
           </code>
           <button
             type="button"
@@ -433,7 +435,7 @@ export function Deliveries({
     undefined,
     { kinds: events },
   );
-  const key = 'pantheon.delivery.selection.' + projectId;
+  const key = DELIVERY_SELECTION_KEY + projectId;
   const [selected, setSelected] = useState(() => initialId ?? readStorage(key));
   const [creating, setCreating] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
@@ -479,7 +481,7 @@ export function Deliveries({
           </button>
         )}
       </div>
-      {history.error && <Failure error={history.error} onRetry={history.reload} />}
+      {history.error && <LoadError message={history.error} onRetry={history.reload} />}
       {!history.read && !history.error && <Skeleton />}
       {creating && (
         <CreateDelivery

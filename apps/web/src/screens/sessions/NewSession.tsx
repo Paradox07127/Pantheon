@@ -20,6 +20,7 @@ import {
   Sprout,
   Zap,
 } from 'lucide-react';
+import type { NeedsYouItem, Project } from '@pantheon/domain';
 import type { BoardSnapshot, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { ProjectMonogram } from '../../components/ProjectMonogram';
@@ -43,17 +44,19 @@ import {
   type DraftWorkspace,
   type GithubRef,
 } from '../../data/drafts';
-import { shortId } from '../../data/format';
+import { shortId, shortSha } from '../../data/format';
 import { readBranches, type ProjectBranch } from '../../data/project-branches';
 import { useProjectResident } from '../../data/project-resident';
 import type { RoutineInput } from '../../data/project-routines';
 import { getLook } from '../../data/layout';
-import { ageText, failureText, reasonText, useNow, type NeedsYouItem } from '../../data/needs-you';
+import { ageText, useNow } from '../../lib/time-text';
+import { failureText, reasonText } from '../../lib/daemon-text';
 import { visibleProjects } from '../../data/projects';
 import { useBackends } from '../../data/backends';
 import { useProjectHead, useRuntimeModels } from '../../data/runtime-models';
 import { offeredRuntimes, useConnectionsStatus, useRuntimeStatus } from '../../data/runtime-status';
 import { insertVoiceText, useVoice } from '../../data/voice';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import {
   digitKeys,
@@ -98,7 +101,7 @@ import {
   type ModelChoice,
 } from './parts';
 import { conductorLabel } from './session-groups';
-import { fail, ON, useFileInput } from './shared';
+import { ON, useFileInput } from './shared';
 import { VoiceBar } from './VoiceBar';
 import './compose.css';
 import './create.css';
@@ -176,7 +179,7 @@ function githubGlyph(kind: GithubKind, item: GithubItem) {
 
 export function NewSession(props: {
   projectId: string;
-  defaults: BoardSnapshot['projects'][number]['session_defaults'];
+  defaults: Project['session_defaults'];
   focus: number;
   onCreated: (id: string) => void;
   recent: WorkbenchSession[];
@@ -290,7 +293,7 @@ export function NewSession(props: {
     useDrafts.getState().update(key, (d) => ({
       github: d.github.filter((r) => githubRefKey(r) !== githubRefKey(ref)),
     }));
-  const openOnGithub = (url: string) => void window.pantheon?.openLink(url).catch(fail);
+  const openOnGithub = (url: string) => void window.pantheon?.openLink(url).catch(ipcFailed);
   const connectGithub = () => {
     useSettingsView.getState().setPage('connections');
     useShell.getState().openSettings(null);
@@ -444,7 +447,7 @@ export function NewSession(props: {
         ...(resident ? { resident } : {}),
       },
       null,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setBusy(false);
     if (!result.ok) {
       setError(failureText(result.error));
@@ -607,7 +610,7 @@ export function NewSession(props: {
 
   const headName =
     head?.branch ??
-    head?.sha.slice(0, 7) ??
+    (head && shortSha(head.sha)) ??
     t({ id: 'sessions.newWorkspace.currentBranch', defaultMessage: 'Current branch' });
   const starts = referred.filter((s) => s.workspace_kind === 'linked_worktree');
   const startSession = referred.find(
@@ -704,7 +707,7 @@ export function NewSession(props: {
                           {t({ id: 'sessions.startBranch.current', defaultMessage: 'Current' })}
                         </span>
                       )}
-                      <span className="cr-sha">{b.sha.slice(0, 7)}</span>
+                      <span className="cr-sha">{shortSha(b.sha)}</span>
                       <span className="cr-meta">{ageText(b.commit_time, now)}</span>
                     </>,
                     'cr-bri',
@@ -776,7 +779,7 @@ export function NewSession(props: {
                 <div className="cr-head">
                   <GitBranch aria-hidden="true" />
                   {head.branch && <span className="cr-br">{head.branch}</span>}
-                  <span className="cr-sha">{head.sha.slice(0, 7)}</span>
+                  <span className="cr-sha">{shortSha(head.sha)}</span>
                   <span className="cr-sub" title={head.subject}>
                     {head.subject}
                   </span>

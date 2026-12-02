@@ -2,12 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from 'react-dom';
 import { ChartColumn, Table2 } from 'lucide-react';
 import { t } from '../i18n';
-import { EmptyState } from './EmptyState';
 import './chart-parts.css';
-
-export function Empty({ text }: { text: string }) {
-  return <EmptyState inline title={text} />;
-}
 
 export function useSize() {
   const [el, setEl] = useState<HTMLElement | null>(null);

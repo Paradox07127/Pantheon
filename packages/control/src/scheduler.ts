@@ -1,9 +1,9 @@
 import { tickMemory } from './memory.js';
 import type { Session, SessionTurn } from '@pantheon/domain';
-import type { ControlContext } from './context.js';
+import { rollbackTransaction, type ControlContext } from './context.js';
 import { startTurn, stopConversations } from './session.js';
 import { coordinatorOutboxReady } from './delivery-coordinator.js';
-import { isRuntimeHeld } from './runtime-status.js';
+import { isRuntimeHeld } from './runtime-hold.js';
 import {
   deliverPermissionAnswer,
   recordAnswerDelivery,
@@ -11,7 +11,7 @@ import {
 } from './approvals.js';
 import { removeWorkspace } from './workspace-removal.js';
 import { runLanding } from './branch-landing.js';
-import { autoMergesRead, mergeSession, rollbackTransaction } from './workbench-session.js';
+import { autoMergesRead, mergeSession } from './workbench-merge.js';
 import { removeReviewDirectories } from './review-removal.js';
 import { startWorkspaceProvisioning } from './provisioning.js';
 import { tickChangeStories } from './change-story.js';

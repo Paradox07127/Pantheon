@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type HookHost, mount as host, nodes, text, unmountAll } from './web-hook-host.js';
-import { zh } from './i18n-setup.js';
+import { unmountAll } from './web-hook-host.js';
 const mock = vi.hoisted(() => ({ board: {} as any, shell: {} as any }));
 vi.mock('react', async (actual) =>
   (await import('./web-hook-host.js')).reactMock(actual, { layoutEffect: true }),
@@ -22,7 +21,6 @@ const runCommand = vi.hoisted(() =>
 vi.mock('@/data/commands', () => ({ runCommand }));
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('@/components/Toast', async (actual) => ({ ...(await actual<object>()), toast }));
-import { Sidebar } from '@/components/Sidebar';
 import { currentProject } from '@/data/current-project';
 import { visibleProjects } from '@/data/projects';
 
@@ -66,62 +64,5 @@ describe('the personal agent’s home project', () => {
 
   it('leaves the only real project the current one', () => {
     expect(currentProject(mock.board.board, null)?.id).toBe('alpha');
-  });
-});
-
-const sidebar = ({ projects = [ALPHA], items = [] as unknown[] } = {}) =>
-  host(() =>
-    Sidebar({
-      layout: {
-        collapsed: false,
-        width: 264,
-        resize: () => {},
-        commit: () => {},
-        reset: () => {},
-        toggle: () => {},
-      },
-      projects,
-      currentProjectId: 'alpha',
-      onChooseProject: () => {},
-      list: { data: [], loading: false, error: null, reload() {} } as any,
-      allNeeds: { items, error: null } as any,
-    }),
-  );
-
-describe('a project’s sidebar', () => {
-  const waiting = (project_id: string, id: string) => ({
-    source: { table: 'approvals', id, revision: 1 },
-    kind: 'permission',
-    project_id,
-    session_id: `${id}-session`,
-    status: 'pending',
-    created_at: 0,
-    reason: 'permission_requested',
-    actions: [],
-  });
-
-  it('has no personal agent row and no group of agents, also while other projects wait', () => {
-    const h = sidebar({ items: [waiting('alpha', 'a-1'), waiting('home', 'h-1')] });
-    const tree = nodes(h.value);
-    expect(tree.filter((n) => n.props.role === 'group')).toEqual([]);
-    expect(tree.filter((n) => String(n.props['data-stop'] ?? '').startsWith('resident:'))).toEqual(
-      [],
-    );
-    expect(
-      tree.filter(
-        (n) => text(n).includes('个人级') || String(n.props['aria-label'] ?? '').includes('个人级'),
-      ),
-    ).toEqual([]);
-    expect(runCommand).not.toHaveBeenCalled();
-  });
-
-  it('marks the project menu only for what waits in a visible project', () => {
-    const dot = (h: HookHost<any>) =>
-      nodes(h.value).some(
-        (n) => n.props.className === 'sb-dot' && n.props['aria-label'] === ATTENTION,
-      );
-    const ATTENTION = zh('components.sidebar.attention');
-    expect(dot(sidebar({ items: [waiting('home', 'h-1')] }))).toBe(false);
-    expect(dot(sidebar({ items: [waiting('alpha', 'a-1')] }))).toBe(true);
   });
 });

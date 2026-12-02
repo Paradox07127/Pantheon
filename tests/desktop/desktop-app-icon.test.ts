@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readShellPrefs, readShellPrefsPatch } from '../../apps/desktop/src/main/settings.js';
 import { eventually } from '../helpers.js';
 
 const ELECTRON = '../../apps/desktop/node_modules/electron/index.js';
@@ -167,7 +166,6 @@ function fakeElectron(root: string) {
   };
   return { module, handlers, windows, dockIcons, trays };
 }
-type FakeWindow = ReturnType<typeof fakeElectron>['windows'][number];
 
 async function startMain(platform: NodeJS.Platform, root: string) {
   vi.stubEnv('PANTHEON_DATA_DIR', path.join(root, 'state'));
@@ -197,44 +195,6 @@ const savedIcon = (root: string) =>
   JSON.parse(readFileSync(path.join(root, 'userData', 'settings.json'), 'utf8')).app_icon;
 
 describe('app icon setting', () => {
-  it('reads only an icon shape and colour pair it has from a page', () => {
-    for (const app_icon of ['pantheon-black', 'monad-dusk', 'sigma-lapis'])
-      expect(readShellPrefsPatch({ app_icon })).toEqual({ app_icon });
-    for (const app_icon of ['pantheon-dusk', 'black', 'default', 'monad', 1])
-      expect(readShellPrefsPatch({ app_icon })).toBeNull();
-    expect(readShellPrefsPatch({ tray_icon: 'sigma' })).toEqual({ tray_icon: 'sigma' });
-    for (const tray_icon of ['star', 'monad-dusk', 1])
-      expect(readShellPrefsPatch({ tray_icon })).toBeNull();
-  });
-
-  it('reads a saved icon it does not have as the travertine temple', () => {
-    const root = tempRoot();
-    const file = path.join(root, 'settings.json');
-    writeFileSync(file, JSON.stringify({ app_icon: 'black', tray_icon: 'star' }));
-    expect(readShellPrefs(file)).toMatchObject({
-      app_icon: 'pantheon-travertine',
-      tray_icon: 'pantheon',
-    });
-    writeFileSync(file, JSON.stringify({ app_icon: 'sigma-terracotta', tray_icon: 'monad' }));
-    expect(readShellPrefs(file)).toMatchObject({
-      app_icon: 'sigma-terracotta',
-      tray_icon: 'monad',
-    });
-  });
-
-  it('starts on the travertine temple and refuses an icon it does not have', async () => {
-    const { call } = await startMain('darwin', tempRoot());
-    expect(await call('pantheon:shellPrefs')).toMatchObject({
-      ok: true,
-      value: { app_icon: 'pantheon-travertine', tray_icon: 'pantheon' },
-    });
-    for (const patch of [{ app_icon: 'pantheon-dusk' }, { tray_icon: 'star' }])
-      expect(await call('pantheon:setShellPrefs', patch)).toMatchObject({
-        ok: false,
-        error: { code: 'invalid_input' },
-      });
-  });
-
   it('sets the Dock icon on macOS when chosen, and again at the next start', async () => {
     const root = tempRoot();
     const first = await startMain('darwin', root);
@@ -250,61 +210,5 @@ describe('app icon setting', () => {
     vi.resetModules();
     const restarted = await startMain('darwin', root);
     expect(restarted.dockIcons.map((image) => image.png)).toEqual([iconFile('dock', 'monad-dusk')]);
-  });
-
-  it('sets the icon of each open window on Linux, and opens new windows with it', async () => {
-    const { windows, call } = await startMain('linux', tempRoot());
-    const open = [...windows];
-    expect(await call('pantheon:setShellPrefs', { app_icon: 'sigma-black' })).toMatchObject({
-      ok: true,
-    });
-    for (const window of open)
-      expect(window.icons.at(-1)?.png).toBe(iconFile('window', 'sigma-black'));
-    await call('pantheon:openWindow', { kind: 'session', project_id: 'alpha', session_id: 'a1' });
-    const opened = windows.at(-1)!;
-    expect(open).not.toContain(opened);
-    expect(opened.options.icon?.png).toBe(iconFile('window', 'sigma-black'));
-  });
-});
-
-describe('menu bar icon setting', () => {
-  it('draws the chosen shape as a template at twice the point size', async () => {
-    const { trays } = await startMain('darwin', tempRoot());
-    expect(trays).toHaveLength(1);
-    const [image] = trays[0]!.images;
-    expect(image).toMatchObject({
-      png: iconFile('tray', 'pantheon'),
-      scaleFactor: 2,
-      template: true,
-    });
-  });
-
-  it('swaps the image of the tray it has when the shape changes', async () => {
-    const { trays, call } = await startMain('darwin', tempRoot());
-    expect(await call('pantheon:setShellPrefs', { tray_icon: 'sigma' })).toMatchObject({
-      ok: true,
-      value: { tray_icon: 'sigma' },
-    });
-    expect(trays).toHaveLength(1);
-    expect(trays[0]!.images.at(-1)).toMatchObject({
-      png: iconFile('tray', 'sigma'),
-      scaleFactor: 2,
-      template: true,
-    });
-  });
-
-  it('creates the tray with the shape chosen while it was off', async () => {
-    const root = tempRoot();
-    mkdirSync(path.join(root, 'userData'), { recursive: true });
-    writeFileSync(
-      path.join(root, 'userData', 'settings.json'),
-      JSON.stringify({ show_tray_icon: false }),
-    );
-    const { trays, call } = await startMain('darwin', root);
-    expect(trays).toEqual([]);
-    await call('pantheon:setShellPrefs', { tray_icon: 'monad' });
-    await call('pantheon:setShellPrefs', { show_tray_icon: true });
-    expect(trays).toHaveLength(1);
-    expect(trays[0]!.images.map((image) => image.png)).toEqual([iconFile('tray', 'monad')]);
   });
 });

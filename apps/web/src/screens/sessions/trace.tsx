@@ -1,11 +1,10 @@
 import { Fragment, useState, useSyncExternalStore } from 'react';
 import { useBoard } from '../../data/board';
-import { useNow } from '../../data/needs-you';
 import { useSessionActivity } from '../../data/session-activity';
 import { elapsedText, type ToolItem, type TurnView } from '../../data/transcript';
 import { t } from '../../i18n';
 import { ViewToggle } from '../../components/ChartParts';
-import { dayText } from '../../lib/time-text';
+import { dayText, useNow } from '../../lib/time-text';
 import { tokenText } from '../../lib/number-text';
 import { ActivitySpark, ContextMeter, TraceWaterfall } from './RunCharts';
 import { callResult } from './run-model';
@@ -75,7 +74,7 @@ function turnCalls(view: TurnView) {
     }));
 }
 
-export function TraceTable({ turns, now }: { turns: readonly TurnView[]; now: number }) {
+function TraceTable({ turns, now }: { turns: readonly TurnView[]; now: number }) {
   const { rows, total } = traceRows(turns);
   return (
     <table className="ss-trt">
@@ -125,7 +124,7 @@ export function TraceTable({ turns, now }: { turns: readonly TurnView[]; now: nu
   );
 }
 
-export function TraceSection({ turns, now }: { turns: readonly TurnView[]; now: number }) {
+function TraceSection({ turns, now }: { turns: readonly TurnView[]; now: number }) {
   const [table, setTable] = useState(false);
   return (
     <section

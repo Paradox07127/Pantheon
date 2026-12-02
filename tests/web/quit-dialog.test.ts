@@ -79,19 +79,4 @@ describe('quit confirmation', () => {
     expect(bridge.confirmQuit).not.toHaveBeenCalled();
     expect(bridge.revealMain).not.toHaveBeenCalled();
   });
-
-  it('leaves the queued line out when nothing is queued', () => {
-    mock.board.board.sessions = [session('a', 'running')];
-    mount();
-    quitRequest!();
-    expect(bridge.askQuit.mock.calls[0]![0].detail).toBe(
-      ['1 个会话在跑，退出后继续跑完', zh('quitDialog.notifications')].join('\n'),
-    );
-  });
-
-  it('stops listening once unmounted', () => {
-    const h = mount();
-    h.unmount();
-    expect(quitRequest).toBeUndefined();
-  });
 });

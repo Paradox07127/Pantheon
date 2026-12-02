@@ -30,7 +30,7 @@ import { inPlaceSandbox } from './protection.js';
 import { registerInPlaceWorkspace } from './workspace.js';
 import { residentInstructionBlock } from './resident.js';
 import { conductorInstructions } from './conductor.js';
-import { checkPermissionMode } from './workbench-session.js';
+import { checkPermissionMode } from './workbench-session-common.js';
 import { writerTempDirectory } from './workspace-removal.js';
 
 const IN_PLACE_TURN_MS = 6 * 60 * 60 * 1000;

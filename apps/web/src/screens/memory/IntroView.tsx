@@ -9,8 +9,10 @@ import { Tip } from '../../components/Tip';
 import { useBaselineRead } from '../../data/baseline-read';
 import { useBoard } from '../../data/board';
 import { startIntro, useIntroRead, type ProjectIntro } from '../../data/intro-read';
-import { currentLocale, t } from '../../i18n';
+import { t } from '../../i18n';
+import { clockDayText } from '../../lib/time-text';
 import { numberText } from '../../lib/number-text';
+import { joinArgv } from '../../lib/argv';
 import { copyText } from '../../lib/clipboard';
 import { listText } from '../../lib/list-text';
 import { useSize } from '../../components/ChartParts';
@@ -19,11 +21,11 @@ import {
   SHADES,
   cellLabel,
   commitShade,
-  shellLine,
   sourceText,
   squarify,
   stepRange,
 } from './intro-model';
+import { shortSha } from '../../data/format';
 import './intro.css';
 
 const ARCH_HEIGHT = 320;
@@ -41,14 +43,10 @@ const linesText = (n: number) =>
 const total = (rows: readonly { lines: number }[]) => rows.reduce((all, row) => all + row.lines, 0);
 
 function writtenText(at: number, now: number): string {
-  const today = new Date(at).toDateString() === new Date(now).toDateString();
-  const time = new Intl.DateTimeFormat(currentLocale(), {
-    ...(today ? {} : { month: 'short', day: 'numeric' }),
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(at);
-  return today ? t({ id: 'memory.intro.today', defaultMessage: 'Today {time}' }, { time }) : time;
+  const time = clockDayText(at, now);
+  return new Date(at).toDateString() === new Date(now).toDateString()
+    ? t({ id: 'memory.intro.today', defaultMessage: 'Today {time}' }, { time })
+    : time;
 }
 
 function sourceFile(source: string): FileRef | null {
@@ -95,7 +93,7 @@ export function SourceRef({
   );
 }
 
-export function CommandRow({
+function CommandRow({
   label,
   command,
   source,
@@ -127,7 +125,7 @@ export function CommandRow({
   );
 }
 
-export function ArchDiagram({ spec }: { spec: NonNullable<ProjectIntro['architecture']> }) {
+function ArchDiagram({ spec }: { spec: NonNullable<ProjectIntro['architecture']> }) {
   return (
     <div
       role="group"
@@ -147,7 +145,7 @@ export function ArchDiagram({ spec }: { spec: NonNullable<ProjectIntro['architec
 
 const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
 
-export function Treemap({
+function Treemap({
   modules,
   onPick,
 }: {
@@ -301,7 +299,7 @@ export function IntroView({ projectId }: { projectId: string }) {
               <span className="mu">
                 {t({ id: 'board.intro.heads', defaultMessage: 'Based on' })}
               </span>
-              <span className="mono">{listText(...intro.heads.map((h) => h.sha.slice(0, 7)))}</span>
+              <span className="mono">{listText(...intro.heads.map((h) => shortSha(h.sha)))}</span>
             </span>
           )}
           {read.behind !== null && (
@@ -345,7 +343,7 @@ export function IntroView({ projectId }: { projectId: string }) {
           {
             key: `${folder.root}:setup`,
             label: t({ id: 'board.intro.command.setup', defaultMessage: 'Install' }),
-            command: shellLine(folder.setup.argv),
+            command: joinArgv(folder.setup.argv),
             source: folder.setup.sources[0] && sourceText(folder.setup.sources[0]),
           },
         ]
@@ -353,7 +351,7 @@ export function IntroView({ projectId }: { projectId: string }) {
     ...folder.gate.map((entry) => ({
       key: `${folder.root}:gate:${entry.name}`,
       label: entry.name,
-      command: shellLine(entry.argv),
+      command: joinArgv(entry.argv),
       source: entry.sources[0] && sourceText(entry.sources[0]),
     })),
   ]);

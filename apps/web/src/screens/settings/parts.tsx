@@ -2,10 +2,6 @@ import type { ReactNode } from 'react';
 import { Skeleton } from '../../components/Skeleton';
 import { t } from '../../i18n';
 
-export type Failure = { code: string; message: string };
-
-export const failureText = (failure: Failure) =>
-  t({ id: 'settings.common.failure', defaultMessage: '{code}: {message}' }, failure);
 export const saveLabel = (busy: boolean) =>
   busy
     ? t({ id: 'settings.common.saving', defaultMessage: 'Saving…' })

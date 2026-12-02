@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
+import type { NeedsYouItem } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import { useBoard } from '../data/board';
 import { runCommand } from '../data/commands';
-import type { NeedsYouItem } from '../data/needs-you';
 import {
   answerFailed,
   becameReady,

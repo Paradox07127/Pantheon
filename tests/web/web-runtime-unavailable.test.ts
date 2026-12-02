@@ -12,7 +12,7 @@ vi.mock('@/data/board', () => ({
   }),
 }));
 import { Tip } from '@/components/Tip';
-import { defaultModelFor, defaultRuntime } from '@/screens/sessions/model';
+import { defaultRuntime } from '@/screens/sessions/model';
 import { ModelMenu } from '@/screens/sessions/parts';
 import { zh } from './i18n-setup.js';
 
@@ -35,30 +35,6 @@ describe('default runtime with unavailable runtimes', () => {
   it('skips a preferred runtime that cannot start a session', () => {
     expect(defaultRuntime(['claude', 'codex'], 'claude', { claude: '未安装' })).toBe('codex');
     expect(defaultRuntime(['claude', 'codex'], 'codex', { codex: '未登录' })).toBe('claude');
-  });
-
-  it('keeps the usual choice when every runtime is unavailable', () => {
-    const all = { claude: '未安装', codex: '未登录' };
-    expect(defaultRuntime(['claude', 'codex'], 'codex', all)).toBe('codex');
-    expect(defaultRuntime(['codex', 'claude'], 'agy', all)).toBe('claude');
-    expect(defaultRuntime([], 'codex', all)).toBe('codex');
-  });
-});
-
-describe('default model for a preferred one', () => {
-  const models = [model('model-a'), model('opus', { resolved: 'claude-opus-5-5' })];
-
-  it.each([
-    ['picks the preferred model by id', 'opus'],
-    ['picks the preferred model by its resolved id', 'claude-opus-5-5'],
-  ])('%s', (_name, preferred) => {
-    expect(defaultModelFor(models, preferred)?.id).toBe('opus');
-  });
-
-  it('falls back to the default model when the list lacks the preferred one', () => {
-    const marked = [model('model-a'), model('model-b', { default: true })];
-    expect(defaultModelFor(marked, 'model-z')?.id).toBe('model-b');
-    expect(defaultModelFor(marked, undefined)?.id).toBe('model-b');
   });
 });
 

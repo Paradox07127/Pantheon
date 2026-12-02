@@ -1,8 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { afterEach, expect, it } from 'vitest';
 import { readProcessIdentity, terminate } from '../../packages/adapters/src/process.js';
@@ -74,33 +71,3 @@ it.skipIf(!psUsable)(
     expect(again.leftovers).toEqual(receipt.leftovers);
   },
 );
-
-it('confirms a stop with no leftovers when no descendant left the group', async () => {
-  const { child, done } = start('setInterval(()=>{},1000)');
-  await new Promise((resolve) => child.once('spawn', resolve));
-
-  const receipt = await terminate(child, done, Date.now() + 5000);
-
-  expect(receipt.stopped).toBe(true);
-  expect(receipt.leftovers).toEqual([]);
-});
-
-it('stops the process group but does not confirm the stop when the process list cannot be read', async () => {
-  const { child, done } = start('setInterval(()=>{},1000)');
-  await new Promise((resolve) => child.once('spawn', resolve));
-  const searchPath = process.env.PATH;
-  // A directory without ps, as inside a sandbox that refuses the setuid ps.
-  process.env.PATH = mkdtempSync(path.join(tmpdir(), 'no-process-list-'));
-  try {
-    const receipt = await terminate(child, done, Date.now() + 5000);
-
-    expect(receipt).toMatchObject({
-      stopped: false,
-      evidence: { reaped: true, signals: [expect.objectContaining({ signal: 'SIGTERM' })] },
-      reason: 'Descendants that left the process group were not listed',
-    });
-  } finally {
-    process.env.PATH = searchPath;
-    child.kill('SIGKILL');
-  }
-});

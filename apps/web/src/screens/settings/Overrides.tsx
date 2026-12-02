@@ -1,7 +1,8 @@
+import type { Project } from '@pantheon/domain';
 import { useState, type ReactNode } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { Folders, X } from 'lucide-react';
-import type { BoardSnapshot, BridgeResult, ProjectSettingValues } from '@pantheon/protocol';
+import type { BridgeResult, ProjectSettingValues } from '@pantheon/protocol';
 import { Select } from '../../components/Select';
 import { useBoard } from '../../data/board';
 import {
@@ -13,11 +14,9 @@ import {
 } from '../../data/project-defaults';
 import { visibleProjects } from '../../data/projects';
 import { t } from '../../i18n';
-import { failureText, type Failure } from './parts';
+import { failureText } from '../../lib/daemon-text';
 import { scrimFlag } from '../../lib/root-flag';
 import './overrides.css';
-
-type Project = BoardSnapshot['projects'][number];
 
 export function Overrides<K extends ProjectSettingKey>(props: {
   name: string;
@@ -33,7 +32,7 @@ export function Overrides<K extends ProjectSettingKey>(props: {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const projects = visibleProjects(board?.projects ?? []);
   const overrides = (settingOf(read.data, props.setting)?.overrides ?? []).filter(
     (o) => props.sets?.(o.value as ProjectSettingValues[K]) ?? true,
@@ -49,7 +48,7 @@ export function Overrides<K extends ProjectSettingKey>(props: {
     const result = await command();
     noteSettingWrite();
     setBusy(false);
-    if (!result.ok) setFailure(result.error);
+    if (!result.ok) setFailure(failureText(result.error));
   };
 
   const label = t(
@@ -97,7 +96,7 @@ export function Overrides<K extends ProjectSettingKey>(props: {
             <div className="po-bd">
               {failure && (
                 <div className="ps-err" role="alert">
-                  {failureText(failure)}
+                  {failure}
                 </div>
               )}
               {overrides.length > 0 && (

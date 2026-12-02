@@ -16,11 +16,11 @@ import { StateGlyph } from '../../components/SessionStateIcon';
 import { Tip } from '../../components/Tip';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
-import { ageText, failureText, reasonText, useNow } from '../../data/needs-you';
+import { failureText, reasonText } from '../../lib/daemon-text';
 import { useSessionThread } from '../../data/session-thread';
 import { t } from '../../i18n';
 import { tokenText } from '../../lib/number-text';
-import { durationText } from '../../lib/time-text';
+import { durationText, ageText, useNow } from '../../lib/time-text';
 import { useShell } from '../../store';
 import { ChangeDetails, RowMark } from '../changes/ChangesScreen';
 import { sessionRow } from '../sessions/model';
@@ -36,6 +36,7 @@ import {
   type ShownPlanItem,
   type Upstream,
 } from './project-model';
+import { shortSha } from '../../data/format';
 
 type Plan = NonNullable<ProjectPlanView['plan']>;
 
@@ -314,7 +315,7 @@ function threadRow(
             line: (
               <>
                 {name(t({ id: 'project.inspector.thread.landed', defaultMessage: 'Landed' }))}
-                <span className="mono pj-th-s">{entry.commit.slice(0, 7)}</span>
+                <span className="mono pj-th-s">{shortSha(entry.commit)}</span>
               </>
             ),
           }

@@ -16,11 +16,12 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { DiffCounts } from '../../components/DiffCounts';
-import { reasonText } from '../../data/needs-you';
+import { reasonText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
 import { dayText, durationText } from '../../lib/time-text';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
-import { Empty } from '../../components/ChartParts';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
+import { EmptyState } from '../../components/EmptyState';
 
 import {
   dayOf,
@@ -289,12 +290,13 @@ export function ActivityList({
           </label>
         </div>
       )}
-      {error && <Failure error={error} onRetry={onRetry} />}
+      {error && <LoadError message={error} onRetry={onRetry} />}
       {rows === null ? (
         !error && <Skeleton />
       ) : days.length === 0 ? (
-        <Empty
-          text={
+        <EmptyState
+          inline
+          title={
             words && rows.length
               ? t({ id: 'trace.activity.noMatch', defaultMessage: 'No matching activity' })
               : t({ id: 'trace.activity.empty', defaultMessage: 'No activity' })

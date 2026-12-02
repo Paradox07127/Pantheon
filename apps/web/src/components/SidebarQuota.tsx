@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { useNow } from '../data/needs-you';
+import { useNow } from '../lib/time-text';
 import { useRuntimeStatus } from '../data/runtime-status';
 import { t } from '../i18n';
 import { quotaUsed, quotaWindowText, runtimeQuotas } from '../lib/usage-quota';

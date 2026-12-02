@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import type { NeedsYouItem } from '@pantheon/domain';
 import {
-  ATTENTION_KINDS,
-  DEFAULT_ATTENTION_DELIVERY,
   deliveryFor,
   withinHours,
   type AppSettings,
@@ -16,12 +15,12 @@ import { pendingPermissions, sessionRow } from '../screens/sessions/model';
 import { t, type Message } from '../i18n';
 import { listText } from '../lib/list-text';
 import { useShell } from '../store';
-import { useAppSettings, type AppSettingsPatch } from './app-settings';
+import { useAppSettings } from './app-settings';
 import { useBoard } from './board';
 import { focusRequest } from './focus-request';
-import { readStorage, writeStorage } from './local-storage';
 import { becameReady, needsKey, needsSession, turnEndHold } from './notice-tiers';
-import { needRowKey, reasonText, type NeedsYouItem } from './needs-you';
+import { reasonText } from '../lib/daemon-text';
+import { needRowKey } from './needs-you';
 import { visibleProjects } from './projects';
 import type { DaemonEvent, SyncView } from './sync';
 import { storedValue } from './stored-value';
@@ -53,7 +52,6 @@ export interface NotificationPrefs {
 }
 
 export const NOTIFICATIONS_KEY = 'pantheon.notifications.v3';
-export const EARLIER_NOTIFICATIONS_KEY = 'pantheon.notifications.v2';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -88,7 +86,6 @@ const stored = storedValue({
   key: NOTIFICATIONS_KEY,
   read: readNotificationPrefs,
   fallback: DEFAULT_NOTIFICATIONS,
-  earlierKey: EARLIER_NOTIFICATIONS_KEY,
 });
 
 export const getNotificationPrefs = stored.get;
@@ -112,13 +109,10 @@ let rules: DeliveryRules | null = null;
 const getDeliveryRules = () => rules;
 
 const noticeNow = (
-  item: { decision?: AttentionKind; created_at: number },
+  item: { decision: AttentionKind; created_at: number },
   r: DeliveryRules | null = rules,
   now = Date.now(),
-): boolean =>
-  !r ||
-  deliveryFor(r, { decision: item.decision ?? 'other', created_at: item.created_at }, now) ===
-    'now';
+): boolean => !r || deliveryFor(r, item, now) === 'now';
 
 const sessionNoticeNow = (
   sessionId: string,
@@ -151,57 +145,6 @@ export const DELIVERY_NAME: Record<AttentionDelivery, Message> = {
   brief: defineMessage({ id: 'settings.notifications.brief', defaultMessage: 'Brief only' }),
   never: defineMessage({ id: 'settings.notifications.never', defaultMessage: 'Never' }),
 };
-
-function readEarlier(raw: string) {
-  try {
-    return JSON.parse(raw) as {
-      events?: Partial<Record<NoticeEvent, { system?: unknown } | null>>;
-      quiet_hours?: unknown;
-      quiet_start?: unknown;
-      quiet_end?: unknown;
-    } | null;
-  } catch {
-    return null;
-  }
-}
-
-function earlierRules(raw: string): AppSettingsPatch {
-  const earlier = readEarlier(raw);
-  const on = (event: NoticeEvent) => earlier?.events?.[event]?.system !== false;
-  const rule = (now: boolean): AttentionDelivery => (now ? 'now' : 'brief');
-  const time = (given: unknown, fallback: string) =>
-    typeof given === 'string' && TIME.test(given) ? given : fallback;
-  return {
-    attention_delivery: {
-      permission: rule(on('approval_requested')),
-      question: rule(on('question_asked')),
-      ...(!on('merged') && { merged: 'brief' as const }),
-      ...(!on('turn_completed') && !on('ready_for_review') && { other: 'brief' as const }),
-    },
-    ...(earlier?.quiet_hours === true && {
-      quiet_hours: {
-        from: time(earlier.quiet_start, '22:00'),
-        to: time(earlier.quiet_end, '08:00'),
-      },
-    }),
-  };
-}
-
-function useEarlierPrefs(settings: AppSettings | null, save: (patch: AppSettingsPatch) => void) {
-  useEffect(() => {
-    if (!settings) return;
-    const raw = readStorage(EARLIER_NOTIFICATIONS_KEY);
-    if (raw === null) return;
-    const untouched =
-      !settings.quiet_hours &&
-      ATTENTION_KINDS.every(
-        (kind) => settings.attention_delivery[kind] === DEFAULT_ATTENTION_DELIVERY[kind],
-      );
-    if (untouched) save(earlierRules(raw));
-    setNotificationPrefs({});
-    writeStorage(EARLIER_NOTIFICATIONS_KEY, null);
-  }, [settings]);
-}
 
 const EVENT_KINDS: Record<string, NoticeEvent> = {
   'turn.completed': 'turn_completed',
@@ -411,7 +354,7 @@ function heading(board: BoardSnapshot, projectId: string, sessionId: string): st
     : (board.projects.find((p) => p.id === projectId)?.name ?? '');
 }
 
-export function requestNotices(
+function requestNotices(
   seen: ReadonlySet<string> | null,
   items: readonly NeedsYouItem[] | null,
   board: BoardSnapshot | null,
@@ -489,7 +432,7 @@ function reviewNotice(
 
 const SESSION_REASONS: readonly string[] = ['session_turn_stalled'];
 
-export function decisionNotices(
+function decisionNotices(
   seen: ReadonlySet<string> | null,
   items: readonly NeedsYouItem[] | null,
   board: BoardSnapshot | null,
@@ -734,11 +677,10 @@ export function useNotices(
 ) {
   const p = useNotificationPrefs();
   useStoredPrefs();
-  const { settings, save } = useAppSettings();
+  const { settings } = useAppSettings();
   useEffect(() => {
     rules = settings;
   }, [settings]);
-  useEarlierPrefs(settings, (patch) => void save(patch));
   const hold = useRef(turnEndHold());
   useEffect(() => () => hold.current.stop(), []);
   const latest = useRef(items);

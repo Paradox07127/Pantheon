@@ -1,13 +1,14 @@
 import { existsSync, lstatSync, readdirSync, realpathSync, rmdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { Project, Review, Session } from '@pantheon/domain';
-import { inside, projectFolders, resolvedPath, type ControlContext } from './context.js';
+import { realTarget } from '@pantheon/adapters';
+import { inside, projectFolders, type ControlContext } from './context.js';
 import { reviewerDirectory } from './review.js';
 
 function reviewsRoots(ctx: ControlContext, projectId: string): string[] {
   const folders: [string, string][] = ctx.workspaceRoot
     ? projectFolders(ctx, projectId).map((folder) => [path.dirname(folder), path.basename(folder)])
-    : [[path.dirname(ctx.files.directory), '']];
+    : [[ctx.dataDirectory, '']];
   return folders.flatMap(([parent, name]) => {
     try {
       const base = realpathSync(parent),
@@ -64,7 +65,7 @@ export function removeReviewDirectories(
         expected = path.join(parent, session.id);
       if (path.dirname(expected) !== parent || path.basename(expected) !== session.id) continue;
       try {
-        const target = resolvedPath(directory);
+        const target = realTarget(directory);
         if (!inside(root, target) || target !== expected || !lstatSync(directory).isDirectory())
           continue;
       } catch {

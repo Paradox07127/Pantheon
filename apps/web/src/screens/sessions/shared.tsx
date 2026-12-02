@@ -1,5 +1,5 @@
+import type { Session } from '@pantheon/domain';
 import {
-  useEffect,
   useState,
   useSyncExternalStore,
   type ClipboardEvent,
@@ -46,9 +46,9 @@ import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
 import type { FeedbackItem } from '../../data/feedback';
 import { mergeEvents, readEventHistory } from '../../data/logs';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import type { DaemonEvent } from '../../data/sync';
-import { buildTranscript, isSessionEvent, type Session } from '../../data/transcript';
+import { buildTranscript, isSessionEvent } from '../../data/transcript';
 import { useSessionPreflight } from '../../data/session-panel';
 import { isUnread, markRead, markUnread, useSeenRecords } from '../../data/unread';
 import { ipcFailed, NO_BRIDGE } from '../../data/workbench-sessions';
@@ -72,8 +72,6 @@ import { DiscardDialog } from './parts';
 import { shownTurns } from './trace';
 import './row-menu.css';
 
-export const fail: (reason: unknown) => BridgeResult<unknown> = ipcFailed;
-
 export let createdHere: string | null = null;
 
 export const setCreatedHere = (id: string) => {
@@ -89,7 +87,7 @@ export const setSplitRoom = (room: boolean) => {
   for (const read of splitRoomReaders) read();
 };
 
-export const subscribeSplitRoom = (read: () => void) => {
+const subscribeSplitRoom = (read: () => void) => {
   splitRoomReaders.add(read);
   return () => void splitRoomReaders.delete(read);
 };
@@ -238,7 +236,9 @@ async function sessionAction(
   input: Record<string, unknown>,
 ): Promise<BridgeResult<unknown>> {
   if (command === 'copy')
-    return (await copyText(String(input.text))) ? done() : fail(new Error('Clipboard unavailable'));
+    return (await copyText(String(input.text)))
+      ? done()
+      : ipcFailed(new Error('Clipboard unavailable'));
   const bridge = window.pantheon;
   if (!bridge) return done();
   const { workspace_id, path } = input as { workspace_id: string; path: string };
@@ -312,7 +312,7 @@ export function useSessionMenu(
       ? () =>
           void bridge
             .openWindow({ kind: 'session', project_id: projectId, session_id: session.id })
-            .catch(fail)
+            .catch(ipcFailed)
             .then((result) => result.ok || setError(failureText(result.error)))
       : null;
   const preflightRead = useSessionPreflight(
@@ -372,11 +372,11 @@ export function useSessionMenu(
     if (item.command === 'session.mark_unread') return markUnread(projectId, session);
     if (item.command === 'session.mark_read') return markRead(projectId, session);
     if (item.command === 'session.copy_markdown' || item.command === 'session.export_markdown') {
-      const read = await sessionExport(session).catch(fail);
+      const read = await sessionExport(session).catch(ipcFailed);
       if (!read.ok) return void toast({ title: failureText(read.error), kind: 'failure' });
       if (item.command === 'session.export_markdown')
         return download(String(read.value), markdownFileName(title));
-      const copied = await sessionAction('copy', { text: read.value }).catch(fail);
+      const copied = await sessionAction('copy', { text: read.value }).catch(ipcFailed);
       return void toast(
         copied.ok
           ? { title: t({ id: 'sessions.export.copied', defaultMessage: 'Copied as Markdown' }) }
@@ -390,7 +390,7 @@ export function useSessionMenu(
       item.command === 'copy'
         ? sessionAction(item.command, item.input)
         : runCommand(item.command, item.input, revision)
-    ).catch(fail);
+    ).catch(ipcFailed);
     if (!result.ok) return setError(failureText(result.error));
     if (item.command === 'session.archive') {
       const shown = useShell.getState().sessionId === session.id;
@@ -401,7 +401,7 @@ export function useSessionMenu(
           label: t({ id: 'sessions.screen.undo', defaultMessage: 'Undo' }),
           run: () =>
             void runCommand('session.unarchive', item.input, (result.value as Session).revision)
-              .catch(fail)
+              .catch(ipcFailed)
               .then((undone) => {
                 if (!undone.ok) return toast({ title: failureText(undone.error), kind: 'failure' });
                 if (shown) useShell.getState().openSession(session.id);
@@ -619,7 +619,7 @@ function RenameDialog(props: {
       'session.rename',
       { session_id: props.sessionId, title: draft },
       props.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setBusy(false);
     if (!result.ok) {
       setError(failureText(result.error));
@@ -688,7 +688,7 @@ function DeleteDialog(props: {
       'session.delete',
       { session_id: props.sessionId },
       props.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     setBusy(false);
     if (!result.ok) {
       setError(failureText(result.error));

@@ -3,7 +3,7 @@ import type { ConnectionsStatus, RuntimeStatus } from '@pantheon/protocol';
 import { compareRuntimes } from '../components/RuntimeGlyph';
 import { t } from '../i18n';
 import { useBoard } from './board';
-import { failureText, reasonText } from './needs-you';
+import { failureText, reasonText } from '../lib/daemon-text';
 import { readQuery } from './workbench-sessions';
 import type { DaemonEvent } from './sync';
 

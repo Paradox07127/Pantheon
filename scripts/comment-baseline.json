@@ -1,10 +1,19 @@
 {
   "apps/web/src/components/BrandMark.tsx": 1,
-  "apps/web/src/components/NeedsPopover.tsx": 26,
+  "apps/web/src/components/NeedsPopover.tsx": 25,
   "apps/web/src/data/need-actions.ts": 9,
   "apps/web/src/data/patch.ts": 10,
   "apps/web/src/screens/sessions/panel.tsx": 50,
   "packages/control/src/folder-changes.ts": 6,
-  "packages/control/src/workbench-session.ts": 272,
-  "packages/protocol/src/index.ts": 449
+  "packages/control/src/workbench-gate-runs.ts": 11,
+  "packages/control/src/workbench-merge.ts": 55,
+  "packages/control/src/workbench-session-common.ts": 18,
+  "packages/control/src/workbench-session-create.ts": 34,
+  "packages/control/src/workbench-session-list.ts": 30,
+  "packages/control/src/workbench-session-stop.ts": 26,
+  "packages/control/src/workbench-session-views.ts": 17,
+  "packages/control/src/workbench-session.ts": 20,
+  "packages/control/src/workbench-turn-spec.ts": 14,
+  "packages/control/src/workbench-worktree-reads.ts": 42,
+  "packages/protocol/src/index.ts": 447
 }

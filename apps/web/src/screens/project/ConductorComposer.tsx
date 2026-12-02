@@ -3,7 +3,7 @@ import type { WorkbenchSession } from '@pantheon/protocol';
 import { Tip } from '../../components/Tip';
 import { useBoard } from '../../data/board';
 import { runCommand } from '../../data/commands';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
 import { keyText } from '../../lib/shortcuts';
 import { tellState } from '../changes/tell-model';

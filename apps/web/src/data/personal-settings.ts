@@ -1,3 +1,4 @@
+import { isRecord } from '../lib/is-object';
 import { chooseLocale, localeChoice, LOCALES, type LocaleChoice } from '../i18n';
 import {
   getOverrides,
@@ -6,7 +7,6 @@ import {
   SHORTCUTS,
   type ShortcutOverrides,
 } from '../lib/shortcuts';
-import { ipcFailure } from '../screens/settings/editors';
 import { useShell, type Theme } from '../store';
 import { getDiffPrefs, readDiffPrefs, setDiffPrefs, type DiffPrefs } from './diff-prefs';
 import {
@@ -41,6 +41,7 @@ import {
   type SessionDisplay,
 } from './session-display';
 import { storedValue } from './stored-value';
+import { ipcFailed } from './workbench-sessions';
 
 export interface PersonalSettings {
   version: 1;
@@ -76,9 +77,6 @@ const THEMES: readonly Theme[] = ['light', 'dark', 'system'];
 const LOCALE_CHOICES: readonly LocaleChoice[] = ['system', ...LOCALES];
 
 export const exportPersonalSettings = (): string => JSON.stringify(personalSettings(), null, 2);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function kept(given: unknown, read: unknown): boolean {
   if (!isRecord(read)) return Object.is(given, read);
@@ -160,7 +158,7 @@ export function importPersonalSettings(text: string): boolean {
   }
   const { locale } = settings;
   if (locale !== undefined && locale !== localeChoice())
-    void chooseLocale(locale)?.catch(ipcFailure);
+    void chooseLocale(locale)?.catch(ipcFailed);
   return true;
 }
 
@@ -171,7 +169,6 @@ const setupDone = storedValue({
   read: (raw) => raw === 'true',
   fallback: false,
 });
-export const getSetupDone = setupDone.get;
 
 export function finishSetup() {
   if (setupDone.get()) return;

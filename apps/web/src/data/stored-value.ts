@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { writeStorage } from './local-storage';
+import { readStorage, writeStorage } from './local-storage';
 
 interface StoredValue<T> {
   get: () => T;
@@ -15,7 +15,6 @@ interface StoredValueOptions<T> {
   read: (raw: string | null) => T;
   fallback: T;
   write?: (value: T) => string | null;
-  earlierKey?: string;
   follow?: boolean;
 }
 
@@ -24,7 +23,6 @@ export function storedValue<T>({
   read,
   fallback,
   write = (value) => JSON.stringify(value),
-  earlierKey,
   follow = false,
 }: StoredValueOptions<T>): StoredValue<T> {
   const readOr = (raw: () => string | null): T => {
@@ -34,10 +32,7 @@ export function storedValue<T>({
       return fallback;
     }
   };
-  let value = readOr(() => {
-    const raw = localStorage.getItem(key);
-    return raw === null && earlierKey ? localStorage.getItem(earlierKey) : raw;
-  });
+  let value = readOr(() => readStorage(key));
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
   const subscribe = (listener: () => void) => {

@@ -6,7 +6,7 @@ import type { GraphEdge, GraphLayout, LaidNode } from './graph-layout';
 import './memory-graph.css';
 import './memory-graph-interact.css';
 
-export interface GraphCanvasProps {
+interface GraphCanvasProps {
   layout: GraphLayout;
   selected: string | null;
   near: ReadonlySet<string> | null;

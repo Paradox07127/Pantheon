@@ -24,7 +24,7 @@ export interface SyncView {
   trace_revision: number;
   stale: boolean;
 }
-export const MAX_EVENTS = 2000;
+const MAX_EVENTS = 2000;
 export const REFRESH_DELAY_MS = 100;
 const FIRST_BACKOFF_MS = 500;
 const MAX_BACKOFF_MS = 10_000;
@@ -38,7 +38,7 @@ export const STREAM_REFRESH_MS = 2000;
 const HIDDEN_FRAME_MS = 250;
 export const SLOW_CODES: ReadonlySet<string> = new Set(['query_timeout', 'daemon_busy']);
 export const SLOW_RETRY_MS = 2000;
-export const WHOLE_READ_MS = 30_000;
+const WHOLE_READ_MS = 30_000;
 
 const MERGE: Record<keyof BoardSnapshot | 'reviews', 'cursor' | 'id' | 'project_id'> = {
   cursor: 'cursor',

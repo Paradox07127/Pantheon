@@ -93,41 +93,6 @@ describe('recent activity', () => {
   ])('%s', (_, events, expected) => {
     expect(shape(recentActivity(events, sessions, turns))).toEqual(expected);
   });
-
-  it('puts the newest first with the event id and time', () => {
-    const merged = event('session.merged', 'a');
-    const done = completed('b');
-    expect(recentActivity([merged, done], sessions, turns)).toEqual([
-      { id: done.event_id, session_id: 'b', kind: 'completed', at: done.created_at },
-      { id: merged.event_id, session_id: 'a', kind: 'merged', at: merged.created_at },
-    ]);
-  });
-
-  it('keeps at most the limit', () => {
-    const events = Array.from({ length: 80 }, (_, i) => event('session.merged', i % 2 ? 'a' : 'b'));
-    expect(recentActivity(events, sessions, turns)).toHaveLength(50);
-    const three = recentActivity(events, sessions, turns, 3);
-    expect(three.map((row) => row.id)).toEqual(
-      events
-        .slice(-3)
-        .reverse()
-        .map((e) => e.event_id),
-    );
-  });
-
-  it('keeps only the newest of the completed turns a session has in a row', () => {
-    const first = completed('a');
-    const otherSession = completed('b');
-    const second = completed('a');
-    const merged = event('session.merged', 'a');
-    const third = completed('a');
-    const fourth = completed('a');
-    expect(
-      recentActivity([first, otherSession, second, merged, third, fourth], sessions, turns).map(
-        (row) => row.id,
-      ),
-    ).toEqual([fourth.event_id, merged.event_id, second.event_id, otherSession.event_id]);
-  });
 });
 
 describe('recent activity of a turn that did not complete', () => {

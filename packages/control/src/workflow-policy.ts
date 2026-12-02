@@ -233,16 +233,6 @@ export function writeGlobalPolicyChanges(
 }
 
 export const workflowPolicyHandlers: Handlers = {
-  'workflow.policy.reset': (ctx, p, c) => {
-    userOnly(p);
-    const { project_id } = c.input as ReturnType<
-      (typeof inputSchemas)['workflow.policy.reset']['parse']
-    >;
-    projectAccess(ctx, p, project_id, c.type);
-    ctx.store.must<Project>('projects', project_id);
-    revision(ctx, c, ctx.store.get<WorkflowPolicy>('workflow_policies', project_id));
-    return clearPolicyOverrides(ctx, project_id, c.command_id);
-  },
   'workflow.policy.set': (ctx, p, c) => {
     userOnly(p);
     const { project_id, project_budget, main_agent_commands, main_agent_tools, ...input } =

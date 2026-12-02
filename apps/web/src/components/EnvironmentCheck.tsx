@@ -14,12 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import { runCommand } from '../data/commands';
-import { failureText, useNow } from '../data/needs-you';
+import { failureText } from '../lib/daemon-text';
 import { useProjectQuery } from '../data/project-read';
 import { t } from '../i18n';
-import { dayText, durationText } from '../lib/time-text';
+import { dayText, durationText, useNow } from '../lib/time-text';
 import { Clip } from './Clip';
 import { PathText } from './PathText';
+import { shortSha } from '../data/format';
 import './environment-check.css';
 
 export type PlannedCommands = { root: string; commands: { name: string; argv: string[] }[] }[];
@@ -278,7 +279,7 @@ export function EnvironmentCheck({
                       {check.commit && (
                         <span className="evc-sha">
                           <GitBranch aria-hidden="true" />
-                          <span className="evc-num">{check.commit.slice(0, 7)}</span>
+                          <span className="evc-num">{shortSha(check.commit)}</span>
                         </span>
                       )}
                       <span className="evc-at">

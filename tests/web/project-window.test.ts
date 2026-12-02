@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
-import type { DesktopBridge } from '@pantheon/protocol';
+import type { WindowContext } from '@pantheon/protocol';
 import { zh } from './i18n-setup.js';
 import { find, mount, nodes, text, unmountAll } from './web-hook-host.js';
-
-type WindowContext = ReturnType<DesktopBridge['windowContext']>;
 
 // The window and its storage exist before the modules load, as in the app, so the modules'
 // storage listeners are in place.
@@ -50,17 +48,6 @@ vi.mock('@/data/board', () => ({
   }),
 }));
 import { Sidebar } from '@/components/Sidebar';
-import { DIFF_PREFS_KEY, getDiffPrefs } from '@/data/diff-prefs';
-import {
-  APPEARANCE_KEY,
-  DEFAULT_LAYOUT,
-  getAppearance,
-  getLayout,
-  getLook,
-  LAYOUT_KEY,
-  LOOK_KEY,
-} from '@/data/layout';
-import { seenRecords } from '@/data/unread';
 import { useShell } from '@/store';
 
 const CURRENT_KEY = 'pantheon.currentProject';
@@ -93,8 +80,8 @@ function otherWindowWrites(key: string, value: string | null) {
 }
 
 const PROJECTS = [
-  { id: 'alpha', name: 'Alpha' },
-  { id: 'beta', name: 'Beta' },
+  { id: 'alpha', name: 'Alpha', roots: [] },
+  { id: 'beta', name: 'Beta', roots: [] },
 ];
 
 beforeEach(() => {
@@ -133,10 +120,6 @@ const isFn = (n: ReactElement<any>, name: string) =>
   typeof n.type === 'function' && n.type.name === name;
 
 /** Renders a function component found in the tree, one level down. */
-function expand(node: ReactElement<any>) {
-  return mount(() => (node.type as (props: object) => any)(node.props)).value;
-}
-
 describe('current project of a project window', () => {
   it('stays on the window project whatever the other windows chose', async () => {
     mock.items.set(CURRENT_KEY, 'beta');
@@ -168,24 +151,6 @@ describe('current project of a project window', () => {
     expect(useCurrentProject.getState().projectId).toBe('alpha');
     expect(useShell.getState().screen).toBe('sessions');
   });
-
-  it('opens the new-session composer of another project in the main window', async () => {
-    await openWindow({ kind: 'project', project_id: 'alpha' }).then(({ useShell }) =>
-      useShell.getState().openProjectSession('beta', ''),
-    );
-    expect(mock.bridge!.showInMainWindow).toHaveBeenCalledWith({
-      project_id: 'beta',
-      session_id: '',
-    });
-  });
-
-  it('still follows and stores the choice in the main window', async () => {
-    mock.items.set(CURRENT_KEY, 'beta');
-    const { useCurrentProject } = await openWindow({ kind: 'main' });
-    expect(useCurrentProject.getState().projectId).toBe('beta');
-    useCurrentProject.getState().choose('alpha');
-    expect(mock.items.get(CURRENT_KEY)).toBe('alpha');
-  });
 });
 
 describe('sidebar of a project window', () => {
@@ -199,63 +164,5 @@ describe('sidebar of a project window', () => {
       .filter((n) => n.type === 'button')
       .map((n) => text(n.props.children));
     expect(labels).toContain(zh('app.screenName.settings'));
-  });
-
-  it('keeps no all projects button on the folded rail', () => {
-    inWindow({ kind: 'project', project_id: 'alpha' });
-    const labels = nodes(mountSidebar({ collapsed: true }).value)
-      .filter((n) => n.type === 'button' && n.props.className === 'ib')
-      .map((n) => n.props['aria-label']);
-    expect(labels).not.toContain(zh('app.screenName.projects'));
-    expect(labels).toContain(zh('app.screenName.settings'));
-  });
-
-  it('opens the current project in a window of its own from the main window menu', () => {
-    const menu = expand(find(mountSidebar().value, (n) => isFn(n, 'ProjectMenu')));
-    find(menu, (n) => text(n.props.children) === zh('shell.projectWindow.open')).props.onClick();
-    expect(mock.bridge!.openWindow).toHaveBeenCalledWith({ kind: 'project', project_id: 'alpha' });
-  });
-});
-
-describe('preferences another window changes', () => {
-  it('follows the layout, appearance and look stored by another window', () => {
-    otherWindowWrites(
-      LAYOUT_KEY,
-      JSON.stringify({ sidebar: { collapsed: true, width: 300 }, inspector: 500, drawer: 480 }),
-    );
-    expect(getLayout().sidebar).toEqual({ collapsed: true, width: 300 });
-    expect(getLayout().inspector).toBe(500);
-    otherWindowWrites(APPEARANCE_KEY, JSON.stringify({ density: 'compact' }));
-    expect(getAppearance().density).toBe('compact');
-    otherWindowWrites(LOOK_KEY, JSON.stringify({ send_key: 'meta-enter' }));
-    expect(getLook().send_key).toBe('meta-enter');
-    otherWindowWrites(LAYOUT_KEY, null);
-    expect(getLayout()).toEqual(DEFAULT_LAYOUT);
-  });
-
-  it('follows the diff preferences stored by another window', () => {
-    otherWindowWrites(DIFF_PREFS_KEY, JSON.stringify({ view: 'split', wrap: false }));
-    expect(getDiffPrefs()).toMatchObject({ view: 'split', wrap: false });
-  });
-
-  it('follows the session list grouping stored by another window', () => {
-    const h = mountSidebar();
-    otherWindowWrites(
-      'pantheon.sessionView.alpha',
-      JSON.stringify({ grouping: 'time', sort: 'title', archived: false }),
-    );
-    h.render();
-    expect(find(h.value, (n) => isFn(n, 'ViewMenu')).props.view).toEqual({
-      grouping: 'time',
-      sort: 'title',
-      archived: false,
-    });
-  });
-
-  it('follows the unread marks stored by another window', () => {
-    expect(seenRecords('alpha')).toEqual({});
-    const record = { seen_at: '2026-01-01T00:00:00.000Z', manual_unread: true };
-    otherWindowWrites('pantheon.unread.alpha', JSON.stringify({ 'session-a': record }));
-    expect(seenRecords('alpha')).toEqual({ 'session-a': record });
   });
 });

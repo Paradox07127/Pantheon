@@ -71,7 +71,7 @@ export function roleBars<R extends RoleTokens>(rows: readonly R[]): RoleBar<R>[]
 
 export type UsageMetric = 'tokens' | 'turns';
 
-export const metricValue = (row: RoleUsage, metric: UsageMetric): number =>
+const metricValue = (row: RoleUsage, metric: UsageMetric): number =>
   metric === 'tokens' ? tokens(row) : row.turns;
 
 interface StackPart {

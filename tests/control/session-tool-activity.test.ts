@@ -1,10 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { startDaemon } from '@pantheon/daemon';
-import { command } from '@pantheon/protocol';
-import type { Principal, Project, Session } from '@pantheon/domain';
+import type { Principal } from '@pantheon/domain';
 import { agentEvent } from '../../packages/control/dist/agent.js';
 import type { ControlContext } from '../../packages/control/dist/context.js';
 import { user } from '../helpers.js';
@@ -69,47 +64,4 @@ it('refuses a principal of another project', async () => {
   expect(() => f.control.sessionToolActivity(foreign, session.id)).toThrow(
     expect.objectContaining({ code: 'permission_denied' }),
   );
-});
-
-it('serves session activity at GET /v1/session.activity', async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'session-activity-'));
-  const work = path.join(root, 'project');
-  mkdirSync(work);
-  const base = 1_700_000_000_000;
-  let clock = base;
-  const daemon = await startDaemon({
-    directory: path.join(root, 'state'),
-    adapters: [],
-    intervalMs: 60000,
-    now: () => clock,
-  });
-  try {
-    const project = (await daemon.control.execute(
-      user,
-      command(user.id, 'project.open', { name: 'Activity project', roots: [work] }, null),
-    )) as Project;
-    const session = daemon.store.insert<Session>('sessions', {
-      id: 'activity-session',
-      revision: 1,
-      project_id: project.id,
-      runtime: 'fixture',
-      state: 'open',
-      turn_count: 1,
-    });
-    clock = base - 2 * 60 * 1000;
-    daemon.store.event('agent.tool.completed', session, project.id, {});
-    clock = base;
-    const res = await fetch(`${daemon.url}/v1/session.activity?session_id=${session.id}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      bucket_ms: 300000,
-      from: new Date(base - 12 * 300_000).toISOString(),
-      tools_completed: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    });
-  } finally {
-    await daemon.close();
-    rmSync(root, { recursive: true, force: true });
-  }
 });

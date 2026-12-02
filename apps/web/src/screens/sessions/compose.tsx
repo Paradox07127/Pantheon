@@ -1,3 +1,4 @@
+import type { Session } from '@pantheon/domain';
 import {
   useEffect,
   useRef,
@@ -11,7 +12,6 @@ import { create } from 'zustand';
 import {
   command,
   USER_PRINCIPAL_ID,
-  type BridgeResult,
   type Command,
   type WorkbenchSession,
 } from '@pantheon/protocol';
@@ -20,7 +20,7 @@ import { KeyHint } from '../../components/Shortcuts';
 import { Tip } from '../../components/Tip';
 import { toast } from '../../components/Toast';
 import { useBoard } from '../../data/board';
-import { runCommand } from '../../data/commands';
+import { runCommand, sendCommand } from '../../data/commands';
 import { searchSymbols, type CodeSymbol } from '../../data/code-refs';
 import {
   draftKey,
@@ -35,14 +35,14 @@ import {
 import { useFeedback, withFeedback, type FeedbackItem } from '../../data/feedback';
 import { readStorage, reportStorageFailure, writeStorage } from '../../data/local-storage';
 import { getLook } from '../../data/layout';
-import { failureText, reasonText, type Availability } from '../../data/needs-you';
+import { failureText, reasonText } from '../../lib/daemon-text';
+import type { Availability } from '../../data/needs-you';
 import { searchFiles, useSkills } from '../../data/runtime-models';
 import { supports, useRuntimeStatus } from '../../data/runtime-status';
 import { resolveComment } from '../../data/session-comments';
 import { compactSession } from '../../data/session-compact';
 import { getSessionDisplay } from '../../data/session-display';
-import { composeState, sessionPurpose, type Session } from '../../data/transcript';
-import { ipcFailed, NO_BRIDGE } from '../../data/workbench-sessions';
+import { composeState, sessionPurpose } from '../../data/transcript';
 import { t } from '../../i18n';
 import {
   keyText,
@@ -111,11 +111,7 @@ function compactText(text: string): string | null {
 
 async function requestReview(session_id: string, runtime: string) {
   const reviewer = runtimeTraits(runtime).reviewer;
-  const result = await runCommand(
-    'review.request',
-    { session_id, runtimes: [reviewer] },
-    null,
-  ).catch(ipcFailed);
+  const result = await runCommand('review.request', { session_id, runtimes: [reviewer] }, null);
   if (result.ok)
     toast({
       title: t(
@@ -127,7 +123,7 @@ async function requestReview(session_id: string, runtime: string) {
 }
 
 export async function commentSent(comment: { id: string; revision: number }) {
-  const result = await resolveComment(comment, 'sent').catch(ipcFailed);
+  const result = await resolveComment(comment, 'sent');
   if (!result.ok) toast({ title: failureText(result.error), kind: 'failure' });
 }
 
@@ -490,21 +486,19 @@ export function useCompose(
       );
       return;
     }
-    const result = await (
-      instructions !== null
-        ? compactSession(session.id, instructions, session.revision)
-        : runCommand(
-            type,
-            {
-              session_id: session.id,
-              input: withFeedback(text, carried),
-              ...(ids.length ? { attachments: ids } : {}),
-              ...(picked.length ? { skills: picked } : {}),
-              ...refsInput(refs, github),
-            },
-            session.revision,
-          )
-    ).catch(ipcFailed);
+    const result = await (instructions !== null
+      ? compactSession(session.id, instructions, session.revision)
+      : runCommand(
+          type,
+          {
+            session_id: session.id,
+            input: withFeedback(text, carried),
+            ...(ids.length ? { attachments: ids } : {}),
+            ...(picked.length ? { skills: picked } : {}),
+            ...refsInput(refs, github),
+          },
+          session.revision,
+        ));
     setBusy(null);
     sending.current = false;
     if (result.ok) {
@@ -543,7 +537,7 @@ export function useCompose(
       'session.interrupt',
       { session_id: session.id },
       session.revision,
-    ).catch(ipcFailed);
+    );
     setBusy(null);
     sending.current = false;
     if (result.ok) note('interrupted', INTERRUPTED_MS);
@@ -691,15 +685,6 @@ const isMessage = (m: Partial<QueuedMessage> | null | undefined) =>
   Array.isArray(m.skills) &&
   (m.refs === undefined || Array.isArray(m.refs));
 
-function readQueue(raw: string | null): QueuedMessage[] | null {
-  try {
-    const value: unknown = JSON.parse(raw ?? 'null');
-    return Array.isArray(value) ? value.filter(isMessage) : null;
-  } catch {
-    return null;
-  }
-}
-
 function readStored(key: string, raw: string | null) {
   try {
     const value = JSON.parse(raw ?? 'null');
@@ -735,28 +720,13 @@ function loadQueues(): Record<string, readonly QueuedMessage[]> {
     reportStorageFailure();
     return queued;
   }
-  const present = new Set(keys);
   for (const key of keys) {
     if (!key?.startsWith(QUEUE_STORED)) continue;
-    const raw = readStorage(key);
-    const whole = readQueue(raw);
-    const stored = whole
-      ? whole
-          .map((message, i) => ({
-            key: `${key}.${i}`,
-            at: i,
-            session: key.slice(QUEUE_STORED.length),
-            message,
-          }))
-          .filter((one) => !present.has(one.key))
-      : [readStored(key, raw)].flatMap((one) => one ?? []);
-    let written = true;
-    for (const { key, at, session, message } of stored) {
-      setPlace(message, key, at);
-      queued[session] = placed(queued[session] ?? NONE, message);
-      if (whole) written = writeStorage(key, JSON.stringify({ session, at, message })) && written;
-    }
-    if (whole && written) writeStorage(key, null);
+    const stored = readStored(key, readStorage(key));
+    if (!stored) continue;
+    const { at, session, message } = stored;
+    setPlace(message, key, at);
+    queued[session] = placed(queued[session] ?? NONE, message);
   }
   return queued;
 }
@@ -855,15 +825,6 @@ if (typeof window !== 'undefined')
   });
 
 const UNANSWERED = ['command_timeout', 'ipc_failed'];
-
-async function sendCommand(sent: Command): Promise<BridgeResult<unknown>> {
-  const bridge = window.pantheon;
-  if (!bridge) return { ok: false, error: NO_BRIDGE };
-  const result = await bridge.command(sent).catch(ipcFailed);
-  if (result.ok || ['revision_conflict', 'command_timeout'].includes(result.error.code))
-    useBoard.getState().refresh();
-  return result;
-}
 
 export function useQueueDispatch() {
   const queued = useQueued((s) => s.queued);

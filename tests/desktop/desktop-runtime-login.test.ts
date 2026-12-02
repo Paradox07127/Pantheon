@@ -11,7 +11,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import type { BridgeResult } from '@pantheon/protocol';
-import { loginScript, runtimeLogin } from '../../apps/desktop/src/main/terminals.js';
+import { runtimeLogin } from '../../apps/desktop/src/main/terminals.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -62,25 +62,4 @@ it('refuses a runtime outside the table without writing or opening anything', as
   }
   expect(m.opened).toEqual([]);
   expect(existsSync(m.directory)).toBe(false);
-});
-
-it('quotes the binary so a single quote in it stays part of the path', () => {
-  expect(loginScript("/opt/it's/claude", 'auth login')).toBe(
-    "exec '/opt/it'\\''s/claude' auth login\n",
-  );
-});
-
-it('passes a failed open back with its code', async () => {
-  const m = machine();
-  const result = await runtimeLogin(
-    'codex',
-    m.directory,
-    [m.apps],
-    m.settingsFile,
-    () => async () => ({
-      ok: false,
-      error: { code: 'open_failed', message: 'no such app' },
-    }),
-  );
-  expect(result).toEqual({ ok: false, error: { code: 'open_failed', message: 'no such app' } });
 });

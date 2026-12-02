@@ -50,12 +50,12 @@ import {
   type ProcessIdentity,
   type RemoteLaunch,
   type RuntimeModel,
+  isRecord,
 } from '@pantheon/domain';
 import {
   deviceGroupOf,
   nativeEnvironment,
   processIdentity,
-  readProcessIdentity,
   descendants,
   descendantRuns,
   groupHolds,
@@ -1277,16 +1277,13 @@ const costFile = (dir: string, native_session_id: string): string | undefined =>
     ? path.join(dir, `.pantheon-claude-cost-${native_session_id}.json`)
     : undefined;
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 function appTools(
   servers: Awaited<ReturnType<ClaudeQuery['stream']['mcpServerStatus']>>,
 ): ClaudeSession['appTools'] {
   const tools: ClaudeSession['appTools'] = new Map();
   for (const server of servers)
     for (const tool of server.tools ?? []) {
-      const ui = isObject(tool._meta?.ui) ? tool._meta.ui : undefined;
+      const ui = isRecord(tool._meta?.ui) ? tool._meta.ui : undefined;
       const uri =
         typeof ui?.resourceUri === 'string' ? ui.resourceUri : tool._meta?.['ui/resourceUri'];
       if (typeof uri !== 'string' || !uri.startsWith('ui://')) continue;
@@ -1308,7 +1305,7 @@ function appResult(
   toolUseResult: unknown,
 ): NonNullable<Extract<AgentEvent, { kind: 'tool.completed' }>['app_result']> | undefined {
   const full =
-    isObject(toolUseResult) && ('content' in toolUseResult || 'structuredContent' in toolUseResult)
+    isRecord(toolUseResult) && ('content' in toolUseResult || 'structuredContent' in toolUseResult)
       ? toolUseResult
       : undefined;
   const content = Array.isArray(full?.content)
@@ -1322,7 +1319,7 @@ function appResult(
   const result = {
     ...base,
     ...(full?.structuredContent !== undefined ? { structuredContent: full.structuredContent } : {}),
-    ...(isObject(full?._meta) ? { _meta: full._meta } : {}),
+    ...(isRecord(full?._meta) ? { _meta: full._meta } : {}),
   };
   if (JSON.stringify(result).length <= APP_RESULT_LIMIT) return result;
   return JSON.stringify(base).length <= APP_RESULT_LIMIT ? base : undefined;
@@ -1332,7 +1329,7 @@ function publishedArtifact(
   toolUseResult: unknown,
 ): Extract<AgentEvent, { kind: 'tool.completed' }>['artifact'] {
   if (
-    !isObject(toolUseResult) ||
+    !isRecord(toolUseResult) ||
     typeof toolUseResult.url !== 'string' ||
     typeof toolUseResult.path !== 'string'
   )

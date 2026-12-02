@@ -17,6 +17,8 @@ export interface GitResult {
   error?: string;
 }
 
+export const nulList = (output: Buffer | string) => output.toString().split('\0').filter(Boolean);
+
 export function gitFailure(result: GitResult, firstLine = true): string {
   const failure = result.stderr.toString().trim() || result.error || 'Git command failed';
   return firstLine ? failure.split('\n')[0]! : failure;
@@ -219,7 +221,7 @@ export function runGit(
     execute(['config', '--null', '--name-only', '--get-regexp', DRIVER_PATTERN]).then((result) =>
       result.exit_code !== 0 && result.exit_code !== 1
         ? result
-        : run([...new Set(result.stdout.toString().split('\0').filter(Boolean))]),
+        : run([...new Set(nulList(result.stdout))]),
     );
   const cached = Object.keys(execution.env ?? {}).some(
     (key) =>

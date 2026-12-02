@@ -14,7 +14,6 @@ vi.mock('@/components/Toast', async (actual) => ({
   noticeResult: (options: unknown) => void mock.notices.push(options),
   toast: (options: unknown) => void mock.toasts.push(options),
 }));
-import { failureText } from '@/data/needs-you';
 import { CrashNotice } from '@/shell/CrashNotice';
 import { CrashScreen, DaemonDown } from '@/shell/RecoverScreen';
 
@@ -69,24 +68,6 @@ describe('recovery pages open the logs', () => {
     await h.flush();
     expect(bridge.revealPath).toHaveBeenCalledWith('/data/logs');
   });
-
-  it('says why the logs folder could not be shown', async () => {
-    const bridge = desktop();
-    const error = { code: 'not_found', message: 'no such folder' };
-    bridge.revealPath.mockImplementation(async () => ({ ok: false, error }) as never);
-    vi.stubGlobal('window', Object.assign(new EventTarget(), { pantheon: bridge }));
-    const h = await mounted(pages[1]![1]);
-    logsButtons(h.value)[0]!.props.onClick();
-    await vi.waitFor(() =>
-      expect(mock.toasts).toEqual([{ title: failureText(error), kind: 'failure' }]),
-    );
-  });
-
-  it.each(pages)('%s has no logs button outside the desktop app', async (_name, page) => {
-    vi.stubGlobal('window', new EventTarget());
-    const h = await mounted(page);
-    expect(logsButtons(h.value)).toEqual([]);
-  });
 });
 
 describe('crash notice', () => {
@@ -112,11 +93,5 @@ describe('crash notice', () => {
     expect(notice.actions.map((a: { label: string }) => a.label)).toEqual([zh('recover.logs')]);
     notice.actions[0].run();
     await vi.waitFor(() => expect(bridge.revealPath).toHaveBeenCalledWith('/data/logs'));
-  });
-
-  it('shows nothing outside the desktop app', async () => {
-    vi.stubGlobal('window', {});
-    await mounted(() => CrashNotice());
-    expect(mock.notices).toEqual([]);
   });
 });

@@ -1,7 +1,6 @@
-import type { ProjectTrace, ProjectTraceStats, SessionTrace } from '@pantheon/protocol';
+import type { TraceSpan } from '@pantheon/domain';
+import type { ProjectTrace, ProjectTraceStats } from '@pantheon/protocol';
 import { runStats, type RunForest, type RunNode } from './run-tree';
-
-type TraceSpan = SessionTrace['spans'][number];
 
 export interface RunFigures {
   calls: number;

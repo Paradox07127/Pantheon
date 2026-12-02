@@ -50,6 +50,7 @@ import {
 } from '@pantheon/protocol';
 import { runGit } from './git.js';
 import {
+  nativeSessionsDirectory,
   purposeSessionTools,
   revision,
   userOnly,
@@ -695,13 +696,7 @@ function memoryFiles(ctx: ControlContext, project: Project) {
         tag: 'native-memory',
       });
   });
-  const managed = path.resolve(
-    path.dirname(ctx.files.directory),
-    'native-sessions',
-    project.id,
-    'claude',
-    'projects',
-  );
+  const managed = path.resolve(nativeSessionsDirectory(ctx), project.id, 'claude', 'projects');
   for (const folder of existsSync(managed) ? readdirSync(managed) : [])
     for (const file of markdown(path.join(managed, folder, 'memory')))
       files.push({
@@ -713,7 +708,7 @@ function memoryFiles(ctx: ControlContext, project: Project) {
   return files;
 }
 
-export function syncMemoryFiles(ctx: ControlContext, project: Project): void {
+function syncMemoryFiles(ctx: ControlContext, project: Project): void {
   const all = records(ctx, project.id);
   const files = memoryFiles(ctx, project);
   for (const source of files) {

@@ -3,9 +3,8 @@ import { Dialog } from '@base-ui/react/dialog';
 import type { ImportCandidate } from '@pantheon/protocol';
 import { compareRuntimes, RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { runCommand } from '../../data/commands';
-import { ageText, useNow } from '../../data/needs-you';
+import { ageText, useNow } from '../../lib/time-text';
 import { openRejectText } from '../../data/projects';
-import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { scrimFlag } from '../../lib/root-flag';
 import './welcome.css';
@@ -60,11 +59,7 @@ export function useFolderImport(
     const opened: { root: string; id: string }[] = [];
     const failed: typeof failures = [];
     for (const c of folders) {
-      const result = await runCommand(
-        'project.open',
-        { name: c.name, roots: [c.root] },
-        null,
-      ).catch(ipcFailed);
+      const result = await runCommand('project.open', { name: c.name, roots: [c.root] }, null);
       if (result.ok) opened.push({ root: c.root, id: (result.value as { id: string }).id });
       else
         failed.push({

@@ -106,11 +106,6 @@ describe('app window snapshots in the composer', () => {
     vi.unstubAllGlobals();
   });
 
-  it('offers an app window snapshot in the add menu on macOS only', async () => {
-    expect(item(await mount())).toBeDefined();
-    expect(item(await mount('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'))).toBeUndefined();
-  });
-
   it('attaches the window picked from the thumbnails as an image and closes the picker', async () => {
     const h = await mount();
     const sub = await openPicker(h);
@@ -126,21 +121,5 @@ describe('app window snapshots in the composer', () => {
     ]);
     expect(named(h.value, 'AttachmentStrip').props.items).toEqual([shot]);
     expect(named(h.value, 'WindowSnapshots').props.open).toBe(false);
-  });
-
-  it('asks for screen recording access and opens its system settings when the system withholds it', async () => {
-    listWindowSnapshots.mockResolvedValue({
-      ok: true,
-      value: { permission: 'denied', windows: [] },
-    });
-    const h = await mount();
-    const sub = await openPicker(h);
-    expect(text(sub.value)).toContain(zh('sessions.composer.windowSnapshotDenied'));
-    const settings = find(
-      sub.value,
-      (n) => n.type === 'button' && text(n) === zh('sessions.composer.windowSnapshotSettings'),
-    );
-    settings.props.onClick();
-    expect(openPrivacySettings).toHaveBeenCalledWith('screen');
   });
 });

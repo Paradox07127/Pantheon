@@ -1,7 +1,7 @@
-import type { SessionTrace, WorkbenchSession } from '@pantheon/protocol';
+import type { TraceSpan } from '@pantheon/domain';
+import type { WorkbenchSession } from '@pantheon/protocol';
 import { listedTitle } from '../../lib/daemon-text';
 
-type TraceSpan = SessionTrace['spans'][number];
 type Phase = NonNullable<WorkbenchSession['run']>['phase'];
 
 export type RunStatus = 'running' | 'waiting' | 'ready' | 'ok' | 'error' | 'idle';
@@ -189,7 +189,7 @@ function newest(node: RunNode): number {
   );
 }
 
-export type RunSession = Pick<
+type RunSession = Pick<
   WorkbenchSession,
   'id' | 'title' | 'created_at' | 'baseline_started_at' | 'runtime' | 'model' | 'state' | 'run'
 >;

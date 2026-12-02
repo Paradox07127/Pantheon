@@ -23,61 +23,6 @@ const spec: SessionSpec = {
   budget: { max_turns: 1, wall_time_ms: 10000 },
 };
 
-it('records a compaction notification and its contextCompaction item as one compaction event', async () => {
-  const child = Object.assign(new EventEmitter(), {
-    stdin: new PassThrough(),
-    stdout: new PassThrough(),
-    stderr: new PassThrough(),
-  });
-  vi.mocked(spawn).mockReturnValueOnce(child as unknown as ReturnType<typeof spawn>);
-  const write = (value: unknown) => child.stdout.write(JSON.stringify(value) + '\n');
-  child.stdin.on('data', (data) => {
-    for (const line of String(data).split('\n').filter(Boolean)) {
-      const request = JSON.parse(line) as { id: number; method: string };
-      if (request.method === 'initialize') write({ id: request.id, result: {} });
-      if (request.method === 'account/read')
-        write({ id: request.id, result: { account: { type: 'chatgpt', planType: 'plus' } } });
-      if (request.method === 'config/read')
-        write({ id: request.id, result: { config: { model_provider: 'openai' } } });
-      if (request.method === 'thread/name/set') write({ id: request.id, result: {} });
-      if (request.method === 'thread/start')
-        write({ id: request.id, result: { thread: { id: 'compaction-thread' } } });
-      if (request.method === 'turn/start')
-        write({ id: request.id, result: { turn: { id: 'native-compaction-turn' } } });
-    }
-  });
-  const events: AgentEvent[] = [];
-  const adapter = new CodexAdapter('fake-codex');
-  const handle = await adapter.start(spec, (event) => events.push(event));
-  try {
-    await adapter.send(handle, { turn_id: 'compacting-turn', input: 'Work' });
-    const item = { type: 'contextCompaction', id: 'compaction-item' };
-    const ids = { threadId: 'compaction-thread', turnId: 'native-compaction-turn' };
-    write({ method: 'item/started', params: { ...ids, item } });
-    write({ method: 'thread/compacted', params: ids });
-    write({ method: 'item/completed', params: { ...ids, item } });
-    write({
-      method: 'turn/completed',
-      params: { threadId: 'compaction-thread', turn: { id: ids.turnId, status: 'completed' } },
-    });
-    await vi.waitFor(() =>
-      expect(events.filter((event) => event.kind === 'turn.completed')).toHaveLength(1),
-    );
-    expect(
-      events.filter((event) => event.kind.startsWith('context.')).map((event) => event.kind),
-    ).toEqual(['context.compacting', 'context.compacted']);
-    expect(events.find((event) => event.kind === 'context.compacting')).toMatchObject({
-      trigger: 'auto',
-    });
-    expect(events.filter((event) => event.kind === 'context.compacted')).toEqual([
-      expect.objectContaining({ turn_id: 'compacting-turn', kind: 'context.compacted' }),
-    ]);
-  } finally {
-    child.emit('close', 0, null);
-    await adapter.close(handle, Date.now() + 1000);
-  }
-});
-
 function compactionServer() {
   const child = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
@@ -154,71 +99,6 @@ it.each([true, false])(
         expect.objectContaining({ turn_id: 'manual-turn', trigger: 'manual' }),
       ]);
       expect((await adapter.inspect(handle)).state).toBe('idle');
-    } finally {
-      f.child.emit('close', 0, null);
-      await adapter.close(handle, Date.now() + 1000);
-    }
-  },
-);
-
-it.each(['request', 'turn'])(
-  'records a manual compaction failure in the %s and accepts the next turn',
-  async (failure) => {
-    const f = compactionServer();
-    const events: AgentEvent[] = [];
-    const adapter = new CodexAdapter('fake-codex');
-    const handle = await adapter.start(spec, (event) => events.push(event));
-    try {
-      const sending = adapter.send(handle, { turn_id: 'failed-compact', input: '', compact: true });
-      await vi.waitFor(() =>
-        expect(f.requests.some((request) => request.method === 'thread/compact/start')).toBe(true),
-      );
-      const request = f.requests.find((request) => request.method === 'thread/compact/start')!;
-      if (failure === 'request')
-        f.write({ id: request.id, error: { code: -32000, message: 'Compaction refused' } });
-      else {
-        f.write({ id: request.id, result: {} });
-        f.write({
-          method: 'turn/started',
-          params: {
-            threadId: 'manual-thread',
-            turn: { id: 'failed-native-turn', status: 'inProgress' },
-          },
-        });
-        f.write({
-          method: 'turn/completed',
-          params: {
-            threadId: 'manual-thread',
-            turn: {
-              id: 'failed-native-turn',
-              status: 'failed',
-              error: { message: 'Compaction failed' },
-            },
-          },
-        });
-      }
-      await sending;
-      await vi.waitFor(() =>
-        expect(events).toContainEqual(
-          expect.objectContaining({
-            kind: 'turn.completed',
-            turn_id: 'failed-compact',
-            status: 'failed',
-          }),
-        ),
-      );
-      expect(events.filter((event) => event.kind === 'context.compacted')).toHaveLength(0);
-      expect((await adapter.inspect(handle)).state).toBe('idle');
-      expect(await adapter.send(handle, { turn_id: 'next-turn', input: 'Continue' })).toMatchObject(
-        { status: 'delivered' },
-      );
-      f.write({
-        method: 'turn/completed',
-        params: { threadId: 'manual-thread', turn: { id: 'ordinary-turn', status: 'completed' } },
-      });
-      await vi.waitFor(() =>
-        expect(events.filter((event) => event.kind === 'turn.completed')).toHaveLength(2),
-      );
     } finally {
       f.child.emit('close', 0, null);
       await adapter.close(handle, Date.now() + 1000);

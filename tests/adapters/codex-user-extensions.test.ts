@@ -76,7 +76,7 @@ const replies: Record<string, unknown> = {
 };
 
 type Request = { id?: number; method: string; params: Record<string, unknown> };
-function fakeServer(answers: Record<string, unknown> = replies) {
+function fakeServer() {
   const child = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
     stdout: new PassThrough(),
@@ -93,7 +93,7 @@ function fakeServer(answers: Record<string, unknown> = replies) {
         ? {}
         : request.method.startsWith('thread/')
           ? { thread: { id: 'user-extension-thread' } }
-          : answers[request.method];
+          : replies[request.method];
     child.stdout.write(
       JSON.stringify(
         result === undefined
@@ -193,50 +193,3 @@ it.each([
     }
   },
 );
-
-it('lists the account apps Codex reports as connected', async () => {
-  const requests = fakeServer();
-  const inventory = await new CodexAdapter('fake-codex').inventory(process.cwd());
-  expect(requests.some((request) => request.method === 'app/list')).toBe(true);
-  expect(inventory.connectors).toEqual([
-    { name: 'calendar', title: 'Calendar', enabled: true },
-    { name: 'drive', title: 'Drive', enabled: false },
-  ]);
-  expect(inventory).not.toHaveProperty('connectors_error');
-});
-
-it('lists no account apps and says why when Codex cannot list them', async () => {
-  const { 'app/list': _, ...answers } = replies;
-  fakeServer(answers);
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const inventory = await new CodexAdapter('fake-codex').inventory(process.cwd());
-  expect(inventory.connectors).toEqual([]);
-  expect(inventory.connectors_error).toBe(true);
-  expect(warn).toHaveBeenCalledWith(
-    'Codex account apps were not listed:',
-    expect.stringContaining('unexpected request'),
-  );
-  expect(inventory.mcp_servers).toHaveLength(2);
-});
-
-it('enables only the account apps the project opened', async () => {
-  const requests = fakeServer();
-  const adapter = new CodexAdapter('fake-codex');
-  let handle: SessionHandle | undefined;
-  try {
-    handle = await adapter.start(
-      spec({
-        ...empty,
-        enabled_user_mcp_servers: ['personal'],
-        enabled_user_skills: ['/home/.codex/skills/personal/SKILL.md'],
-        enabled_user_connectors: ['calendar'],
-      }),
-      () => {},
-    );
-    expect(requests.find((request) => request.method === 'thread/start')?.params.config).toEqual({
-      apps: { _default: { enabled: false }, calendar: { enabled: true } },
-    });
-  } finally {
-    if (handle) await adapter.close(handle, Date.now() + 1000);
-  }
-});

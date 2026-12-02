@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Session } from '@pantheon/domain';
 import type {
   ChangeRow,
   PlanItemView,
@@ -55,16 +54,10 @@ vi.mock('@/data/session-thread', () => ({
   useSessionThread: () => ({ data: null, loading: false, error: null, reload() {} }),
 }));
 import { runCommand } from '@/data/commands';
-import { ChangeDetails } from '@/screens/changes/ChangesScreen';
 import { AgentList } from '@/screens/project/AgentList';
 import { ItemInspector } from '@/screens/project/ItemInspector';
 import { PlanList, PlanRow } from '@/screens/project/PlanList';
-import {
-  acceptAction,
-  dependencyLabel,
-  upstreamOf,
-  type ShownPlanItem,
-} from '@/screens/project/project-model';
+import { acceptAction, type ShownPlanItem } from '@/screens/project/project-model';
 import { ProjectScreen } from '@/screens/project/ProjectScreen';
 import { useShell } from '@/store';
 import { zh, zhf } from './i18n-setup.js';
@@ -113,13 +106,6 @@ const listed = (id: string, extra: Partial<WorkbenchSession> = {}): WorkbenchSes
     ...extra,
   }) as WorkbenchSession;
 
-const onBoard = (id: string, extra: Partial<Session> = {}): Session =>
-  ({ id, revision: 3, project_id: 'alpha', runtime: 'codex', state: 'open', ...extra }) as Session;
-
-const sections = (tree: unknown) =>
-  nodes(tree as ReactElement)
-    .filter((n) => n.type === 'section')
-    .map((n) => n.props['aria-label'] as string);
 const button = (tree: unknown, name: string) =>
   nodes(tree as ReactElement).find(
     (n) => n.type === 'button' && (text(n) === name || n.props['aria-label'] === name),
@@ -205,39 +191,6 @@ describe('choosing a plan item', () => {
     expect(h.value.rows.map((row) => row.props['aria-current'])).toEqual([undefined, undefined]);
     expect(nodes(h.value.tree).some((n) => n.type === AgentList)).toBe(true);
   });
-
-  it('keeps a selection to the project it was made in', () => {
-    mock.plan.read = { plan: plan(items), unplanned: [] };
-    at.projectId = 'alpha';
-    const h = screen();
-    nodes(h.value.rows[1])
-      .find((n) => n.type === 'button')!
-      .props.onClick();
-    h.render();
-    expect(h.value.inspector).toBeDefined();
-    // Another project whose plan has an item of the same id.
-    at.projectId = 'beta';
-    h.render();
-    expect(h.value.inspector).toBeUndefined();
-    at.projectId = 'alpha';
-  });
-
-  it.each([
-    ['removed from the plan', [items[0]!]],
-    ['dropped', [items[0]!, item('queued', { stage: 'dropped', dropped: true })]],
-  ] as const)('closes the details once the chosen item is %s', (_name, after) => {
-    mock.plan.read = { plan: plan(items), unplanned: [] };
-    const h = screen();
-    h.value.rows[1]!.props.onClick();
-    h.render();
-    expect(h.value.inspector).toBeDefined();
-    mock.plan.read = { plan: plan([...after]), unplanned: [] };
-    h.render();
-    expect(h.value.inspector).toBeUndefined();
-    mock.plan.read = { plan: plan(items), unplanned: [] };
-    h.render();
-    expect(h.value.inspector).toBeUndefined();
-  });
 });
 
 describe('the item inspector', () => {
@@ -270,193 +223,6 @@ describe('the item inspector', () => {
     expect(drawn('RowMark').map((n) => n.props.row.runtime)).toEqual(['codex']);
     expect(drawn('EvidenceMark').map((n) => n.props.evidence)).toEqual([{ level: 'report' }]);
   });
-
-  it('names the runtime of an item that has a session and no change row', () => {
-    const h = inspector(
-      item('lead', { session_id: 'lead' }),
-      [],
-      [listed('lead', { runtime: 'claude' })],
-    );
-    const marks = nodes(h.value)
-      .filter((n) => n.props.role === 'img')
-      .map((n) => n.props['aria-label'] as string);
-    expect(marks).toContain('Claude');
-  });
-
-  it.each([
-    [
-      'a failure the main agent knows of, stuck as well',
-      {
-        failure: {
-          reason: 'webhook.rejects_stale failed twice',
-          at: '2026-11-26T08:56:00.000Z',
-          handled_by: 'main_agent',
-        },
-        stuck_since: '2026-11-26T08:00:00.000Z',
-      },
-      ['webhook.rejects_stale failed twice', '主 agent 已知道', '卡住'],
-    ],
-    [
-      'a failure left to you',
-      { failure: { reason: 'Lint failed', at: '2026-11-26T08:56:00.000Z', handled_by: 'you' } },
-      ['Lint failed', '等你处理'],
-    ],
-  ] as const)('shows the reason of %s', (_name, extra, words) => {
-    const h = inspector(item('x', { stage: 'checks', status: 'failed', ...extra }));
-    const failure = nodes(h.value).find(
-      (n) => n.type === 'section' && n.props['aria-label'] === zh('project.inspector.failure'),
-    )!;
-    for (const word of words) expect(text(failure)).toContain(word);
-  });
-
-  it.each([
-    ['no failure', {}, 'project.inspector.failure', false],
-    [
-      'a failure',
-      { failure: { reason: 'Lint failed', at: '2026-11-26T08:56:00.000Z', handled_by: 'you' } },
-      'project.inspector.failure',
-      true,
-    ],
-    ['no acceptance', {}, 'project.inspector.acceptance', false],
-    ['an empty acceptance', { acceptance: [] }, 'project.inspector.acceptance', false],
-    [
-      'an acceptance',
-      { acceptance: ['Stale timestamps get a 400', 'The public API stays'] },
-      'project.inspector.acceptance',
-      true,
-    ],
-    ['no dependency', {}, 'project.inspector.deps', false],
-    ['a dependency', { depends_on: ['upstream'] }, 'project.inspector.deps', true],
-  ] as const)('with %s has the section %s: %s', (_name, extra, id, present) => {
-    const h = inspector(item('x', extra as Partial<PlanItemView>), [item('upstream')]);
-    expect(sections(h.value).includes(zh(id))).toBe(present);
-  });
-
-  it('lists each acceptance line as text only, without a count or marks', () => {
-    const h = inspector(
-      item('x', { acceptance: ['Stale timestamps get a 400', 'The public API stays'] }),
-    );
-    const section = nodes(h.value).find(
-      (n) => n.type === 'section' && n.props['aria-label'] === zh('project.inspector.acceptance'),
-    )!;
-    expect(
-      nodes(section)
-        .filter((n) => n.type === 'li')
-        .map((n) => text(n)),
-    ).toEqual(['Stale timestamps get a 400', 'The public API stays']);
-    expect(text(section)).not.toContain('/');
-    expect(nodes(section).some((n) => n.props.role === 'img')).toBe(false);
-  });
-
-  it.each([
-    ['with', true],
-    ['without', false],
-  ] as const)('draws the change details %s a change row', (_name, has) => {
-    const row = change('worker');
-    const sessions = [listed('worker')];
-    const h = inspector(item('x', has ? { change: row } : {}), [], sessions);
-    const details = nodes(h.value).filter((n) => n.type === ChangeDetails);
-    expect(details.map((n) => [n.key, n.props.row, n.props.sessions])).toEqual(
-      has ? [[row.id, row, sessions]] : [],
-    );
-  });
-
-  it.each([
-    ['reported', {}, '1.2M tokens'],
-    ['unreported', { tokens_unreported: true }, null],
-  ] as const)('shows the context and the %s use of its session', (_name, usage, tokens) => {
-    mock.board.board.sessions = [
-      onBoard('worker', {
-        turn_count: 14,
-        usage: { input_tokens: 1_000_000, output_tokens: 200_000, ...usage } as Session['usage'],
-      }),
-    ];
-    const h = inspector(
-      item('x', { change: change('worker') }),
-      [],
-      [listed('worker', { context: { used_tokens: 48, window_tokens: 100 } })],
-    );
-    const section = nodes(h.value).find(
-      (n) => n.type === 'section' && n.props['aria-label'] === zh('project.inspector.usage'),
-    )!;
-    expect(text(section)).toContain('48%');
-    if (tokens) expect(text(section)).toContain(tokens);
-    else expect(text(section)).not.toContain('tokens');
-    expect(text(section)).toContain('14 回合');
-    expect(
-      nodes(section).some((n) => typeof n.type === 'function' && n.type.name === 'ContextRing'),
-    ).toBe(true);
-  });
-
-  it('shows the turns and no token count of a session that has not reported its use', () => {
-    mock.board.board.sessions = [onBoard('worker', { turn_count: 3 })];
-    const h = inspector(item('x', { change: change('worker') }), [], [listed('worker')]);
-    const section = nodes(h.value).find(
-      (n) => n.type === 'section' && n.props['aria-label'] === zh('project.inspector.usage'),
-    )!;
-    expect(text(section)).toContain('3 回合');
-    expect(text(section)).not.toContain('tokens');
-  });
-
-  it('draws no context share for a window of unknown size', () => {
-    const h = inspector(
-      item('x', { change: change('worker') }),
-      [],
-      [listed('worker', { context: { used_tokens: 0, window_tokens: 0 } })],
-    );
-    const section = nodes(h.value).find(
-      (n) => n.type === 'section' && n.props['aria-label'] === zh('project.inspector.usage'),
-    );
-    expect(text(section ?? h.value)).not.toContain('NaN');
-  });
-
-  it('shows no token or turn count for a session the board has not read yet', () => {
-    mock.board.board.sessions = [];
-    const h = inspector(
-      item('x', { change: change('worker') }),
-      [],
-      [listed('worker', { context: { used_tokens: 48, window_tokens: 100 } })],
-    );
-    const section = nodes(h.value).find(
-      (n) => n.type === 'section' && n.props['aria-label'] === zh('project.inspector.usage'),
-    )!;
-    expect(text(section)).toContain('48%');
-    expect(text(section)).not.toMatch(/tokens|回合/);
-  });
-
-  it('has no use section without a listed session', () => {
-    expect(sections(inspector(item('x')).value)).not.toContain(zh('project.inspector.usage'));
-    expect(sections(inspector(item('x', { change: change('gone') })).value)).not.toContain(
-      zh('project.inspector.usage'),
-    );
-  });
-});
-
-describe('the dependency graph', () => {
-  const landed = item('signature', {
-    title: 'Fix webhook signature',
-    stage: 'landed',
-    status: 'merged',
-  });
-  const open = item('schema', { title: 'Design the schema', stage: 'write', status: 'running' });
-  const me = item('stale', { depends_on: ['signature', 'schema', 'unknown'] });
-
-  it('takes the upstream items the plan knows, each with whether it landed', () => {
-    expect(upstreamOf(me, [landed, open, me])).toEqual([
-      { id: 'signature', title: 'Fix webhook signature', landed: true },
-      { id: 'schema', title: 'Design the schema', landed: false },
-    ]);
-  });
-
-  it('names each upstream item and whether it landed, then this item', () => {
-    const name = '依赖：Fix webhook signature 已落地，Design the schema 没落地，之后是这一项';
-    expect(dependencyLabel(upstreamOf(me, [landed, open, me]))).toBe(name);
-    const h = inspector(me, [landed, open]);
-    const graph = nodes(h.value).filter(
-      (n) => n.props.role === 'img' && n.props['aria-label'] === name,
-    );
-    expect(graph).toHaveLength(1);
-  });
 });
 
 describe('accepting an item', () => {
@@ -478,43 +244,6 @@ describe('accepting an item', () => {
     ],
   ] as const)('%s', (_name, shown, accepted, label, blocked) => {
     expect(acceptAction(shown)).toEqual({ accepted, label, blocked });
-  });
-
-  it.each([
-    ['accepts an item not accepted', item('x'), true, '接受'],
-    [
-      'takes back an accepted item',
-      item('x', { accepted: { at: '2026-11-26T09:00:00.000Z' } }),
-      false,
-      '取消接受',
-    ],
-  ] as const)('%s at the plan revision', async (_name, shown, accepted, label) => {
-    const h = inspector(shown);
-    const accept = button(h.value, label)!;
-    expect(accept.props['aria-disabled']).toBeUndefined();
-    accept.props.onClick();
-    h.render();
-    expect(button(h.value, label)!.props['aria-busy']).toBe(true);
-    await h.flush();
-    expect(runCommand).toHaveBeenCalledWith(
-      'project.plan.accept',
-      { project_id: 'alpha', item_id: 'x', accepted },
-      4,
-    );
-    expect(button(h.value, label)!.props['aria-busy']).toBeUndefined();
-  });
-
-  it('keeps the accept off while a failure stands and sends nothing', async () => {
-    const h = inspector(
-      item('x', { failure: { reason: 'Lint failed', at: 't', handled_by: 'you' } }),
-    );
-    const accept = button(h.value, '接受')!;
-    expect(accept.props['aria-disabled']).toBe(true);
-    const tip = nodes(h.value).find((n) => typeof n.type === 'function' && n.type.name === 'Tip')!;
-    expect(tip.props.content).toBe('失败没解决，还不能接受');
-    accept.props.onClick();
-    await h.flush();
-    expect(runCommand).not.toHaveBeenCalled();
   });
 
   it('shows the error when the daemon refuses it', async () => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DeviceListItem } from '@pantheon/protocol';
 import { useBoard } from './board';
-import { failureText, reasonText } from './needs-you';
+import { failureText, reasonText } from '../lib/daemon-text';
 import type { DaemonEvent } from './sync';
 import { readQuery } from './workbench-sessions';
 

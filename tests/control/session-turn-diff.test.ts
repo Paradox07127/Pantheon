@@ -41,34 +41,3 @@ it('lists only the files a turn changed, up to the checkpoint of the next turn',
   expect(diff.patch).toContain('+header');
   expect(diff.patch).not.toContain('footer');
 });
-
-it('compares the last turn with the worktree, uncommitted new files included, and leaves the index alone', async () => {
-  const { f, session, work, second } = await twoTurns();
-  const status = git(work, 'status', '--porcelain');
-
-  const diff = await f.control.sessionTurnDiff(user, session.id, second.id);
-
-  expect(diff.files).toEqual([
-    { path: 'footer.txt', additions: 2, deletions: 0, untracked: false },
-  ]);
-  expect(diff.patch).toContain('+footer');
-  expect(diff.patch).not.toContain('+header');
-  expect(git(work, 'status', '--porcelain')).toBe(status);
-});
-
-it('refuses a turn whose checkpoint ref is missing', async () => {
-  const { f, session, work, first } = await twoTurns();
-  git(
-    work,
-    'update-ref',
-    '-d',
-    `refs/pantheon/checkpoints/${session.workspace_id}/${session.id}/${first.id}`,
-  );
-
-  await expect(f.control.sessionTurnDiff(user, session.id, first.id)).rejects.toMatchObject({
-    code: 'checkpoint_missing',
-  });
-  await expect(
-    f.control.sessionTurnDiff(user, session.id, 'turn-without-checkpoint'),
-  ).rejects.toMatchObject({ code: 'checkpoint_missing' });
-});

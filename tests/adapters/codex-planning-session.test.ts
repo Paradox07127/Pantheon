@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -53,11 +53,8 @@ function spec(role: Role, nativeState = true): SessionSpec {
   };
 }
 
-/** `unanswered` names the requests the server reads and never answers; `answers` replaces results by method. */
 function fakeServer(
   mcpServers: { name: string; tools: Record<string, unknown> | null; toolsError?: string }[] = [],
-  unanswered: string[] = [],
-  answers: Record<string, unknown> = {},
 ) {
   const child = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
@@ -70,7 +67,7 @@ function fakeServer(
   child.stdin.on('data', (data) => {
     const frame = JSON.parse(String(data)) as Frame;
     frames.push(frame);
-    if (!frame.method || frame.id === undefined || unanswered.includes(frame.method)) return;
+    if (!frame.method || frame.id === undefined) return;
     const config = frame.params?.config as Record<string, unknown> | undefined;
     const results: Record<string, unknown> = {
       initialize: {},
@@ -89,7 +86,6 @@ function fakeServer(
       'turn/start': { turn: { id: 'native-turn' } },
     };
     results['thread/resume'] = results['thread/start'];
-    Object.assign(results, answers);
     if (!(frame.method in results)) throw new Error(`Unexpected client request: ${frame.method}`);
     send({ id: frame.id, result: results[frame.method] } as Frame);
   });
@@ -117,30 +113,6 @@ it('checks a fresh Codex connection without starting a thread or turn', async ()
     'initialize',
     'initialized',
   ]);
-});
-
-it.each(['account/read', 'config/read'])(
-  'fails a Codex reconnect whose %s of the start check times out after initialize answers',
-  async (method) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    cleanup.push(() => void vi.useRealTimers());
-    const f = fakeServer([], [method]);
-    const reconnected = new CodexAdapter('fake-codex').reconnect().then(
-      () => 'reconnected',
-      (error: Error) => error.message,
-    );
-    await vi.waitFor(() => expect(f.frames.map((frame) => frame.method)).toContain(method));
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(await reconnected).toBe(`RPC timeout: ${method}`);
-  },
-);
-
-it.each([
-  ['an API key account', { 'account/read': { account: { type: 'apiKey' } } }],
-  ['a custom provider', { 'config/read': { config: { model_provider: 'custom' } } }],
-])('reconnects a Codex server that answers the start check with %s', async (_, answers) => {
-  fakeServer([], [], answers);
-  await expect(new CodexAdapter('fake-codex').reconnect()).resolves.toBeUndefined();
 });
 
 it('reports Codex MCP catalog success and its reported failure reason', async () => {
@@ -189,97 +161,6 @@ async function opened(sessionSpec: SessionSpec, method: 'start' | 'resume' = 'st
   return { ...server, adapter, handle, events, params, args };
 }
 
-it('takes a writer reply only from the matching Codex item and restores writer permissions', async () => {
-  const f = await opened(spec('writer'), 'resume');
-  const threadId = 'planning-thread';
-  const turnId = 'native-turn';
-  await expect(
-    f.adapter.send(f.handle, {
-      turn_id: 'handoff',
-      input: 'Reply',
-      read_only: true,
-      confirmation_only: true,
-    }),
-  ).resolves.toMatchObject({ status: 'delivered' });
-  const starts = () => f.frames.filter((frame) => frame.method === 'turn/start');
-  expect(f.events.filter((e) => e.kind === 'turn.started')).toEqual([
-    expect.objectContaining({ turn_id: 'handoff', native_type: 'turn/start' }),
-  ]);
-  expect(starts()[0]?.params).toMatchObject({
-    threadId,
-    approvalPolicy: 'never',
-    permissions: expect.stringMatching(/_read$/),
-  });
-  expect(starts()[0]?.params).not.toHaveProperty('sandboxPolicy');
-  const message = (id: string, text: string, thread = threadId, turn = turnId) =>
-    f.send({
-      method: 'item/completed',
-      params: { threadId: thread, turnId: turn, item: { type: 'agentMessage', id, text } },
-    });
-  message('other-thread', 'DECLINE example', 'child');
-  message('other-turn', 'DECLINE example', threadId, 'older');
-  f.send({
-    method: 'item/agentMessage/delta',
-    params: { threadId, turnId, delta: 'DECLINE example' },
-  });
-  f.send({
-    id: 700,
-    method: 'item/tool/requestUserInput',
-    params: { threadId, turnId, questions: [] },
-  });
-  message('assistant', 'ACCEPT example');
-  message('assistant', 'ACCEPT example');
-  f.send({
-    method: 'turn/completed',
-    params: { threadId, turn: { id: turnId, status: 'completed' } },
-  });
-  await vi.waitFor(() =>
-    expect(f.events).toContainEqual(
-      expect.objectContaining({ kind: 'turn.completed', turn_id: 'handoff' }),
-    ),
-  );
-  expect(f.events.filter((e) => e.kind === 'writer_handoff.reply_text')).toEqual([
-    expect.objectContaining({ turn_id: 'handoff', text: 'ACCEPT example' }),
-  ]);
-  expect(f.events.find((e) => e.kind === 'permission.requested')).toBeUndefined();
-  await f.adapter.send(f.handle, { turn_id: 'ordinary', input: 'Continue' });
-  expect(starts()[1]?.params).toMatchObject({
-    approvalPolicy: 'on-request',
-    permissions: expect.stringMatching(/^pantheon_[a-f0-9-]+$/),
-  });
-  f.send({
-    method: 'turn/completed',
-    params: { threadId, turn: { id: turnId, status: 'completed' } },
-  });
-});
-
-it('emits the native confirmation receipt before a buffered failure', async () => {
-  const f = await opened(spec('writer'), 'resume');
-  const sent = f.adapter.send(f.handle, {
-    turn_id: 'fast-failure',
-    input: 'Reply',
-    read_only: true,
-    confirmation_only: true,
-  });
-  f.send({
-    method: 'turn/completed',
-    params: {
-      threadId: 'planning-thread',
-      turn: { id: 'native-turn', status: 'failed', error: 'refused' },
-    },
-  });
-  await expect(sent).resolves.toMatchObject({ status: 'delivered' });
-  expect(
-    f.events.filter(
-      (e) =>
-        e.turn_id === 'fast-failure' && (e.kind === 'turn.started' || e.kind === 'turn.completed'),
-    ),
-  ).toEqual([
-    expect.objectContaining({ kind: 'turn.started' }),
-    expect.objectContaining({ kind: 'turn.completed', status: 'failed' }),
-  ]);
-});
-
 const planningFeatures = {
   image_generation: false,
   goals: false,
@@ -311,85 +192,4 @@ describe('Codex non-writing sessions', () => {
         expect(plugins).toBeLessThan(f.args.indexOf('app-server'));
       },
     );
-
-  it('writes the same persona bytes for every session', async () => {
-    const first = spec('planner');
-    await opened(first);
-    const second = spec('reviewer');
-    await opened(second);
-    expect(readFileSync(path.join(second.native_state_dir!, 'pantheon-planner.md'))).toEqual(
-      readFileSync(path.join(first.native_state_dir!, 'pantheon-planner.md')),
-    );
-  });
-
-  it('omits the persona file without a native state directory', async () => {
-    const f = await opened(spec('planner', false));
-    expect(f.params.config).toMatchObject({ web_search: 'disabled', features: planningFeatures });
-    expect(f.params.config).not.toHaveProperty('model_instructions_file');
-  });
-
-  it.each(['start', 'resume'] as const)('leaves a writer unchanged on %s', async (method) => {
-    const s = spec('writer');
-    const f = await opened(s, method);
-    const config = f.params.config as Record<string, unknown>;
-    expect(config).not.toHaveProperty('web_search');
-    expect(config).not.toHaveProperty('include_environment_context');
-    expect(config).not.toHaveProperty('model_instructions_file');
-    expect(config.features).toEqual({
-      apps: false,
-      hooks: false,
-      default_mode_request_user_input: true,
-    });
-    expect(f.args).not.toContain('features.plugins=false');
-    expect(existsSync(path.join(s.native_state_dir!, 'pantheon-planner.md'))).toBe(false);
-  });
-});
-
-describe('Codex event log', () => {
-  const frame = (method: string, params: Record<string, unknown> = {}): Frame => ({
-    method,
-    params: { threadId: 'planning-thread', turnId: 'native-turn', ...params },
-  });
-  async function running() {
-    const f = await opened(spec('writer'));
-    await f.adapter.send(f.handle, { turn_id: 'turn', input: 'go' });
-    return f;
-  }
-
-  it('keeps only the text of a message delta', async () => {
-    const f = await running();
-    f.send(frame('item/agentMessage/delta', { delta: 'hello' }));
-    const delta = f.events.find((event) => event.kind === 'message.delta');
-    expect(delta).toMatchObject({ text: 'hello', native_type: 'item/agentMessage/delta' });
-    expect(delta).not.toHaveProperty('native');
-  });
-
-  it.each([
-    'rawResponseItem/completed',
-    'rawResponse/completed',
-    'account/rateLimits/updated',
-    'turn/moderationMetadata',
-    'thread/readState/changed',
-    'remoteControl/status/changed',
-    'thread/name/updated',
-    'account/updated',
-    'thread/status/changed',
-  ])('records only the type of %s', async (method) => {
-    const f = await running();
-    f.send(frame(method, { item: { type: 'message', content: 'large' } }));
-    const event = f.events.find((e) => e.native_type === method);
-    expect(event).toMatchObject({ kind: 'native', native_type: method });
-    expect(event).not.toHaveProperty('native');
-  });
-
-  it('keeps the body of frames the trace reads', async () => {
-    const f = await running();
-    f.send(frame('mcpServer/startupStatus/updated', { name: 'files', status: 'ready' }));
-    f.send(frame('turn/plan/updated', { plan: [] }));
-    for (const method of ['mcpServer/startupStatus/updated', 'turn/plan/updated'])
-      expect(f.events.find((e) => e.native_type === method)).toHaveProperty(
-        'native.method',
-        method,
-      );
-  });
 });

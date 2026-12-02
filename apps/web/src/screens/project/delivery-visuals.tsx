@@ -2,8 +2,10 @@ import type { ReactNode } from 'react';
 import type { DeliveryView } from '@pantheon/protocol';
 import { RuntimeGlyph, runtimeName } from '../../components/RuntimeGlyph';
 import { StateGlyph, type GlyphName } from '../../components/SessionStateIcon';
+import { nameFromPath } from '../../data/projects';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
+import { shortSha } from '../../data/format';
 
 export type StepState = 'done' | 'now' | 'ready' | 'you' | 'bad' | 'todo' | 'unknown';
 
@@ -41,16 +43,14 @@ export function Steps({ label, steps, size }: { label: string; steps: Step[]; si
 }
 
 export const clock = (at: number | null | undefined) =>
-  at == null ? null : (
-    <time dateTime={new Date(at).toISOString()}>{dayText(at, Date.now(), { time: true })}</time>
-  );
+  at == null ? null : <time dateTime={new Date(at).toISOString()}>{whenText(at)}</time>;
 
 export function Sha({ sha, refName }: { sha: string | null | undefined; refName?: string }) {
   return (
     <span className="dv-ref">
       {refName && <code>{refName}</code>}
       <code className="dv-sha" title={sha ?? undefined}>
-        {sha ? sha.slice(0, 8) : '—'}
+        {sha ? shortSha(sha) : '—'}
       </code>
     </span>
   );
@@ -67,10 +67,7 @@ export function Digest({ value }: { value: string }) {
 export function Place({ path, className }: { path: string; className?: string }) {
   return (
     <span className={className ? 'dv-place ' + className : 'dv-place'} title={path}>
-      {path
-        .replace(/[\\/]+$/, '')
-        .split(/[\\/]/)
-        .at(-1) || path}
+      {nameFromPath(path) || path}
     </span>
   );
 }
@@ -156,9 +153,7 @@ export function deliverySteps(view: DeliveryView): Step[] {
       detail: (
         <>
           <Who runtime={delivery.reviewer} />
-          {lastReview?.head_sha && (
-            <code className="dv-sha">{lastReview.head_sha.slice(0, 8)}</code>
-          )}
+          {lastReview?.head_sha && <code className="dv-sha">{shortSha(lastReview.head_sha)}</code>}
         </>
       ),
     },
@@ -177,7 +172,7 @@ export function deliverySteps(view: DeliveryView): Step[] {
                 : stage === 'landed'
                   ? 'done'
                   : 'todo',
-      detail: landed?.to_sha && <code className="dv-sha">{landed.to_sha.slice(0, 8)}</code>,
+      detail: landed?.to_sha && <code className="dv-sha">{shortSha(landed.to_sha)}</code>,
     },
   ];
 }

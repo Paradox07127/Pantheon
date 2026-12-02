@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { quote } from '@pantheon/adapters';
 import {
   DomainError,
   hash,
@@ -9,7 +10,6 @@ import {
   type Principal,
   type Project,
   type Session,
-  type SessionTurn,
   type StorySubmission,
 } from '@pantheon/domain';
 import {
@@ -29,6 +29,7 @@ import {
 import { runtime } from './admission.js';
 import { STORY_WALL_TIME_MS } from './run-state.js';
 import { openSideSession } from './session-wake.js';
+import { sessionEnded } from './session.js';
 import { runGit, type GitResult } from './git.js';
 import { checkedSource } from './source-git.js';
 import { rangeDiffWithSyncBounds, sessionRangeAsync, type DiffRange } from './landing-diff.js';
@@ -37,9 +38,6 @@ import { renderStoryBrief } from './change-story-brief.js';
 import { storyContext } from './change-story-evidence.js';
 
 const BRIEF_BOUND = 400000;
-
-const quote = (value: string) =>
-  /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 
 async function storyTarget(
   ctx: ControlContext,
@@ -339,7 +337,7 @@ export const changeStoryHandlers: Handlers = {
       'invalid_state',
       `Card ${number} shares hunks with card ${card.shared_with.map((index) => index + 1).join(', ')}; it cannot be reverted alone`,
     );
-    const directory = path.join(path.dirname(ctx.files.directory), 'change-story-patches');
+    const directory = path.join(ctx.dataDirectory, 'change-story-patches');
     mkdirSync(directory, { recursive: true });
     const file = path.join(directory, `${story.id}-card${number}.patch`);
     writeFileSync(file, cardPatch(diff!, card.hunks));
@@ -357,19 +355,6 @@ export const changeStoryHandlers: Handlers = {
     };
   },
 };
-
-function sessionEnded(ctx: ControlContext, sessionId: string): boolean {
-  const session = ctx.store.must<Session>('sessions', sessionId);
-  return (
-    !session.stop_pending &&
-    !session.process_identity &&
-    !['running', 'reconciling'].includes(session.state) &&
-    ![...ctx.handles.values()].some((handle) => handle.platform_session_id === sessionId) &&
-    !ctx.store
-      .list<SessionTurn>('session_turns')
-      .some((turn) => turn.session_id === sessionId && ['queued', 'running'].includes(turn.state))
-  );
-}
 
 export function tickChangeStories(ctx: ControlContext): void {
   for (const story of ctx.store.list<ChangeStory>('change_stories')) {

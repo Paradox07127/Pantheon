@@ -7,13 +7,11 @@ import {
 } from '@pantheon/domain';
 import type { ControlContext } from './context.js';
 import { pendingApprovalItems, settledApprovalItems } from './needs-you-approvals.js';
-import type { NeedsYouDraft, NeedsYouScope } from './needs-you-item.js';
+import type { NeedsYouScope } from './needs-you-item.js';
 import { sessionItems } from './needs-you-sessions.js';
 import { settingProposalItems } from './needs-you-settings.js';
 import { projectBudgetItems } from './needs-you-workflow.js';
 import { deliveryAttentionItems } from './delivery-attention.js';
-
-export { latestEvent } from './needs-you-item.js';
 
 export function needsYou(
   ctx: ControlContext,
@@ -34,7 +32,7 @@ export function needsYou(
       'Project principal required',
     );
   }
-  const items: NeedsYouDraft[] = [];
+  const items: NeedsYouItem[] = [];
   const removed = new Set(
     ctx.store
       .list<Project>('projects')

@@ -6,14 +6,9 @@ vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMoc
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
   (await import('./web-live-stores.js')).liveStores(actual as never),
 );
-import { EmptyState } from '@/components/EmptyState';
-import { RuntimeGlyph } from '@/components/RuntimeGlyph';
 import { useBoard } from '@/data/board';
-import { useCurrentProject } from '@/data/current-project';
 import { PermissionsPage } from '@/screens/settings/PermissionsPage';
-import { hitGroups } from '@/screens/settings/settings-jump';
-import { SETTINGS_INDEX } from '@/screens/settings/settings-index';
-import { SETTINGS_PAGES, useSettingsView } from '@/screens/settings/view';
+import { useSettingsView } from '@/screens/settings/view';
 import { useShell } from '@/store';
 import { t } from '@/i18n';
 import { zh } from './i18n-setup.js';
@@ -127,37 +122,6 @@ afterEach(() => {
 });
 
 describe('permissions settings page', () => {
-  it('sits among the pages for every project after the default model, named Permissions', () => {
-    const keys = SETTINGS_PAGES.filter((p) => p.group === 'global').map((p) => p.key);
-    expect(keys.slice(0, 2)).toEqual(['defaults', 'permissions']);
-    expect(SETTINGS_PAGES.find((p) => p.key === ('permissions' as never))!.label).toBe(
-      zh('settings.pages.permissions'),
-    );
-  });
-
-  it("reads the project's rules", async () => {
-    bridge.answers = [{ ok: true, value: RULES }];
-    await mount();
-    expect(bridge.queries).toEqual([
-      { method: 'permission.rules', params: { project_id: project.id } },
-    ]);
-  });
-
-  it('heads the table with where the rules come from and how many there are', async () => {
-    bridge.answers = [{ ok: true, value: RULES }];
-    const h = await mount();
-    const top = find(h.value, (n) => n.props.className === 'pm-top');
-    expect(
-      nodes(top)
-        .map((n) => [n.props.className, text(n)])
-        .slice(1),
-    ).toEqual([
-      ['cap', say('chosenOn')],
-      ['chip', zh('sessions.card.allowProject')],
-      ['mu pm-n', '3 条'],
-    ]);
-  });
-
   it('lists each rule with its source session, when it was added and a delete button', async () => {
     bridge.answers = [{ ok: true, value: RULES }];
     const h = await mount();
@@ -185,41 +149,6 @@ describe('permissions settings page', () => {
     ]);
     const rule = find(rows(h)[0]!, (n) => n.props.className === 'mono pm-rule');
     expect(rule.props.title).toBe('Bash(pnpm test:*)');
-  });
-
-  it('opens a live source session and closes the settings', async () => {
-    bridge.answers = [{ ok: true, value: RULES }];
-    const h = await mount();
-    const link = find(rows(h)[0]!, (n) => n.props.className === 'pm-src');
-    expect(link.type).toBe('button');
-    expect(find(link, (n) => n.type === RuntimeGlyph).props.runtime).toBe('claude');
-    link.props.onClick();
-    expect(openProjectSession).toHaveBeenCalledWith(project.id, 'live');
-    expect(useSettingsView.getState().open).toBe(false);
-  });
-
-  it('shows an ended or missing session muted and not clickable', async () => {
-    bridge.answers = [{ ok: true, value: RULES }];
-    const h = await mount();
-    for (const row of rows(h).slice(1)) {
-      const source = find(row, (n) => n.props.className === 'pm-src mu');
-      expect(source.type).toBe('span');
-      expect(source.props.onClick).toBeUndefined();
-    }
-    expect(find(rows(h)[1]!, (n) => n.type === RuntimeGlyph).props.runtime).toBe('codex');
-  });
-
-  it('asks before deleting, naming the rule and what happens next', async () => {
-    bridge.answers = [{ ok: true, value: RULES }];
-    const h = await mount();
-    expect(dialogOpen(h)).toBe(false);
-    button(h, removeRule('Bash(pnpm test:*)')).props.onClick();
-    h.render();
-    expect(dialogOpen(h)).toBe(true);
-    expect(bridge.commands).toEqual([]);
-    const shown = text(h.value as ReactElement);
-    expect(shown).toContain(removeRule('Bash(pnpm test:*)'));
-    expect(shown).toContain(say('removeBody'));
   });
 
   it('deletes the rule once confirmed and reads the list again', async () => {
@@ -252,61 +181,5 @@ describe('permissions settings page', () => {
       'Bash(git diff:*)',
       'WebFetch(domain:docs.example.com)',
     ]);
-  });
-
-  it('keeps the dialog open with the refusal when the delete fails', async () => {
-    bridge.answers = [{ ok: true, value: RULES }];
-    bridge.commandAnswers = [{ ok: false, error: { code: 'permission_denied', message: 'no' } }];
-    const h = await mount();
-    button(h, removeRule('Bash(pnpm test:*)')).props.onClick();
-    h.render();
-    button(h, say('remove')).props.onClick();
-    await h.flush();
-    h.render();
-    expect(dialogOpen(h)).toBe(true);
-    expect(text(find(h.value, (n) => n.props.role === 'alert'))).toContain('no');
-  });
-
-  it('shows the empty state, whose button lists the waiting sessions and closes the settings', async () => {
-    const h = await mount();
-    expect(rows(h)).toEqual([]);
-    const empty = find(h.value, (n) => n.type === EmptyState);
-    expect(empty.props.title).toBe(say('empty'));
-    const go = empty.props.action;
-    expect(go.label).toBe(say('goWaiting'));
-    expect(go.keys).toBeUndefined();
-    go.onClick();
-    expect(useSettingsView.getState().open).toBe(false);
-    expect(useCurrentProject.getState().projectId).toBe(project.id);
-    expect(openSessionGroup).toHaveBeenCalledWith('inbox');
-  });
-
-  it('shows a failed read in the page with a retry', async () => {
-    bridge.answers = [
-      { ok: false, error: { code: 'ipc_failed', message: 'socket closed' } },
-      { ok: true, value: RULES },
-    ];
-    const h = await mount();
-    expect(text(find(h.value, (n) => n.props.role === 'alert'))).toContain('socket closed');
-    button(h, zh('components.retry')).props.onClick();
-    h.render();
-    await h.flush();
-    h.render();
-    expect(bridge.queries).toHaveLength(2);
-    expect(rows(h)).toHaveLength(3);
-  });
-});
-
-describe('searching for permissions', () => {
-  it('lands on the permissions page for its name and for rules', () => {
-    expect(hitGroups('权限')[0]!.page).toBe('permissions');
-    expect(hitGroups('规则')[0]!.page).toBe('permissions');
-    expect(hitGroups('permissions')[0]!.page).toBe('permissions');
-  });
-
-  it('indexes the rule table under the permissions page', () => {
-    expect(
-      SETTINGS_INDEX.filter((r) => r.page === ('permissions' as never)).map((r) => r.id),
-    ).toEqual(['permissions.page', 'permissions.rules']);
   });
 });

@@ -1,3 +1,4 @@
+import type { Session } from '@pantheon/domain';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { ChevronRight } from 'lucide-react';
@@ -9,14 +10,15 @@ import { useBaselineRead } from '../../data/baseline-read';
 import { runCommand } from '../../data/commands';
 import { useDrafts } from '../../data/drafts';
 import { focusRequest, useWantedRequest } from '../../data/focus-request';
-import { failureText, reasonText, type NeedsYouState } from '../../data/needs-you';
+import { failureText, reasonText } from '../../lib/daemon-text';
+import type { NeedsYouState } from '../../data/needs-you';
 import { isTruncated, toolLabel } from '../../data/tool-calls';
-import type { RequestItem, Session } from '../../data/transcript';
+import type { RequestItem } from '../../data/transcript';
+import { ipcFailed } from '../../data/workbench-sessions';
 import { t } from '../../i18n';
 import { ReviewBaseline } from '../projects/BaselineBlocks';
 import type { PendingPermission } from './model';
 import { AnsweredRequest, json } from './parts';
-import { fail } from './shared';
 import { clockText } from '../../lib/time-text';
 import './requests.css';
 
@@ -35,7 +37,7 @@ export function BaselineReview({ session }: { session: Session }) {
   return <ReviewBaseline key={baseline.id} baseline={baseline} />;
 }
 
-export function jumpToQuestion(scroller: HTMLElement | null) {
+function jumpToQuestion(scroller: HTMLElement | null) {
   const question = scroller?.querySelector<HTMLElement>('[data-open]');
   if (!question) return;
   question.scrollIntoView({ block: 'start' });
@@ -172,7 +174,7 @@ function useApprovalRespond(permission: PendingPermission, needs: NeedsYouState)
       'approval.respond',
       { approval_id: permission.id, ...input },
       item?.source.revision ?? permission.revision,
-    ).catch(fail);
+    ).catch(ipcFailed);
     if (result.ok) return;
     setBusy(false);
     setError(failureText(result.error));

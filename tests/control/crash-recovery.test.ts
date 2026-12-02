@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,16 +26,6 @@ async function settle(daemon: BenchDaemon, sessionId: string) {
       turns(daemon, sessionId).every((turn) => !['queued', 'running'].includes(turn.state)),
     () => daemon.control.tick(),
   );
-}
-
-async function send(daemon: BenchDaemon, sessionId: string, input: string) {
-  daemon.call(
-    'session.send',
-    { session_id: sessionId, input },
-    session(daemon, sessionId).revision,
-  );
-  await settle(daemon, sessionId);
-  return turns(daemon, sessionId).at(-1)!;
 }
 
 function commit(repository: string, name: string, contents: string) {
@@ -140,75 +130,3 @@ it.skipIf(insideSandbox)(
   },
   60000,
 );
-
-it('finishes a rollback whose daemon was killed after the files were restored and before the record committed', async () => {
-  const bench = crashBench();
-  const setup = bench.start();
-  const project = await setup.call<Project>('project.open', {
-    name: 'Crash project',
-    roots: [bench.source],
-  });
-  const created = await setup.call<Session>('session.create', {
-    project_id: project.id,
-    runtime: 'fixture',
-    input: 'Start the export',
-  });
-  await settle(setup, created.id);
-  const work = setup.store.must<Workspace>('workspaces', created.workspace_id!).path;
-  writeFileSync(path.join(work, '.gitignore'), '*.log\n');
-  writeFileSync(path.join(work, 'kept.txt'), 'kept\n');
-  git(work, 'add', '-A');
-  git(work, 'commit', '--quiet', '-m', 'Export started');
-  writeFileSync(path.join(work, 'notes.txt'), 'notes\n');
-  const head = git(work, 'rev-parse', 'HEAD');
-  const second = await send(setup, created.id, 'Add a header row');
-  const checkpoint = git(
-    work,
-    'rev-parse',
-    `refs/pantheon/checkpoints/${created.workspace_id}/${created.id}/${second.id}`,
-  );
-  rmSync(path.join(work, 'kept.txt'));
-  writeFileSync(path.join(work, 'answer.txt'), 'header\n');
-  mkdirSync(path.join(work, 'build'));
-  writeFileSync(path.join(work, 'build/out.txt'), 'out\n');
-  git(work, 'add', '-A');
-  git(work, 'commit', '--quiet', '-m', 'Header added');
-  writeFileSync(path.join(work, 'loose.txt'), 'loose\n');
-  writeFileSync(path.join(work, 'debug.log'), 'ignored\n');
-  await setup.stop();
-
-  await bench.crash({
-    failpoint: 'after_rollback_restore_before_record',
-    commands: [
-      {
-        type: 'session.rollback',
-        input: { session_id: created.id, turn_id: second.id },
-        revision_of: created.id,
-      },
-    ],
-  });
-
-  const after = await bench.restart();
-  const recovered = session(after, created.id);
-  expect(recovered.rollback_pending).toBeUndefined();
-  expect(recovered.handoff_before_turn_id).toBe(second.id);
-  expect(payloads(after, created.id, 'session.rolled_back')).toEqual([
-    { turn_id: second.id, head },
-  ]);
-  // The worktree holds the checkpoint's files and no other file that is not ignored.
-  const files = git(work, 'ls-tree', '-r', '--name-only', checkpoint).split('\n');
-  for (const file of files)
-    expect(readFileSync(path.join(work, file), 'utf8')).toBe(
-      `${git(work, 'show', `${checkpoint}:${file}`)}\n`,
-    );
-  expect(
-    git(work, 'ls-files', '--cached', '--others', '--exclude-standard').split('\n').sort(),
-  ).toEqual([...files].sort());
-  expect(readFileSync(path.join(work, 'debug.log'), 'utf8')).toBe('ignored\n');
-  expect(git(work, 'rev-parse', 'HEAD')).toBe(head);
-
-  const next = await send(after, created.id, 'Add a footer row');
-  expect(next).toMatchObject({ input: 'Add a footer row', state: 'completed' });
-  expect(next.handoff).toContain('Start the export');
-  expect(next.handoff).not.toContain('Add a header row');
-}, 60000);

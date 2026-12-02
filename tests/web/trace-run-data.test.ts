@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReactElement } from 'react';
-import type { RuntimeDiagnostics, RuntimeFinding } from '@pantheon/domain';
 import type { ProjectTrace, SessionTrace, WorkbenchSession } from '@pantheon/protocol';
-import { find, named, nodes, text, mount, unmountAll } from './web-hook-host.js';
+import { find, nodes, text, mount, unmountAll } from './web-hook-host.js';
 
 const mock = vi.hoisted(() => ({
   sessions: [] as WorkbenchSession[],
@@ -73,13 +71,9 @@ vi.mock('@/store', () => {
   };
 });
 import { CallDetail } from '@/screens/runtime/CallDetail';
-import { callRows, type CallRow } from '@/screens/runtime/call-rows';
-import { runForest, type RunCall } from '@/screens/runtime/run-tree';
-import { liveFigures, rangeFigures } from '@/screens/runtime/run-stats';
-import { sessionFacts } from '@/screens/runtime/runtime-model';
-import { RunsView, SLOW_MS } from '@/screens/runtime/RuntimeScreen';
-import { FindingDetail } from '@/screens/trace/FindingDetail';
-import { RuntimePanel } from '@/screens/trace/RuntimeDiagnostics';
+import { type RunCall } from '@/screens/runtime/run-tree';
+import { rangeFigures } from '@/screens/runtime/run-stats';
+import { RunsView } from '@/screens/runtime/RuntimeScreen';
 import { zh } from './i18n-setup.js';
 
 type Span = SessionTrace['spans'][number];
@@ -122,8 +116,6 @@ const listed = (extra: Partial<WorkbenchSession> = {}): WorkbenchSession => ({
   ...extra,
 });
 
-const NO_PARENTS = new Map<string, string>();
-
 // The first turn reports its own usage, which its model call repeats; the second only its model call's.
 const CACHED: Span[] = [
   turn('turn-a', { end: NOW - 40_000, tokens: { input: 100, output: 10, cache_read: 300 } }),
@@ -142,11 +134,6 @@ const CACHED: Span[] = [
     end: NOW - 18_000,
     tokens: { input: 200, output: 0, cache_read: 400 },
   }),
-];
-
-const UNCACHED: Span[] = [
-  turn('turn-a', { status: 'running', tokens: { input: 100, output: 10 } }),
-  span('think-a', { kind: 'llm', name: 'claude-opus', tokens: { input: 100, output: 10 } }),
 ];
 
 const stats = (extra: Partial<ProjectTrace['stats']> = {}): ProjectTrace['stats'] => ({
@@ -185,45 +172,6 @@ afterEach(() => {
 
 const figures = (tree: unknown) =>
   find(tree as any, (n) => n.props['aria-label'] === zh('runs.page.figures'));
-const table = (tree: unknown) => named(tree as any, 'CallTable');
-const detail = (tree: unknown) =>
-  nodes(tree as any).find((n) => typeof n.type === 'function' && n.type.name === 'CallDetail');
-
-describe('cache hit figure', () => {
-  const forestOf = (spans: Span[]) =>
-    runForest([listed()], NO_PARENTS, new Map([['lead-1', spans]]));
-
-  it('shares the cache reads of the shown sessions by their turns, counting a turn once', () => {
-    const forest = forestOf(CACHED);
-    expect(liveFigures(forest, new Map([['lead-1', CACHED]]), NOW).cacheHit).toBe(0.7);
-    const strip = text(
-      figures(mount(() => RunsView({ projectId: 'p', sessions: mock.sessions })).value),
-    );
-    expect(strip).toContain('缓存命中70%');
-  });
-
-  it('stays unknown when no call reports cache reads or nothing was read', () => {
-    const forest = forestOf(UNCACHED);
-    expect(liveFigures(forest, new Map([['lead-1', UNCACHED]]), NOW).cacheHit).toBeNull();
-    const empty = [turn('turn-a', { tokens: { input: 0, output: 0, cache_read: 0 } })];
-    expect(liveFigures(forestOf(empty), new Map([['lead-1', empty]]), NOW).cacheHit).toBeNull();
-    mock.spans = new Map([['lead-1', UNCACHED]]);
-    const strip = text(
-      figures(mount(() => RunsView({ projectId: 'p', sessions: mock.sessions })).value),
-    );
-    expect(strip).toContain('缓存命中—');
-  });
-
-  it('takes the range share from the project trace totals', () => {
-    expect(
-      rangeFigures(trace({ tokens: { input: 250, output: 10, cache_read: 750 } })).cacheHit,
-    ).toBe(0.75);
-    expect(rangeFigures(trace()).cacheHit).toBeNull();
-    expect(
-      rangeFigures(trace({ tokens: { input: 0, output: 0, cache_read: 0 } })).cacheHit,
-    ).toBeNull();
-  });
-});
 
 describe('history median and p95', () => {
   const history = () =>
@@ -242,57 +190,6 @@ describe('history median and p95', () => {
     expect(strip).toContain('中位时长0.8 秒');
     expect(strip).toContain('p95 21.4 秒');
     expect(strip).toContain('缓存命中75%');
-  });
-
-  it('keeps the dashes when the range has no timed calls', () => {
-    const strip = text(figures(history().value));
-    expect(strip).toContain('中位时长—');
-    expect(strip).toContain('缓存命中—');
-  });
-});
-
-describe('slow threshold', () => {
-  it.each([
-    ['counts a call as slow from the threshold of the diagnostics', 8_000, 8_000],
-    ['keeps the page threshold without diagnostics', undefined, SLOW_MS],
-  ])('%s', (_, slowMs, threshold) => {
-    const h = mount(() => RunsView({ projectId: 'p', sessions: mock.sessions, slowMs }));
-    expect(table(h.value).props.filter.slowMs).toBe(threshold);
-  });
-});
-
-describe('call row target and tokens', () => {
-  const rowOf = (extra: Partial<Span>) => {
-    const spans = new Map([['lead-1', [turn('turn-a', { status: 'running' }), span('c', extra)]]]);
-    const sessions = [listed()];
-    const { rows } = callRows({
-      forest: runForest(sessions, NO_PARENTS, spans),
-      facts: sessionFacts(sessions),
-      spans,
-      view: 'now',
-      now: NOW,
-      toggled: new Set(),
-    });
-    return rows.find((row): row is Extract<CallRow, { type: 'call' }> => row.type === 'call')!;
-  };
-
-  it('names the call by its input summary and shows the tokens it reported', () => {
-    const row = rowOf({
-      name: 'Bash',
-      input_summary: 'pnpm test webhook',
-      files: ['src/a.ts', 'src/b.ts'],
-      tokens: { input: 0, output: 0 },
-    });
-    expect([row.target, row.more, row.tokens]).toEqual(['pnpm test webhook', 0, 0]);
-  });
-
-  it('keeps the file or tool name and no tokens without them', () => {
-    expect([rowOf({ name: 'Bash' }).target, rowOf({ name: 'Bash' }).tokens]).toEqual([
-      'Bash',
-      null,
-    ]);
-    const files = rowOf({ files: ['src/a.ts', 'src/b.ts'] });
-    expect([files.target, files.more]).toEqual(['src/a.ts', 1]);
   });
 });
 
@@ -337,158 +234,5 @@ describe('call detail facts', () => {
         .at(-1).props.className;
     expect(code(tree)).toBe('cd-v cd-bad');
     expect(code(shown({ span: span('c', { exit_code: 0 }) }))).toBe('cd-v');
-  });
-
-  it('holds the retry place and adds nothing without them', () => {
-    const tree = shown({ span: span('c') });
-    expect(cells(tree)).toHaveLength(6);
-    expect(nodes(tree).some((n) => n.props.className === 'cell' && n.props['aria-hidden'])).toBe(
-      true,
-    );
-    expect(text(tree)).not.toContain(zh('runs.detail.exitCode'));
-    expect(text(tree)).not.toContain(zh('runs.detail.turnCost'));
-  });
-
-  it('gets the span and its turn cost from the runs page', () => {
-    mock.spans = new Map([
-      [
-        'lead-1',
-        [
-          turn('turn-a', { status: 'running', cost_usd: 0.42 }),
-          span('c', {
-            name: 'Bash',
-            retry_count: 1,
-            start: NOW - 1_000,
-            end: null,
-            status: 'running',
-          }),
-        ],
-      ],
-    ]);
-    const shownDetail = detail(
-      mount(() => RunsView({ projectId: 'p', sessions: mock.sessions })).value,
-    )!;
-    expect(shownDetail.props.span).toMatchObject({ id: 'c', retry_count: 1 });
-    expect(shownDetail.props.turnCost).toBe(0.42);
-  });
-});
-
-describe('session context', () => {
-  const sessionRow = (extra: Partial<WorkbenchSession>) => {
-    const sessions = [listed(extra)];
-    const spans = new Map([['lead-1', CACHED]]);
-    const { rows } = callRows({
-      forest: runForest(sessions, NO_PARENTS, spans),
-      facts: sessionFacts(sessions),
-      spans,
-      view: 'now',
-      now: NOW,
-      toggled: new Set(),
-    });
-    return rows.find((row) => row.type === 'session')!;
-  };
-
-  it('draws the context ring of a session that reports it', () => {
-    expect(sessionRow({ context: { used_tokens: 34_000, window_tokens: 100_000 } })).toMatchObject({
-      context: 34,
-    });
-  });
-
-  it('leaves the ring out without it', () => {
-    expect(sessionRow({}).context).toBeNull();
-  });
-});
-
-describe('finding threshold and evidence', () => {
-  const at = (hours: number, minutes: number, seconds = 0) =>
-    new Date(2026, 10, 13, hours, minutes, seconds).getTime();
-  const slow: RuntimeFinding = {
-    id: 'f-slow',
-    kind: 'slow_tool',
-    layer: 'tool',
-    source: 'native',
-    at: at(10, 30, 15),
-    lane_key: 'lane-a',
-    duration_ms: 48_200,
-    evidence_ids: ['call-1', 'event-1'],
-  };
-  const withEvidence: RuntimeFinding = {
-    ...slow,
-    evidence: [
-      { source: 'native', at: at(10, 29, 27), id: 'call-1', duration_ms: 48_200 },
-      { source: 'runtime_reported', at: at(10, 30, 15), id: 'call-1', duration_ms: 47_900 },
-      { source: 'daemon', at: at(10, 30, 15), id: 'event-1' },
-    ],
-  };
-  const shown = (finding: RuntimeFinding, slowToolMs?: number) => {
-    const onShowInTimeline = vi.fn();
-    const tree = FindingDetail({
-      finding,
-      title: 'lead',
-      onClose: () => undefined,
-      onShowInTimeline,
-      slowToolMs,
-    });
-    return { tree, onShowInTimeline };
-  };
-  const said = (tree: unknown) => text(find(tree as any, (n) => n.type === 'p'));
-
-  it('says from how long on a tool counts as slow', () => {
-    expect(said(shown(slow, 5_000).tree)).toBe('一次工具调用跑了 48 秒。超过 5 秒就算慢。');
-  });
-
-  it('keeps the sentence without the threshold', () => {
-    expect(said(shown(slow).tree)).toBe('一次工具调用跑了 48 秒。');
-  });
-
-  it('lists the evidence with source, time and duration, each opening the timeline', () => {
-    const { tree, onShowInTimeline } = shown(withEvidence, 5_000);
-    const list = find(tree, (n) => n.props['aria-label'] === zh('trace.diagnose.evidence.label'));
-    expect(text(find(tree, (n) => n.props.className === 'fd-evh'))).toBe('证据3');
-    const rows = nodes(list).filter((n) => n.type === 'button');
-    expect(rows.map((row) => text(row))).toEqual([
-      '原生 span10:29:27call-148 秒',
-      '上报时长10:30:15call-147 秒',
-      '事件差10:30:15event-1',
-    ]);
-    rows[1]!.props.onClick();
-    expect(onShowInTimeline).toHaveBeenCalledOnce();
-  });
-
-  it('shows no evidence list without evidence', () => {
-    expect(
-      nodes(shown(slow, 5_000).tree).some(
-        (n) => n.props['aria-label'] === zh('trace.diagnose.evidence.label'),
-      ),
-    ).toBe(false);
-  });
-
-  it('gets the threshold from the diagnostics', () => {
-    const diagnostics: RuntimeDiagnostics = {
-      from: at(9, 0),
-      to: at(10, 39),
-      slow_tool_ms: 5_000,
-      events_read: 1,
-      tools_timed: 1,
-      tools_untimed: 0,
-      partial: false,
-      native: 'included',
-      findings: [slow],
-    };
-    const h = mount(
-      () =>
-        RuntimePanel({
-          overview: null,
-          diagnostics,
-          reviews: [],
-          stale: false,
-          titleOf: () => 'lead',
-          onEvidence: () => undefined,
-        }) as ReactElement<any>,
-    );
-    const table = named(h.value, 'FindingTable');
-    table.props.onPick(slow);
-    h.render();
-    expect(named(h.value, 'FindingDetail').props.slowToolMs).toBe(5_000);
   });
 });

@@ -8,7 +8,7 @@ import { useBoard } from '../../data/board';
 import { useMemoryQuery } from '../../data/memory';
 import { sessionTitle } from '../../data/transcript';
 import { t } from '../../i18n';
-import { dayText } from '../../lib/time-text';
+import { whenText } from '../../lib/time-text';
 import { useShell } from '../../store';
 import type { EntryItem } from './EntryDetail';
 import { kindIcon, kindText, nodeKind } from './GraphLegend';
@@ -54,7 +54,7 @@ export function graphRelations(
   };
 }
 
-export function memoryWriters(
+function memoryWriters(
   item: (EntryItem & { source_sessions?: { id: string }[] }) | null,
   board: Pick<BoardSnapshot, 'sessions' | 'projects'> | null,
 ) {
@@ -206,9 +206,7 @@ export function GraphDetailView({
               {item.committed_at !== undefined && (
                 <>
                   <dt>{t({ id: 'memory.graphSide.committed', defaultMessage: 'Confirmed' })}</dt>
-                  <dd className="mgs-num">
-                    {dayText(item.committed_at, Date.now(), { time: true })}
-                  </dd>
+                  <dd className="mgs-num">{whenText(item.committed_at)}</dd>
                 </>
               )}
             </dl>

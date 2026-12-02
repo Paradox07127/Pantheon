@@ -17,14 +17,15 @@ import {
 } from '@pantheon/domain';
 import { inputSchemas } from '@pantheon/protocol';
 import {
+  liveProject,
   insert,
-  projectAccess,
   revision,
   userOnly,
   type ControlContext,
   type Handlers,
 } from './context.js';
 import { coordinatorOpenDecisions } from './delivery-inbox.js';
+import { pendingTurnOutbox } from './delivery-handoff-state.js';
 import { isRuntimeHeld } from './runtime-hold.js';
 import { projectBudgetBlock, workflowPolicy } from './workflow-policy.js';
 
@@ -63,10 +64,7 @@ function authorize(
 ) {
   userOnly(p);
   requireThat(!from, 'permission_denied', 'A direct user controls the coordination inbox.');
-  projectAccess(ctx, p, projectId, action);
-  const project = ctx.store.must<Project>('projects', projectId);
-  requireThat(project.removed_at === undefined, 'not_found', 'Project was removed.');
-  return project;
+  return liveProject(ctx, p, projectId, action);
 }
 
 function load(ctx: ControlContext, projectId: string) {
@@ -238,13 +236,7 @@ function cancelBatch(ctx: ControlContext, batch: StoredBatch, reason: string, ca
     turn.coordinator_batch_id !== batch.id
   )
     return saved;
-  const outbox = ctx.store
-    .statement(
-      `
-    SELECT id FROM outbox WHERE kind='session.turn' AND state='pending' AND payload->>'$.turn_id'=?
-  `,
-    )
-    .get(turn.id);
+  const outbox = pendingTurnOutbox(ctx, turn.id);
   if (!outbox) return saved;
   ctx.store.mark(String(outbox.id), 'done');
   const cancelled = ctx.store.update<SessionTurn>(

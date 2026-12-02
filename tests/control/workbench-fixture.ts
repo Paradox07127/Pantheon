@@ -1,26 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import {
-  chmodSync,
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, vi } from 'vitest';
 import { FixtureAdapter } from '@pantheon/adapters';
 import { Control, TraceIndex } from '@pantheon/control';
-import type {
-  Principal,
-  ProcessIdentity,
-  Project,
-  Session,
-  SessionTurn,
-  WorkflowPolicy,
-} from '@pantheon/domain';
+import type { Principal, ProcessIdentity, Project, Session, SessionTurn } from '@pantheon/domain';
 import { command, type CommandType } from '@pantheon/protocol';
 import { ArtifactFiles, Store } from '@pantheon/store';
 import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
@@ -241,21 +226,6 @@ export async function workbenchFixture(
   };
 }
 
-/** A session bound to the task before its turn runs, without the checks and the note of one the user opens from the board. */
-export async function boundTaskSession(
-  f: Awaited<ReturnType<typeof workbenchFixture>>,
-  leadId: string,
-  taskId: string,
-  input = 'Build it',
-) {
-  const opened = await f.create(input);
-  return f.store.update<Session>(
-    'sessions',
-    { ...opened, task: { lead_session_id: leadId, id: taskId, generation: 1 } },
-    opened.revision,
-  );
-}
-
 /** A new session whose turns have all completed and that is open again, with its ready worktree. */
 export async function idleSession(f: Awaited<ReturnType<typeof workbenchFixture>>, input?: string) {
   const created = await f.create(input);
@@ -272,36 +242,4 @@ export async function idleSession(f: Awaited<ReturnType<typeof workbenchFixture>
     () => f.control.tick(),
   );
   return { session: f.store.must<Session>('sessions', created.id), workspace };
-}
-
-/** Sends every task a lead starts to a task session, which the default path of t1 tasks does not. */
-export const dispatchEveryTier = (f: Awaited<ReturnType<typeof workbenchFixture>>) =>
-  f.call(
-    'workflow.policy.set',
-    { project_id: f.project.id, path: { t1: 'dispatch' } },
-    f.store.get<WorkflowPolicy>('workflow_policies', f.project.id)?.revision ?? null,
-  );
-
-const quoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
-
-/** The arguments of each git run made while `run` runs, through a script on PATH that logs them. */
-export async function gitRuns(run: () => unknown): Promise<string[]> {
-  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
-  const bin = mkdtempSync(path.join(process.cwd(), 'node_modules/.cache/counting-git-')),
-    log = path.join(bin, 'runs.log');
-  writeFileSync(log, '');
-  writeFileSync(
-    path.join(bin, 'git'),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> ${quoted(log)}\nexec ${quoted(real)} "$@"\n`,
-  );
-  chmodSync(path.join(bin, 'git'), 0o755);
-  const PATH = process.env.PATH;
-  process.env.PATH = `${bin}:${PATH}`;
-  try {
-    await run();
-    return readFileSync(log, 'utf8').split('\n').filter(Boolean);
-  } finally {
-    process.env.PATH = PATH;
-    rmSync(bin, { recursive: true, force: true });
-  }
 }

@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { requireThat, type Project } from '@pantheon/domain';
 import type { ImportCandidate, ImportCandidates, ImportableSession } from '@pantheon/protocol';
-import { inside, resolvedPath, type ControlContext } from './context.js';
+import { realTarget } from '@pantheon/adapters';
+import { inside, type ControlContext } from './context.js';
 import { runGit } from './git.js';
 import { remoteOf } from './source-git.js';
 import { traceProjects } from './trace-view.js';
@@ -50,8 +51,8 @@ export async function importCandidates(
     ...ctx.managedWorkspaceRoots,
     ctx.protectionPaths?.backupDir,
     ctx.protectionPaths?.desktopUserDataDir,
-  ].flatMap((dir) => (dir === undefined ? [] : [resolvedPath(dir)]));
-  const temporary = temporaryRoots.map((root) => resolvedPath(root));
+  ].flatMap((dir) => (dir === undefined ? [] : [realTarget(dir)]));
+  const temporary = temporaryRoots.map((root) => realTarget(root));
 
   const groups = new Map<
     string,
@@ -64,10 +65,10 @@ export async function importCandidates(
     }
   >();
   for (const record of ctx.trace.unassignedRecords()) {
-    const cwd = resolvedPath(record.cwd);
+    const cwd = realTarget(record.cwd);
     const cwdExists = existsSync(cwd);
     const top = cwdExists ? await toplevel(cwd) : null;
-    const root = top === null ? cwd : resolvedPath(top);
+    const root = top === null ? cwd : realTarget(top);
     let group = groups.get(root);
     if (!group) {
       group = { git: top !== null, cwdExists, ids: new Set(), runtimes: new Set(), last: null };
@@ -93,7 +94,7 @@ export async function importCandidates(
           ? 'pantheon_data'
           : temporary.some((dir) => inside(dir, root))
             ? 'temporary'
-            : outer !== null && groups.has(resolvedPath(outer))
+            : outer !== null && groups.has(realTarget(outer))
               ? 'nested_repo'
               : undefined;
     candidates.push({
@@ -127,7 +128,7 @@ export async function importableSessions(
 ): Promise<ImportableSession[]> {
   const project = ctx.store.must<Project>('projects', projectId);
   requireThat(project.removed_at === undefined, 'not_found', `projects/${projectId}`);
-  const roots = new Set(project.roots.map((root) => resolvedPath(root)));
+  const roots = new Set(project.roots.map((root) => realTarget(root)));
   const sessions = ctx.trace?.importable(projectId) ?? [];
   const kept: boolean[] = [];
   let next = 0;
@@ -135,8 +136,8 @@ export async function importableSessions(
     Array.from({ length: GIT_CONCURRENCY }, async () => {
       while (next < sessions.length) {
         const index = next++;
-        const top = await toplevel(resolvedPath(sessions[index]!.cwd));
-        kept[index] = top === null || roots.has(resolvedPath(top));
+        const top = await toplevel(realTarget(sessions[index]!.cwd));
+        kept[index] = top === null || roots.has(realTarget(top));
       }
     }),
   );

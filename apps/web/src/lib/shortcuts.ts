@@ -732,7 +732,7 @@ async function sendMenuShortcuts() {
 
 void sendMenuShortcuts();
 
-function saveOverrides(next: ShortcutOverrides) {
+export function setShortcutOverrides(next: ShortcutOverrides) {
   const menu = MENU_SHORTCUTS.some((id) => next[id] !== stored.get()[id]);
   stored.set(next);
   if (menu) void sendMenuShortcuts();
@@ -740,7 +740,7 @@ function saveOverrides(next: ShortcutOverrides) {
 
 const inReach = (a: ShortcutScope, b: ShortcutScope) => a === b || a === 'app' || b === 'app';
 
-export function shortcutConflict(id: ShortcutId, keys: string): ShortcutId | null {
+function shortcutConflict(id: ShortcutId, keys: string): ShortcutId | null {
   const scope = entry(id).scope;
   const holder = SHORTCUTS.find(
     (s) => s.id !== id && inReach(s.scope, scope) && sameKeys(shortcutKeys(s.id), keys),
@@ -753,13 +753,9 @@ export function setShortcut(id: ShortcutId, keys: string): ShortcutId | null {
   if (holder) return holder;
   const next = { ...stored.get(), [id]: keys };
   if (keys === entry(id).keys) delete next[id];
-  saveOverrides(next);
+  setShortcutOverrides(next);
   return null;
 }
-
-export const resetShortcuts = () => saveOverrides({});
-
-export const setShortcutOverrides = (next: ShortcutOverrides) => saveOverrides(next);
 
 const TAKEN_FROM_TEXT_FIELDS: readonly ShortcutId[] = ['transcript'];
 

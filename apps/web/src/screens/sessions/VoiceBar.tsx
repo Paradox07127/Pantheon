@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Check, Mic, RefreshCw, X } from 'lucide-react';
-import { VOICE_BARS, voiceClock, voiceLevel, type VoiceState } from '../../data/voice';
+import { replayClock } from '../../data/step-replay';
+import { VOICE_BARS, voiceLevel, type VoiceState } from '../../data/voice';
 import { t } from '../../i18n';
 import './voice.css';
 
@@ -45,7 +46,7 @@ export function VoiceBar(props: {
   });
   const clock = (ms: number, quiet = false) => (
     <span className="vc-clk" data-quiet={quiet || undefined}>
-      {voiceClock(ms)}
+      {replayClock(ms)}
     </span>
   );
   const recorded =

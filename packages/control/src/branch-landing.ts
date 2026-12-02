@@ -212,10 +212,8 @@ export const branchLandingHandlers: Handlers = {
 
 function gateHistory(row: Landing) {
   return {
-    gate_runs: row.gate_runs ?? Number(row.gate_started_at !== undefined),
-    first_gate_passed:
-      row.first_gate_passed ??
-      (row.gate_finished_at !== undefined && gateRunPassed(row.gate_results!)),
+    gate_runs: row.gate_runs ?? 0,
+    first_gate_passed: row.first_gate_passed ?? false,
   };
 }
 
@@ -480,7 +478,7 @@ async function landBranch(
               gate_results: results,
               gate_finished_at: ctx.store.now(),
               first_gate_passed:
-                (current.gate_runs ?? 1) === 1 ? gateRunPassed(results) : current.first_gate_passed,
+                current.gate_runs === 1 ? gateRunPassed(results) : current.first_gate_passed,
             };
           }),
         progress: {

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Select } from '../../components/Select';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { runCommand } from '../../data/commands';
-import { failureText } from '../../data/needs-you';
+import { failureText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
 import { ReviewReceipt } from './BranchReview';
 import { strategyReason, type useReviewStrategies, type Operation } from './review-strategy-model';
@@ -127,7 +128,7 @@ export function ReviewStrategyPanel({
           {t({ id: 'project.strategy.refresh', defaultMessage: 'Refresh strategy status' })}
         </button>
       </div>
-      {read.error && <Failure error={read.error} onRetry={read.reload} />}
+      {read.error && <LoadError message={read.error} onRetry={read.reload} />}
       {!view && !read.error && <Skeleton />}
       {view && (
         <>

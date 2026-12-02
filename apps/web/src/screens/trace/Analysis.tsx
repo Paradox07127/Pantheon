@@ -7,11 +7,13 @@ import type { TraceStats } from '@pantheon/protocol';
 import { useProjectHeatmap, useSessionTrace, useTraceTime } from '../../data/trace';
 import { t } from '../../i18n';
 import { listedTitle } from '../../lib/daemon-text';
-import { Failure, Skeleton } from '../../components/PanelBoundary';
+import { LoadError } from '../../components/LoadError';
+import { Skeleton } from '../../components/PanelBoundary';
 import { durationText } from '../../lib/time-text';
 import { tokenText } from '../../lib/number-text';
 import { laneAnalysis, laneStats, type Picked } from './model';
 import { TraceTimeChart } from './TraceTimeChart';
+import { shortSha } from '../../data/format';
 
 const statNums = (
   s: TraceStats,
@@ -112,7 +114,7 @@ export function Analysis({
               inner
             />
           ) : (
-            heat.error && <Failure error={heat.error} onRetry={heat.reload} />
+            heat.error && <LoadError message={heat.error} onRetry={heat.reload} />
           )}
           {found.tools.length > 0 && (
             <ul
@@ -149,7 +151,7 @@ export function Analysis({
             >
               {found.commits.map((c) => (
                 <li key={c.sha}>
-                  <code className="trc-an-sha">{c.sha.slice(0, 7)}</code>
+                  <code className="trc-an-sha">{shortSha(c.sha)}</code>
                   <span className="trc-an-t" title={c.subject}>
                     {c.subject}
                   </span>
@@ -162,7 +164,7 @@ export function Analysis({
           )}
         </>
       ) : trace.error ? (
-        <Failure error={trace.error} onRetry={trace.reload} />
+        <LoadError message={trace.error} onRetry={trace.reload} />
       ) : (
         <Skeleton />
       )}
