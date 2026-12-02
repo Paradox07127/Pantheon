@@ -9,6 +9,7 @@ import type { DaemonEvent } from './sync';
 export interface NeedsYouItem {
   source: {
     table:
+      | 'delivery_attention'
       | 'approvals'
       | 'sessions'
       | 'workflow_policies'
@@ -18,6 +19,7 @@ export interface NeedsYouItem {
     revision: number;
   };
   kind:
+    | 'delivery_attention'
     | 'permission'
     | 'session.reconciling'
     | 'session.failed'
@@ -27,6 +29,18 @@ export interface NeedsYouItem {
     | 'memory.decision_budget'
     | 'setting.proposed';
   project_id: string;
+  delivery_id?: string;
+  delivery_title?: string;
+  delivery_attention?:
+    | 'watch_blocked'
+    | 'delivery_unknown'
+    | 'review_failed'
+    | 'gate_failed'
+    | 'ready_to_land'
+    | 'landed'
+    | 'writer_declined'
+    | 'writer_unconfirmed'
+    | 'landing_blocked';
   session_id?: string;
   turn_id?: string;
   request_id?: string;
@@ -48,6 +62,8 @@ export interface NeedsYouItem {
     | 'usage_limit_reached'
     | 'session_turn_stalled'
     | 'background_task_long'
+    | 'delivery_attention'
+    | 'project_budget_history_incomplete'
     | 'project_over_budget'
     | 'setting_proposed';
   decision?: 'question' | 'permission' | 'budget' | 'other';
@@ -103,6 +119,11 @@ export interface NeedsYouState {
 export function touchesNeedsYou(kind: string): boolean {
   return (
     kind.startsWith('approval.') ||
+    kind.startsWith('delivery.') ||
+    kind === 'review.completed' ||
+    kind === 'review.failed' ||
+    kind === 'review.finding_resolved' ||
+    kind === 'review.verdict_recorded' ||
     [
       'session.reconciling',
       'session.resume_failed',
@@ -298,6 +319,15 @@ function knownReason(code: string): string | null {
         id: 'data.reason.backgroundTaskLong',
         defaultMessage: 'A background task has run for 30 minutes',
       });
+    case 'project_budget_history_incomplete':
+      return t({
+        id: 'project.watch.budgetIncomplete',
+        defaultMessage:
+          'Budget history is incomplete. Clear and re-enable the project budget to start a new accounting period.',
+      });
+    case 'delivery_attention':
+      return t({ id: 'project.watch.attention', defaultMessage: 'Delivery update' });
+    case 'project_budget_exhausted':
     case 'project_over_budget':
       return t({
         id: 'data.reason.projectOverBudget',
@@ -463,6 +493,17 @@ export const needRowKey = (item: Pick<NeedsYouItem, 'source' | 'reason' | 'reque
 const GIT_FAILED = 'git_failed:';
 const TESTS_DROPPED = /^tests_dropped: (.+): passed (\d+)→(\d+), skipped (\d+)→(\d+)$/;
 
+export function deliveryAttentionText(item: NeedsYouItem) {
+  return t(
+    {
+      id: 'project.watch.attentionReason',
+      defaultMessage:
+        '{reason, select, watch_blocked {Commit watch stopped. Check its receipt.} delivery_unknown {Delivery to the runtime needs verification.} review_failed {Review failed. Inspect the receipt.} gate_failed {Landing gate failed. Inspect the check results.} writer_declined {The writer declined the handoff.} writer_unconfirmed {The writer did not explicitly accept or decline.} landing_blocked {Landing is blocked. Inspect its receipt.} ready_to_land {Review passed. Check the landing requirements.} landed {Delivery landed.} other {Delivery needs attention.}}',
+    },
+    { reason: item.delivery_attention ?? 'other' },
+  );
+}
+
 export function reasonText(code: string): string {
   if (code.startsWith(GIT_FAILED))
     return t(
@@ -588,11 +629,24 @@ async function readNeedsYou(
   return { ok: true, value: items as NeedsYouItem[] };
 }
 
+const reloads = new Set<(project: string) => void>();
+export function reloadDeliveryAttention(project: string) {
+  for (const refresh of reloads) refresh(project);
+}
 export function useNeedsYou(project_id: string | null): NeedsYouState {
   const trigger = useBoard((s) => needsYouTrigger(s.events));
   const live = useBoard((s) => s.status.state === 'live');
   const resync = useBoard((s) => s.resync);
   const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const refresh = (project: string) => {
+      if (project_id === null || project_id === project) setAttempt((n) => n + 1);
+    };
+    reloads.add(refresh);
+    return () => {
+      reloads.delete(refresh);
+    };
+  }, [project_id]);
   const [state, setState] = useState<Omit<NeedsYouState, 'reload'> & { of: string | null }>({
     items: null,
     loading: true,

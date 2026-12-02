@@ -74,6 +74,20 @@ it('keeps command permission on the project that opted in', async () => {
   expect(policyOf(f).main_agent_commands).toBe(false);
 });
 
+it('keeps the main agent tool groups on the project that turned them on', async () => {
+  const f = await opened();
+  expect(policyOf(f).main_agent_tools).toBeUndefined();
+  set(f, { main_agent_tools: ['memory', 'memory'] });
+  expect(policyOf(f).main_agent_tools).toEqual(['memory']);
+  set(f, { main_agent_tools: ['memory', 'draw'] });
+  expect(policyOf(f).main_agent_tools).toEqual(['memory', 'draw']);
+  expect(f.control.workflowPolicy(user, f.project.id).defaults).not.toHaveProperty(
+    'main_agent_tools',
+  );
+  set(f, { main_agent_tools: [] });
+  expect(policyOf(f).main_agent_tools).toEqual([]);
+});
+
 it('records one change per parameter but raises the version once', async () => {
   const f = await opened();
   set(f, { gate_on_fail: 'retry', gate_runner: 'session' });

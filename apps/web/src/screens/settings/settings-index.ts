@@ -1100,6 +1100,32 @@ export const SETTINGS_INDEX: SettingRecord[] = [
       defaultMessage: 'approve, permission, build, test, main agent, autopilot',
     }),
   },
+  {
+    id: 'gates.mainAgentDraw',
+    page: 'gates',
+    section: spawnedSessions,
+    label: defineMessage({
+      id: 'settings.spawn.mainAgentDraw',
+      defaultMessage: 'The main agent can draw charts and diagrams',
+    }),
+    keywords: defineMessage({
+      id: 'settings.search.keywords.mainAgentDraw',
+      defaultMessage: 'draw, chart, diagram, visual, main agent, tools',
+    }),
+  },
+  {
+    id: 'gates.mainAgentMemory',
+    page: 'gates',
+    section: spawnedSessions,
+    label: defineMessage({
+      id: 'settings.spawn.mainAgentMemory',
+      defaultMessage: 'The main agent can read and propose project memory',
+    }),
+    keywords: defineMessage({
+      id: 'settings.search.keywords.mainAgentMemory',
+      defaultMessage: 'memory, decisions, notes, main agent, tools',
+    }),
+  },
 
   page('worktrees'),
   {

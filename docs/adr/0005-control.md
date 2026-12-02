@@ -112,6 +112,7 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `sessionStatus`: An idle session that has landed and has no commit since (a session that stays open after landing, as a conductor does) shows as merged in the changes list.
 - `projectChanges`: projectChanges lists the project's worktree sessions with work to show plus branch landings no session owns; it reads sessions from the session-list cache, so worktree facts not read yet show as unknown.
 - `projectChanges`: A queued branch landing has neither started_at nor finished_at, so its row's updated_at is the current store time.
+- `projectChanges` projects the outstanding automatic-landing rejection with the original review ID, reviewer, summary and verdict time. A ready session leaves the ready list until a subsequent passing review clears it. The current review remains identifiable during concurrent requests. A completed landing keeps its merged status.
 - `changesRead`: project.changes returns the same change rows read_state lists, to any principal project.read admits.
 - `changesRead`: As in read_state, once project.read access is checked, changesRead runs the shared reads as the user role, so a session principal sees the same rows the user does.
 
@@ -270,7 +271,7 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `planItemEvidence`: facts.gate is the result of the landed session's last gate run before it landed; it is absent when no gate ran.
 - `planItemEvidence`: facts.landed_head is the commit the session had when it landed, taken from the session.merged event's head_sha.
 - `planItemEvidence`: facts.writer is the runtime of the session that landed; for a best-of-N group only the session that landed is passed, so reviewer independence is judged against that one runtime.
-- `planItemEvidence`: A review counts as evidence only when its reviewed to_sha equals the commit that landed; a review of an earlier commit does not vouch for commits made after it.
+- `planItemEvidence` uses the newest review for the landed session and source head, matching the source folder when the landing records it. The review badge requires a passing round and at least one active reviewer independent of the writer. A review of another commit leaves this grade intact.
 
 ## `src/git-config-cache.ts`
 
@@ -356,6 +357,7 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 
 ## `src/index.ts`
 
+- `projectRangeReviews` projects the latest 50 standalone reviews in insertion order from the project-indexed reviews table. Findings are read on demand with the review ID. The query has the same user-only access boundary as `review.read`.
 - `unionInventory`: In an extension inventory, an absent hooks_enabled switch means the runtime did not report it and counts as on; the union of two folders' inventories keeps hooks enabled unless a folder reports them off.
 - `ControlOptions.formerWorkspaceRoots`: formerWorkspaceRoots are earlier managed workspace roots: their existing worktrees and reviews are still removed and protected as managed, but no new worktree is ever created there.
 - `ControlOptions.discardPersonalKey`: discardPersonalKey permanently removes a personal key whose store row never committed (the command rolled back); revokePersonalKey/restorePersonalKey are the reversible pair used for committed keys.
@@ -649,9 +651,32 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `recordEndSequence`: Each landing record stores end_sequence, the event cursor at the time it was written, because ended_at timestamps alone cannot separate a landing attempt that ends and the next that starts in the same millisecond.
 - `recordSessionLanding`: recordSessionLanding must be called inside the merge receipt transaction and before the session.merged event is written, since that event starts the next landing interval and the function uses the latest session.merged sequence as its cutoff.
 
+## `src/delivery-contract.ts`
+
+- A positive signed version is required when the user offers the work to a named writer. The offer is confirmation-only.
+
+## `src/delivery-handoff.ts` and `src/delivery-handoff-state.ts`
+
+- An offer binds one project, delivery, runtime, session, branch, repository and workspace directory identities, workspace ownership epoch, configured model/account, signed criteria, source and target commits, and the particular rejection when requesting a fix. Assignment and the last check before native send verify these bindings again. Runtime hold, budget and capacity can keep a valid offer queued.
+- The scheduler assigns an existing session one exact turn and persists its link, pending outbox message and offer transition atomically. A distinct durable claim precedes the native call. Restart can resume the original pre-claim turn. A lost post-claim receipt blocks retransmission until the user resolves or recalls it. A late native receipt is retained.
+- Recall cancels only a matching locally pending turn. At a later boundary it revokes this offer, retains the send/response record and leaves the other turns alone. An explicit late native response cannot undo the recall. A transport receipt does not establish author acceptance. A single complete top-level assistant response on the exact turn, matching its challenge and followed by native success, establishes that response. The stored row survives event pruning.
+
+## Contract retention
+
+- A user edits or accepts the current contract under the delivery's aggregate revision inside the command transaction. Replaying the same command returns its original receipt. Unchanged criteria and focus preserve the signature. Omitting focus preserves it and passing null clears it.
+- The delivery row stores its current contract. Replacing it archives the previous version and signature in the same transaction. The archive survives event pruning and all earlier attempts retain their version numbers. A queued, running or landed linked landing locks contract changes to preserve the terms behind its receipt.
+
+## `src/delivery.ts`
+
+- Review admission also binds the accepted contract version. Updating scope invalidates eligibility of an older passing review even when both commits stay the same. The attempt still records its original verdict.
+- `delivery.create` records the requested writer, reviewer, target and scope after resolving both existing local branches in a registered repository root. Replaying the same command returns its original ID.
+- `deliveryReviewFor` selects the latest full review for the work ID, repository, reviewer, merge base and source commit. A later failed or incomplete attempt at the same range requires another decision. A branch moving to a different commit leaves the earlier attempts available as history.
+- `delivery.read` and `project.deliveries` derive the next actor from Git and persisted attempts. A passing review requires the target branch checked out and an enabled gate before landing. A running gate remains visible after reconnect. A successful landing remains discoverable after the source branch is deleted. A merge observed only in Git has no Pantheon landing receipt.
+
 ## `src/project-plan.ts`
 
-- `setPlan`: conductor.plan_set replaces the whole project plan and is last-write-wins: it is not checked against the stored plan's revision, so a later plan_set from any conductor overwrites an earlier one.
+- `setPlan`: conductor.plan_set compares expected_revision with the stored plan in the write transaction. Zero creates a missing plan. A stale update, including one that predates user acceptance, returns revision_conflict with the current revision. Conflict details include the writable current_plan and, when the base revision is available, stable ids to put from the attempted input, remove, or reorder. Overlap ids name rows edited on both sides. An order is the attempted relative ordering and omits rows the other conductor added. The daemon returns at most 16 KiB of conflict details, omitting the snapshot first and then the edit list if needed. The conductor reads read_state again and reapplies its edits to the new plan. A legacy caller that omits the revision may create a plan or continue its own legacy plan. The first successful versioned write makes the revision mandatory for all later writes, including by the same conductor. An idempotent replay of a committed command returns its original receipt.
+- An accepted item retains its effective acceptance criteria and dependencies across plan writes. A conductor may add revised work under a new ID, or the user may withdraw acceptance before an edit. The comparison treats criteria and dependency order as presentation and reads inherited worker criteria the same way as the plan view.
 - `sessionPlace`: A session whose work is committed already reports status ready before its review or gate has passed, so sessionPlace checks a running or blocking review and a running or failed gate before treating ready as the merge stage.
 - `placeFailure`: When the session's gate is stale, its last gate_checked verdict is ignored and treated as not run, consistently with how gate_runs drops it in itemView.
 - `placeFailure`: A gate run that failed after the last gate_checked verdict (for example a runner error) is the newer failure and takes precedence over the failed step recorded in that verdict.
@@ -854,14 +879,20 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `reviewsRoots`: A reviews folder is used for removal only when its real path equals the expected path, lies inside the resolved parent and is a directory, because a symlinked reviews path could otherwise point recovery's deletion at any directory under the managed root.
 - `recoverReviewDirectories`: recoverReviewDirectories does not open a transaction; its caller owns the startup transaction.
 
+## `src/review-verdict.ts`
+
+- `passingReviewers` returns the active runtimes when the round completed, each active reviewer passed, and the review contains no explicit rejection or unresolved blocking finding. A reviewer replaced because of a usage limit cannot supply the independent pass for its replacement.
+- `blockingUnresolved` includes stale blocking findings until the user records a resolution.
+
 ## `src/review.ts`
 
+- `prepareRangeReview` checks an optional preview against the resolved merge base and head before allocating reviewer sessions. The active-range check includes the project and source root. A range with an empty patch does not start a reviewer.
 - `requireCrossReview`: requireCrossReview ignores the model-specific weekly quota windows (seven_day_opus, seven_day_sonnet) when deciding whether a runtime is over quota, because the reviewer's model is not chosen at that point.
 - `requireCrossReview`: The writer's own runtime may review its work only when the project's reviewer choice resolves to it or no other runtime can currently review; otherwise a request for it is refused as 'same runtime as the writer'.
 - `sessionChanges`: sessionChanges does not check the caller's access to the session; its callers must have checked it already.
 - `sessionChanges`: sessionChanges reads the review diff through checkedPath, because reading this one artifact must not grant the caller the general workspace.read capability.
-- `blockingUnresolved`: A blocking finding marked stale still counts as unresolved and blocks report_ready, because going stale says nothing about whether the problem was fixed; only a recorded resolution clears it.
 - `reviewsSinceLanding`: reviewsSinceLanding returns a session's reviews oldest first and drops reviews requested before the session's last session.merged event, so round counting and blocking checks restart after each landing.
+- `requireNoBlockingReview` checks for an explicit fail verdict in those rounds even if the reviewer recorded no blocking finding. The refusal identifies the review and the rejecting runtime. A passing round requested after the rejection clears it. Lifecycle event sequence distinguishes overlapping requests, including events with the same timestamp. Rows without lifecycle events retain request insertion order. Missing historical verdicts alone do not block readiness. User-initiated landings keep their own admission rules.
 - `startSessionReview`: Review rounds are counted only since the session last landed, because a conductor stays open after it lands and each later change gets its own REVIEW_MAX_ROUNDS rounds.
 - `prepareRangeReview`: review.range passes requested paths as :(literal) pathspecs so a file name containing * or ? names that file rather than a glob pattern.
 - `prepareRangeReview`: A legacy session's range segment with include_merged owns side-branch commits too, so prepareRangeReview walks the requested branch's first-parent line and keeps the commits that the segment's own range contains.
@@ -1030,6 +1061,8 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `session spec project_roots`: project_roots in the session spec start with git: false and are filled in with the real git status only after this start holds the session (marked launching).
 - `planner protection list`: When building the planner sandbox protection list, other workspaces or review folders that are, or contain, a project root are excluded, because protecting them would hide the project itself from the planner.
 - `control instructions memory text`: Only sessions that have Pantheon memory tools get memory instructions: sessions allowed memory.propose get the full MEMORY_INSTRUCTIONS, sessions with only memory.context get MEMORY_READ_INSTRUCTIONS, and conductor sessions get none.
+- `recordDeliveryHead`: The needs-you delivery alert is computed without git, so it drops ready_to_land only when the last delivery read found the branch at a head other than the reviewed one. The heads live in memory: after a restart the alert shows again until the next delivery read, and landing checks the head itself.
+- `conductorInstructions main_agent_tools`: A conductor's instructions describe draw and the memory tools only for the groups its project's main_agent_tools turns on, and sessionAction and the MCP tool list read the same field; change all three together, or the model is told about a tool it cannot call.
 - `resume start`: Before resuming a native session, process_identity and reported_model are cleared, so that a lost handshake cannot leave the old process identity as evidence about a new process.
 - `launching`: The session is added to launching before the remote device is prepared, so a discard issued meanwhile waits for this start to finish.
 - `session tools socket`: Pantheon session tools run in the local daemon; a runtime on a remote device reaches them through a Unix socket under the OS temp dir that SSH forwards.
@@ -1280,3 +1313,37 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 ## `src/wsl-mount.ts`
 
 - `onWslAutomount`: The WSL automount root also contains WSL's own mounts such as wsl and wslg, so a path counts as being on a Windows drive only when its first segment under the root is a single letter.
+
+## `src/folder-changes.ts`
+
+- `sharedFolderPaths` recovers a deleted session’s opening workspace and last title from events. `observe` can skip multiple discarded entries after an amend or reset. `folderDirtyPaths` compares the working files against HEAD even when the index contains a different version.
+
+## Delivery admission
+
+- A linked range review uses the assigned reviewer and fixed refs, with a confirmed merge base and head. Session-scoped filters, delete filters, partial paths and fallback runtimes are unavailable to that route. An oversized prompt is refused before allocating reviewer turns.
+- `prepareBranchLanding` admits a linked candidate only after the latest matching whole-range review passes. The row saves the particular review ID, source head and target SHA. The gate checks the candidate, and the landing flow rechecks the delivery's source and target refs before the final move. Recovery can recognize a previously gated candidate already present at the target.
+
+## Delivery review dispatch
+
+A direct user command authorizes one whole-range review by the delivery's assigned reviewer for an exact contract version, merge base and head. A queued authorization survives closing the renderer and restarting the daemon. At admission and when the review is prepared, the daemon checks the contract, commit range, reviewer availability and project concurrency limit. The default limit for queued delivery reviews is one active session per reviewer in that project. A user may cancel a queued authorization with its current revision.
+
+The review transaction records the authorization and review ID together. The daemon uses the authorization ID for both command identity and idempotency. A dispatched receipt means the review and reviewer turn exist locally. The native delivery receipt and its timestamp are tracked separately. An ambiguous send or restart during unconfirmed execution leaves the dispatch unknown and requires a new user authorization to start another review.
+
+## Commit watches and delivery attention
+
+- A committed watch binds a direct user's limited authority to the current accepted writer handoff, signed contract, repository, branches, base source and target, assigned reviewer and expiry. The daemon's bounded local Git poll captures the first qualifying tip it observes. A later poll can skip intermediate commits. Git ancestry alone cannot attribute authorship.
+- The watch consumption and creation of its linked review dispatch occur in one transaction. The same range review path rereads the watch, its writer and the exact target and source commits. A user can withdraw an armed watch or its still queued dispatch. A successful receipt states the attempt and its scope.
+- Delivery attention is derived from durable handoff, watch, dispatch, review and landing state. The user sees at most one current item per delivery. The item's identity binds the exact attempt and decision, and the read command checks the current revision. A passing review in the inbox offers a link to check landing conditions. The delivery read still checks current Git and gate requirements.
+- The budget boundary and earliest terminal use follow SQLite event order, including events within a single millisecond. Raising a budget preserves the original start. Clearing and re-enabling starts a new period. Reported input tokens are the budget measure. Incomplete historical usage pauses automatic admissions.
+
+## Project review context experiment
+
+- `reviewExperimentContext` enrolls an authorized follow-up review after a rejection or unresolved blocker on a different commit of the same signed delivery contract. Allocation uses the experiment, delivery ID and contract version. It is stable across attempts. The candidate arm receives bounded previous findings followed by the regular prompt and the current full diff. The control receives the regular prompt and still records its exposure.
+- `projectReviewExperiments` counts the first exposure per delivery and contract in each experiment. It measures observed review results, gates attributed to that exact review, and reported tokens with an explicit sample denominator. Stopping affects future requests and retains observed receipts. Adoption remains a human decision.
+- `projectDeliveryBrief` lets a personal key read a bounded delivery projection for one named project. It carries responsibility, status, dispatch references and commit IDs. The underlying contract text, repository paths, native prompts and command authority remain scoped to their existing interfaces.
+
+## Verified review strategy adoption
+
+- The same bounded prior-findings routine builds an experimental treatment and the adopted review context. A new treatment review stores the strategy implementation, context and prepared prompt digests. The implementation digest is the hash of the strategy version name (`prior_findings_v1`), not of compiled function text, so it is the same in every build; a change to the routine ships under a new version name. The session send boundary stores the actual outbound input digest. A source used for verification must also have a matching completed review, delivered turn and reported reviewer identity.
+- The evaluator reader validates a registered canonical root, readback check configuration and an independently Ed25519-signed receipt. It requires an approved issuer declared outside projects and workspaces. The configured issuer fingerprint is pinned for the daemon lifetime. Original source evidence, scope and live signed receipt are checked again at each application.
+- A user authorizes exact verified evidence, a time limit and a maximum reservation count. The review and reservation commit together. The native send boundary rechecks the reviewer, budget, certificate and adoption. If the authorization is stale or has been revoked, it restores the verified ordinary prompt and saves a skipped receipt. It updates both the stored input artifact and the dispatched input digest.

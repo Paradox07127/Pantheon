@@ -307,8 +307,10 @@ export function readWindowRequest(value: unknown): WindowRequest | null {
 
 export function readWindowPlace(value: unknown): WindowPlace | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { project_id, session_id } = value as Record<string, unknown>;
+  const { project_id, session_id, delivery_id } = value as Record<string, unknown>;
   if (!isId(project_id)) return null;
+  if (delivery_id !== undefined)
+    return isId(delivery_id) && session_id === undefined ? { project_id, delivery_id } : null;
   if (session_id === undefined) return { project_id };
   return isId(session_id) || session_id === '' ? { project_id, session_id } : null;
 }

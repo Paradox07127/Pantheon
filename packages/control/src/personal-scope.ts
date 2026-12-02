@@ -6,6 +6,7 @@ export const PERSONAL_QUERIES = [
   'projects.summary',
   'needs_you.list',
   'project.brief',
+  'project.delivery_brief',
   'project.decisions',
   'session.thread',
 ] as const satisfies readonly QueryMethod[];

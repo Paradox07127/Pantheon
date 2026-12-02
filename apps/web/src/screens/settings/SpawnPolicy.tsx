@@ -5,7 +5,11 @@ import { ArrowDown, ArrowUp, Plus, Undo2, X } from 'lucide-react';
 import { create } from 'zustand';
 import type { RuntimeChoice } from '@pantheon/domain';
 import { canonical } from '@pantheon/domain/canonical';
-import { SPAWNED_SESSION_LIMIT, type BoardSnapshot } from '@pantheon/protocol';
+import {
+  MAIN_AGENT_TOOL_GROUPS,
+  SPAWNED_SESSION_LIMIT,
+  type BoardSnapshot,
+} from '@pantheon/protocol';
 import { runtimeName } from '../../components/RuntimeGlyph';
 import { useRuntimeModels } from '../../data/runtime-models';
 import { offeredRuntimes, useRuntimeStatus } from '../../data/runtime-status';
@@ -267,6 +271,16 @@ export function SpawnPolicy({ project }: { project: Project }) {
     defaultMessage:
       'The main agent may allow its sessions to run gate commands and package.json scripts',
   });
+  const toolLabels = {
+    draw: t({
+      id: 'settings.spawn.mainAgentDraw',
+      defaultMessage: 'The main agent can draw charts and diagrams',
+    }),
+    memory: t({
+      id: 'settings.spawn.mainAgentMemory',
+      defaultMessage: 'The main agent can read and propose project memory',
+    }),
+  };
   const routesLabel = t({ id: 'settings.spawn.routes', defaultMessage: 'Routes by kind' });
   const kindLabel = t({ id: 'settings.spawn.kind', defaultMessage: 'Kind' });
   const backToGlobal = (field: Field, label: string, group: Group, drop?: () => void) =>
@@ -464,6 +478,32 @@ export function SpawnPolicy({ project }: { project: Project }) {
             />
             <span className="spw-slot" />
           </Row>
+          {MAIN_AGENT_TOOL_GROUPS.map((group) => (
+            <Row
+              key={group}
+              label={toolLabels[group]}
+              settingId={group === 'draw' ? 'gates.mainAgentDraw' : 'gates.mainAgentMemory'}
+            >
+              <input
+                type="checkbox"
+                className="ps-sw"
+                aria-label={toolLabels[group]}
+                disabled={disabled}
+                checked={policy.main_agent_tools?.includes(group) ?? false}
+                onChange={(e) =>
+                  void save(
+                    {
+                      main_agent_tools: MAIN_AGENT_TOOL_GROUPS.filter((g) =>
+                        g === group ? e.target.checked : policy.main_agent_tools?.includes(g),
+                      ),
+                    },
+                    'spawn',
+                  )
+                }
+              />
+              <span className="spw-slot" />
+            </Row>
+          ))}
         </div>
       </Section>
       <Section

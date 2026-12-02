@@ -856,7 +856,7 @@ it('lists the items waiting for the user to a conductor without the actions that
   expect(refusal(() => f.call('conductor.needs_you', {})).code).toBe('permission_denied');
 });
 
-it('reads the project and its memory and proposes memory as a conductor', async () => {
+it('reads the project and, once the project turns memory on, reads and proposes memory as a conductor', async () => {
   const f = await workbenchFixture();
   const conductor = await openConductor(f);
 
@@ -869,6 +869,10 @@ it('reads the project and its memory and proposes memory as a conductor', async 
   expect(read.project.id).toBe(f.project.id);
   expect(read.you).toEqual({ session_id: conductor.id, role: 'conductor' });
 
+  expect(() => asSession(f, conductor.id, 'memory.context', { project_id: f.project.id })).toThrow(
+    'Action outside session role',
+  );
+  f.call('workflow.policy.set', { project_id: f.project.id, main_agent_tools: ['memory'] });
   const { signature } = asSession<{ signature: string }>(f, conductor.id, 'memory.context', {
     project_id: f.project.id,
   });

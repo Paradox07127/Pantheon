@@ -5,6 +5,6 @@
   "apps/web/src/data/patch.ts": 10,
   "apps/web/src/screens/sessions/panel.tsx": 50,
   "packages/control/src/folder-changes.ts": 6,
-  "packages/control/src/workbench-session.ts": 273,
+  "packages/control/src/workbench-session.ts": 272,
   "packages/protocol/src/index.ts": 449
 }

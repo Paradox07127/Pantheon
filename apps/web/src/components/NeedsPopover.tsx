@@ -18,9 +18,12 @@ import { useCurrentProject } from '../data/current-project';
 import { useDecisionsToday } from '../data/decisions-for-user';
 import {
   ageText,
+  deliveryAttentionText,
+  reloadDeliveryAttention,
   failureText,
   needRowKey,
   reasonText,
+  sharedPaths,
   useNow,
   type NeedsYouItem,
 } from '../data/needs-you';
@@ -34,7 +37,7 @@ import {
   needActions,
   needCommand,
   type NeedAction,
-  type NeedActionKey,
+  type SharedRefusal,
 } from '../data/need-actions';
 import { durationText } from '../lib/time-text';
 import { openSettingsPage } from '../screens/settings/settings-jump';
@@ -368,7 +371,7 @@ const NO_KEYS: ReadonlySet<string> = new Set();
 function itemActions(
   item: NeedsYouItem,
   session?: SnapshotSession,
-  shared?: NeedActionKey,
+  shared?: SharedRefusal,
 ): NeedAction[] {
   if (!answerable(item)) return needActions(item, session, shared);
   return [
@@ -403,7 +406,7 @@ export function NeedsPopover({
   // By row: ANSWERING while the command is out, else why it failed.
   const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
   // By row: the merge action refused for files another session changed too.
-  const [shared, setShared] = useState<Readonly<Record<string, NeedActionKey>>>({});
+  const [shared, setShared] = useState<Readonly<Record<string, SharedRefusal>>>({});
   // The rows settled since the daemon last listed the items; its next list shows what still waits.
   const [settled, setSettled] = useState<{
     of: readonly NeedsYouItem[];
@@ -435,10 +438,11 @@ export function NeedsPopover({
     setAnswers(({ [row.key]: _, ...rest }) =>
       result.ok ? rest : { ...rest, [row.key]: failureText(result.error) },
     );
+    if (action.key === 'read_delivery') reloadDeliveryAttention(item.project_id);
+    const files = result.ok ? null : sharedPaths(result.error);
+    const key = action.key === 'merge_shared' ? shared[row.key]!.key : action.key;
     setShared(({ [row.key]: _, ...rest }) =>
-      !result.ok && result.error.code === 'shared_paths'
-        ? { ...rest, [row.key]: action.key }
-        : rest,
+      files ? { ...rest, [row.key]: { key, paths: files.map((file) => file.path) } } : rest,
     );
     if (!result.ok) return;
     focusing.current = true;
@@ -452,7 +456,8 @@ export function NeedsPopover({
   const listed = items.map((item) => {
     const sessionId = itemSession(item);
     const session = sessionId ? board?.sessions.find((s) => s.id === sessionId) : undefined;
-    const reason = reasonText(item.reason);
+    const reason =
+      item.kind === 'delivery_attention' ? deliveryAttentionText(item) : reasonText(item.reason);
     const key = needRowKey(item);
     const failed = answers[key];
     const kind = decisionText(item.decision);
@@ -462,14 +467,20 @@ export function NeedsPopover({
       key,
       projectId: item.project_id,
       sessionId,
+      ...(item.kind === 'delivery_attention' &&
+        item.delivery_id && {
+          open: () => useShell.getState().openProjectDelivery(item.project_id, item.delivery_id!),
+        }),
       ...(item.kind === 'project.over_budget' && {
         open: () => openSettingsPage(item.project_id, 'project'),
       }),
       since: item.created_at,
       icon: needsGlyph(item),
-      title: setting ?? kind ?? named ?? reason,
+      title: item.delivery_title ?? setting ?? kind ?? named ?? reason,
       detail: failed ? (
         <span role="alert">{failed}</span>
+      ) : item.kind === 'delivery_attention' ? (
+        reason
       ) : kind || setting ? (
         (named ?? reason)
       ) : named ? (

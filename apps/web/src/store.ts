@@ -120,6 +120,8 @@ export interface ShellState {
   followFirstSession: () => void;
   follow: (sessionId: string | null) => void;
   openSettings: (projectId: string | null) => void;
+  deliveryJump: { projectId: string; id: string; key: string } | null;
+  openProjectDelivery: (projectId: string, deliveryId: string) => void;
   openProject: (projectId: string) => void;
   openProjectSession: (projectId: string, sessionId: string) => void;
   openProjectSessions: (projectId: string) => void;
@@ -306,6 +308,23 @@ export const useShell = create<ShellState>((set) => ({
         ...(projectId && navPage(page) === 'projects' && { detail: projectId }),
       };
     }),
+  deliveryJump: null,
+  openProjectDelivery: (projectId, deliveryId) => {
+    const fixed = windowProjectId();
+    if (fixed && fixed !== projectId) {
+      void window.pantheon?.showInMainWindow({ project_id: projectId, delivery_id: deliveryId });
+      return;
+    }
+    writeStorage('pantheon.deliveries.open.' + projectId, '1');
+    writeStorage('pantheon.delivery.selection.' + projectId, deliveryId);
+    navigate(
+      () => ({
+        ...restore({ projectId, screen: 'project', sessionId: null }),
+        deliveryJump: { projectId, id: deliveryId, key: crypto.randomUUID() },
+      }),
+      projectId,
+    );
+  },
   openProject: (projectId) => navigate(restore({ projectId, ...readPlace(projectId) }), projectId),
   openProjectSession: (projectId, sessionId) =>
     navigate(

@@ -814,6 +814,8 @@ interface CodexSession {
   userSandbox?: { permissions: string } | { sandboxPolicy: unknown };
   userReviewer?: string;
   readOnlySent?: boolean;
+  approvalPolicy?: unknown;
+  confirmationPolicySent?: boolean;
   commands: Map<string, BackgroundTask & { background?: true }>;
   mcpTools: McpTools;
   appCalls: Map<string, string>;
@@ -821,6 +823,8 @@ interface CodexSession {
   turn?: {
     id: string;
     readOnly: boolean;
+    confirmation: boolean;
+    replyItems?: Set<string>;
     native_id?: string;
     usage?: CodexTokens;
     usageBase?: CodexTokens;
@@ -1009,6 +1013,8 @@ function bindNativeTurn(
 ): void {
   current.native_id = nativeId;
   session.turns.set(nativeId, current.id);
+  if (current.confirmation)
+    session.emit({ turn_id: current.id, kind: 'turn.started', native_type: 'turn/start' });
   if (current.interrupted)
     void interruptNativeTurn(session, threadId, nativeId, current.commands).then((receipt) => {
       if (!receipt.ok) current.interrupted = false;
@@ -1046,6 +1052,12 @@ async function startNativeTurn(
           : undefined
       : undefined;
     if (session.spec.user_session) session.readOnlySent = current.readOnly;
+    const approval = current.confirmation
+      ? { approvalPolicy: 'never' }
+      : session.confirmationPolicySent
+        ? { approvalPolicy: session.approvalPolicy }
+        : undefined;
+    session.confirmationPolicySent = current.confirmation;
     const started = await session.rpc.request<{ turn: { id: string } }>('turn/start', {
       threadId,
       input: nativeInput(turn),
@@ -1061,6 +1073,7 @@ async function startNativeTurn(
       ...(effort !== undefined ? { effort } : {}),
       ...(profile !== undefined ? { permissions: profile } : {}),
       ...userSandbox,
+      ...approval,
     });
     if (session.turn !== current) return;
     if (!started?.turn?.id) throw new Error('Codex did not return a turn id');
@@ -1084,6 +1097,7 @@ async function startNativeTurn(
         session.state = receipt.stopped ? 'exited' : 'unknown';
       });
     }
+    if (current.confirmation) throw error;
   }
 }
 
@@ -1366,6 +1380,7 @@ const OWN_CAPABILITIES: Record<string, Capability> = {
 };
 
 export class CodexAdapter implements HarnessAdapter {
+  readonly supportsHandoffConfirmation = true;
   name = 'codex';
   backendProtocols = ['openai-responses'] as const;
   questionTool = 'request_user_input';
@@ -1824,6 +1839,29 @@ export class CodexAdapter implements HarnessAdapter {
             typeof nativeTurnId === 'string' ? session.turns.get(nativeTurnId) : current?.id;
         if (turn_id && turn_id !== current?.id) return;
         if (!current && /^(turn|item)\//.test(frame.method)) return;
+        if (
+          current?.confirmation &&
+          frame.method === 'item/completed' &&
+          p.threadId === handle.native_session_id &&
+          p.turnId === current.native_id
+        ) {
+          const item = p.item as { type?: unknown; id?: unknown; text?: unknown } | undefined;
+          if (
+            item?.type === 'agentMessage' &&
+            typeof item.id === 'string' &&
+            typeof item.text === 'string'
+          ) {
+            const items = (current.replyItems ??= new Set());
+            if (items.size < 2 && !items.has(item.id)) {
+              items.add(item.id);
+              session.emit({
+                turn_id: current.id,
+                kind: 'writer_handoff.reply_text',
+                text: item.text.length <= 160 ? item.text : '',
+              });
+            }
+          }
+        }
         if (frame.method === 'rawResponseItem/completed') {
           if (!current || p.turnId !== current.native_id) return;
           const tool = rawToolEvent(frame, current.rawTools);
@@ -2068,6 +2106,7 @@ export class CodexAdapter implements HarnessAdapter {
         p.threadId !== handle.native_session_id && session.subagents.has(String(p.threadId));
       if (
         denied ||
+        current?.confirmation ||
         !ready ||
         !current ||
         session.stopping ||
@@ -2503,6 +2542,7 @@ export class CodexAdapter implements HarnessAdapter {
         model?: string;
         activePermissionProfile?: { id: string } | null;
         approvalsReviewer?: string;
+        approvalPolicy?: unknown;
         sandbox?: { type?: string };
       };
       const result = spec.native_fork
@@ -2537,6 +2577,8 @@ export class CodexAdapter implements HarnessAdapter {
       )
         throw new Error('Codex did not start the plan mode session read-only');
       if (spec.user_session) session.userReviewer = result.approvalsReviewer;
+      session.approvalPolicy =
+        result.approvalPolicy ?? ('approvalPolicy' in params ? params.approvalPolicy : undefined);
       if (spec.user_session)
         session.userSandbox = result.activePermissionProfile?.id
           ? { permissions: result.activePermissionProfile.id }
@@ -2629,8 +2671,25 @@ export class CodexAdapter implements HarnessAdapter {
     const session = this.sessions.get(handle);
     if (!session || session.state !== 'idle')
       return { turn_id: turn.turn_id, status: 'unsupported', reason: 'Session is not idle' };
+    if (
+      turn.confirmation_only &&
+      (!turn.read_only ||
+        turn.compact ||
+        turn.attachments?.length ||
+        turn.skills?.length ||
+        session.approvalPolicy === undefined ||
+        (session.spec.user_session &&
+          session.spec.permission_mode !== 'full_access' &&
+          !session.userSandbox))
+    )
+      return {
+        turn_id: turn.turn_id,
+        status: 'unsupported',
+        reason: 'Codex could not preserve this session policy for a read-only reply',
+      };
     session.state = 'running';
-    if (session.autoTitle && !turn.compact) session.autoTitle.input ??= turn.input;
+    if (session.autoTitle && !turn.compact && !turn.confirmation_only)
+      session.autoTitle.input ??= turn.input;
     let timer: NodeJS.Timeout | undefined,
       left = session.spec.budget.wall_time_ms,
       since = Date.now();
@@ -2647,6 +2706,7 @@ export class CodexAdapter implements HarnessAdapter {
       id: turn.turn_id,
       ...(turn.compact ? { compact: true as const } : {}),
       readOnly: turn.read_only === true,
+      confirmation: turn.confirmation_only === true,
       pending: [],
       pendingRequests: [],
       rawTools: [],
@@ -2716,7 +2776,13 @@ export class CodexAdapter implements HarnessAdapter {
     timer = setTimeout(expire, left);
     if (session.tierChange) await session.tierChange;
     if (session.turn !== current || session.stopping)
-      return { turn_id: turn.turn_id, status: 'delivered' };
+      return turn.confirmation_only
+        ? {
+            turn_id: turn.turn_id,
+            status: 'unsupported',
+            reason: 'The Codex session ended before sending',
+          }
+        : { turn_id: turn.turn_id, status: 'delivered' };
     await startNativeTurn(session, handle.native_session_id, current, turn);
     return { turn_id: turn.turn_id, status: 'delivered' };
   }
@@ -2754,11 +2820,17 @@ export class CodexAdapter implements HarnessAdapter {
   }
   setTurnReadOnly(handle: SessionHandle, readOnly: boolean): void {
     const turn = this.sessions.get(handle)?.turn;
-    if (turn) turn.readOnly = readOnly;
+    if (turn && !turn.confirmation) turn.readOnly = readOnly;
   }
   async steer(handle: SessionHandle, turn: UserTurn): Promise<DeliveryReceipt> {
     const session = this.sessions.get(handle);
     const current = session?.turn;
+    if (turn.confirmation_only || current?.confirmation)
+      return {
+        turn_id: turn.turn_id,
+        status: 'queued',
+        reason: 'Cannot steer a writer confirmation',
+      };
     if (!session || !current?.native_id)
       return { turn_id: turn.turn_id, status: 'queued', reason: 'No native turn to steer yet' };
     if (current.interrupted)

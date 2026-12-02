@@ -7,6 +7,7 @@ function noticeRefusal(
   ctx: ControlContext,
   session: Session,
 ): 'budget' | 'not_accepting' | undefined {
+  if (session.delivery_coordinator) return 'not_accepting';
   if (projectOverBudget(ctx, session.project_id)) return 'budget';
   try {
     acceptInput(ctx, session, session.state === 'running' ? 'steer' : 'send');

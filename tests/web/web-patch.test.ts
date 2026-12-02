@@ -200,6 +200,25 @@ describe('patch parsing', () => {
     expect(file).toEqual({ path: 'dir b/empty', status: 'A', hunks: [] });
   });
 
+  it('joins the sections of one file that a patch of several ranges repeats', () => {
+    const section = (header: string, line: string) => [
+      'diff --git a/notes.txt b/notes.txt',
+      '--- a/notes.txt',
+      '+++ b/notes.txt',
+      header,
+      `+${line}`,
+    ];
+    const joined = parsePatch(
+      [
+        ...section('@@ -1,0 +1,1 @@', 'committed'),
+        ...section('@@ -100,0 +101,1 @@', 'unsaved'),
+      ].join('\n'),
+    );
+    expect(joined.map((f) => [f.path, f.hunks.map((h) => h.lines[0]!.text)])).toEqual([
+      ['notes.txt', ['committed', 'unsaved']],
+    ]);
+  });
+
   it('returns no files for an empty patch', () => {
     expect(parsePatch('')).toEqual([]);
   });

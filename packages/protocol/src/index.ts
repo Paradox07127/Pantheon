@@ -16,6 +16,11 @@ import type {
   EffortLevel,
   McpServerStatus,
   Approval,
+  Delivery,
+  DeliveryHandoff,
+  DeliveryWatch,
+  DeliveryContract,
+  Landing,
   LandingRecord,
   SignalIssue,
   NeedsYouItem,
@@ -72,6 +77,82 @@ export interface RuntimeConnection {
   reason?: string;
   held_session_count: number;
   held_session_ids: string[];
+}
+export interface DeliveryReviewAttempt {
+  id: string;
+  workflow_strategy?: Review['workflow_strategy'];
+  contract_version?: number;
+  state: Review['state'];
+  started_at: number | null;
+  ended_at: number | null;
+  base_sha: string | null;
+  head_sha: string | null;
+  runtimes: string[];
+  verdicts: NonNullable<Review['verdicts']>;
+  incomplete: string | null;
+  blocking_findings: number;
+  complete_pass: boolean;
+}
+export interface DeliveryLandingAttempt {
+  id: string;
+  contract_version?: number;
+  review_id: string | null;
+  state: Landing['state'];
+  queued_at: number | null;
+  started_at: number | null;
+  ended_at: number | null;
+  head_sha: string | null;
+  target_sha: string | null;
+  to_sha: string | null;
+  reason: string | null;
+  gate_results: NonNullable<Landing['gate_results']>;
+  gate_started_at: number | null;
+  gate_finished_at: number | null;
+}
+export interface DeliveryHandoffCandidate {
+  session_id: string;
+  title: string;
+  runtime: string;
+  branch: string;
+  workspace_path: string;
+  busy: boolean;
+}
+export interface DeliveryView {
+  watches?: DeliveryWatch[];
+  can_arm_watch?: boolean;
+  next_session_id?: string | null;
+  handoffs?: DeliveryHandoff[];
+  can_offer_handoff?: boolean;
+  delivery: Delivery;
+  contract_history?: DeliveryContract[];
+  stage:
+    | 'writing'
+    | 'review'
+    | 'reviewing'
+    | 'fix'
+    | 'land'
+    | 'landing'
+    | 'blocked'
+    | 'landed'
+    | 'unavailable';
+  next_actor: string | null;
+  head_sha: string | null;
+  target_sha: string | null;
+  base_sha: string | null;
+  can_review: boolean;
+  can_land: boolean;
+  review_id: string | null;
+  reason: string | null;
+  reviews: DeliveryReviewAttempt[];
+  landings: DeliveryLandingAttempt[];
+}
+export interface RangeReviewSummary {
+  id: string;
+  base: string;
+  head: string;
+  to_sha: string;
+  runtimes: string[];
+  started_at: number | null;
 }
 export interface McpStatus {
   runtime: string;
@@ -221,10 +302,14 @@ export const sessionTools = {
     propose_setting: 'conductor.propose_setting',
     write_plan: 'conductor.plan_set',
     project_read: 'project.read',
-    ...memoryTools,
-    draw: 'visual.draw',
   },
 } as const;
+export const MAIN_AGENT_TOOL_GROUPS = ['draw', 'memory'] as const;
+export type MainAgentToolGroup = (typeof MAIN_AGENT_TOOL_GROUPS)[number];
+export const mainAgentTools = {
+  draw: { draw: 'visual.draw' },
+  memory: memoryTools,
+} as const satisfies Record<MainAgentToolGroup, Record<string, string>>;
 
 /** Extra tools exist only for daemon-created, purpose-bound project sessions. */
 export const coordinationTools = {
@@ -288,6 +373,8 @@ const repoWritePath = repoPath
   .pipe(z.string().min(1));
 const findingText = str.refine((value) => value.trim().length > 0);
 const strings = z.array(str).max(256);
+const deliveryCriteria = z.array(z.string().trim().min(1).max(500)).min(1).max(20);
+const deliveryFocus = z.string().trim().min(1).max(2000);
 /** The reason a main agent gives for a session action it takes for the user. */
 const actionReason = z
   .string()
@@ -1381,6 +1468,7 @@ export const inputSchemas = {
     verify_timing: workflowPolicySettings.shape.verify_timing.nullable(),
     kind_routes: workflowPolicySettings.shape.kind_routes.nullable(),
     main_agent_commands: z.boolean().optional(),
+    main_agent_tools: z.array(z.enum(MAIN_AGENT_TOOL_GROUPS)).max(2).optional(),
     /** The project's input token budget; a first one counts from now, null clears it. */
     project_budget: z
       .strictObject({ input_tokens: z.number().int().positive() })
@@ -1452,6 +1540,106 @@ export const inputSchemas = {
     roots: strings.min(1),
     env: projectEnvironment,
   }),
+  'delivery.coordinator.set': z.strictObject({
+    project_id: str,
+    name: z.string().trim().min(1).max(100),
+    delivery_ids: z.array(str).min(1).max(100).nullable().optional(),
+  }),
+  'delivery.inbox.done': z.strictObject({ project_id: str, decision_id: str }),
+  'delivery.inbox.read': z.strictObject({ project_id: str, decision_id: str }),
+  'delivery.watch.arm': z.strictObject({
+    decision_id: str.optional(),
+    decision_revision: z.number().int().positive().optional(),
+    delivery_id: str,
+    handoff_id: str,
+    contract_version: z.number().int().positive(),
+    expected_head: str,
+    expected_target: str,
+    expires_at: z.number().int().positive(),
+  }),
+  'delivery.watch.cancel': z.strictObject({ watch_id: str }),
+  'delivery.attention.read': z.strictObject({
+    project_id: str,
+    delivery_id: str,
+    attention_id: str,
+  }),
+  'delivery.handoff.offer': z.strictObject({
+    decision_id: str.optional(),
+    decision_revision: z.number().int().positive().optional(),
+    delivery_id: str,
+    session_id: str,
+    contract_version: z.number().int().positive(),
+    expected_head: str,
+    expected_target: str,
+    review_id: str.optional(),
+  }),
+  'delivery.handoff.recall': z.strictObject({ handoff_id: str }),
+  'delivery.coordinator.bind': z.strictObject({ project_id: str, runtime: str }),
+  'delivery.coordinator.policy': z.strictObject({
+    project_id: str,
+    settings: z
+      .strictObject({
+        expected_binding_generation: z.number().int().positive(),
+        expected_scope_generation: z.number().int().positive(),
+        expires_at: z.number().int().positive(),
+        max_turns_per_day: z.number().int().min(1).max(12),
+        min_interval_seconds: z.number().int().min(5).max(3600),
+        quiet_start_utc: z.number().int().min(0).max(1439).optional(),
+        quiet_end_utc: z.number().int().min(0).max(1439).optional(),
+      })
+      .nullable(),
+  }),
+  'delivery.coordinator.batch.cancel': z.strictObject({ project_id: str, batch_id: str }),
+  'delivery.dispatch.queue': z.strictObject({
+    delivery_id: str,
+    base_sha: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+    head_sha: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+    contract_version: z.number().int().nonnegative(),
+  }),
+  'delivery.dispatch.cancel': z.strictObject({ dispatch_id: str }),
+  'review_experiment.start': z.strictObject({
+    project_id: str,
+    label: z.string().trim().min(1).max(120),
+  }),
+  'review_experiment.stop': z.strictObject({ experiment_id: str }),
+  'review_strategy.map': z.strictObject({
+    project_id: str,
+    root: str,
+    external_project: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+    required_checks: z.array(z.string().trim().min(1).max(160)).min(1).max(12),
+  }),
+  'review_strategy.verify': z.strictObject({
+    project_id: str,
+    review_id: str,
+    candidate_id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+  }),
+  'review_strategy.adopt': z.strictObject({
+    project_id: str,
+    evidence_id: str,
+    max_uses: z.number().int().min(1).max(100),
+    expires_at: z.number().int().positive(),
+  }),
+  'review_strategy.revoke': z.strictObject({ adoption_id: str }),
+  'delivery.create': z.strictObject({
+    project_id: str,
+    root: str,
+    branch: str.max(255),
+    target_branch: str.max(255),
+    title: z.string().trim().min(1).max(160),
+    writer: z.string().trim().min(1).max(120),
+    reviewer: z.string().trim().min(1).max(120),
+    focus: deliveryFocus.optional(),
+    criteria: deliveryCriteria.optional(),
+  }),
+  'delivery.contract.update': z.strictObject({
+    delivery_id: str,
+    criteria: deliveryCriteria,
+    focus: deliveryFocus.nullable().optional(),
+  }),
+  'delivery.contract.accept': z.strictObject({
+    delivery_id: str,
+    version: z.number().int().positive(),
+  }),
   'project.remove': z.strictObject({ project_id: str }),
   'project.gate.set': z.strictObject({
     project_id: str,
@@ -1471,6 +1659,10 @@ export const inputSchemas = {
   }),
   /** The user only; lands branch onto the branch checked out in root through the root's gate, and returns the started Landing. */
   'project.land': z.strictObject({
+    expected_contract_version: z.number().int().nonnegative().optional(),
+    delivery_id: str.optional(),
+    expected_head: str.optional(),
+    expected_target: str.optional(),
     root: str,
     branch: str,
     message: str
@@ -1723,11 +1915,10 @@ export const inputSchemas = {
     session_id: str.optional(),
     project_id: str.optional(),
     allow_shared_paths: z
-      .boolean()
+      .array(z.string())
+      .min(1)
       .optional()
-      .describe(
-        'Optional: true lands shared paths in the project folder after a shared_paths refusal.',
-      ),
+      .describe('Shared paths the user confirmed after a shared_paths refusal.'),
     allow_gate_change: z
       .boolean()
       .optional()
@@ -1754,9 +1945,18 @@ export const inputSchemas = {
   }),
   /** The user only; reviews the commits from the merge base of base and head up to head, and returns the started Review. */
   'review.range': z.strictObject({
+    expected_contract_version: z.number().int().nonnegative().optional(),
+    dispatch_id: str.optional(),
+    delivery_id: str.optional(),
     root: str.describe('A project root; its repository is reviewed.'),
     base: str.describe('The ref the changes start from; the merge base with head is used.'),
     head: str.optional().describe('The ref with the changes; absent means HEAD.'),
+    expected_range: z
+      .strictObject({ from_sha: str, to_sha: str })
+      .optional()
+      .describe(
+        'The merge base and head shown to the user. Both must still match before review starts.',
+      ),
     paths: z
       .array(str)
       .min(1)
@@ -2155,6 +2355,22 @@ export const querySchemas = {
   'session.reviews': z.strictObject({ session_id: str }),
   /** The user only; returns one Review. */
   'review.read': z.strictObject({ review_id: str }),
+  'delivery.read': z.strictObject({ delivery_id: str }),
+  'delivery.watch.read': z.strictObject({ watch_id: str }),
+  'delivery.handoff.candidates': z.strictObject({ delivery_id: str }),
+  'project.delivery_coordinator': z.strictObject({ project_id: str }),
+  'project.delivery_dispatches': z.strictObject({ project_id: str }),
+  'project.deliveries': z.strictObject({ project_id: str }),
+  'project.delivery_brief': z.strictObject({ project_id: str }),
+  'project.delivery_inbox': z.strictObject({
+    project_id: str,
+    before: z.coerce.number().int().positive().optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    status: z.enum(['open', 'done', 'superseded', 'all']).optional(),
+  }),
+  'project.range_reviews': z.strictObject({ project_id: str }),
+  'project.review_experiments': z.strictObject({ project_id: str }),
+  'project.review_strategy_evidence': z.strictObject({ project_id: str }),
   'change_story.list': z.strictObject({ project_id: str }),
   'change_story.diff': z.strictObject({ story_id: str }),
   'session.create.preview': z
@@ -2402,7 +2618,7 @@ export interface ProjectSummary {
 }
 /** What a brief item links to; a merge is the merged session's id, a landing the `pantheon land` row's id, decided the project's id. */
 export interface ProjectBriefRef {
-  kind: 'merge' | 'landing' | 'approval' | 'event' | 'decided';
+  kind: 'merge' | 'landing' | 'approval' | 'event' | 'decided' | 'delivery';
   id: string;
 }
 /** One thing that happened after the brief's since; times are Unix milliseconds. */
@@ -2452,6 +2668,7 @@ export interface ChangeRow {
     state: Review['state'];
     /** The review completed without a full result from every reviewer. */
     incomplete?: true;
+    rejection?: { review_id: string; runtime: string; summary: string; at: number };
     verdicts: { runtime: string; verdict: 'pass' | 'fail' }[];
     blocking_open: number;
     to_sha?: string;

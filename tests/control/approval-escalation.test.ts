@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import type { Approval } from '@pantheon/domain';
-import { settle, user } from '../helpers.js';
+import type { Approval, Session } from '@pantheon/domain';
+import { eventually, settle, user } from '../helpers.js';
 import { workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
@@ -45,6 +45,9 @@ it('marks a permission request escalated once when it stays unanswered past the 
   const advance = skewedClock(f);
   const session = await f.create('Build it');
   await settle(f, session);
+  advance(10 * MINUTE);
+  await f.control.tick();
+  await eventually(() => !f.store.must<Session>('sessions', session.id).process_identity);
 
   f.store.insert('approvals', permissionRequest(f, 'unanswered-request', session.id));
   advance(9 * MINUTE);

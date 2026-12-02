@@ -18,6 +18,7 @@ export type NeedActionKey =
   | 'continue'
   | 'stop_background'
   | 'usage'
+  | 'read_delivery'
   | 'open';
 
 export interface NeedAction {
@@ -35,7 +36,7 @@ function offReason(
   const action = item.actions.find(
     (a) => a.command === command && (!decision || a.decision === decision),
   );
-  if (!action || action.allowed) return null;
+  if (!action || action.allowed || action.disabled_reason === 'shared_paths') return null;
   return action.disabled_reason
     ? reasonText(action.disabled_reason)
     : t({ id: 'board.needs.noReason', defaultMessage: 'The backend gave no reason' });
@@ -43,20 +44,41 @@ function offReason(
 
 const asksQuestion = (item: NeedsYouItem) => item.binding?.action === 'AskUserQuestion';
 
+export interface SharedRefusal {
+  key: NeedActionKey;
+  paths: string[];
+}
+
 /**
- * The inline buttons of one needs-you item, in the order they show; `shared` is the merge action
- * that other sessions' changes to the same files refused.
+ * The inline buttons of one needs-you item, in the order they show; `shared` is the merge that
+ * other sessions' changes to the same files refused.
  */
 export function needActions(
   item: NeedsYouItem,
   session?: SnapshotSession,
-  shared?: NeedActionKey,
+  shared?: SharedRefusal,
 ): NeedAction[] {
   const open: NeedAction = {
     key: 'open',
     label: t({ id: 'board.needs.actions.open', defaultMessage: 'Open session' }),
     reason: null,
   };
+  if (item.kind === 'delivery_attention' && item.delivery_id) {
+    const actions: NeedAction[] = [
+      {
+        key: 'open',
+        label: t({ id: 'project.watch.openDelivery', defaultMessage: 'Open delivery' }),
+        reason: null,
+      },
+    ];
+    if (item.actions.some((a) => a.command === 'delivery.attention.read'))
+      actions.push({
+        key: 'read_delivery',
+        label: t({ id: 'project.watch.markRead', defaultMessage: 'Mark as read' }),
+        reason: offReason(item, 'delivery.attention.read'),
+      });
+    return actions;
+  }
   if (item.kind === 'permission') {
     // A voided request or an undelivered answer takes no answer here.
     if (!item.actions.length) return [open];
@@ -210,18 +232,36 @@ export const CONTINUE_INPUT = 'Continue where you left off.';
 export function needCommand(
   item: NeedsYouItem,
   key: NeedActionKey,
-  extra: { answers?: Record<string, string>; shared?: NeedActionKey } = {},
+  extra: { answers?: Record<string, string>; shared?: SharedRefusal } = {},
 ): { type: CommandType; input: Record<string, unknown>; revision: number | null } | null {
+  if (
+    key === 'read_delivery' &&
+    item.kind === 'delivery_attention' &&
+    item.delivery_id &&
+    item.actions.some((a) => a.command === 'delivery.attention.read' && a.allowed)
+  )
+    return {
+      type: 'delivery.attention.read',
+      input: {
+        project_id: item.project_id,
+        delivery_id: item.delivery_id,
+        attention_id: item.source.id,
+      },
+      revision: item.source.revision,
+    };
   const sessionId = needSession(item);
   if (key === 'merge' || key === 'merge_anyway' || key === 'merge_shared')
     return {
       type: 'session.merge',
       input: {
         session_id: sessionId,
-        ...(key === 'merge_anyway' || (key === 'merge_shared' && extra.shared === 'merge_anyway')
+        ...(key === 'merge_anyway' ||
+        (key === 'merge_shared' && extra.shared?.key === 'merge_anyway')
           ? { allow_gate_change: true }
           : {}),
-        ...(key === 'merge_shared' ? { allow_shared_paths: true } : {}),
+        ...(key === 'merge_shared' && extra.shared
+          ? { allow_shared_paths: extra.shared.paths }
+          : {}),
       },
       revision: item.source.revision,
     };

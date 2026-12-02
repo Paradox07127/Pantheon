@@ -1,5 +1,6 @@
 import {
   commitFolderWork,
+  folderDirtyPaths,
   folderWork,
   reachableFolderRanges,
   observeFolder,
@@ -425,16 +426,33 @@ async function readUntrackedLines(file: string): Promise<number> {
 async function prefetchedChanges(
   directory: string,
   base: string,
+  owned?: { paths: string[]; ranges: CommitRange[] },
 ): Promise<{ changes: WorkbenchSession['changes']; paths?: string[] }> {
-  const tracked = await runGit(directory, trackedDiff(base, '--numstat', '-z'), undefined, true),
-    untracked = await runGit(
-      directory,
-      [...(await globalExcludes()), ...UNTRACKED],
-      undefined,
-      true,
-    );
-  if (tracked.exit_code !== 0 || untracked.exit_code !== 0) return { changes: null };
-  const untrackedFiles = untrackedOf(untracked);
+  const literal = owned ? ['--literal-pathspecs'] : [];
+  const paths = owned?.paths ?? [];
+  const readWorking = !owned || paths.length > 0;
+  const numstat = ['diff', '--numstat', '-z', ...DIFF_OPTIONS, '--find-renames'];
+  const run = (args: string[]) => runGit(directory, args, undefined, true);
+  const [working, untracked, ...committed] = await Promise.all([
+    readWorking ? run([...literal, ...numstat, base, '--', ...paths]) : undefined,
+    readWorking
+      ? run([
+          ...(await globalExcludes()),
+          ...literal,
+          ...UNTRACKED,
+          ...(owned ? ['--', ...paths] : []),
+        ])
+      : undefined,
+    ...(owned?.ranges ?? []).map(({ from_sha, to_sha }) =>
+      run([...numstat, from_sha, to_sha, '--']),
+    ),
+  ]);
+  if ([working, untracked, ...committed].some((read) => read && read.exit_code !== 0))
+    return { changes: null };
+  const tracked = [...committed, working].flatMap((read) =>
+    read ? numstatFiles(read.stdout) : [],
+  );
+  const untrackedFiles = untracked ? untrackedOf(untracked) : [];
   let untrackedAdditions = 0;
   try {
     for (const file of untrackedFiles.slice(0, UNTRACKED_LINES_BOUND))
@@ -443,27 +461,19 @@ async function prefetchedChanges(
     // The session removed or replaced a file while it was read.
     return { changes: null };
   }
+  const changedPaths = [...new Set([...tracked.map((file) => file.path), ...untrackedFiles])];
   return {
-    changes: changesOf(tracked, untrackedFiles, untrackedAdditions),
-    paths: [...numstatFiles(tracked.stdout).map((file) => file.path), ...untrackedFiles],
+    paths: changedPaths,
+    changes: {
+      files: changedPaths.length,
+      additions: tracked.reduce((sum, file) => sum + (file.additions ?? 0), untrackedAdditions),
+      deletions: tracked.reduce((sum, file) => sum + (file.deletions ?? 0), 0),
+    },
   };
 }
 
 const untrackedOf = (untracked: GitResult) =>
   untracked.stdout.toString().split('\0').filter(Boolean);
-
-function changesOf(
-  tracked: GitResult,
-  untrackedFiles: string[],
-  untrackedAdditions: number,
-): WorkbenchSession['changes'] {
-  const files = numstatFiles(tracked.stdout);
-  return {
-    files: files.length + untrackedFiles.length,
-    additions: files.reduce((sum, file) => sum + (file.additions ?? 0), untrackedAdditions),
-    deletions: files.reduce((sum, file) => sum + (file.deletions ?? 0), 0),
-  };
-}
 
 const BRANCH_STATUS = ['status', '--porcelain=v2', '--branch', '-z'];
 
@@ -700,16 +710,15 @@ export function prefetchedPaths(
   };
 }
 
-/** A folder session's checked folder, read against base; undefined when the folder cannot be read. */
+/** The checked source of a folder session's uncommitted changes. */
 function folderSource(
   ctx: ControlContext,
   p: Principal,
   workspace: Workspace,
-  base: string,
 ): { directory: string; base: string } | undefined {
   try {
     // The scope check runs for every principal; only the Git read is reused.
-    return { directory: checkedSource(ctx, p, workspace.project_id, workspace.path), base };
+    return { directory: checkedSource(ctx, p, workspace.project_id, workspace.path), base: 'HEAD' };
   } catch (error) {
     if (error instanceof DomainError) return undefined;
     throw error;
@@ -1066,7 +1075,7 @@ function listedGit(ctx: ControlContext, p: Principal, listed: ListedRead): Liste
   const source = ['starting', 'failed', 'merged', 'discarded'].includes(listed.state)
     ? undefined
     : workspace.kind === 'in_place'
-      ? folderSource(ctx, p, workspace, base ?? 'HEAD')
+      ? folderSource(ctx, p, workspace)
       : { directory: workspace.path, base: base! };
   if ((workspace.kind !== 'in_place' || base) && cached.facts === undefined)
     return { read: 'facts' };
@@ -1098,17 +1107,38 @@ function cachedListedGit(ctx: ControlContext, p: Principal, listed: ListedRead):
   }
 }
 
-async function prefetchListedGit(ctx: ControlContext, p: Principal, listed: ListedRead) {
+async function prefetchListedGit(
+  ctx: ControlContext,
+  p: Principal,
+  listed: ListedRead,
+  observed: Map<string, Promise<void>>,
+) {
   const { workspace, cached } = listed;
   for (;;) {
     const next = listedGit(ctx, p, listed);
     if (!('read' in next)) return;
-    if (next.read === 'changes')
+    if (next.read === 'changes') {
+      let owned;
+      if (listed.session.in_place?.base_sha) {
+        if (!cached.facts) {
+          cached.changes = null;
+          continue;
+        }
+        const root = workspace.source!;
+        if (!observed.has(root)) observed.set(root, observeFolder(ctx, listed.session, 'read'));
+        await observed.get(root);
+        const work = folderWork(ctx, listed.session.id);
+        owned = {
+          paths: cached.facts.clean ? [] : [...work.paths.keys()],
+          ranges: await reachableFolderRanges(next.directory, work.ranges, cached.facts.head),
+        };
+      }
       ({ changes: cached.changes, paths: cached.paths } = await prefetchedChanges(
         next.directory,
         next.base,
+        owned,
       ));
-    else if (next.read === 'facts') {
+    } else if (next.read === 'facts') {
       cached.facts = sessionGitFacts(
         // A read from before the session's last activity may not show what that activity did.
         await readStatus(workspace.path, await worktreeStatusArgs(), workspace.id, cached.activity),
@@ -1141,6 +1171,7 @@ export function prefetchWorktreeReads(
   p: Principal,
   projectId: string,
 ): Promise<void> {
+  const observed = new Map<string, Promise<void>>();
   const started: WorktreeRead[] = [],
     awaited: Promise<void>[] = [];
   const reads = listedSessions(ctx, p, projectId, true)
@@ -1150,7 +1181,7 @@ export function prefetchWorktreeReads(
       if (!cached.prefetch) {
         started.push(cached);
         cached.reading = true;
-        cached.prefetch = prefetchSlot(() => prefetchListedGit(ctx, p, listed)).finally(
+        cached.prefetch = prefetchSlot(() => prefetchListedGit(ctx, p, listed, observed)).finally(
           () => delete cached.reading,
         );
       }
@@ -1250,6 +1281,7 @@ export function sessionList(
   action = 'project.read',
 ): WorkbenchSession[] {
   const listed = listedSessions(ctx, p, projectId, readChanges !== false, action);
+  const firstRoot = ctx.store.must<Project>('projects', projectId).roots[0];
   // Free text is read as JSON and parsed here: ->> would not keep a lone surrogate.
   type ListedTurn = Pick<SessionTurn, 'id' | 'session_id' | 'kind' | 'state'> & {
     delivery_reason: string | null;
@@ -1492,6 +1524,7 @@ export function sessionList(
         ctx,
         session,
         workspace,
+        firstRoot,
         waiting > 0 ||
           !!sessionTurns
             .get(session.id)
@@ -1892,9 +1925,16 @@ function refuseAdopted(ctx: ControlContext, session: Session, message: string): 
   if (!session.in_place) refuseInPlace(ctx, session, message);
 }
 
-function holdsFolder(ctx: ControlContext, session: Session, workspace: Workspace, active: boolean) {
+function holdsFolder(
+  ctx: ControlContext,
+  session: Session,
+  workspace: Workspace,
+  firstRoot: string | undefined,
+  active: boolean,
+) {
   return (
     workspace.kind === 'in_place' &&
+    workspace.source === firstRoot &&
     session.state !== 'closed' &&
     !session.outcome &&
     !session.archived_at &&
@@ -1916,9 +1956,7 @@ function folderWriter(ctx: ControlContext, project: Project) {
     if (session.project_id !== project.id || !session.workspace_id) return false;
     const workspace = ctx.store.get<Workspace>('workspaces', session.workspace_id);
     return (
-      !!workspace &&
-      workspace.source === project.roots[0] &&
-      holdsFolder(ctx, session, workspace, busy.has(session.id))
+      !!workspace && holdsFolder(ctx, session, workspace, project.roots[0], busy.has(session.id))
     );
   });
 }
@@ -2894,8 +2932,9 @@ export async function sessionPreflight(
     .filter((approval) => approval.session_id === sessionId);
   // A read from before the session's last activity may not show the commit that activity made.
   const activity = sessionActivity(ctx, started.project_id, approvals).get(sessionId)?.at ?? 0;
+  if (started.in_place) await observeFolder(ctx, started, 'read');
   const [worktree, sourceStatus] = await Promise.all([
-    readMergeWorktree(workspace, activity),
+    readMergeWorktree(ctx, started, workspace, activity),
     readStatus(source, SOURCE_STATUS, workspace.id, activity),
   ]);
   requireThat(worktree, 'workspace_read_failed', 'Worktree status could not be read');
@@ -2903,15 +2942,12 @@ export async function sessionPreflight(
   requireThat(sourceState, 'workspace_read_failed', 'Source repository status could not be read');
   const { branch: targetBranch, clean: sourceClean } = sourceState;
   // The merge commits these files first, so the commit it merges and gates is not made yet.
-  if (started.in_place) await observeFolder(ctx, started, 'read');
   const owned = started.in_place ? folderWork(ctx, started.id) : undefined;
   const committing =
     !worktree.clean &&
     commitsOnLand(ctx, started) &&
     (!owned || worktree.dirtyPaths.some((name) => owned.paths.has(name)));
-  const ranges: CommitRange[] = owned
-    ? await reachableFolderRanges(workspace.path, owned.ranges, worktree.head)
-    : [{ from_sha: base!, to_sha: worktree.head }];
+  const ranges = worktree.folderRanges ?? [{ from_sha: base!, to_sha: worktree.head }];
   const [history, edited, untracked, merge] = await Promise.all([
     Promise.all(
       ranges.map(async (range) => {
@@ -3334,6 +3370,7 @@ type WorktreeState = {
   unmerged: boolean;
   dirtyPaths: string[];
   gitDir?: string;
+  folderRanges?: CommitRange[];
 };
 type SourceState = { branch: string | null; clean: boolean };
 
@@ -3370,7 +3407,12 @@ interface MergeReads {
   source: (workspace: Workspace) => SourceState | undefined;
 }
 
-async function readMergeWorktree(workspace: Workspace, activity?: number) {
+async function readMergeWorktree(
+  ctx: ControlContext,
+  session: Session,
+  workspace: Workspace,
+  activity?: number,
+) {
   const inPlace = workspace.kind === 'in_place';
   const status = await readStatus(
     workspace.path,
@@ -3381,33 +3423,33 @@ async function readMergeWorktree(workspace: Workspace, activity?: number) {
   const worktree = worktreeStateOf(status);
   if (inPlace && worktree) {
     worktree.gitDir = (await git(workspace.path, ['rev-parse', '--absolute-git-dir'])).trim();
-    // A staged change can be undone in the working file. Landing takes the working version.
+    worktree.folderRanges = await reachableFolderRanges(
+      workspace.path,
+      folderWork(ctx, session.id).ranges,
+      worktree.head,
+    );
     if (!worktree.clean) {
-      const tracked = await git(workspace.path, [
-        'diff',
-        '--name-only',
-        '--no-renames',
-        '-z',
-        'HEAD',
-        '--',
-      ]);
       const untracked = status.stdout
         .toString()
         .split('\0')
         .filter((record) => record.startsWith('? '))
         .map((record) => record.slice(2));
-      worktree.dirtyPaths = [...new Set([...tracked.split('\0').filter(Boolean), ...untracked])];
+      worktree.dirtyPaths = await folderDirtyPaths(workspace.path, untracked);
     }
   }
   return worktree;
 }
 
 /** Reads both repository states a merge of the workspace admits on, at once and asynchronously. */
-export async function readMergeStates(workspace: Workspace): Promise<MergeReads> {
+export async function readMergeStates(
+  ctx: ControlContext,
+  session: Session,
+  workspace: Workspace,
+): Promise<MergeReads> {
   const source = workspace.source ?? workspace.path;
   // Admission reads both afresh; later display reads share these runs.
   const [worktree, sourceState] = await Promise.all([
-    readMergeWorktree(workspace, Infinity),
+    readMergeWorktree(ctx, session, workspace, Infinity),
     readStatus(source, SOURCE_STATUS, workspace.id, Infinity).then(sourceStateOf),
   ]);
   return {
@@ -3441,15 +3483,15 @@ interface MergeStateRead<T> {
   refresh?: Promise<boolean>;
 }
 
-/** The needs-you merge actions' reads, of worktrees by workspace id and of source repositories by path. */
+/** The needs-you merge actions' reads, of sessions' worktrees by session id and of source repositories by path. */
 const worktreeMergeReads = new Map<string, MergeStateRead<WorktreeState>>(),
   sourceMergeReads = new Map<string, MergeStateRead<SourceState>>();
 
-const cachedMergeReads: MergeReads = {
-  worktree: (workspace) => worktreeMergeReads.get(workspace.id)?.state ?? undefined,
+const cachedMergeReads = (session: Session): MergeReads => ({
+  worktree: () => worktreeMergeReads.get(session.id)?.state ?? undefined,
   source: (workspace) =>
     sourceMergeReads.get(workspace.source ?? workspace.path)?.state ?? undefined,
-};
+});
 
 /** Reads key's state again unless it was read under MERGE_READ_MS ago or is being read; true when it moved. */
 function refreshMergeState<T>(
@@ -3498,7 +3540,9 @@ export function prefetchMergeReads(
         return [];
       const source = workspace.source ?? workspace.path;
       return [
-        refreshMergeState(worktreeMergeReads, workspace.id, () => readMergeWorktree(workspace)),
+        refreshMergeState(worktreeMergeReads, session.id, () =>
+          readMergeWorktree(ctx, session, workspace),
+        ),
         refreshMergeState(sourceMergeReads, source, async () =>
           sourceStateOf(await readStatus(source, SOURCE_STATUS, workspace.id)),
         ),
@@ -3541,7 +3585,7 @@ function mergeBlockedReason(
   ctx: ControlContext,
   session: Session,
   read: Pick<MergeReads, 'worktree' | 'source'>,
-  allowShared = false,
+  allowShared?: string[],
 ): { code: string; message: string; details?: Record<string, unknown> } | undefined {
   const workspace = ctx.store.must<Workspace>('workspaces', session.workspace_id!);
   if (workspace.kind === 'in_place' && !session.in_place)
@@ -3575,9 +3619,7 @@ function mergeBlockedReason(
         code: 'invalid_state',
         message: `Finish the in-progress Git ${operation} before landing`,
       };
-    const shared = !allowShared && sharedFolderPaths(ctx, session, worktree.dirtyPaths);
-    if (shared) return shared;
-    return landBlockedReason(ctx, session, workspace, worktree);
+    return landBlockedReason(ctx, session, workspace, worktree, allowShared);
   }
   const { clean, head } = worktree;
   // Pantheon commits for a session the user opened when the user merges it; other session agents commit their own work.
@@ -3611,12 +3653,16 @@ function landBlockedReason(
   ctx: ControlContext,
   session: Session,
   workspace: Workspace,
-  { clean, head, dirtyPaths }: WorktreeState,
-): { code: string; message: string } | undefined {
+  { clean, head, dirtyPaths, folderRanges }: WorktreeState,
+  allowShared?: string[],
+) {
   const work = folderWork(ctx, session.id);
-  if (!clean && dirtyPaths.some((path) => work.paths.has(path))) return;
-  if (!work.ranges.length && !work.paths.size)
+  const committing = !clean && dirtyPaths.some((path) => work.paths.has(path));
+  if (!committing && !folderRanges?.length)
     return { code: 'no_changes', message: 'The session has no commits to land' };
+  const shared = sharedFolderPaths(ctx, session, work.paths, dirtyPaths, allowShared);
+  if (shared) return shared;
+  if (committing) return;
   const commands = gateCommands(
     ctx,
     ctx.store.must<Project>('projects', session.project_id),
@@ -3649,9 +3695,9 @@ export function requireMergeReady(
   ctx: ControlContext,
   session: Session,
   cached: true | MergeReads = unreadMergeReads,
-  allowShared = false,
+  allowShared?: string[],
 ): void {
-  const reads = cached === true ? cachedMergeReads : cached;
+  const reads = cached === true ? cachedMergeReads(session) : cached;
   const blocked = mergeBlockedReason(ctx, session, reads, allowShared);
   if (blocked) throw new DomainError(blocked.code, blocked.message, blocked.details);
 }
@@ -3890,7 +3936,7 @@ function retryMergeAfterGates(
   const found = blocked();
   if (!found) return;
   const workspace = ctx.store.must<Workspace>('workspaces', found.session.workspace_id!);
-  const work: Promise<void> = readMergeStates(workspace)
+  const work: Promise<void> = readMergeStates(ctx, found.session, workspace)
     .then((reads) => {
       if (ctx.closing) return;
       try {
@@ -3987,7 +4033,7 @@ function prepareRequestedMerge(
       preparing.delete(session.id),
     );
   }
-  return readMergeStates(workspace).then(async (reads) => {
+  return readMergeStates(ctx, session, workspace).then(async (reads) => {
     if (commitsOnMerge(ctx, session) && !reads.worktree(workspace)?.clean) {
       requireMergeReady(ctx, ctx.store.must<Session>('sessions', session.id), reads);
       // The merge's gates then check the new commit.
@@ -4079,7 +4125,7 @@ async function prepareLand(
       : undefined;
   const allowShared = input?.allow_shared_paths;
   await observeFolder(ctx, session, 'read');
-  let reads = await readMergeStates(workspace);
+  let reads = await readMergeStates(ctx, session, workspace);
   const check = () => {
     request(ctx);
     requireMergeReady(ctx, ctx.store.must<Session>('sessions', session.id), reads, allowShared);
@@ -4092,18 +4138,14 @@ async function prepareLand(
   if (dirty.length) {
     try {
       committed = await commitFolderWork(ctx, workspace, session, dirty, check);
-      reads = await readMergeStates(workspace);
+      reads = await readMergeStates(ctx, session, workspace);
     } finally {
       forgetWorktreeReads(workspace.id);
     }
   }
   const previousDirty = new Set(worktree.dirtyPaths);
   worktree = reads.worktree(workspace)!;
-  const ranges = await reachableFolderRanges(
-    workspace.path,
-    folderWork(ctx, session.id).ranges,
-    worktree.head,
-  );
+  const ranges = worktree.folderRanges!;
   const base = ranges[0]?.from_sha ?? session.in_place!.base_sha!;
   const tip = ranges.at(-1)?.to_sha ?? base;
   const project = ctx.store.must<Project>('projects', session.project_id),

@@ -45,8 +45,10 @@ export function ResidentCard({
   main,
   sessions,
   resident,
+  wanted,
 }: {
   projectId: string;
+  wanted: boolean;
   main: WorkbenchSession;
   sessions: readonly WorkbenchSession[] | null;
   resident: {
@@ -79,6 +81,7 @@ export function ResidentCard({
   const session = residentId ? sessions?.find((s) => s.id === residentId) : undefined;
   const wakes = read?.wakes ?? [];
   const shown = expanded ? wakes : wakes.slice(0, SHOWN_WAKES);
+  if (read && !residentId && !wanted && !failed && !resident.error) return null;
   return (
     <section className="pj-card" aria-label={title} aria-busy={resident.loading || undefined}>
       <div className="pj-ch">

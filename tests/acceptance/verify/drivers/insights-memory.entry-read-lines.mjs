@@ -130,6 +130,8 @@ try {
   // The memory screen opens from a chart card: pinning it offers the way to the project's diagrams.
   const SESSION = `verify-memory-chart-${stamp}`;
   const CHART = `Chart ${stamp}`;
+  // A main agent gets the draw tool only once the project turns drawing on.
+  await call('workflow.policy.set', { project_id, main_agent_tools: ['draw'] });
   const created = await call('session.create', {
     project_id,
     runtime: 'fixture',

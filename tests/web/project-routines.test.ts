@@ -89,7 +89,8 @@ const answer = (routines: Routine[], error: string | null = null) => {
   mock.answers['project.routines'] = { read: { routines }, error };
 };
 
-const card = () => mount(() => RoutinesCard({ projectId: 'alpha' }) as ReactElement);
+const card = (wanted = true) =>
+  mount(() => RoutinesCard({ projectId: 'alpha', wanted }) as ReactElement);
 
 const editor = (
   routine: Routine | null,
@@ -194,6 +195,14 @@ describe('the routines read', () => {
     expect(valid({ routines: [] })).toBe(true);
     expect(valid({ routines: null })).toBe(false);
     expect(valid(null)).toBe(false);
+  });
+});
+
+describe('the routines card', () => {
+  it('takes no room until the project has a routine or the user adds the card', () => {
+    answer([]);
+    expect(card(false).value).toBeNull();
+    expect(text(card(true).value)).toContain(zh('project.routines.new'));
   });
 });
 

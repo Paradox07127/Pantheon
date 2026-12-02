@@ -14,6 +14,7 @@ export interface PolicyPatch {
   verify_timing?: WorkflowPolicy['verify_timing'] | null;
   kind_routes?: WorkflowPolicy['kind_routes'] | null;
   main_agent_commands?: boolean;
+  main_agent_tools?: WorkflowPolicy['main_agent_tools'];
   project_budget?: { input_tokens: number } | null;
 }
 

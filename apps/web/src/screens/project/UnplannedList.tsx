@@ -5,11 +5,12 @@ import { GateMark, StateGlyph } from '../../components/SessionStateIcon';
 import { changeSessionId } from '../../data/changes';
 import { t } from '../../i18n';
 import { useShell } from '../../store';
-import { gateText, RowMark, STATUS_GLYPH } from '../changes/ChangesScreen';
+import { gateText, rejectionText, RowMark, STATUS_GLYPH } from '../changes/ChangesScreen';
 import { overlapText, overlapsOf } from './project-model';
 
 export function ChangeLine({ row, shared = null }: { row: ChangeRow; shared?: string | null }) {
   const sessionId = changeSessionId(row);
+  const rejection = row.review?.rejection;
   const body = (
     <>
       <StateGlyph name={STATUS_GLYPH[row.status]} />
@@ -46,6 +47,12 @@ export function ChangeLine({ row, shared = null }: { row: ChangeRow; shared?: st
       ) : (
         <div className="pj-row">{body}</div>
       )}
+      {rejection && (
+        <details className="pj-review-rejection">
+          <summary>{rejectionText(rejection.runtime)}</summary>
+          <p>{rejection.summary}</p>
+        </details>
+      )}
     </li>
   );
 }
@@ -60,6 +67,7 @@ export function UnplannedList({
   overlap?: ProjectOverlap | null;
 }) {
   const title = t({ id: 'project.unplanned.title', defaultMessage: 'Unplanned' });
+  if (rows?.length === 0) return null;
   return (
     <section className="pj-list" aria-label={title} aria-busy={rows === null || undefined}>
       <div className="pj-lh">

@@ -9,7 +9,7 @@ import type { GlyphName } from '../../components/SessionStateIcon';
 import { changeSessionId } from '../../data/changes';
 import { t } from '../../i18n';
 import { listText } from '../../lib/list-text';
-import { STATUS_GLYPH } from '../changes/ChangesScreen';
+import { rejectionText, STATUS_GLYPH } from '../changes/ChangesScreen';
 import { sessionRow } from '../sessions/model';
 import { TURN_HOLDING_STATES } from '../sessions/session-groups';
 import { spawnedOf } from '../sessions/RunMap';
@@ -184,6 +184,7 @@ export function milestoneCount(items: readonly ShownPlanItem[]): MilestoneCount 
 
 export type PlanReason =
   | { kind: 'failure'; text: string; handledBy: 'main_agent' | 'you'; stuckSince?: string }
+  | { kind: 'review_rejected'; text: string }
   | { kind: 'stuck'; stuckSince: string }
   | { kind: 'needs_you'; text: string; sessionId: string }
   | { kind: 'waiting'; text: string };
@@ -209,6 +210,12 @@ export function planReason(
       text: item.failure.reason,
       handledBy: item.failure.handled_by,
       ...(item.stuck_since ? { stuckSince: item.stuck_since } : {}),
+    };
+  const rejection = item.change?.review?.rejection;
+  if (item.stage === 'review' && rejection)
+    return {
+      kind: 'review_rejected',
+      text: `${rejectionText(rejection.runtime)} · ${rejection.summary}`,
     };
   if (item.stuck_since) return { kind: 'stuck', stuckSince: item.stuck_since };
   const sessionId = item.change ? changeSessionId(item.change) : null;

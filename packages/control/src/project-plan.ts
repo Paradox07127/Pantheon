@@ -1,4 +1,6 @@
 import {
+  canonical,
+  DomainError,
   requireThat,
   type Event,
   type LandingItem,
@@ -34,7 +36,7 @@ import { gateFailed } from './landing.js';
 import { latestEvent } from './needs-you-item.js';
 import { needsYou } from './needs-you.js';
 import { landedSince } from './project-brief.js';
-import { openBlockingFinding } from './review.js';
+import { latestReviewForEvidence, openBlockingFinding } from './review.js';
 import { blockedWait } from './run-state.js';
 import { sessionStall } from './session-stall.js';
 import { sessionList } from './workbench-session.js';
@@ -42,6 +44,24 @@ import { sessionList } from './workbench-session.js';
 const TABLE = 'project_plans';
 
 const duplicate = (ids: string[]) => ids.find((each, index) => ids.indexOf(each) !== index);
+
+function itemAcceptance(ctx: ControlContext, item: PlanItem): string[] {
+  return (
+    item.acceptance ?? [
+      ...new Set(
+        (item.session_ids ?? []).flatMap(
+          (id) => ctx.store.get<Session>('sessions', id)?.contract?.acceptance ?? [],
+        ),
+      ),
+    ]
+  );
+}
+
+function sameMembers(left: string[], right: string[]): boolean {
+  const before = new Set(left);
+  const after = new Set(right);
+  return before.size === after.size && [...before].every((value) => after.has(value));
+}
 
 function onCycle(items: { id: string; depends_on?: string[] }[]): string | undefined {
   const dependsOn = new Map(items.map((item) => [item.id, item.depends_on ?? []]));
@@ -133,12 +153,109 @@ export function projectPlanHistory(
   return { revisions: rows.map((row) => JSON.parse(row.data as string) as PlanRevision) };
 }
 
+type PlanRows = Pick<ProjectPlan, 'milestones' | 'items'>;
+
+function writableItems(items: PlanItem[]) {
+  return items.map(({ accepted: _accepted, named_at: _named, ...item }) => item);
+}
+
+function pendingEdits<T extends { id: string }>(base: T[], proposed: T[], current: T[]) {
+  const byId = (rows: T[]) => new Map(rows.map((row) => [row.id, row]));
+  const old = byId(base);
+  const next = byId(proposed);
+  const live = byId(current);
+  const put = proposed
+    .filter((row) => canonical(old.get(row.id)) !== canonical(row))
+    .map((r) => r.id);
+  const remove = base.filter((row) => !next.has(row.id)).map((row) => row.id);
+  const overlap = [...put, ...remove].filter((id) => {
+    const value = canonical(live.get(id));
+    return value !== canonical(old.get(id)) && value !== canonical(next.get(id));
+  });
+  const oldOrder = base.map((row) => row.id).filter((id) => next.has(id));
+  const order = proposed.map((row) => row.id);
+  if (canonical(order) === canonical(oldOrder)) return { put, remove, overlap };
+  const sharedOrder = (rows: T[]) =>
+    canonical(
+      rows.map((row) => row.id).filter((id) => old.has(id) && next.has(id) && live.has(id)),
+    );
+  const liveOrder = sharedOrder(current);
+  return {
+    put,
+    remove,
+    overlap,
+    order,
+    ...(liveOrder !== sharedOrder(base) && liveOrder !== sharedOrder(proposed)
+      ? { order_conflict: true }
+      : {}),
+  };
+}
+
+function planConflict(
+  ctx: ControlContext,
+  projectId: string,
+  current: ProjectPlan | undefined,
+  expected: number | null,
+  proposed: PlanRows,
+) {
+  const revision = current?.revision ?? 0;
+  const details: Record<string, unknown> = {
+    expected_revision: expected,
+    current_revision: revision,
+  };
+  const history =
+    expected !== null && expected > 0 && expected < revision
+      ? ctx.store
+          .statement('SELECT data FROM project_plan_revisions WHERE project_id=? AND revision=?')
+          .get(projectId, expected)
+      : undefined;
+  const base: PlanRows | undefined =
+    expected === 0
+      ? { milestones: [], items: [] }
+      : history
+        ? (JSON.parse(history.data as string) as PlanRows)
+        : undefined;
+  if (base) {
+    details.pending_edits = {
+      milestones: pendingEdits(base.milestones, proposed.milestones, current?.milestones ?? []),
+      items: pendingEdits(
+        writableItems(base.items),
+        proposed.items,
+        writableItems(current?.items ?? []),
+      ),
+    };
+  }
+  details.current_plan = current
+    ? { milestones: current.milestones, items: writableItems(current.items) }
+    : null;
+  const maxBytes = 16_384;
+  if (Buffer.byteLength(JSON.stringify(details)) > maxBytes) {
+    delete details.current_plan;
+    if (Buffer.byteLength(JSON.stringify(details)) > maxBytes) delete details.pending_edits;
+  }
+  return new DomainError(
+    'revision_conflict',
+    `Project plan revision is ${revision}. Call read_state, reapply your changes to its current plan and retry with expected_revision set to plan.revision (0 for a new plan).`,
+    details,
+  );
+}
+
 const setPlan: Handler = (ctx, p, command): ProjectPlanResult => {
   requireThat(p.role === 'conductor', 'permission_denied', 'A conductor session only');
   const projectId = p.project_id ?? '';
   projectAccess(ctx, p, projectId, command.type);
-  revision(ctx, command);
   const input = inputSchemas['conductor.plan_set'].parse(command.input);
+  const before = ctx.store.get<ProjectPlan>(TABLE, projectId);
+  const currentRevision = before?.revision ?? 0;
+  const expectedRevision = command.expected_revision;
+  const legacyWrite = expectedRevision === null;
+  if (
+    legacyWrite
+      ? before && (before.revision_required || before.session_id !== p.session_id)
+      : expectedRevision !== currentRevision
+  ) {
+    throw planConflict(ctx, projectId, before, expectedRevision, input);
+  }
   const milestoneIds = input.milestones.map((each) => each.id);
   const itemIds = input.items.map((each) => each.id);
   const twiceMilestone = duplicate(milestoneIds);
@@ -174,7 +291,6 @@ const setPlan: Handler = (ctx, p, command): ProjectPlanResult => {
   }
   const cyclic = onCycle(input.items);
   requireThat(!cyclic, 'invalid_input', `Item ${cyclic} depends on itself through depends_on`);
-  const before = ctx.store.get<ProjectPlan>(TABLE, projectId);
   const kept = before?.items.find((item) => item.accepted && !itemIds.includes(item.id));
   requireThat(
     !kept,
@@ -184,6 +300,14 @@ const setPlan: Handler = (ctx, p, command): ProjectPlanResult => {
   const now = new Date(ctx.store.now()).toISOString();
   const items = input.items.map((item): PlanItem => {
     const old = before?.items.find((each) => each.id === item.id);
+    if (old?.accepted) {
+      requireThat(
+        sameMembers(itemAcceptance(ctx, old), itemAcceptance(ctx, item)) &&
+          sameMembers(old.depends_on ?? [], item.depends_on ?? []),
+        'invalid_input',
+        `The user accepted item ${item.id} with different requirements or dependencies. Keep the accepted item and add the revised work under a new id, or ask the user to withdraw acceptance before editing it.`,
+      );
+    }
     const named = item.session_ids?.length
       ? {
           named_at: Object.fromEntries(
@@ -198,6 +322,7 @@ const setPlan: Handler = (ctx, p, command): ProjectPlanResult => {
     revision: 1,
     project_id: projectId,
     session_id: p.session_id!,
+    ...(!legacyWrite ? { revision_required: true as const } : {}),
     milestones: input.milestones,
     items,
     updated_at: now,
@@ -274,6 +399,7 @@ const FAILED_RANK = 6;
 const ABANDONED_RANK = 7;
 
 interface PlanFacts {
+  reviews: Review[];
   rows: Map<string, ChangeRow>;
   listed: Map<string, WorkbenchSession>;
   merges: Event[];
@@ -307,7 +433,10 @@ function sessionPlace(
   const status = change?.status ?? (session.state === 'running' ? 'running' : 'not_started');
   const stage: PlanItemView['stage'] = change?.landing
     ? 'merge'
-    : change?.review && (change.review.state === 'running' || change.review.blocking_open > 0)
+    : change?.review &&
+        (change.review.state === 'running' ||
+          change.review.blocking_open > 0 ||
+          change.review.rejection)
       ? 'review'
       : change?.gate.state === 'running' || change?.gate.state === 'failed'
         ? 'checks'
@@ -412,35 +541,28 @@ function itemView(ctx: ControlContext, item: PlanItem, facts: PlanFacts): PlanIt
     open && session?.state === 'running' && listed?.last_turn?.state === 'running'
       ? sessionStall(ctx, session, ctx.store.get<SessionTurn>('session_turns', listed.last_turn.id))
       : undefined;
-  const review = merged
-    ? ctx.store.list<Review>('reviews').findLast((each) => each.session_id === place.session_id)
+  const landing = merged?.payload as { head_sha?: string; source?: string } | undefined;
+  const review = landing?.head_sha
+    ? latestReviewForEvidence(
+        ctx,
+        facts.reviews.filter(
+          (each) =>
+            each.session_id === place.session_id &&
+            each.range?.to_sha === landing.head_sha &&
+            (!landing.source || each.range?.source === landing.source),
+        ),
+      )
     : undefined;
   const lastCheck = merged && checks.findLast((event) => event.created_at <= merged.created_at);
   const evidence = planItemEvidence({
     landed: Boolean(merged),
     accepted: Boolean(item.accepted),
     ...(lastCheck ? { gate: runVerdict(lastCheck) } : {}),
-    ...(review
-      ? {
-          review: {
-            failed: review.state === 'failed',
-            ...(review.range ? { to_sha: review.range.to_sha } : {}),
-            verdicts: (review.verdicts ?? []).map(({ runtime, verdict }) => ({ runtime, verdict })),
-          },
-        }
-      : {}),
-    ...((merged?.payload as { head_sha?: string } | undefined)?.head_sha
-      ? { landed_head: (merged!.payload as { head_sha: string }).head_sha }
-      : {}),
+    ...(review ? { review } : {}),
+    ...(landing?.head_sha ? { landed_head: landing.head_sha } : {}),
     ...(session ? { writer: session.runtime } : {}),
   });
-  const acceptance = item.acceptance ?? [
-    ...new Set(
-      sessionIds.flatMap(
-        (id) => ctx.store.get<Session>('sessions', id)?.contract?.acceptance ?? [],
-      ),
-    ),
-  ];
+  const acceptance = itemAcceptance(ctx, item);
   return {
     ...item,
     ...(acceptance.length || item.acceptance ? { acceptance } : {}),
@@ -497,6 +619,11 @@ export function projectPlanView(
   const plan = ctx.store.get<ProjectPlan>(TABLE, projectId);
   if (!plan) return { plan: null, unplanned: changes, ...landing };
   const facts: PlanFacts = {
+    reviews: merges.length
+      ? ctx.store
+          .list<Review>('reviews')
+          .filter((review) => review.project_id === projectId && review.session_id && review.range)
+      : [],
     rows: new Map(changes.map((row) => [row.id, row])),
     listed: new Map(sessionList(ctx, reader, projectId, 'cached').map((each) => [each.id, each])),
     merges,

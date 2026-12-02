@@ -20,6 +20,7 @@ import type {
 import type { ControlContext } from '../../packages/control/dist/context.js';
 import { inPlaceSessionSpec } from '../../packages/control/dist/in-place-session.js';
 import { workbenchSessionSpec } from '../../packages/control/dist/workbench-session.js';
+import { MAIN_AGENT_TOOL_INSTRUCTIONS } from '../../packages/control/dist/conductor.js';
 import { awaitWorkspaceReady, eventually, fixture, user } from '../helpers.js';
 import { git, workbenchFixture } from './workbench-fixture.js';
 
@@ -172,7 +173,7 @@ const receipt = (result: Awaited<ReturnType<Client['callTool']>>) => {
 };
 
 const CONDUCTOR_TEXT =
-  "Pantheon gives this session these tools. request_review: another vendor reviews your committed changes or those of a session you spawned; unavailable runtimes are refused with the available choices. The result comes back to you as a message. report_ready: committed changes go through the project's gate and land unless a review is still running, blocking findings remain or the latest finished review failed or ended incomplete. spawn_session: another vendor's session starts in a new worktree from your current commit, in permission mode ask or auto_edit; you hear when its turn ends. News of the sessions you spawned comes in batches while you are idle, at most 30 s after its first item; each item starts on a new line with its state in brackets: [completed], [failed], [input_required] when it waits for the user, [review], [landed] or [blocked]. News of sessions, reviews and landings reaches you only after your turn ends: once you have spawned sessions or requested reviews and have nothing else to do now, end your turn and wait; do not sleep or poll read_state to wait. Give it acceptance, what done means; its first message ends with the list, and request_review on it checks each item. Give it owns, the paths it may change; its first message names them, and read_state lists its changed files outside them. Give runtimes, two or three, to run the same task once on each. To keep the best result, review them, land one with report_ready and close the others with stop_session close. message_session: a message to a session you spawned, or a steer into its running turn; at most 2 a minute to one session. stop_session: interrupts the running turn of a session you spawned, or closes that session. read_state: this project's changes, checks, landing queue and items waiting for the user, and each session you spawned with its state and what it used. read_needs_you: the items waiting for the user, with an approval_id for each request you may answer. answer_request: answer questions from sessions you spawned and, where the project allows it, allow or decline their commands that run a gate command or a package.json test or run script once. Give your reason for either decision. The user reads it and may also answer. The first answer counts. Other requests are the user's. propose_setting: a change to the project's gate commands, protected paths, budget, session defaults or extension switches, which waits for the user and runs only once the user approves it; the outcome comes back at once on a line that starts with [setting]. write_plan: the project's plan, milestones and items with stable ids and the sessions working on each; each call replaces the whole plan, so read it back with read_state first; items the user accepted must stay, marked dropped if you give one up. project_read: the project's settings, budget, session defaults, brief and memory. memory_context, memory_search, memory_related and memory_get: project memory, which Pantheon does not add to your turns. memory_propose: a memory entry; a decision stays a draft until the user confirms it. draw: a chart or diagram the user sees in this session. Plan, split work and run subagents with your own tools.";
+  "Pantheon gives this session these tools. request_review: another vendor reviews your committed changes or those of a session you spawned; unavailable runtimes are refused with the available choices. The result comes back to you as a message. report_ready: committed changes go through the project's gate and land unless a review is still running, blocking findings remain, the latest finished review failed or ended incomplete, or an explicit fail verdict still needs a later full passing review. spawn_session: another vendor's session starts in a new worktree from your current commit, in permission mode ask or auto_edit; you hear when its turn ends. News of the sessions you spawned comes in batches while you are idle, at most 30 s after its first item; each item starts on a new line with its state in brackets: [completed], [failed], [input_required] when it waits for the user, [review], [landed] or [blocked]. News of sessions, reviews and landings reaches you only after your turn ends: once you have spawned sessions or requested reviews and have nothing else to do now, end your turn and wait; do not sleep or poll read_state to wait. Give it acceptance, what done means; its first message ends with the list, and request_review on it checks each item. Give it owns, the paths it may change; its first message names them, and read_state lists its changed files outside them. Give runtimes, two or three, to run the same task once on each. To keep the best result, review them, land one with report_ready and close the others with stop_session close. message_session: a message to a session you spawned, or a steer into its running turn; at most 2 a minute to one session. stop_session: interrupts the running turn of a session you spawned, or closes that session. read_state: this project's changes, checks, landing queue and items waiting for the user, and each session you spawned with its state and what it used. read_needs_you: the items waiting for the user, with an approval_id for each request you may answer. answer_request: answer questions from sessions you spawned and, where the project allows it, allow or decline their commands that run a gate command or a package.json test or run script once. Give your reason for either decision. The user reads it and may also answer. The first answer counts. Other requests are the user's. propose_setting: a change to the project's gate commands, protected paths, budget, session defaults or extension switches, which waits for the user and runs only once the user approves it; the outcome comes back at once on a line that starts with [setting]. write_plan: the project's plan, milestones and items with stable ids and the sessions working on each; each call replaces the whole plan. Pass expected_revision from read_state.plan.revision, or 0 when plan is null. On revision_conflict, read_state again and reapply your changes to the current plan. Items the user accepted must stay, marked dropped if you give one up. project_read: the project's settings, budget, session defaults, brief and memory. Plan, split work and run subagents with your own tools.";
 /** Each conductor tool with a valid input, and the command it sends. */
 const conductorCalls = [
   ['request_review', 'conductor.review', { runtimes: ['codex'] }],
@@ -203,15 +204,7 @@ const conductorCalls = [
   ],
 ] as const;
 /** The conductor's tools after its own commands. */
-const conductorReadTools = [
-  'project_read',
-  'memory_context',
-  'memory_search',
-  'memory_related',
-  'memory_get',
-  'memory_propose',
-  'draw',
-];
+const conductorReadTools = ['project_read'];
 const refusalCode = (run: () => unknown) => {
   try {
     run();
@@ -740,19 +733,10 @@ it('mounts only the conductor tools and their instructions on a conductor worktr
       ['read_needs_you', []],
       ['answer_request', ['session_id', 'approval_id', 'decision', 'answers', 'reason']],
       ['propose_setting', ['command', 'input', 'reason']],
-      ['write_plan', ['milestones', 'items']],
+      ['write_plan', ['milestones', 'items', 'expected_revision']],
       ['project_read', ['expected_revision']],
     ]),
   );
-  expect(fields(tools.find((tool) => tool.name === 'draw')!)).toEqual([
-    'title',
-    'kind',
-    'spec',
-    'source',
-    'size',
-    'replaces',
-    'pin',
-  ]);
   for (const [, type, input] of conductorCalls)
     expect(
       refusalCode(() => f.call(type, input)),
@@ -786,11 +770,16 @@ it('mounts the conductor tools on a conductor session in the project folder', as
       return Response.json({ receipt: await f.control.execute(principal, await request.json()) });
     } catch (error) {
       return Response.json(
-        { error: (error as { code?: string }).code, message: (error as Error).message },
+        {
+          error: (error as { code?: string }).code,
+          message: (error as Error).message,
+          details: (error as { details?: unknown }).details,
+        },
         { status: 403 },
       );
     }
   });
+  f.call('workflow.policy.set', { project_id: f.project.id, main_agent_tools: ['draw', 'memory'] });
   const session = await f.call<Promise<Session>>('session.create', {
     project_id: f.project.id,
     runtime: f.adapter.name,
@@ -805,16 +794,54 @@ it('mounts the conductor tools on a conductor session in the project folder', as
     session.workspace_id!,
   ).path;
   expect(spec.control_instructions).toBe(
-    `You are working in the project folder at ${folder}, on its current branch. Commit your changes there; Pantheon runs the gates in this folder, and the session lands once they pass on the commit you leave. Do not write files outside the project folder.\n\n${CONDUCTOR_TEXT}`,
+    `You are working in the project folder at ${folder}, on its current branch. Commit your changes there; Pantheon runs the gates in this folder, and the session lands once they pass on the commit you leave. Do not write files outside the project folder.\n\n${CONDUCTOR_TEXT} ${MAIN_AGENT_TOOL_INSTRUCTIONS.draw} ${MAIN_AGENT_TOOL_INSTRUCTIONS.memory}`,
   );
   const client = await connect(spec);
-  expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual([
+  const listed = (await client.listTools()).tools;
+  expect(
+    Object.keys(listed.find((tool) => tool.name === 'draw')!.inputSchema.properties ?? {}),
+  ).toEqual(['title', 'kind', 'spec', 'source', 'size', 'replaces', 'pin']);
+  expect(listed.map((tool) => tool.name)).toEqual([
     ...conductorCalls.map(([name]) => name),
     ...conductorReadTools,
+    'draw',
+    'memory_context',
+    'memory_search',
+    'memory_related',
+    'memory_get',
+    'memory_propose',
   ]);
   expect(
     receipt(await client.callTool({ name: 'read_state', arguments: {} })).receipt,
-  ).toMatchObject({ changes: expect.any(Array), todo: expect.any(Array) });
+  ).toMatchObject({ changes: expect.any(Array), todo: expect.any(Array), plan: null });
+  const replacePlan = (title: string, expected_revision: number) =>
+    client.callTool({
+      name: 'write_plan',
+      arguments: { milestones: [], items: [{ id: 'parser', title }], expected_revision },
+    });
+  expect(receipt(await replacePlan('Parse exports', 0)).receipt.revision).toBe(1);
+  const readPlan = async () =>
+    receipt(await client.callTool({ name: 'read_state', arguments: {} })).receipt.plan;
+  const observed = await readPlan();
+  expect(receipt(await replacePlan('Parse CSV exports', observed.revision)).receipt.revision).toBe(
+    2,
+  );
+  const conflict = await replacePlan('Parse old exports', observed.revision);
+  expect(conflict.isError).toBe(true);
+  expect(receipt(conflict)).toMatchObject({
+    error: 'revision_conflict',
+    message: expect.stringMatching(/revision is 2.*read_state.*expected_revision/),
+  });
+  const details = (conflict.content as { text: string }[])[1]!.text;
+  expect(JSON.parse(details)).toMatchObject({
+    current_revision: 2,
+    current_plan: { milestones: [], items: [{ id: 'parser', title: 'Parse CSV exports' }] },
+    pending_edits: { items: { put: ['parser'], remove: [], overlap: ['parser'] } },
+  });
+  expect(await readPlan()).toMatchObject({
+    revision: 2,
+    items: [{ id: 'parser', title: 'Parse CSV exports' }],
+  });
   expect(
     receipt(await client.callTool({ name: 'project_read', arguments: {} })).receipt,
   ).toMatchObject({

@@ -13,6 +13,7 @@ import {
   placeWindow,
   quitsWhenAllWindowsClosed,
   readMiniPlace,
+  readWindowPlace,
   readWindowState,
   readZoom,
   writeWindowState,
@@ -413,4 +414,14 @@ describe('zoom steps', () => {
   ] as const)('moves %s %s to %s', (current, step, next) => {
     expect(nextZoom(current, step)).toBe(next);
   });
+});
+
+it('accepts scoped delivery navigation and rejects an ambiguous session and delivery target', () => {
+  expect(readWindowPlace({ project_id: 'p', delivery_id: 'd' })).toEqual({
+    project_id: 'p',
+    delivery_id: 'd',
+  });
+  expect(readWindowPlace({ project_id: 'p', delivery_id: 'd', session_id: 's' })).toBeNull();
+  expect(readWindowPlace({ project_id: 'p', delivery_id: '' })).toBeNull();
+  expect(readWindowPlace({ delivery_id: 'd' })).toBeNull();
 });

@@ -100,15 +100,22 @@ export const hooks = {
     return snapshot();
   },
 };
+const DRAWN = new Set([
+  'LoadError',
+  'ConfirmDialog',
+  'Steps',
+  'Sha',
+  'Digest',
+  'Place',
+  'Who',
+  'PathText',
+]);
 export function nodes(tree: ReactNode): ReactElement<any>[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   if (!tree || typeof tree !== 'object' || !('props' in tree)) return [];
   const node = tree as ReactElement<any>;
-  // LoadError and ConfirmDialog have no hooks, so what they draw is walked as drawn.
-  if (
-    typeof node.type === 'function' &&
-    (node.type.name === 'LoadError' || node.type.name === 'ConfirmDialog')
-  )
+  // LoadError, ConfirmDialog and the delivery visuals have no hooks, so what they draw is walked as drawn.
+  if (typeof node.type === 'function' && DRAWN.has(node.type.name))
     return [node, ...nodes((node.type as (props: unknown) => ReactNode)(node.props))];
   return [
     node,
@@ -132,12 +139,11 @@ export function text(tree: ReactNode): string {
   if (Array.isArray(tree)) return tree.map(text).join('');
   if (tree && typeof tree === 'object' && 'props' in tree) {
     const node = tree as ReactElement<any>;
-    // DiffCounts, LoadError, ConfirmDialog and an inline EmptyState have no hooks and keep their text out of props.children, so render them here.
+    // DiffCounts, an inline EmptyState and the components in DRAWN have no hooks and keep their text out of props.children, so render them here.
     if (
       typeof node.type === 'function' &&
       (node.type.name === 'DiffCounts' ||
-        node.type.name === 'LoadError' ||
-        node.type.name === 'ConfirmDialog' ||
+        DRAWN.has(node.type.name) ||
         (node.type.name === 'EmptyState' && node.props.inline))
     )
       return text((node.type as (props: unknown) => ReactNode)(node.props));

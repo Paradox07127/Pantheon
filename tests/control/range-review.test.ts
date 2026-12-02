@@ -7,6 +7,7 @@ import type {
   AgentEvent,
   AgentEventSink,
   Principal,
+  Project,
   Review,
   Session,
   SessionHandle,
@@ -152,7 +153,8 @@ it('leaves the deleted files out of the diff when asked to', async () => {
 
 it('puts the review focus into the reviewer input after the goal and before the changes', async () => {
   const { reviewer, started } = await rangeFixture();
-  await started({ focus: 'Check the exported constants only' });
+  const review = await started({ focus: 'Check the exported constants only' });
+  expect(review.refs?.focus).toBe('Check the exported constants only');
   const input = reviewer.starts[0]!.turn!.input as string;
   const focus = input.indexOf('Check the exported constants only');
   expect(focus).toBeGreaterThan(input.indexOf('Add the a module'));
@@ -165,6 +167,37 @@ it('reviews the same range for another set of paths while the first is under rev
   await request({ paths: ['answer.txt', 'src/a.ts'] });
   await request();
   expect(w.store.list<Review>('reviews')).toHaveLength(3);
+});
+
+it('lists each project’s standalone reviews even when another project is reviewing the same commits', async () => {
+  const { w, request } = await rangeFixture();
+  const clone = path.join(w.root, 'second');
+  git(w.source, 'clone', '--quiet', '--no-local', '.', clone);
+  git(clone, 'branch', 'feature', 'origin/feature');
+  const other = await w.call<Promise<Project>>('project.open', {
+    name: 'Second repo',
+    roots: [clone],
+  });
+  const first = await request();
+  const to_sha = git(clone, 'rev-parse', 'feature');
+  const second = await request({
+    root: clone,
+    expected_range: { from_sha: git(clone, 'merge-base', 'main', 'feature'), to_sha },
+  });
+  const more = await request({ paths: ['src/a.ts'] });
+  const ownRows = w.control.projectRangeReviews(user, w.project.id);
+  expect(ownRows.map((r) => r.id)).toEqual([more.id, first.id]);
+  expect(w.control.projectRangeReviews(user, other.id)).toEqual([
+    {
+      id: second.id,
+      base: 'main',
+      head: 'feature',
+      to_sha,
+      runtimes: ['range-reviewer'],
+      started_at: expect.any(Number),
+    },
+  ]);
+  expect(() => w.control.projectRangeReviews({ id: 'writer', role: 'writer' }, other.id)).toThrow();
 });
 
 it('keeps a located blocking finding of a range review blocking and records a free-text one as unlocated and not blocking', async () => {
@@ -459,6 +492,28 @@ it.each<
     (f) => f.request({ base: 'no-such-branch' }),
     'invalid_input',
     /no-such-branch/,
+  ],
+  [
+    'a head advanced after the preview',
+    (f) => {
+      const from_sha = git(f.w.source, 'merge-base', 'main', 'feature');
+      const to_sha = git(f.w.source, 'rev-parse', 'feature');
+      git(f.w.source, 'switch', 'feature');
+      git(f.w.source, 'commit', '--allow-empty', '-m', 'Feature advanced');
+      return f.request({ expected_range: { from_sha, to_sha } });
+    },
+    'revision_conflict',
+    /Refresh/,
+  ],
+  [
+    'commits without any net file changes',
+    (f) => {
+      git(f.w.source, 'switch', '-c', 'empty');
+      git(f.w.source, 'commit', '--allow-empty', '-m', 'Empty checkpoint');
+      return f.request({ head: 'empty' });
+    },
+    'invalid_input',
+    /No committed file changes/,
   ],
   [
     'a head equal to the base',

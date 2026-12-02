@@ -146,6 +146,28 @@ macOS 上「语音输入」使用系统内置的语音引擎。
 
 如果守护进程运行的是旧版构建，`pantheon review` 和 `pantheon land` 会提示你重启 Pantheon 加载新代码(源码仓库里运行 `pnpm relaunch`),然后继续执行。如果守护进程在分支落地的门禁执行期间停止，下次启动时会从第一条命令重新运行门禁，通过后落地。
 
+## 跟踪一个分支的完整交付
+
+打开「项目 → 交付 → 新建交付」，选工作分支和目标分支，填写目标并指定不同的写手和审查运行时。在写手的原生工具里继续工作，提交到工作分支。刷新交付即可看到当前提交和下一位。审查、修复后的提交、门禁结果和最终落地提交都可以从同一项交付取回。重开项目会恢复打开的交付面板与选中项。
+
+工作分支推进后，请在同一项交付中重审。失败或不完整的审查无法提供通过票。落地对话框显示本次的源和目标 SHA，然后运行项目门禁。门禁失败时目标分支保持原位。压缩或变基可能产生新 SHA，回执会保留原先所审与最终落地的 SHA。登记的写手表示分工，具体改动继续由原生工具完成。
+
+运行 `pantheon project.deliveries --project PROJECT_ID` 查交付 ID，用 `pantheon delivery.read --param delivery_id=ID` 读当前状态。用 `pantheon review --delivery ID` 审查完整提交差异，用 `pantheon land --delivery ID` 过门禁后落地。终端和桌面指向同一数据目录，两者的结果都会出现在交付历史中。
+
+在「交付契约」逐条填入验收条件，核对后签收。修改会生成草稿。即使 Git SHA 相同，后续外审和落地也需要采用重新签收的版本。
+
+开始实现或返工时，在「写手交接」选择已检出工作分支的本地写手会话，核对接收方、提交和契约版本，再授权一个只读确认回合。「下一位」可打开指定会话。交付历史分别保存运行时收到、写手接受或拒绝，以及撤回的时间。尚未发送的请求可取消。运行时可能已经收到时，撤回会保留已有记录，用户可回原会话核实。接手后仍可用原生会话的日常权限编辑和提交。
+
+写手接受后，可以在「提交后自动审查」授权一次。后台会在有效期内捕获首次观察到的合格分支提交，再交给指定审查者。授权显示接手会话、源和目标 SHA、契约版本以及截止时间。关闭项目窗口后，运行中的 daemon 仍会等待提交。预算或名额用尽时保留同一条派工。目标移动、源历史重写或授权到期时，交付会显示停止原因。原生送达未知时，请先查看回执。落地仍需用户确认并通过项目门禁。
+
+待办可直接打开对应交付，查看审查决定、未知送达和门禁回执。「标为已读」在其他窗口及重启后仍有效，历史保留在交付中。旧预算因记账证据不全而暂停时，可在项目设置中结束并重新开启记账周期。
+
+「审查调度」会针对已确认范围和签收版本授权一次外审。关闭项目界面后，daemon 仍可继续。它等待指定审查者、可用执行名额和项目预算，并分别记录运行时的接收回执与最终审查。等候中的任务可以取消。运行时接收不明时，先查看关联审查，再决定是否重新授权。
+
+「工作流实验」对比常规复审提示和附上部分上一轮否决证据的提示。开始后符合条件的复审进入两组，审查回合数由实际派工决定。停止后仍可查看各组回执。个人 MCP 的 `project_delivery_brief` 可读取指定项目的交付进度、负责人、提交与调度状态。
+
+同一面板的「RSI 复审策略」可连接已登记的评估项目。选择一条有完整、已送达实验提示记录的复审，核对独立评估方签署的候选凭证。通过后，先结束项目实验，再为匹配的仓库、审查运行时及明确配置的模型和推理强度授权有限次数。撤回在 Pantheon 本地立即生效。原生发送前才处理的复审会恢复常规提示。已经发送的审查保留原证据。评估方未配置或凭证失效时，普通交付照常可用。[部署与证据](rsi-review-strategy.md)
+
 ## 导入外部会话
 
 Pantheon 读取 Claude Code 和 Codex 的原生历史。
@@ -162,7 +184,7 @@ Pantheon 读取 Claude Code 和 Codex 的原生历史。
 `session.create` 命令里写 `"purpose": "conductor"` 开的会话，多下面这些 Pantheon 工具。在 app 里，开始新会话前打开消息框下面那一排的「主 agent」开关(皇冠图标)。会话列表和会话栏用皇冠标出这个会话，列表的类型筛选里有「主 agent」一类。会话用它自己运行时的工具做计划、拆活和跑子 agent。
 
 - `request_review`:另一家厂商的运行时审这个会话或它起的会话已提交的改动。结果作为一条消息回到会话。
-- `report_ready`:已提交的改动过项目门禁并落地。这份工作最近一次审查还有未解决的阻塞发现时,Pantheon 拒绝。你自己点「合并到 <目标分支>」不受这条限制。可带 `reason`,原因在「替你定的」里给你看。
+- `report_ready`:已提交的改动过项目门禁并落地。Pantheon 会检查这个会话自上次落地以来的审查。有审查仍在运行、有未解决的阻塞发现，或最近一次审查失败或结果不完整时，落地会被拒绝。如果审查者明确给出 fail，需要后续一轮完整审查中所有实际参与的审查者都给出 pass，且没有未解决的阻塞发现，方可落地。你自己点「合并到 <目标分支>」不受这条限制。可带 `reason`,原因在「替你定的」里给你看。
 - `spawn_session`:从当前提交切一个新 worktree,起另一个运行时的会话。新会话不带 Pantheon 工具。它的权限模式是「逐条审批」(`ask`),工具要求时是「自动编辑」(`auto_edit`);别的模式会被拒绝。它的回合结束或失败时，起它的会话收到一条消息。起它的会话空闲时，这些消息成批到达，最晚在第一项之后 30 秒到；每一项另起一行，开头用方括号写明状态:`[completed]`、`[failed]`、会话等你处理时的 `[input_required]`、`[review]`、`[landed]` 或 `[blocked]`。一个会话起的会话里，同时最多 4 个在跑回合。项目用完预算时,Pantheon 拒绝。`acceptance` 写完成标准：第一条消息末尾带上这张清单，对这个会话的 `request_review` 让审查者逐条给出结论和依据。`owns` 写这个会话可以改的路径：第一条消息写明这些路径,`read_state` 列出它改到这些路径之外的文件。用 `runtimes` 代替 `runtime`,同一个任务在两到三个运行时上各起一个会话，各用该运行时新会话的默认模型，每个都占 4 个名额之一。要留下最好的结果：逐个审，用 `report_ready` 落地其中一个，用带 `close` 的 `stop_session` 关掉其余的。可带 `reason`,原因在「替你定的」里给你看。
 - `message_session`:给它起的会话发一条消息，作为新回合(`send`)或插进正在跑的回合(`steer`)。每个会话每分钟最多收 2 条。
 - `stop_session`:打断它起的会话正在跑的回合。带 `close` 时关闭那个会话并丢弃它的 worktree。可带 `reason`,原因在「替你定的」里给你看。
@@ -171,9 +193,11 @@ Pantheon 读取 Claude Code 和 Codex 的原生历史。
 - `answer_request`:回答或婉拒它起的会话的提问，带理由，理由在「替你定的」里给你看。它和你谁先答以谁为准。权限请求和要密码类内容的提问只有你能答。
 - `propose_setting`:提议改项目的门禁命令、受保护路径、预算、会话默认值或扩展开关。它带着现值和改后的值在等你处理的事里等你，你批准后才作为你自己的命令执行，结果马上以 `[setting]` 开头的一行告诉会话。
 - `project_read`:项目的设置、简介和记忆。
-- `memory_context`、`memory_search`、`memory_related`、`memory_get`:读项目记忆。Pantheon 不把记忆加进这个会话的回合。
-- `memory_propose`:写一条记忆。决定在你确认前一直是草稿。
-- `draw`:在对话里画一张你能看到的图表或示意图。
+
+另外两组工具默认关闭，要在「设置」>「门禁」>「起会话」里按项目打开。开关只对改动之后新开的主 agent 会话生效。
+
+- `memory_context`、`memory_search`、`memory_related`、`memory_get`:读项目记忆。Pantheon 不把记忆加进这个会话的回合。`memory_propose`:写一条记忆。决定在你确认前一直是草稿。开关：「主 agent 可以读取和提议项目记忆」。
+- `draw`:在对话里画一张你能看到的图表或示意图。开关：「主 agent 可以画图表和示意图」。
 
 这个会话只能给它自己起的会话发消息、打断和关闭。
 
@@ -231,6 +255,7 @@ Pantheon 读取 Claude Code 和 Codex 的原生历史。
 
 - macOS 上默认数据目录是 `~/Library/Application Support/Pantheon/`。Linux 和 WSL 上是 `${XDG_DATA_HOME:-~/.local/share}/pantheon/data`。
 - 用 `--data-dir /absolute/path` 或 `PANTHEON_DATA_DIR` 指定别的数据目录。数据目录必须在项目之外。
+- 并排试用桌面包时，给它的可执行文件设置独立的 `PANTHEON_DATA_DIR` 并传 `--no-protocol-registration`。预览版使用单独的项目数据库和桌面偏好，跳过注册系统的 `pantheon:` 链接。
 - 用户级设置(例如运行时的可执行文件和参数)在 `~/.pantheon/config.json`。
 - daemon 只监听 `127.0.0.1`。
 - `daemon.json` 是发现文件(权限 0600)。`user.token` 保存本机用户凭证。不要把 token 放进 URL、仓库或模型上下文。
@@ -250,11 +275,15 @@ Pantheon 读取 Claude Code 和 Codex 的原生历史。
 | `pnpm cli command --file /absolute/path/command.json`               | 执行一个命令信封。                        |
 | `pnpm cli mcp`                                                      | 给原生会话用的 MCP 工具服务。             |
 | `pnpm cli mcp --personal`                                           | 给你自己的 agent 用的 MCP 工具服务。      |
-| `pnpm cli review --base REF [HEAD]` 或 `pnpm cli review BASE..HEAD` | 审查从两个 ref 的合并基点到 head 的提交。 |
+| `pnpm cli review --base REF [HEAD]` 或 `pnpm cli review BASE..HEAD` | 审查从合并基点到 head 的已提交改动。两个 ref 都可省略，直接审查当前工作目录。 |
 | `pnpm cli review resolve REVIEW_ID FINDING_ID OUTCOME`              | 记下一条发现的结论。                      |
 | `pnpm cli land [BRANCH]`                                            | 让一个分支过项目门禁后落地。              |
 
-`pnpm cli review` 只审已提交的内容；不给 head 时审当前目录的分支。每个审查 runtime 加一次 `--runtime NAME`。`--fallback NAME` 按顺序给出接替的 runtime:某个审查者的回合因用量上限结束时由它接手。它等到结果，打印未关闭的发现和每个审查者的结论。退出码：每个审查者都通过为 0;有阻塞发现或 fail 结论为 1;审查失败、不完整、被拒或读不到 daemon 为 2;用法错误为 64。Ctrl-C 只停止等待，审查继续。
+在项目目录里运行 `pantheon review` 即可审查已提交的改动。在链接工作树（linked worktree）里，默认基准是项目主工作目录当前检出的分支，与落地目标相同。在主工作目录里，若只配置了一个 Git 远端，就读取本地已记录的远端默认分支，全程无需 fetch。无法确定基准，或主工作目录有多个远端时，用 `pantheon review --base REF` 指定目标。CLI 在启动审查者前打印请求审查的提交范围。如果改动都还没提交，请先提交要审查的部分再重试。
+
+也可以在桌面项目页点「审查分支」发起范围审查。重新打开项目时，可以查看近期从终端或桌面发起的范围审查。
+
+每个审查 runtime 加一次 `--runtime NAME`。`--fallback NAME` 按顺序给出接替的 runtime:某个审查者的回合因用量上限结束时由它接手。它等到结果，打印未关闭的发现和每个审查者的结论。退出码：每个审查者都通过为 0;有阻塞发现或 fail 结论为 1;审查失败、不完整、被拒或读不到 daemon 为 2;用法错误为 64。Ctrl-C 只停止等待，审查继续。
 
 `--focus TEXT`(最多 2000 字符)告诉审查者重点看什么，放在审查输入里目标之后。`--paths A,B` 只审这些仓库相对路径(最多 500 个)的改动，作为一次审查;删除的文件照给出的路径一并审，不打印 `LEFT OUT` 行。不带 `--paths` 时，整段 diff 超过 150 KB 的范围按文件切成多段：每段不超过 150 KB,单个超大文件单独一段，最多 8 段;需要更多段时拒绝，请用 `--paths` 缩小范围。删除的文件不进任何一段，列在一行 `LEFT OUT (deleted): ...` 里。每段是一次单独的审查：先打印 `PART i/n` 和审查 id,再打印该段的发现和结论;最后一段结束后每段打印一行结论和阻塞发现数。退出码：任一段阻塞为 1;否则任一段没通过为 2;否则为 0。
 
@@ -293,3 +322,7 @@ agent 能做的：
 - 读每个项目的概况(`projects_overview`)、等你处理的事(`needs_you`)、一个项目的简报(`project_brief`)和没经过你做出的决定(`project_decisions`)。
 
 agent 不能读会话、回答提问或权限请求，也不能上传附件。用 `personal.key.revoke` 吊销密钥,agent 立刻失去访问。
+
+### 让你的 agent 请外审和落地
+
+[`skills/pantheon-review`](skills/pantheon-review/SKILL.md) 是一份 Agent Skill,教你的 agent 运行 `pantheon review` 和 `pantheon land` 并读懂退出码。Claude Code 把这个目录复制到 `~/.claude/skills/pantheon-review`;其他 agent 放到它加载 skill 的位置。这份 skill 需要 `pantheon` 在 PATH 上(「Install Command Line Tool…」)。它要求 agent 只在你要求时才落地，不自己加 `--allow-gate-change`。

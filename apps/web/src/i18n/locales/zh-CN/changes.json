@@ -45,6 +45,7 @@
   "changes.review.incomplete": "审查未完成",
   "changes.review.noVerdict": "没有结论",
   "changes.review.none": "没审",
+  "changes.review.rejectedBy": "{runtime} 要求修改",
   "changes.review.running": "在审",
   "changes.review.verdict": "{runtime} {verdict, select, pass {通过} other {不通过}}",
   "changes.row.branch": "没有会话的分支",

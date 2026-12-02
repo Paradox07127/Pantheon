@@ -19,6 +19,7 @@ import { EvidenceMark } from '@/screens/project/EvidenceMark';
 import { ItemInspector } from '@/screens/project/ItemInspector';
 import { MilestoneHead, PlanList, PlanRow, ReasonLine } from '@/screens/project/PlanList';
 import {
+  acceptAction,
   milestoneCount,
   planGroups,
   planGlyph,
@@ -221,6 +222,34 @@ describe('the reason under a plan item', () => {
     expect(text(line)).toContain('Lint failed');
     expect(text(line)).toContain('主 agent 已知道');
     expect(text(line)).toContain('卡住 31 分钟');
+  });
+
+  it('explains the outstanding rejection separately from a human acceptance or previous landing', () => {
+    const rejected = item('draft', {
+      stage: 'review',
+      status: 'failed',
+      change: change('worker', 'failed', {
+        review: {
+          id: 'latest',
+          state: 'completed',
+          verdicts: [],
+          blocking_open: 0,
+          rejection: {
+            review_id: 'older',
+            runtime: 'claude',
+            summary: 'Missing empty-input case',
+            at: 1,
+          },
+        },
+      }),
+    });
+    expect(planReason(rejected, [], null)).toEqual({
+      kind: 'review_rejected',
+      text: 'Claude 要求修改 · Missing empty-input case',
+    });
+    expect(acceptAction(rejected).blocked).toBeNull();
+    expect(planReason({ ...rejected, stage: 'landed', status: 'merged' }, [], null)).toBeNull();
+    expect(acceptAction({ ...rejected, accepted: { at: '2026-12-01' } }).accepted).toBe(false);
   });
 });
 

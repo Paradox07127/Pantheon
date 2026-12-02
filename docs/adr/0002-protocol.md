@@ -107,3 +107,14 @@ These decisions were comments in `packages/protocol` until ADR 0001 removed comm
 ## `src/workflow-tools.ts`
 
 - `workflowInputSchemas['review.verdict']`: review.verdict is accepted only from reviewer sessions on a running review they belong to; a new verdict from the same reviewer replaces its earlier one, and the recorded verdict is returned.
+
+## `src/index.ts`
+
+- `DeliveryView` exposes the next responsible actor and actionable review and landing preconditions. Attempt times are Unix milliseconds. Unknown commit IDs and unavailable times are null. A review ID on a landing identifies the pass used when that landing was queued.
+- `delivery.handoff.offer` and `delivery.handoff.recall` require direct user authorization with the current delivery or handoff revision. `delivery.handoff.candidates` returns eligible local sessions on the actual source branch. The project brief exposes the latest handoff's public state and reply time.
+- `delivery.watch.arm` binds one existing accepted handoff and the displayed signed contract and branch tips. `delivery.watch.cancel` uses the watch revision. `delivery.watch.read` and delivery projections return the observed commits and the resulting dispatch state. Other principals can use their existing scoped delivery brief.
+- `delivery.attention.read` accepts the current source revision and exact project, delivery and attention IDs from `needs_you.list`. It records the user's read receipt without altering delivery or authorization history.
+- A delivery may start with a draft of 1–20 criteria, each up to 500 characters. Contract updates and acceptance require the current delivery revision in the command envelope. Acceptance also names the displayed contract version. Versioned review and land requests confirm that version with `expected_contract_version`. Missing stamps on historical attempts identify version zero. The history projection returns all versions, newest first.
+
+- `ChangeRow.review.rejection` is optional. When present, its review ID, runtime, verdict summary and time identify the rejection still blocking automatic landing. The surrounding review ID continues to identify the newest round.
+- `review.range.expected_range` accepts an optional pair of commits for clients confirming a preview. Older clients can continue sending refs alone. `project.range_reviews` returns a bounded project history with review IDs, refs, target commits, reviewers and known start times.

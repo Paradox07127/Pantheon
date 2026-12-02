@@ -609,6 +609,18 @@ export async function startDaemon(options: DaemonOptions) {
       'session.activity': (p, i) => control.sessionToolActivity(p, i.session_id),
       'session.reviews': (p, i) => control.sessionReviews(p, i.session_id),
       'review.read': (p, i) => control.reviewRead(p, i.review_id),
+      'delivery.read': (p, i) => control.deliveryRead(p, i.delivery_id),
+      'delivery.watch.read': (p, i) => control.deliveryWatchRead(p, i.watch_id),
+      'delivery.handoff.candidates': (p, i) => control.deliveryHandoffCandidates(p, i.delivery_id),
+      'project.delivery_coordinator': (p, i) => control.projectDeliveryCoordinator(p, i.project_id),
+      'project.delivery_dispatches': (p, i) => control.projectDeliveryDispatches(p, i.project_id),
+      'project.review_experiments': (p, i) => control.projectReviewExperiments(p, i.project_id),
+      'project.review_strategy_evidence': (p, i) =>
+        control.projectReviewStrategyEvidence(p, i.project_id),
+      'project.delivery_inbox': (p, i) => control.projectDeliveryInbox(p, i),
+      'project.delivery_brief': (p, i) => control.projectDeliveryBrief(p, i.project_id),
+      'project.deliveries': (p, i) => control.projectDeliveries(p, i.project_id),
+      'project.range_reviews': (p, i) => control.projectRangeReviews(p, i.project_id),
       'session.comments': (p, i) => control.sessionComments(p, i.session_id),
       'needs_you.list': async (p, i) => {
         await prefetch(p, i.project_id);

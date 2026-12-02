@@ -217,7 +217,57 @@ describe('usage limit on a failed turn', () => {
 
   it('keeps a Claude failure without a rate limit signal a plain failure', async () => {
     const completed = await claudeTurn([init, failedResult]);
-    expect(completed).toMatchObject({ status: 'failed', error: 'Claude result: success' });
+    expect(completed).toMatchObject({
+      status: 'failed',
+      error: 'Claude turn failed. Check the failed turn in Claude Code for details.',
+    });
+    expect(completed).not.toHaveProperty('error_code', 'usage_limit');
+  });
+
+  it.each([
+    {
+      name: 'HTTP service status and typed assistant error',
+      messages: [
+        {
+          type: 'assistant',
+          parent_tool_use_id: null,
+          error: 'billing_error',
+          message: { id: 'billing', content: [] },
+        },
+        {
+          ...failedResult,
+          api_error_status: 400,
+          result: 'PRIVATE billing account and credential',
+        },
+      ],
+      error:
+        'Claude turn failed (HTTP 400). The service reported a billing error. Check the account billing settings.',
+    },
+    {
+      name: 'service status in the error-variant SDK errors array',
+      messages: [
+        {
+          ...failedResult,
+          subtype: 'error_during_execution',
+          errors: ['API Error: 503 with PRIVATE response body'],
+        },
+      ],
+      error:
+        'Claude result: error_during_execution (HTTP 503). The Claude service is overloaded. Retry later.',
+    },
+    {
+      name: 'known login instruction embedded in an error result',
+      messages: [{ ...failedResult, result: 'Not logged in · Please run /login\nPRIVATE headers' }],
+      error: 'Claude turn failed. Authentication failed. Check the Claude Code sign-in.',
+    },
+    {
+      name: 'a long conversation in an error result without service metadata',
+      messages: [{ ...failedResult, result: 'PRIVATE conversation\n'.repeat(500) }],
+      error: 'Claude turn failed. Check the failed turn in Claude Code for details.',
+    },
+  ])('reports only bounded diagnostic information for $name', async ({ messages, error }) => {
+    const completed = await claudeTurn([init, ...messages]);
+    expect(completed).toMatchObject({ status: 'failed', error });
     expect(completed).not.toHaveProperty('error_code', 'usage_limit');
   });
 

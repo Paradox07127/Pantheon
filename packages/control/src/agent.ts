@@ -17,6 +17,8 @@ import { unsnooze } from './session.js';
 import { isRuntimeHeld } from './runtime-status.js';
 import { recapSession } from './session-recap.js';
 import { afterSpawnedRequest } from './conductor.js';
+import { observeHandoffEvent, recordHandoffTransport } from './delivery-handoff.js';
+import { observeCoordinatorEvent, recordCoordinatorTransport } from './delivery-coordinator.js';
 
 export function saveSessionHandle(ctx: ControlContext, handle: SessionHandle): void {
   ctx.store.transaction(() => {
@@ -112,6 +114,10 @@ export function turnDelivery(
   reason?: string,
   state = turn.state,
 ): SessionTurn {
+  if (turn.handoff_id && (state === 'failed' || state === 'cancelled'))
+    recordHandoffTransport(ctx, turn.id, 'ended');
+  if (turn.coordinator_batch_id && (state === 'failed' || state === 'cancelled'))
+    recordCoordinatorTransport(ctx, turn.id, 'ended');
   if (turn.delivery === delivery && turn.state === state) return turn;
   const next = ctx.store.update(
     'session_turns',
@@ -142,6 +148,9 @@ export function agentEvent(ctx: ControlContext, sessionId: string, event: AgentE
     const key = `native:${sessionId}:${event.key}`;
     if (ctx.store.receipt(key)) return false;
     ctx.store.remember(key, hash(event), {});
+    observeHandoffEvent(ctx, sessionId, event);
+    if (s.delivery_coordinator) observeCoordinatorEvent(ctx, sessionId, event);
+    if (event.kind === 'writer_handoff.reply_text') return true;
     if (event.kind === 'fast_mode.changed')
       s = ctx.store.update(
         'sessions',
@@ -255,7 +264,8 @@ export function agentEvent(ctx: ControlContext, sessionId: string, event: AgentE
       }
     }
     if (event.kind === 'tool.completed') recordFolderEdit(ctx, s, event);
-    if (event.kind === 'permission.requested') requestApproval(ctx, s, event);
+    if (event.kind === 'permission.requested' && !s.delivery_coordinator)
+      requestApproval(ctx, s, event);
     if (event.kind === 'permission.resolved') resolvePermission(ctx, s, event);
     if (event.kind === 'tool.started' && event.name === 'review.finding') {
       const input = inputSchemas['review.finding'].safeParse(event.input);
@@ -284,18 +294,22 @@ export function agentEvent(ctx: ControlContext, sessionId: string, event: AgentE
   });
   if (recorded) {
     ctx.changed();
-    if (event.kind === 'turn.completed' && event.turn_id)
+    const turn = event.turn_id
+      ? ctx.store.get<SessionTurn>('session_turns', event.turn_id)
+      : undefined;
+    const handoff = turn?.handoff_id || turn?.coordinator_batch_id;
+    if (event.kind === 'turn.completed' && event.turn_id && !handoff)
       recapSession(ctx, sessionId, event.turn_id, {
         kind: 'turn_ended',
         status: event.status,
         ...(event.error ? { error: event.error } : {}),
       });
-    if (event.kind === 'permission.requested' && event.turn_id)
+    if (event.kind === 'permission.requested' && event.turn_id && !handoff)
       recapSession(ctx, sessionId, event.turn_id, {
         kind: 'waiting',
         request_id: event.request_id,
       });
-    if (event.kind === 'permission.requested') afterSpawnedRequest(ctx, sessionId);
+    if (event.kind === 'permission.requested' && !handoff) afterSpawnedRequest(ctx, sessionId);
   }
   return recorded;
 }

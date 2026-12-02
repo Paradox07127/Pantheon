@@ -2,6 +2,8 @@
 // until SIGTERM or SIGINT.
 //   node tests/acceptance/verify/boot.mjs [--size 1440x900] [--out <runDir>]
 // Without --out the run directory is .notes/evidence/verify-app/<local time>/.
+import { deliveryHandoffWriter } from '../lib/delivery-handoff-writer.mjs';
+import { FixtureAdapter } from '@pantheon/adapters';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -53,7 +55,18 @@ await writeFile(path.join(repo, 'README.md'), '# verify-app\n');
 git('add', '-A');
 git('commit', '-q', '-m', 'Initial commit');
 
-const fixture = await startNativeDaemon(workspace, undefined, {
+const writer = process.argv.includes('--with-handoff-writer')
+  ? deliveryHandoffWriter(FixtureAdapter, workspace)
+  : new FixtureAdapter();
+writer.name = 'fixture-writer';
+writer.report.capabilities.read_isolation = {
+  status: 'unsupported',
+  evidence: 'This fixture represents the writer assignment in the delivery driver',
+};
+const adapters = process.argv.includes('--with-delivery-writer')
+  ? [new FixtureAdapter(), writer]
+  : undefined;
+const fixture = await startNativeDaemon(workspace, adapters, {
   intervalMs: 200,
   home: path.join(workspace, 'home'),
 });

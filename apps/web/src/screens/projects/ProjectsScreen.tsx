@@ -14,7 +14,6 @@ import {
 import type { BoardSnapshot, ProjectSummary, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { NeedsPopover, SessionsPopover } from '../../components/NeedsPopover';
-import { PathText } from '../../components/PathText';
 import { ProjectMonogram } from '../../components/ProjectMonogram';
 import { StateGlyph, type GlyphName } from '../../components/SessionStateIcon';
 import { Skeleton } from '../../components/Skeleton';
@@ -411,10 +410,14 @@ export function ProjectRow(props: {
         <ProjectMonogram id={project.id} name={project.name} />
       </span>
       <span className="pr-name">
-        <button type="button" className="pr-open" onClick={() => openSessions(project.id)}>
+        <button
+          type="button"
+          className="pr-open"
+          title={project.roots[0]}
+          onClick={() => openSessions(project.id)}
+        >
           {project.name}
         </button>
-        {project.roots[0] && <PathText path={project.roots[0]} className="pr-path mono" />}
       </span>
       <span className="pr-goal">
         {!summary ? (
@@ -426,7 +429,7 @@ export function ProjectRow(props: {
                   { id: 'projects.row.lastActive', defaultMessage: 'Last active {age}' },
                   { age: ageText(last, props.now) },
                 )
-              : '—'}
+              : null}
           </span>
         )}
       </span>
@@ -447,7 +450,7 @@ export function ProjectRow(props: {
             </button>
           ))
         ) : (
-          <span className="pr-none">—</span>
+          <span className="pr-none" />
         )}
       </span>
       <span className="pr-need">
@@ -526,7 +529,7 @@ export function ProjectRow(props: {
             )}
           </span>
         ) : (
-          <span className="pr-none">—</span>
+          <span className="pr-none" />
         )}
       </span>
       <span className="pr-act">

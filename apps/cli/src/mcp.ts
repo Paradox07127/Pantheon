@@ -15,6 +15,8 @@ import {
   visualDrawInputSchema,
   prettifyError,
   sessionTools,
+  mainAgentTools,
+  type MainAgentToolGroup,
   coordinationTools,
   BROWSER_TEXT_LIMIT,
   type BrowserPage,
@@ -27,6 +29,7 @@ export class CommandError extends Error {
   constructor(
     readonly code: string,
     readonly daemonMessage?: string,
+    readonly details?: unknown,
   ) {
     super(code);
   }
@@ -38,6 +41,7 @@ type Identity = {
   baseline_id?: string;
   story_id?: string;
   allowed_tool_names?: string[];
+  main_agent_tools?: MainAgentToolGroup[];
 };
 
 type ToolCommand =
@@ -47,6 +51,9 @@ type ToolCommand =
       ]: (typeof sessionTools)[Role][keyof (typeof sessionTools)[Role]];
     }[keyof typeof sessionTools]
   | (typeof coordinationTools)[keyof typeof coordinationTools];
+
+const CONDUCTOR_MEMORY_CONTEXT =
+  "Read the current project memory: the user's decisions, notes and reports. Pantheon does not add this packet to your turns, so call it when the task depends on what the user decided before. Returns signature (pass it as based_on to memory_propose), the entries and the omitted count. max_bytes caps the entry payload (default 12000 bytes).";
 
 const descriptions: Record<ToolCommand, string> = {
   'trace.evidence':
@@ -87,11 +94,11 @@ const descriptions: Record<ToolCommand, string> = {
   'conductor.review':
     'Ask one or two other runtimes to review your committed changes (or those of a session you spawned). Unavailable runtimes are refused with the available choices. The result comes back to you as a message when the review ends.',
   'conductor.ready':
-    "Declare committed changes ready: Pantheon runs the project's gate on them and lands them on the target branch. Without session_id it is your own work, and the gate starts when this turn ends; with session_id it is an idle session you spawned. The result comes back to you as a message. Refused while a review is running, for open blocking findings, or when the latest finished review failed or ended incomplete.",
+    "Declare committed changes ready: Pantheon runs the project's gate on them and lands them on the target branch. Without session_id it is your own work, and the gate starts when this turn ends; with session_id it is an idle session you spawned. The result comes back to you as a message. Refused while a review is running, while blocking findings remain open, when the latest finished review failed or ended incomplete, or until a later full passing review clears an explicit fail verdict.",
   'conductor.spawn':
     'Start another session in a new worktree cut from your current commit, with the given first message. Use it for work that needs another runtime; use your own subagents otherwise. It runs in permission mode ask unless you give auto_edit. You get a message when its turn ends. acceptance says what done means: the first message ends with it, and request_review on that session checks each item. owns names the paths it may change: its first message names them, and read_state lists its changed files outside them (outside_owns_unknown when they could not be read). Give runtimes instead of runtime to run the same task once on each of two or three runtimes; the receipt lists session_ids in their order. To keep the best result, review them, land one with report_ready and close the others with stop_session close. At most 4 spawned sessions take a turn at a time, each of runtimes counting. Refused budget_exceeded once the project spent its budget.',
   'conductor.state':
-    "Read this project's changes, their checks (gate, reviews), the landing queue and the items waiting for the user. spawned lists each session you spawned, except those discarded over a day ago: its title, runtime, state, outcome and usage: input, output and cache-read tokens, turns and the wall time of its turns in milliseconds. group is shared by the sessions one spawn started on several runtimes. outside_owns lists up to 50 changed files outside the paths a session owns. tokens_unreported true means its runtime reported no token counts, and a count it did not report is left out. plan is the project's plan as write_plan last stored it, with accepted on the items the user accepted, or null.",
+    "Read this project's changes, their checks (gate, reviews), the landing queue and the items waiting for the user. spawned lists each session you spawned, except those discarded over a day ago: its title, runtime, state, outcome and usage: input, output and cache-read tokens, turns and the wall time of its turns in milliseconds. group is shared by the sessions one spawn started on several runtimes. outside_owns lists up to 50 changed files outside the paths a session owns. tokens_unreported true means its runtime reported no token counts, and a count it did not report is left out. plan is the current project plan with its revision and accepted items, or null if it has never been written.",
   'conductor.message':
     'Send a message to a session you spawned. mode send starts a new turn of an idle session; mode steer adds the message to its running turn. You get a message when that turn ends. At most 2 messages a minute go to one session; refused rate_limited beyond that.',
   'conductor.stop':
@@ -103,7 +110,7 @@ const descriptions: Record<ToolCommand, string> = {
   'conductor.propose_setting':
     "Ask the user to change a project setting. command project.gate.set takes input { root, commands, protected_paths? }: a project root's gate commands and protected paths; workflow.policy.set takes input { project_budget }: { input_tokens } or null, and nothing else; project.sessionDefaults.set takes the session defaults as that command does; project.extensions.set takes input { runtime, overrides }. Leave out project_id. reason says why, in at most 500 characters. The change waits for the user with its value now and after, and runs as the user's own command only when the user approves it; the outcome comes back to you at once as a message starting [setting]. Returns proposal_id. Refused invalid_input with the field when input does not fit the command, and resource_busy while a proposal of the same command (of the same root for the gate) waits, or 5 of this project wait.",
   'conductor.plan_set':
-    "Write the project's plan: at most 8 milestones and 40 items, each with an id that stays the same across writes. Each call replaces the whole plan, so read the current one with read_state first and change that. An item the user accepted must stay; mark it dropped: true to give it up. session_ids name the sessions working on an item, and each must be you, another main agent of this project, or a session a main agent spawned. Refused invalid_input with the id at fault when ids repeat, an item names a session twice, a milestone or depends_on names a missing id, depends_on forms a cycle, a session is not one you may name, or an accepted item is missing. Returns the new revision.",
+    "Write the project's plan: at most 8 milestones and 40 items, each with an id that stays the same across writes. Each call replaces the whole plan. Read it with read_state and pass plan.revision as expected_revision, or 0 to create a plan when plan is null. On revision_conflict, current_plan gives the writable contents when they fit. With a known base, pending_edits lists stable ids to put from your attempted write or remove. Reconcile overlaps and preserve other ids when reordering. Read read_state for the latest plan and user acceptance. An item the user accepted must stay; mark it dropped: true to give it up. session_ids name the sessions working on an item, and each must be you, another main agent of this project, or a session a main agent spawned. Refused invalid_input with the id at fault when ids repeat, an item names a session twice, a milestone or depends_on names a missing id, depends_on forms a cycle, a session is not one you may name, or an accepted item is missing. Returns the new revision.",
 };
 
 const baselineBound = (type: CommandType) => type === 'project.baseline.submit';
@@ -137,7 +144,7 @@ const boundRevision = (type: CommandType) =>
   type === 'trace.evidence' ||
   type === 'trace.report' ||
   type === 'review.verdict' ||
-  type.startsWith('conductor.') ||
+  (type.startsWith('conductor.') && type !== 'conductor.plan_set') ||
   browserTool(type);
 
 const terminalSubmits = new Set<CommandType>(['project.baseline.submit', 'change_story.submit']);
@@ -208,6 +215,7 @@ export function daemonClient(daemonUrl: string, token: string) {
       throw new CommandError(
         typeof result.error === 'string' ? result.error : 'command_refused',
         typeof result.message === 'string' ? result.message : undefined,
+        result.details,
       );
     return result;
   };
@@ -250,6 +258,10 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
   const tools = Object.fromEntries(
     Object.entries({
       ...sessionTools[identity.principal.role as keyof typeof sessionTools],
+      ...(Object.assign(
+        {},
+        ...(identity.main_agent_tools ?? []).map((g) => mainAgentTools[g]),
+      ) as Record<string, CommandType>),
       ...(identity.allowed_tool_names ? coordinationTools : {}),
     }).filter(
       ([, type]) => !identity.allowed_tool_names || identity.allowed_tool_names.includes(type),
@@ -296,7 +308,11 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
       const withRevision = schema.extend({
         expected_revision: commandSchema.shape.expected_revision
           .default(null)
-          .describe('Leave it out; this tool changes nothing that has a revision.'),
+          .describe(
+            type === 'conductor.plan_set'
+              ? 'The plan.revision you read with read_state, or 0 if plan was null.'
+              : 'Leave it out; this tool changes nothing that has a revision.',
+          ),
       });
       return [name, withRevision];
     }),
@@ -311,7 +327,10 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
       return {
         tools: Object.entries(tools).map(([name, type]) => ({
           name,
-          description: descriptions[type as ToolCommand],
+          description:
+            type === 'memory.context' && identity.principal.role === 'conductor'
+              ? CONDUCTOR_MEMORY_CONTEXT
+              : descriptions[type as ToolCommand],
           inputSchema: schemas[name]!.toJSONSchema() as Tool['inputSchema'],
         })),
       };
@@ -405,6 +424,12 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
               error instanceof CommandError ? error.daemonMessage : undefined,
             ),
           },
+          ...(params.name === 'write_plan' &&
+          error instanceof CommandError &&
+          error.code === 'revision_conflict' &&
+          error.details
+            ? [{ type: 'text' as const, text: JSON.stringify(error.details) }]
+            : []),
         ],
       };
     }

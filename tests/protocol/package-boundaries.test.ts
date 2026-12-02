@@ -105,6 +105,8 @@ const KNOWN_CYCLES: Record<string, string[][]> = {
       'changes.ts',
       'checkpoint.ts',
       'conductor.ts',
+      'delivery-dispatch.ts',
+      'delivery-handoff.ts',
       'dependency-folders.ts',
       'environment-check.ts',
       'folder-changes.ts',

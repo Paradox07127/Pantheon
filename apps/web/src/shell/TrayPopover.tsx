@@ -18,6 +18,7 @@ import { useRuntimeStatus } from '../data/runtime-status';
 import type { DaemonEvent } from '../data/sync';
 import { sessionTitle } from '../data/transcript';
 import { readQuery, useFocusTick, useRefetchTick } from '../data/workbench-sessions';
+import { deliveryAttentionText } from '../data/needs-you';
 import { t } from '../i18n';
 import { keyText, shortcutKeys } from '../lib/shortcuts';
 import { runtimeQuotas } from '../lib/usage-quota';
@@ -194,7 +195,7 @@ export function TrayPopover() {
   const waiting = (needs.items ?? []).filter(
     (item) =>
       shownProjects.has(item.project_id) &&
-      WAITING.includes(item.reason) &&
+      (item.kind === 'delivery_attention' || WAITING.includes(item.reason)) &&
       !answered.has(item.source.id),
   );
   const reviewable = listed.filter(({ session }) => session.state === 'ready');
@@ -213,6 +214,24 @@ export function TrayPopover() {
   const waitingItem = (item: NeedsYouItem) => {
     const id = item.source.id;
     const waited = durationText(now - item.created_at);
+    if (item.kind === 'delivery_attention' && item.delivery_id)
+      return (
+        <button
+          key={id}
+          type="button"
+          className="tp-row"
+          onClick={() =>
+            void window.pantheon
+              ?.showInMainWindow({ project_id: item.project_id, delivery_id: item.delivery_id })
+              .catch(() => {})
+          }
+        >
+          <span className="tp-nm">
+            {item.delivery_title ?? item.delivery_id} — {deliveryAttentionText(item)}
+          </span>
+          <span className="tp-ct">{waited}</span>
+        </button>
+      );
     if (!isRequest(item)) {
       return (
         <button

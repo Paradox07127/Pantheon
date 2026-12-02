@@ -23,6 +23,8 @@ import {
   type Visual,
   type ProjectIntro,
 } from '@pantheon/domain';
+import { createProjectTurnUsage } from './project-usage.js';
+import { createDeliveryInbox } from './delivery-inbox-migration.js';
 
 export const tables = [
   'device_observations',
@@ -64,6 +66,19 @@ export const tables = [
   'setting_change_proposals',
   'project_plans',
   'landing_records',
+  'deliveries',
+  'delivery_dispatches',
+  'delivery_handoffs',
+  'delivery_watches',
+  'review_experiments',
+  'review_strategy_mappings',
+  'review_strategy_evidence',
+  'review_strategy_adoptions',
+  'delivery_coordinators',
+  'delivery_coordinator_bindings',
+  'delivery_coordinator_policies',
+  'delivery_coordinator_batches',
+  'delivery_inbox_decisions',
 ] as const;
 export type Table = (typeof tables)[number];
 export interface Outbox {
@@ -396,6 +411,71 @@ export const migrations: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 23,
+    up(db) {
+      db.exec(`
+        CREATE TABLE deliveries (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+        CREATE INDEX deliveries_project ON deliveries(data->>'$.project_id');
+        CREATE INDEX reviews_delivery ON reviews(data->>'$.delivery_id') WHERE data->>'$.delivery_id' IS NOT NULL;
+        CREATE INDEX landings_delivery ON landings(data->>'$.delivery_id') WHERE data->>'$.delivery_id' IS NOT NULL;
+        CREATE TABLE delivery_dispatches (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+        CREATE INDEX session_turns_session ON session_turns(data->>'$.session_id');
+        CREATE INDEX delivery_dispatches_project ON delivery_dispatches(data->>'$.project_id');
+        CREATE INDEX delivery_dispatches_state ON delivery_dispatches(data->>'$.state');
+        CREATE UNIQUE INDEX delivery_dispatches_active ON delivery_dispatches(data->>'$.delivery_id')
+          WHERE data->>'$.state' IN ('queued','dispatched','acknowledged');
+        CREATE TABLE review_experiments (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+        CREATE INDEX review_experiments_project ON review_experiments(data->>'$.project_id');
+        CREATE UNIQUE INDEX review_experiments_active ON review_experiments(data->>'$.project_id')
+          WHERE data->>'$.stopped_at' IS NULL;
+        CREATE TABLE delivery_contract_versions (
+          delivery_id TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data)),
+          PRIMARY KEY(delivery_id, version)
+        ) STRICT;
+        CREATE TABLE delivery_handoffs (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+        CREATE INDEX delivery_handoffs_delivery ON delivery_handoffs(data->>'$.delivery_id');
+        CREATE UNIQUE INDEX delivery_handoffs_turn ON delivery_handoffs(data->>'$.turn_id') WHERE data->>'$.turn_id' IS NOT NULL;
+        CREATE UNIQUE INDEX delivery_handoffs_pending ON delivery_handoffs(data->>'$.delivery_id')
+          WHERE data->>'$.state' IN ('queued','assigned','sending','delivered','unknown');
+        CREATE TABLE delivery_watches (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data)), next_check_at INTEGER NOT NULL DEFAULT 0) STRICT;
+        CREATE UNIQUE INDEX delivery_watches_armed ON delivery_watches(data->>'$.delivery_id') WHERE data->>'$.state'='armed';
+        CREATE INDEX delivery_watches_delivery ON delivery_watches(data->>'$.delivery_id');
+        CREATE INDEX delivery_watches_due ON delivery_watches(next_check_at) WHERE data->>'$.state'='armed';
+        CREATE UNIQUE INDEX delivery_dispatches_watch ON delivery_dispatches(data->>'$.watch_id') WHERE data->>'$.watch_id' IS NOT NULL;
+        CREATE TABLE delivery_attention_reads (
+          project_id TEXT NOT NULL,
+          attention_id TEXT NOT NULL,
+          read_at INTEGER NOT NULL,
+          PRIMARY KEY(project_id,attention_id)
+        ) STRICT;
+        CREATE INDEX delivery_dispatches_delivery ON delivery_dispatches(data->>'$.delivery_id');
+        CREATE TABLE review_strategy_mappings (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+        CREATE TABLE review_strategy_evidence (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+        CREATE INDEX review_strategy_evidence_project ON review_strategy_evidence(data->>'$.project_id');
+        CREATE UNIQUE INDEX review_strategy_evidence_attestation ON review_strategy_evidence(data->>'$.project_id',data->>'$.mapping_revision',data->>'$.attestation_hash',data->>'$.signer_hash');
+        CREATE INDEX review_strategy_evidence_candidate ON review_strategy_evidence(data->>'$.project_id',data->>'$.mapping_revision',data->>'$.candidate_id',data->>'$.issued_at');
+        CREATE TABLE review_strategy_adoptions (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+        CREATE INDEX review_strategy_adoptions_project ON review_strategy_adoptions(data->>'$.project_id');
+        CREATE UNIQUE INDEX review_strategy_adoptions_active ON review_strategy_adoptions(data->>'$.project_id',data->>'$.root',data->>'$.runtime') WHERE data->>'$.status'='active';
+        CREATE INDEX reviews_adoption ON reviews(data->>'$.workflow_strategy.adoption_id') WHERE data->>'$.workflow_strategy.adoption_id' IS NOT NULL;
+        CREATE TABLE delivery_coordinator_bindings (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+        CREATE TABLE delivery_coordinator_policies (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+        CREATE TABLE delivery_coordinator_batches (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+        CREATE INDEX delivery_coordinator_batches_project ON delivery_coordinator_batches(data->>'$.project_id');
+        CREATE UNIQUE INDEX delivery_coordinator_batches_turn ON delivery_coordinator_batches(data->>'$.turn_id');
+        CREATE UNIQUE INDEX delivery_coordinator_batches_active ON delivery_coordinator_batches(data->>'$.coordinator_id',data->>'$.binding_generation')
+          WHERE data->>'$.state' IN ('queued','sending','delivered','unknown');
+        CREATE TABLE delivery_coordinator_batch_items (
+          coordinator_id TEXT NOT NULL, binding_generation INTEGER NOT NULL,
+          decision_id TEXT NOT NULL, batch_id TEXT NOT NULL,
+          PRIMARY KEY(coordinator_id,binding_generation,decision_id)
+        ) STRICT;
+      `);
+      createProjectTurnUsage(db);
+      createDeliveryInbox(db);
+    },
+  },
 ];
 function fsyncPath(name: string): void {
   const fd = openSync(name, 'r');
@@ -641,7 +721,7 @@ export class Store {
   }
   insert<T extends Entity>(table: Table, value: T): T {
     this.write(table, () =>
-      this.statement(`INSERT INTO ${table} VALUES(?,?,?)`).run(
+      this.statement(`INSERT INTO ${table} (id,revision,data) VALUES(?,?,?)`).run(
         value.id,
         value.revision,
         JSON.stringify(value),

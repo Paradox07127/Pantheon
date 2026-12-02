@@ -255,3 +255,17 @@ it('binds back and forward to ⌘[ and ⌘] app-wide', () => {
     { id: 'forward', keys: 'Meta+]', label: label('forward'), scope: 'app' },
   ]);
 });
+
+it('opens the exact delivery instead of the remembered screen and reselects it in an already open project', () => {
+  shell().openProject('alpha');
+  shell().setScreen('trace');
+  shell().openProjectDelivery('alpha', 'first');
+  const first = shell().deliveryJump;
+  expect(here()).toEqual({ project: 'alpha', screen: 'project', session: null });
+  expect(first).toMatchObject({ projectId: 'alpha', id: 'first' });
+  expect(storage.getItem('pantheon.deliveries.open.alpha')).toBe('1');
+  shell().openProjectDelivery('alpha', 'second');
+  expect(shell().deliveryJump?.id).toBe('second');
+  expect(shell().deliveryJump?.key).not.toBe(first?.key);
+  expect(storage.getItem('pantheon.delivery.selection.alpha')).toBe('second');
+});

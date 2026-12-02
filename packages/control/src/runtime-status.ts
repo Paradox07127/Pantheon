@@ -1,3 +1,5 @@
+import { checking, isRuntimeHeld } from './runtime-hold.js';
+export { isRuntimeHeld } from './runtime-hold.js';
 import type { RuntimeStatus } from '@pantheon/protocol';
 import {
   DomainError,
@@ -15,7 +17,7 @@ import { readUserConfig } from './user-config.js';
 import { stopTurn } from './session.js';
 
 const refreshing = new WeakMap<ControlContext, Promise<void>>();
-const checking = new WeakMap<ControlContext, Map<string, Promise<void>>>();
+
 const RETRY_MS = [30_000, 60_000, 120_000, 300_000, 600_000];
 type Retry = { timer?: ReturnType<typeof setTimeout> };
 const retrying = new WeakMap<ControlContext, Map<string, Retry>>();
@@ -249,13 +251,6 @@ function retryLater(ctx: ControlContext, runtime: string, attempt: number): void
     RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)],
   );
   retry.timer.unref();
-}
-
-export function isRuntimeHeld(ctx: ControlContext, runtime: string): boolean {
-  return (
-    ctx.runtimeStatus.get(runtime)?.connection?.connected === false ||
-    checking.get(ctx)?.has(runtime) === true
-  );
 }
 
 export function checkRuntimeConnection(ctx: ControlContext, runtime: string): void {

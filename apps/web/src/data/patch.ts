@@ -130,5 +130,14 @@ export function parsePatch(patch: string): DiffFile[] {
     if (kind) hunk.lines.push({ kind, text: line.slice(1) });
     else if (line.startsWith('\\') && hunk.lines.length > 0) hunk.lines.at(-1)!.noNewline = true;
   }
-  return files;
+  const byPath = new Map<string, DiffFile>();
+  for (const next of files) {
+    const prev = byPath.get(next.path);
+    if (!prev) byPath.set(next.path, next);
+    else {
+      prev.hunks.push(...next.hunks);
+      prev.status = next.status ?? prev.status;
+    }
+  }
+  return [...byPath.values()];
 }

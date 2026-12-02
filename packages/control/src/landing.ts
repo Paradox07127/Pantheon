@@ -57,6 +57,8 @@ export interface LandingOwner {
   allowGateChange?: boolean;
   allowedGateFiles?: Record<string, string>;
   squashedTip?: string;
+  expectedTarget?: string;
+  expectedSource?: { ref: string; sha: string };
 }
 
 export const gateArgv = (commands: GateCommands | undefined) =>
@@ -651,6 +653,21 @@ export async function landWorkspace(
   if (!available) return { ...item, reason: 'workspace_owned' };
   let resumed: LandingProgress | undefined;
   let sourceEnv: NodeJS.ProcessEnv | undefined;
+  const deliveryRefs = async (head: string): Promise<string | undefined> => {
+    if (!owner.expectedTarget) return;
+    if (head === owner.progress?.saved?.candidate) return;
+    if (head !== owner.expectedTarget) return 'delivery_target_changed';
+    const expected = owner.expectedSource!;
+    const source = await runGit(
+      item.source,
+      ['rev-parse', '--verify', '--quiet', '--end-of-options', `${expected.ref}^{commit}`],
+      undefined,
+      true,
+      { env: sourceEnv },
+    );
+    if (source.exit_code !== 0 || source.stdout.toString().trim() !== expected.sha)
+      return 'delivery_source_changed';
+  };
   try {
     try {
       const gitDir = await git(workspace.path, ['rev-parse', '--absolute-git-dir'], {}, STEP);
@@ -697,6 +714,8 @@ export async function landWorkspace(
           { env: sourceEnv },
           STEP,
         );
+        const stale = await deliveryRefs(sourceHead);
+        if (stale) return { ...item, reason: stale };
         await fetchBase(sourceHead);
         if (!(await isAncestor(workspace.path, sourceHead, target))) onto = sourceHead;
       }
@@ -884,6 +903,8 @@ export async function landWorkspace(
       { env: sourceEnv },
       STEP,
     );
+    const stale = await deliveryRefs(head);
+    if (stale) return { ...item, reason: stale };
     item.from_sha = resumed?.branch === item.branch ? resumed.from_sha : head;
     item.to_sha = target;
     await git(

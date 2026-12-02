@@ -23,6 +23,12 @@ import { waitingNotice } from './session-wake.js';
 import { afterSpawnedTurn, tellSpawners } from './conductor.js';
 import { recoverEnvironmentChecks } from './environment-check.js';
 import { reconciledStates } from './non-writer-audit.js';
+import { recoverDeliveryHandoffs } from './delivery-handoff.js';
+import {
+  recoverCoordinatorBatches,
+  restoreUnsentCoordinatorTurn,
+  unsentCoordinatorTurn,
+} from './delivery-coordinator.js';
 
 const startsWithQueuedTurn = (session: Session) =>
   ['reviewer', 'baseline', 'story'].includes(sessionRole(session));
@@ -147,6 +153,8 @@ export async function recover(ctx: ControlContext): Promise<void> {
     recoverArtifacts(ctx);
     recoverApprovals(ctx);
     retireLegacyRows(ctx);
+    recoverDeliveryHandoffs(ctx);
+    recoverCoordinatorBatches(ctx);
     for (const session of ctx.store
       .list<Session>('sessions')
       .filter(
@@ -315,7 +323,7 @@ export async function reconcile(ctx: ControlContext): Promise<void> {
     await recoverRollbacks(ctx);
     for (const session of ctx.store
       .list<Session>('sessions')
-      .filter((s) => s.state === 'reconciling' && s.workspace_id)) {
+      .filter((s) => s.state === 'reconciling' && (s.workspace_id || s.delivery_coordinator))) {
       try {
         confirmTermination(ctx, session);
       } catch (error) {
@@ -331,7 +339,9 @@ export async function reconcile(ctx: ControlContext): Promise<void> {
             (turn) => turn.session_id === session.id && ['queued', 'running'].includes(turn.state),
           );
         if (recoverQueuedHandoff(ctx, current, interrupted)) return;
-        const kept = current.stop_requested ? [] : interrupted.filter(waitingNotice);
+        const kept = current.stop_requested
+          ? []
+          : interrupted.filter((turn) => waitingNotice(turn) || unsentCoordinatorTurn(ctx, turn));
         for (const turn of interrupted) {
           if (kept.includes(turn)) continue;
           const failed = turnDelivery(
@@ -359,7 +369,11 @@ export async function reconcile(ctx: ControlContext): Promise<void> {
           return;
         }
         ctx.store.event('session.recovered', next, next.project_id, {});
-        if (kept.length) ctx.store.enqueue('session.turn', { turn_id: kept[0]!.id });
+        for (const turn of kept)
+          if (unsentCoordinatorTurn(ctx, turn)) restoreUnsentCoordinatorTurn(ctx, turn);
+        const first = kept[0];
+        if (first && first.origin !== 'delivery_inbox')
+          ctx.store.enqueue('session.turn', { turn_id: first.id });
         if (interrupted.length === kept.length) return;
         unsnooze(ctx, next.id, 'turn_ended');
       });

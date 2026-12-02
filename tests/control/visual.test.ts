@@ -5,6 +5,7 @@ import { workbenchFixture } from './workbench-fixture.js';
 import { user } from '../helpers.js';
 import { agentEvent } from '../../packages/control/src/agent.js';
 import type { ControlContext } from '../../packages/control/src/context.js';
+import { conductorInstructions } from '../../packages/control/src/conductor.js';
 
 async function drawings() {
   const f = await workbenchFixture();
@@ -35,7 +36,7 @@ async function drawings() {
   return { ...f, create, session, principal, call, draw };
 }
 
-it('lets a conductor session draw', async () => {
+it('lets a conductor session draw once the project turns drawing on', async () => {
   const f = await drawings();
   const conductor = await f.call<Promise<Session>>('session.create', {
     project_id: f.project.id,
@@ -49,7 +50,16 @@ it('lets a conductor session draw', async () => {
     role: 'conductor',
     session_id: conductor.id,
   };
+  const ctx = (f.control as unknown as { ctx: ControlContext }).ctx;
+  expect(() => f.draw({}, principal)).toThrow(
+    expect.objectContaining({ code: 'permission_denied' }),
+  );
+  expect(conductorInstructions(ctx, f.project.id)).not.toContain('draw:');
+  f.call('workflow.policy.set', { project_id: f.project.id, main_agent_tools: ['draw'] });
   expect(f.draw({}, principal)).toMatchObject({ visual_id: expect.any(String) });
+  expect(conductorInstructions(ctx, f.project.id)).toContain('draw:');
+  expect(conductorInstructions(ctx, f.project.id)).not.toContain('memory_propose');
+  expect(f.control.sessionPrincipal(principal).main_agent_tools).toEqual(['draw']);
 });
 
 it('records drawing progress in the session stream without creating a visual', async () => {

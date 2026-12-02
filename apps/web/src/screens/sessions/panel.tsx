@@ -1382,15 +1382,27 @@ export function MergeBar(props: {
       )}
       {props.live && !props.merging && preflight?.blocked_reason !== 'no_changes' && (
         <span className="ss-mb-then">
-          {props.direct
-            ? t({
-                id: 'sessions.mergeBar.directConsequence',
-                defaultMessage: 'Merging keeps the session and its worktree.',
-              })
-            : t({
-                id: 'sessions.mergeBar.consequence',
-                defaultMessage: 'Merging ends the session and removes its worktree.',
-              })}
+          {listed?.lands
+            ? props.direct
+              ? t({
+                  id: 'sessions.mergeBar.directLandConsequence',
+                  defaultMessage:
+                    'Landing commits only the files this session changed; the session continues.',
+                })
+              : t({
+                  id: 'sessions.mergeBar.landConsequence',
+                  defaultMessage:
+                    'Landing commits only the files this session changed, then ends the session.',
+                })
+            : props.direct
+              ? t({
+                  id: 'sessions.mergeBar.directConsequence',
+                  defaultMessage: 'Merging keeps the session and its worktree.',
+                })
+              : t({
+                  id: 'sessions.mergeBar.consequence',
+                  defaultMessage: 'Merging ends the session and removes its worktree.',
+                })}
         </span>
       )}
       {props.live && blocked && (
@@ -1534,7 +1546,10 @@ export function MergeDialog(props: {
     setError(null);
     const result = await runCommand(
       'session.merge',
-      { session_id: props.sessionId, ...(shared ? { allow_shared_paths: true } : {}) },
+      {
+        session_id: props.sessionId,
+        ...(shared ? { allow_shared_paths: shared.map((file) => file.path) } : {}),
+      },
       props.revision,
     ).catch(fail);
     setBusy(false);

@@ -18,28 +18,36 @@ export function StatusPanel({
   latest: ProjectPlanView['latest_landing'];
 }) {
   const now = useNow(60_000);
+  const cells = statusCounts(summary);
+  const states = cells.filter((cell) => cell.key !== 'today');
+  const today = cells.find((cell) => cell.key === 'today')!;
   return (
     <section
-      className="panel pj-stat"
+      className="pj-stat"
       aria-label={t({ id: 'project.status.label', defaultMessage: 'Project status' })}
       aria-busy={!summary || undefined}
-      data-landing={latest ? '' : undefined}
     >
       {main && (
-        <div className="cell pj-say">
+        <div className="pj-say">
           <span className="pj-rt" role="img" aria-label={runtimeName(main.runtime)}>
             <RuntimeGlyph runtime={main.runtime} />
           </span>
           <span className="pj-st">{sessionRow(main).title}</span>
-          {main.recap?.headline && <span className="pj-hl">{main.recap.headline}</span>}
+          {main.recap?.headline && <Clip text={main.recap.headline} className="pj-hl" />}
           <span className="pj-ago">{ageText(Date.parse(main.last_activity_at), now)}</span>
         </div>
       )}
-      {statusCounts(summary).map((cell) => (
-        <div key={cell.key} className="cell pj-k">
-          <span className="cap">{cell.label}</span>
-          <span className="pj-kv">
+      <div className="pj-pulse">
+        {states.map((cell) => (
+          <span
+            key={cell.key}
+            className="pj-k"
+            data-k={cell.key}
+            data-zero={!cell.count || undefined}
+          >
+            <i className="pj-dot" />
             <span className="kpi">{cell.count}</span>
+            <span className="cap">{cell.label}</span>
             {cell.longest !== undefined && (
               <span className="pj-dl">
                 {t(
@@ -49,20 +57,23 @@ export function StatusPanel({
               </span>
             )}
           </span>
-        </div>
-      ))}
-      {latest && (
-        <div className="cell pj-k">
-          <span className="cap">
-            {t({ id: 'project.status.latestLanding', defaultMessage: 'Latest landing' })}
-          </span>
-          <span className="pj-kv">
+        ))}
+        <i className="pj-vsep" />
+        <span className="pj-k" data-k="today" data-zero={!today.count || undefined}>
+          <span className="kpi">{today.count}</span>
+          <span className="cap">{today.label}</span>
+        </span>
+        {latest && (
+          <span className="pj-k pj-last">
+            <span className="cap">
+              {t({ id: 'project.status.latestLanding', defaultMessage: 'Latest landing' })}
+            </span>
             <span className="mono pj-sha">{shortSha(latest.sha)}</span>
             <Clip text={latest.title} className="pj-lt" />
             <span className="pj-dl">{ageText(Date.parse(latest.at), now)}</span>
           </span>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 }

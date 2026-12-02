@@ -45,8 +45,8 @@ check('有按钮 "开主 agent"', pane?.start, pane?.start);
 check('没有输入框', pane?.composer.length === 0, pane?.composer);
 check('没有 region "Agent"', pane && !pane.regions.includes('Agent'), pane?.regions);
 check(
-  '对照组：同一读法找得到 region "项目介绍"',
-  pane?.regions.includes('项目介绍'),
+  '对照组：同一读法找得到 region "项目状态"',
+  pane?.regions.includes('项目状态'),
   pane?.regions,
 );
 result.shot = await page.screenshot(result.id);

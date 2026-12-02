@@ -44,6 +44,20 @@ import type { WrittenState } from './non-writer-audit.js';
 import { closeReconciledSession } from './session.js';
 import { assertManagedLocation } from './protection.js';
 import { notifySession } from './session-wake.js';
+import { deliveryAttempts, deliveryFor } from './delivery.js';
+import { requireDeliveryContract } from './delivery-contract.js';
+import { reviewExperimentContext } from './review-experiment.js';
+import {
+  reserveReviewStrategy,
+  reviewerSettings,
+  selectReviewStrategy,
+} from './review-strategy-adoption.js';
+import {
+  markReviewDispatched,
+  requireReviewDispatch,
+  verifyWatchCheckout,
+} from './delivery-dispatch.js';
+import { blockingUnresolved, failingVerdict, passingReviewers } from './review-verdict.js';
 
 export const REVIEW_WALL_TIME_MS = 2 * 60 * 60 * 1000;
 const REVIEW_MAX_ROUNDS = 3;
@@ -180,12 +194,11 @@ export function requireNoRunningReviewer(
   requireThat(!duplicate, 'resource_busy', 'A requested reviewer is already reviewing this worker');
 }
 
-const blockingUnresolved = (finding: ReviewFinding) =>
-  finding.blocking &&
-  (finding.status === 'open' || finding.status === 'stale') &&
-  !finding.resolution;
-
-function reviewsSinceLanding(ctx: ControlContext, sessionId: string): Review[] {
+function reviewsSinceLanding(
+  ctx: ControlContext,
+  sessionId: string,
+  reviews = ctx.store.list<Review>('reviews'),
+): Review[] {
   const landed = ctx.store
     .statement(
       "SELECT MAX(sequence) AS sequence FROM events WHERE aggregate_id=? AND kind='session.merged'",
@@ -194,13 +207,11 @@ function reviewsSinceLanding(ctx: ControlContext, sessionId: string): Review[] {
   const requestedBefore = ctx.store.statement(
     "SELECT 1 FROM events WHERE aggregate_id=? AND kind='review.requested' AND sequence<? LIMIT 1",
   );
-  return ctx.store
-    .list<Review>('reviews')
-    .filter(
-      (review) =>
-        review.session_id === sessionId &&
-        !(landed.sequence !== null && requestedBefore.get(review.id, landed.sequence)),
-    );
+  return reviews.filter(
+    (review) =>
+      review.session_id === sessionId &&
+      !(landed.sequence !== null && requestedBefore.get(review.id, landed.sequence)),
+  );
 }
 
 function failedReviewNotice(round: number): string {
@@ -213,18 +224,74 @@ function failedReview(review: Review): boolean {
   return review.state === 'failed' || (review.state === 'completed' && !!review.incomplete);
 }
 
+function overlapped(ctx: ControlContext, earlier: Review, later: Review): boolean {
+  return Boolean(
+    ctx.store
+      .statement(
+        `SELECT 1 FROM events AS finish JOIN events AS request ON request.sequence < finish.sequence
+         WHERE finish.aggregate_id=? AND finish.kind IN ('review.completed','review.failed')
+           AND request.aggregate_id=? AND request.kind='review.requested' LIMIT 1`,
+      )
+      .get(earlier.id, later.id),
+  );
+}
+
+function unresolvedRejection(ctx: ControlContext, reviews: Review[]) {
+  let laterPass: Review | undefined;
+  for (let index = reviews.length - 1; index >= 0; index--) {
+    const review = reviews[index]!;
+    if (review.state === 'running') continue;
+    const fail = failingVerdict(review);
+    if (fail && (!laterPass || overlapped(ctx, review, laterPass)))
+      return { review_id: review.id, runtime: fail.runtime, summary: fail.summary, at: fail.at };
+    if (!laterPass && passingReviewers(review).length) laterPass = review;
+  }
+}
+
+export function currentReviewRejection(ctx: ControlContext, sessionId: string, reviews: Review[]) {
+  if (reviews.some(failingVerdict))
+    return unresolvedRejection(ctx, reviewsSinceLanding(ctx, sessionId, reviews));
+}
+
+function verdictRefusal(ctx: ControlContext, reviews: Review[]): string | undefined {
+  const rejection = unresolvedRejection(ctx, reviews);
+  if (!rejection) return;
+  const next =
+    reviews.length >= REVIEW_MAX_ROUNDS
+      ? 'The review round limit is reached. Tell the user.'
+      : 'Address the rejection and call request_review. Each reviewer must return a passing verdict.';
+  return `report_ready is refused. Review ${rejection.review_id} has a fail verdict from ${rejection.runtime}. ${next}`;
+}
+
 export function openBlockingFinding(ctx: ControlContext, sessionId: string) {
-  return firstBlockingFinding(reviewsSinceLanding(ctx, sessionId));
+  return firstBlockingFinding(ctx, reviewsSinceLanding(ctx, sessionId));
 }
 
 function firstBlockingFinding(
+  ctx: ControlContext,
   reviews: Review[],
 ): { review: Review; finding: ReviewFinding } | undefined {
-  const clean = reviews.findLastIndex((each) => each.state === 'completed' && !each.incomplete);
-  for (const review of reviews.slice(Math.max(clean, 0))) {
+  const clean = reviews.findLastIndex(
+    (each) => each.state === 'completed' && !each.incomplete && !failingVerdict(each),
+  );
+  for (const [index, review] of reviews.entries()) {
     const finding = review.findings.find(blockingUnresolved);
-    if (finding) return { review, finding };
+    if (finding && (index >= clean || overlapped(ctx, review, reviews[clean]!)))
+      return { review, finding };
   }
+}
+
+export function latestReviewForEvidence(
+  ctx: ControlContext,
+  reviews: Review[],
+): Review | undefined {
+  if (
+    reviews.some((review) => review.state === 'running') ||
+    firstBlockingFinding(ctx, reviews) ||
+    unresolvedRejection(ctx, reviews)
+  )
+    return;
+  return reviews.at(-1);
 }
 
 export function requireNoBlockingReview(ctx: ControlContext, sessionId: string): void {
@@ -235,7 +302,7 @@ export function requireNoBlockingReview(ctx: ControlContext, sessionId: string):
     'A review of this work is still running; wait for its result before report_ready',
   );
   requireThat(
-    !firstBlockingFinding(reviews),
+    !firstBlockingFinding(ctx, reviews),
     'review_blocking_open',
     'A review of this work has open blocking findings; fix them and request another review first',
   );
@@ -245,6 +312,8 @@ export function requireNoBlockingReview(ctx: ControlContext, sessionId: string):
     'review_failed',
     failedReviewNotice(reviews.length),
   );
+  const refusal = verdictRefusal(ctx, reviews);
+  if (refusal) throw new DomainError('review_verdict_failed', refusal);
 }
 
 export function startSessionReview(
@@ -332,10 +401,49 @@ export function prepareRangeReview(
   command: Command,
 ): Promise<Handler> {
   const { input, root, project } = rangeTarget(ctx, principal, command);
+  const delivery = input.delivery_id
+    ? deliveryFor(ctx, principal, input.delivery_id, project.id, root)
+    : undefined;
+  const contractVersion = delivery ? requireDeliveryContract(delivery) : 0;
+  const dispatch = requireReviewDispatch(ctx, command, delivery, input.dispatch_id);
   const head = input.head ?? 'HEAD';
+  if (delivery) {
+    requireThat(
+      contractVersion === (input.expected_contract_version ?? 0),
+      'revision_conflict',
+      'The delivery contract has changed. Refresh it before starting the review.',
+    );
+    requireThat(
+      input.base === `refs/heads/${delivery.target_branch}` &&
+        head === `refs/heads/${delivery.branch}` &&
+        input.expected_range &&
+        !input.paths &&
+        !input.exclude_deleted &&
+        !input.fallback &&
+        !command.from_session_id &&
+        (!input.runtimes ||
+          (input.runtimes.length === 1 && input.runtimes[0] === delivery.reviewer)) &&
+        (input.focus === undefined || input.focus === delivery.focus),
+      'invalid_input',
+      'A delivery review uses the registered branches, reviewer and focus and covers the whole diff. Confirm the current commit range.',
+    );
+  }
   return (async () => {
     const to_sha = await commitOf(root, head),
-      from_sha = await mergeBase(root, await commitOf(root, input.base), to_sha);
+      target_sha = await commitOf(root, input.base);
+    if (dispatch?.watch_id)
+      requireThat(
+        target_sha === dispatch.observed_target_sha,
+        'watch_target_changed',
+        'The target advanced after this watch captured its review.',
+      );
+    const from_sha = await mergeBase(root, target_sha, to_sha);
+    if (input.expected_range)
+      requireThat(
+        from_sha === input.expected_range.from_sha && to_sha === input.expected_range.to_sha,
+        'revision_conflict',
+        'The reviewed commits have changed. Refresh the comparison before starting the review.',
+      );
     requireThat(from_sha, 'invalid_input', `${input.base} and ${head} share no history`);
     requireThat(
       from_sha !== to_sha,
@@ -399,41 +507,119 @@ export function prepareRangeReview(
       ),
     ]);
     requireThat(
-      (!input.paths && !input.exclude_deleted) || diff.length > 0,
+      diff.length > 0,
       'invalid_input',
-      'No changes under the given paths, or only deletions',
+      input.paths || input.exclude_deleted
+        ? 'No changes under the given paths, or only deletions'
+        : 'No committed file changes in this range',
     );
     const goal = messages.join('\n').slice(0, 2000);
     const reviewed = { source: root, from_sha: ranges[0]!.from_sha, to_sha: ranges.at(-1)!.to_sha };
+    const focus = delivery ? delivery.focus : input.focus;
+    const acceptance = delivery?.contract
+      ? `Delivery contract v${contractVersion}: ${delivery.title}\nAcceptance criteria:\n${delivery.contract.criteria
+          .map((criterion, index) => `${index + 1}. ${criterion}`)
+          .join('\n')}\n\n`
+      : '';
+    const prompt = `${rangeInstruction}\n\n${acceptance}Task goal:\n${goal}\n\n${focusPart(focus)}Changes:\n${diff.toString('utf8')}`;
+    if (delivery)
+      requireThat(
+        Buffer.byteLength(prompt) <= textLimit,
+        'invalid_input',
+        'The complete diff exceeds the delivery review limit. Split the work into smaller branches.',
+      );
+    if (dispatch?.watch_id && delivery) await verifyWatchCheckout(ctx, dispatch, delivery);
     const pathSet = (named?: string[]) => [...new Set(named)].sort().join('\0');
     return (ctx: ControlContext, principal: Principal, command: Command) => {
       const { input, project } = rangeTarget(ctx, principal, command);
+      const current = delivery && deliveryFor(ctx, principal, delivery.id, project.id, root);
+      if (current)
+        requireThat(
+          requireDeliveryContract(current) === contractVersion,
+          'revision_conflict',
+          'The delivery contract has changed. Refresh it before starting the review.',
+        );
+      requireReviewDispatch(ctx, command, current, input.dispatch_id);
+      const attempts = current && deliveryAttempts(ctx, current);
+      if (attempts) {
+        requireThat(
+          !attempts.landings.some((row) => ['queued', 'running', 'landed'].includes(row.state)),
+          'invalid_state',
+          'This delivery is landing or has already landed.',
+        );
+        requireThat(
+          !attempts.reviews.some((row) => row.state === 'running'),
+          'resource_busy',
+          'This delivery already has a review in progress.',
+        );
+      }
       const busy = ctx.store
         .list<Review>('reviews')
         .some(
           (review) =>
             review.state === 'running' &&
+            review.project_id === project.id &&
+            review.delivery_id === delivery?.id &&
             review.refs &&
-            review.range?.from_sha === reviewed.from_sha &&
+            review.range?.source === root &&
+            review.range.from_sha === reviewed.from_sha &&
             review.range.to_sha === reviewed.to_sha &&
             pathSet(review.refs.paths) === pathSet(input.paths),
         );
       requireThat(!busy, 'resource_busy', 'This range is already under review');
-      const reviewer = input.runtimes ? undefined : reviewerRuntime(ctx, project.id, '');
+      const reviewer =
+        delivery?.reviewer ?? (input.runtimes ? undefined : reviewerRuntime(ctx, project.id, ''));
       requireThat(
         input.runtimes || reviewer,
         'unsupported_capability',
         'No runtime can run a read-only review',
       );
+      const trial =
+        current && attempts
+          ? reviewExperimentContext(
+              ctx,
+              current,
+              attempts.reviews,
+              to_sha,
+              textLimit - Buffer.byteLength(prompt),
+              prompt,
+            )
+          : undefined;
+      const strategy =
+        !trial && current && attempts
+          ? selectReviewStrategy(
+              ctx,
+              current,
+              attempts.reviews,
+              to_sha,
+              textLimit - Buffer.byteLength(prompt),
+              prompt,
+            )
+          : undefined;
       const review = startReview(ctx, project.id, input.runtimes ?? [reviewer!], {
-        round: 1,
+        round: (attempts ? attempts.reviews.length : 0) + 1,
         cause: command.command_id,
-        prompt: `${rangeInstruction}\n\nTask goal:\n${goal}\n\n${focusPart(input.focus)}Changes:\n${diff.toString('utf8')}`,
+        prompt: strategy?.prompt ?? (trial ? trial.context + prompt : prompt),
+        workflow_experiment: trial?.exposure,
+        workflow_strategy: strategy?.use,
         artifact: diff,
+        delivery_id: delivery?.id,
+        delivery_contract_version: contractVersion || undefined,
+        delivery_dispatch_id: input.dispatch_id,
         range: reviewed,
-        refs: { base: input.base, head, ...(input.paths ? { paths: input.paths } : {}) },
+        refs: {
+          base: input.base,
+          head,
+          ...(input.paths ? { paths: input.paths } : {}),
+          ...(focus ? { focus } : {}),
+          ...(input.exclude_deleted !== undefined
+            ? { exclude_deleted: input.exclude_deleted }
+            : {}),
+        },
         fallback: input.fallback,
       });
+      if (strategy) reserveReviewStrategy(ctx, review, strategy.row);
+      markReviewDispatched(ctx, review, command.command_id);
       return { ...review, review_id: review.id };
     };
   })();
@@ -723,6 +909,11 @@ function startReview(
     prompt: string;
     artifact: Buffer;
     session_id?: string;
+    delivery_id?: string;
+    delivery_contract_version?: number;
+    delivery_dispatch_id?: string;
+    workflow_experiment?: Review['workflow_experiment'];
+    workflow_strategy?: Review['workflow_strategy'];
     notify_session_id?: string;
     range?: NonNullable<Review['range']>;
     refs?: Review['refs'];
@@ -738,6 +929,15 @@ function startReview(
       revision: 1,
       project_id: project.id,
       ...(options.session_id ? { session_id: options.session_id } : {}),
+      ...(options.delivery_id
+        ? { delivery_id: options.delivery_id, started_at: ctx.store.now() }
+        : {}),
+      ...(options.delivery_contract_version && {
+        delivery_contract_version: options.delivery_contract_version,
+      }),
+      ...(options.delivery_dispatch_id && { delivery_dispatch_id: options.delivery_dispatch_id }),
+      ...(options.workflow_experiment && { workflow_experiment: options.workflow_experiment }),
+      ...(options.workflow_strategy && { workflow_strategy: options.workflow_strategy }),
       ...(options.range ? { range: options.range } : {}),
       ...(options.refs ? { refs: options.refs } : {}),
       ...(options.notify_session_id ? { notify_session_id: options.notify_session_id } : {}),
@@ -771,12 +971,7 @@ function openReviewer(
   cause: string,
   choice?: { model?: string; effort?: EffortLevel },
 ): { id: string; directory: string } {
-  const settings = sessionDefaults(ctx, project);
-  const defaults = [settings?.reviewer, settings?.fallbacks?.reviewer, settings].find(
-    (candidate) => candidate?.runtime === name,
-  );
-  const model = choice?.model ?? defaults?.model,
-    effort = choice?.model !== undefined ? choice.effort : (choice?.effort ?? defaults?.effort);
+  const { model, effort } = reviewerSettings(ctx, project, name, choice);
   const reviewer: Session = {
     id: id(),
     revision: 1,
@@ -1122,7 +1317,12 @@ export function settleReview(
   const incomplete = state === 'completed' ? incompleteReason(ctx, review, turns) : undefined;
   const next = ctx.store.update<Review>(
     'reviews',
-    { ...review, state, ...(incomplete ? { incomplete } : {}) },
+    {
+      ...review,
+      state,
+      ...(review.delivery_id ? { ended_at: ctx.store.now() } : {}),
+      ...(incomplete ? { incomplete } : {}),
+    },
     review.revision,
   );
   ctx.store.event(
@@ -1192,6 +1392,8 @@ function notifyRequestingSession(ctx: ControlContext, review: Review, turns: Ses
   if (!review.notify_session_id) return;
   const blocking = review.findings.some(blockingUnresolved);
   const conductor = ctx.store.get<Session>('sessions', review.notify_session_id)?.conductor;
+  const refusal =
+    review.session_id && verdictRefusal(ctx, reviewsSinceLanding(ctx, review.session_id));
   const lines = [
     `${conductor ? '[review] ' : ''}[Pantheon] Review ${review.id}: ${review.state}. Reviewed session ${review.session_id}.`,
     ...(review.range
@@ -1202,6 +1404,7 @@ function notifyRequestingSession(ctx: ControlContext, review: Review, turns: Ses
       ? ['report_ready is refused until a later review has no open blocking findings.']
       : []),
     ...(failedReview(review) ? [failedReviewNotice(review.round)] : []),
+    ...(refusal ? [refusal] : []),
   ];
   notifySession(ctx, review.notify_session_id, lines.join('\n'), review.id);
 }

@@ -7,6 +7,7 @@ import {
   command,
   USER_PRINCIPAL_ID,
   type CommandType,
+  type DeliveryView,
   type RuntimeStatus,
 } from '@pantheon/protocol';
 import { daemonRequest } from './mcp.js';
@@ -23,6 +24,7 @@ const PART_BYTES = 150 * 1024;
 const MAX_PARTS = 8;
 const PART_PATHS = 500;
 const outcomes = ['fixed', 'intentional', 'not_worth_it', 'wrong'];
+export const deliveryReviewUsage = 'review --delivery ID';
 export const resolveUsage = `review resolve REVIEW_ID FINDING_ID ${outcomes.join('|')} [--note TEXT]`;
 
 export const usageError = (message: string): never => {
@@ -125,6 +127,22 @@ const inRoot = (root: string, args: string[], failure?: string) => {
   return result.stdout;
 };
 
+const defaultReviewBase = (here: string, root: string) => {
+  const checkout = inRoot(here, ['rev-parse', '--show-toplevel']).trimEnd();
+  if (realpathSync(checkout) !== root) {
+    const [primary] = inRoot(here, ['worktree', 'list', '--porcelain', '-z']).split('\0\0');
+    return primary
+      ?.split('\0')
+      .find((field) => field.startsWith('branch refs/heads/'))
+      ?.slice(7);
+  }
+  const remotes = inRoot(here, ['remote']).trimEnd().split('\n').filter(Boolean);
+  if (remotes.length !== 1) return undefined;
+  const prefix = `refs/remotes/${remotes[0]}/`;
+  const target = inRoot(here, ['for-each-ref', '--format=%(symref)', `${prefix}HEAD`]).trimEnd();
+  return target.startsWith(prefix) ? target : undefined;
+};
+
 const rangeParts = (
   root: string,
   from: string,
@@ -141,6 +159,10 @@ const rangeParts = (
     if (status === 'D') deleted.push(...paths);
     else entries.push({ header: `diff --git a/${paths[0]} b/${paths.at(-1)}`, paths });
   }
+  if (!entries.length) {
+    const sessionSubset = !deleted.length && process.env.PANTHEON_SESSION_ID;
+    return { parts: sessionSubset ? [undefined] : [], deleted };
+  }
   const patch = inRoot(root, [
     'diff',
     '--no-color',
@@ -150,8 +172,7 @@ const rangeParts = (
     '--diff-filter=d',
     ...range,
   ]);
-  if (Buffer.byteLength(patch) <= PART_BYTES && (entries.length || !deleted.length))
-    return { parts: [undefined], deleted };
+  if (Buffer.byteLength(patch) <= PART_BYTES) return { parts: [undefined], deleted };
   const sizes = new Map<string, number>();
   for (const section of patch.split(/^(?=diff --git )/m)) {
     const header = unquoted(section.slice(0, section.indexOf('\n')));
@@ -348,6 +369,59 @@ const resolve = async (
   return 0;
 };
 
+export async function readDelivery(daemon: Daemon, id: string): Promise<DeliveryView> {
+  const url = new URL('/v1/delivery.read', daemon.url);
+  url.searchParams.set('delivery_id', id);
+  const response = await daemonRequest<DeliveryView>(daemon.url, url, {
+    token: daemon.token,
+    timeout: 5000,
+  });
+  if (!response.ok) throw new Error(JSON.stringify(response.body));
+  return response.body;
+}
+
+function waitForReview(daemon: Daemon, started: Review) {
+  console.error(`Review ${started.id} started: ${started.runtimes.join(', ')}`);
+  const watch = watchRuntimes(daemon);
+  return poll<Review>(
+    daemon,
+    'review.read',
+    'review_id',
+    started.id,
+    (value) => value.state !== 'running',
+    (value) => (value.state === 'running' ? watch(value) : undefined),
+  );
+}
+
+async function reviewDelivery(daemon: Daemon, id: string): Promise<number> {
+  const view = await readDelivery(daemon, id);
+  const { delivery, base_sha: from_sha, head_sha: to_sha } = view;
+  if (!view.can_review || !from_sha || !to_sha) {
+    console.error(`Delivery ${id}: ${view.reason ?? view.stage}`);
+    return 2;
+  }
+  console.error(`Delivery ${id}: review ${from_sha}..${to_sha} with ${delivery.reviewer}`);
+  const sent = await sendCommand(
+    daemon,
+    'review.range',
+    {
+      delivery_id: id,
+      root: delivery.root,
+      base: `refs/heads/${delivery.target_branch}`,
+      head: `refs/heads/${delivery.branch}`,
+      expected_range: { from_sha, to_sha },
+      expected_contract_version: delivery.contract?.version ?? 0,
+    },
+    60_000,
+  );
+  if (!sent.ok) {
+    console.error(JSON.stringify(sent.body, null, 2));
+    return 2;
+  }
+  const started = sent.body.receipt as Review;
+  return printReview(await waitForReview(daemon, started), started.runtimes);
+}
+
 export const review = async (
   connect: () => Daemon | Promise<Daemon>,
   positionals: string[],
@@ -358,9 +432,24 @@ export const review = async (
     note?: string;
     focus?: string;
     paths?: string;
+    delivery?: string;
     'data-dir'?: string;
   },
 ) => {
+  if (values.delivery !== undefined) {
+    if (
+      !values.delivery ||
+      positionals.length ||
+      values.base ||
+      values.paths !== undefined ||
+      values.runtime?.length ||
+      values.fallback?.length ||
+      values.focus !== undefined ||
+      values.note !== undefined
+    )
+      usageError(`Usage: pantheon ${deliveryReviewUsage}`);
+    return reviewDelivery(await connect(), values.delivery);
+  }
   if (positionals[0] === 'resolve') return resolve(connect, positionals.slice(1), values.note);
   if (positionals.length > 1) usageError(`Usage: pantheon ${reviewUsage}`);
   let base = values.base,
@@ -372,33 +461,47 @@ export const review = async (
     head = head.slice(separator + 2).replace(/^\./, '');
     if (!base || !head) usageError(`Usage: pantheon ${reviewUsage}`);
   }
-  if (!base) return usageError(`Usage: pantheon ${reviewUsage}`);
+  if (!base && (head || values.base !== undefined))
+    return usageError(`Usage: pantheon ${reviewUsage}`);
   const root = projectRoot();
   const defaulted = !head;
   head ??= 'HEAD';
   const here = process.cwd();
-  if (defaulted && inRoot(here, ['status', '--porcelain']).trim())
+  if (defaulted && inRoot(here, ['status', '--porcelain', '--untracked-files=normal']).trim())
     console.error('Uncommitted changes are not reviewed; only committed content is.');
   const commitOf = (ref: string) =>
     inRoot(
       here,
       ['rev-parse', '--verify', '-q', '--end-of-options', `${ref}^{commit}`],
-      `unknown revision: ${ref}`,
+      ref === 'HEAD' && defaulted
+        ? 'HEAD has no commit to review. Make the first commit, then retry.'
+        : `unknown revision: ${ref}`,
     ).trim();
   const to = commitOf(head);
+  base ??= defaultReviewBase(here, root);
+  if (!base)
+    return usageError(
+      'Cannot determine the review base. Choose the target branch with pantheon review --base REF.',
+    );
   const from = inRoot(
     root,
     ['merge-base', '--end-of-options', commitOf(base), to],
     `${base} and ${head} share no history`,
   ).trim();
   const split =
-    values.paths === undefined
-      ? rangeParts(root, from, to)
-      : { parts: [values.paths.split(',').filter(Boolean)], deleted: [] };
+    from === to
+      ? { parts: [], deleted: [] }
+      : values.paths === undefined
+        ? rangeParts(root, from, to)
+        : { parts: [values.paths.split(',').filter(Boolean)], deleted: [] };
   if (split.deleted.length) console.log(`LEFT OUT (deleted): ${split.deleted.join(', ')}`);
   const parts = split.parts;
   if (!parts.length) {
-    console.error('Only deleted files changed; no part is left to review.');
+    console.error(
+      split.deleted.length
+        ? 'Only deleted files changed. To review them, pass their repository-relative paths with --paths.'
+        : `No committed changes to review between ${base} and ${head}. Commit the intended changes or choose a different --base REF.`,
+    );
     return 2;
   }
   const settled: { label: string; id?: string; code: number; blocking?: number }[] = [];
@@ -407,6 +510,10 @@ export const review = async (
     let id: string | undefined;
     try {
       const daemon = await connect();
+      if (index === 0)
+        console.error(
+          `Review range: merge base with ${base} (${from.slice(0, 12)}) to ${head} (${to.slice(0, 12)}).`,
+        );
       const sent = await sendCommand(
         daemon,
         'review.range',
@@ -424,22 +531,25 @@ export const review = async (
       );
       if (!sent.ok) {
         console.error(JSON.stringify(sent.body, null, 2));
+        if (sent.body && typeof sent.body === 'object' && 'error' in sent.body) {
+          if (sent.body.error === 'unsupported_capability')
+            console.error(
+              'Check pantheon runtime.status, then retry with --runtime NAME for an available read-only reviewer.',
+            );
+          if (
+            sent.body.error === 'not_found' &&
+            'message' in sent.body &&
+            sent.body.message === `${root} is not a project root`
+          )
+            console.error(`Open ${root} as a project in Pantheon, then retry.`);
+        }
         settled.push({ label, code: 2 });
         continue;
       }
       const started = sent.body.receipt as Review;
       id = started.id;
       if (parts.length > 1) console.log(`${label} ${started.id}`);
-      console.error(`Review ${started.id} started: ${started.runtimes.join(', ')}`);
-      const watch = watchRuntimes(daemon);
-      const result = await poll<Review>(
-        daemon,
-        'review.read',
-        'review_id',
-        started.id,
-        (value) => value.state !== 'running',
-        (value) => (value.state === 'running' ? watch(value) : undefined),
-      );
+      const result = await waitForReview(daemon, started);
       const blocking = result.findings.filter(unresolvedBlocking).length;
       settled.push({ label, id: result.id, code: printReview(result, started.runtimes), blocking });
     } catch (error) {

@@ -5,6 +5,7 @@ import {
   command,
   inputSchemas,
   querySchemas,
+  mainAgentTools,
   sessionTools,
   userConfigSchema,
   type CommandType,
@@ -27,6 +28,9 @@ it('defines a strict input schema for each unimplemented command and the queries
     'change_story.diff',
     'change_story.list',
     'connections.status',
+    'delivery.handoff.candidates',
+    'delivery.read',
+    'delivery.watch.read',
     'device.list',
     'device.probe',
     'device.ssh_hosts',
@@ -56,6 +60,11 @@ it('defines a strict input schema for each unimplemented command and the queries
     'project.collab',
     'project.decisions',
     'project.defaults',
+    'project.deliveries',
+    'project.delivery_brief',
+    'project.delivery_coordinator',
+    'project.delivery_dispatches',
+    'project.delivery_inbox',
     'project.environment.checks',
     'project.facts.read',
     'project.gates.history',
@@ -69,9 +78,12 @@ it('defines a strict input schema for each unimplemented command and the queries
     'project.overlap',
     'project.plan',
     'project.plan.history',
+    'project.range_reviews',
     'project.read',
     'project.resident',
     'project.review.metrics',
+    'project.review_experiments',
+    'project.review_strategy_evidence',
     'project.routines',
     'project.setting_proposals',
     'project.signals',
@@ -181,12 +193,16 @@ it('gives a conductor session exactly its tools with strict inputs', () => {
     propose_setting: 'conductor.propose_setting',
     write_plan: 'conductor.plan_set',
     project_read: 'project.read',
-    memory_context: 'memory.context',
-    memory_search: 'memory.search',
-    memory_related: 'memory.related',
-    memory_get: 'memory.get',
-    memory_propose: 'memory.propose',
-    draw: 'visual.draw',
+  });
+  expect(mainAgentTools).toEqual({
+    draw: { draw: 'visual.draw' },
+    memory: {
+      memory_context: 'memory.context',
+      memory_search: 'memory.search',
+      memory_related: 'memory.related',
+      memory_get: 'memory.get',
+      memory_propose: 'memory.propose',
+    },
   });
   const cases: [CommandType, Record<string, unknown>, Record<string, unknown>[]][] = [
     [
@@ -734,7 +750,11 @@ it('defines the local repository commands and validates their file paths and com
 });
 
 it('accepts the shared path override on a user merge only', () => {
-  const input = { session_id: 'session', allow_shared_paths: true };
+  const input = { session_id: 'session', allow_shared_paths: ['a.ts'] };
   expect(inputSchemas['session.merge'].safeParse(input).success).toBe(true);
   expect(inputSchemas['conductor.ready'].safeParse(input).success).toBe(false);
+  for (const invalid of [true, false, [], [1]])
+    expect(
+      inputSchemas['session.merge'].safeParse({ ...input, allow_shared_paths: invalid }).success,
+    ).toBe(false);
 });

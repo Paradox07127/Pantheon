@@ -1,3 +1,17 @@
+import { advanceDeliveryInbox, projectDeliveryInbox } from './delivery-inbox.js';
+import { advanceDeliveryCoordinator, projectDeliveryCoordinator } from './delivery-coordinator.js';
+import { projectDeliveryBrief } from './delivery-brief.js';
+import { projectReviewExperiments } from './review-experiment.js';
+import { projectReviewStrategyEvidence } from './review-strategy-evidence.js';
+import { projectReviewStrategyAdoptions } from './review-strategy-adoption.js';
+import { reviewStrategyProviderConfig } from './review-strategy-provider.js';
+import { advanceDeliveryDispatches, projectDeliveryDispatches } from './delivery-dispatch.js';
+import { deliveryHandoffCandidates } from './delivery-handoff.js';
+import { advanceDeliveryHandoffs } from './delivery-handoff.js';
+import { advanceDeliveryWatches } from './delivery-watch.js';
+import { deliveryWatchRead } from './delivery-watch-state.js';
+import { queueCoordinatorTurn, queueHandoffTurn } from './session.js';
+import { deliveryRead, projectDeliveries } from './delivery.js';
 import { permissionRules } from './approvals.js';
 import { projectBranches, projectDefaultsRead } from './project.js';
 import { prepareStalePrune, workspaceStale } from './workspace-stale.js';
@@ -37,6 +51,7 @@ import {
   USER_PRINCIPAL_ID,
   type CommandType,
   type DeviceListItem,
+  type RangeReviewSummary,
   type UserConfig,
   type WorkflowPolicyView,
   type querySchemas,
@@ -49,6 +64,7 @@ import {
   sessionPrincipal,
   sessionAction,
   purposeSessionTools,
+  mainAgentToolGroups,
   userOnly,
   revision,
   type ControlContext,
@@ -311,6 +327,14 @@ export class Control extends EventEmitter {
     this.ctx = {
       store,
       files,
+      reviewStrategyProvider: reviewStrategyProviderConfig(
+        process.env.PANTHEON_RSI_PUBLIC_KEY
+          ? [
+              ...managedWorkspaceRoots,
+              ...store.list<Project>('projects').flatMap((project) => project.roots),
+            ]
+          : [],
+      ),
       workspaceRoot,
       managedWorkspaceRoots,
       protectionPaths: options.protectionPaths,
@@ -860,6 +884,63 @@ export class Control extends EventEmitter {
       .filter((review) => review.session_id === sessionId)
       .map(this.reviewView(session.project_id));
   }
+  deliveryRead(principal: Principal, deliveryId: string) {
+    return deliveryRead(this.ctx, principal, deliveryId);
+  }
+  deliveryHandoffCandidates(principal: Principal, deliveryId: string) {
+    return deliveryHandoffCandidates(this.ctx, principal, deliveryId);
+  }
+  projectDeliveryCoordinator(principal: Principal, projectId: string) {
+    return projectDeliveryCoordinator(this.ctx, principal, projectId);
+  }
+  projectDeliveryDispatches(principal: Principal, projectId: string) {
+    return projectDeliveryDispatches(this.ctx, principal, projectId);
+  }
+  deliveryWatchRead(principal: Principal, id: string) {
+    return deliveryWatchRead(this.ctx, principal, id);
+  }
+  projectReviewExperiments(principal: Principal, projectId: string) {
+    return projectReviewExperiments(this.ctx, principal, projectId);
+  }
+  projectReviewStrategyEvidence(principal: Principal, projectId: string) {
+    return {
+      ...projectReviewStrategyEvidence(this.ctx, principal, projectId),
+      adoptions: projectReviewStrategyAdoptions(this.ctx, projectId),
+    };
+  }
+  projectDeliveryInbox(principal: Principal, input: Parameters<typeof projectDeliveryInbox>[2]) {
+    return projectDeliveryInbox(this.ctx, principal, input);
+  }
+  projectDeliveryBrief(principal: Principal, projectId: string) {
+    return projectDeliveryBrief(this.ctx, principal, projectId);
+  }
+  projectDeliveries(principal: Principal, projectId: string) {
+    return projectDeliveries(this.ctx, principal, projectId);
+  }
+  projectRangeReviews(principal: Principal, projectId: string): RangeReviewSummary[] {
+    userOnly(principal);
+    projectAccess(this.ctx, principal, projectId, 'project.read');
+    this.store.must('projects', projectId);
+    return this.store
+      .statement(
+        `SELECT id, json_extract(data,'$.refs.base') AS base, json_extract(data,'$.refs.head') AS head,
+         json_extract(data,'$.range.to_sha') AS to_sha, json_extract(data,'$.runtimes') AS runtimes,
+         (SELECT created_at FROM events WHERE aggregate_id=reviews.id AND kind='review.requested'
+          ORDER BY sequence LIMIT 1) AS started_at FROM reviews
+       WHERE json_extract(data,'$.project_id')=? AND json_type(data,'$.refs')='object'
+         AND json_type(data,'$.range.to_sha')='text' AND json_extract(data,'$.session_id') IS NULL
+       ORDER BY rowid DESC LIMIT 50`,
+      )
+      .all(projectId)
+      .map((row) => ({
+        id: String(row.id),
+        base: String(row.base),
+        head: String(row.head),
+        to_sha: String(row.to_sha),
+        runtimes: JSON.parse(String(row.runtimes)),
+        started_at: typeof row.started_at === 'number' ? row.started_at : null,
+      }));
+  }
   reviewRead(principal: Principal, reviewId: string) {
     userOnly(principal);
     const review = this.store.must<Review>('reviews', reviewId);
@@ -879,6 +960,7 @@ export class Control extends EventEmitter {
       baseline_id: session.baseline?.baseline_id,
       story_id: session.change_story?.story_id,
       allowed_tool_names: purposeSessionTools(session),
+      main_agent_tools: mainAgentToolGroups(this.ctx, session),
     };
   }
   needsYou(principal: Principal, projectId?: string): { items: NeedsYouItem[] } {
@@ -1153,7 +1235,19 @@ export class Control extends EventEmitter {
     return reconcile(this.ctx);
   }
   tick(): Promise<void> {
-    return tick(this.ctx);
+    return tick(this.ctx, async () => {
+      await advanceDeliveryHandoffs(this.ctx, (offer, input) =>
+        queueHandoffTurn(this.ctx, offer, input),
+      );
+      if (!this.ctx.closing) await advanceDeliveryWatches(this.ctx);
+      if (!this.ctx.closing)
+        await advanceDeliveryDispatches(this.ctx, (p, c) => this.execute(p, c));
+      if (!this.ctx.closing) await advanceDeliveryInbox(this.ctx);
+      if (!this.ctx.closing)
+        advanceDeliveryCoordinator(this.ctx, (session, input, batchId) =>
+          queueCoordinatorTurn(this.ctx, session, input, batchId),
+        );
+    });
   }
   terminalSubscribe(
     principal: Principal,

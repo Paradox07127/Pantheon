@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Session } from '@pantheon/domain';
-import { coordinationTools, sessionTools } from '@pantheon/protocol';
+import { coordinationTools, mainAgentTools, sessionTools } from '@pantheon/protocol';
 import { baselineSkill } from '../../packages/control/src/baseline-skill.js';
 import { purposeSessionInstructions } from '../../packages/control/src/context.js';
 import {
@@ -8,11 +8,15 @@ import {
   MEMORY_READ_INSTRUCTIONS,
 } from '../../packages/control/src/memory.js';
 import { projectSetupSkill } from '../../packages/control/src/project-setup-skill.js';
-import { CONDUCTOR_INSTRUCTIONS } from '../../packages/control/src/conductor.js';
+import {
+  CONDUCTOR_INSTRUCTIONS,
+  MAIN_AGENT_TOOL_INSTRUCTIONS,
+} from '../../packages/control/src/conductor.js';
 
 const known = new Set([
   ...Object.values(sessionTools).flatMap((tools) => Object.keys(tools)),
   ...Object.keys(coordinationTools),
+  ...Object.values(mainAgentTools).flatMap((tools) => Object.keys(tools)),
 ]);
 
 // A snake_case or dotted name, alone or in a list, right after call, use, "tools are" or "tools and".
@@ -29,6 +33,8 @@ const purpose = (tag: Partial<Session>) => purposeSessionInstructions(tag as Ses
 
 const injected: Record<string, string> = {
   conductor: CONDUCTOR_INSTRUCTIONS,
+  'conductor memory': MAIN_AGENT_TOOL_INSTRUCTIONS.memory,
+  'conductor drawing': MAIN_AGENT_TOOL_INSTRUCTIONS.draw,
   baseline: baselineSkill,
   intro: purpose({ intro: {} as Session['intro'] }),
   'change story': purpose({ change_story: {} as Session['change_story'] }),

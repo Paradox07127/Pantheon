@@ -280,7 +280,7 @@ export function RoutineEditor({
   );
 }
 
-export function RoutinesCard({ projectId }: { projectId: string }) {
+export function RoutinesCard({ projectId, wanted }: { projectId: string; wanted: boolean }) {
   const routines = useProjectRoutines(projectId);
   const now = useNow(60_000);
   const [busy, setBusy] = useState<string | null>(null);
@@ -312,6 +312,8 @@ export function RoutinesCard({ projectId }: { projectId: string }) {
   const read = routines.read;
   const listed =
     editing?.routine && read ? read.routines.find((r) => r.id === editing.routine?.id) : undefined;
+  if (read && read.routines.length === 0 && !editing && !wanted && !failed && !routines.error)
+    return null;
   return (
     <section className="pj-card" aria-label={title} aria-busy={routines.loading || undefined}>
       <div className="pj-ch">

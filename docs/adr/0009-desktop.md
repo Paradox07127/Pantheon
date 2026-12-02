@@ -91,6 +91,8 @@ These decisions were comments in `apps/desktop` until ADR 0001 removed comments 
 
 ## `src/main/index.ts`
 
+- `--no-protocol-registration` allows a packaged preview to open with its own data directory while leaving the installed app’s deep-link registration in place. The regular packaged launch continues to register the handler.
+
 - `remote-debugging-port`: An unpackaged desktop app sets remote-debugging-port to 0 so Chromium picks a free port and writes it to DevToolsActivePort in userData; the switch must be appended before the app is ready or it has no effect.
 - `remote-debugging-port`: When remote-debugging-port is already given on the command line, as the acceptance test runs do, the desktop app keeps that port instead of forcing 0.
 - `userData`: The desktop app moves Electron's userData to resolveDesktopUserDataDirectory, because Electron's default (~/Library/Application Support/Pantheon on macOS) is the daemon's data directory and the two must not share it.

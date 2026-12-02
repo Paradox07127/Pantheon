@@ -5,6 +5,7 @@ import {
   poll,
   projectRoot,
   quote,
+  readDelivery,
   readHealth,
   sendCommand,
   sharedRef,
@@ -15,7 +16,8 @@ import {
 } from './review.js';
 import { daemonRequest } from './mcp.js';
 
-export const landUsage = 'land [BRANCH] [--message TEXT] [--allow-gate-change] [--cancel]';
+export const landUsage =
+  'land [BRANCH | --delivery ID] [--message TEXT] [--allow-gate-change] [--cancel]';
 
 const gateState = (gate: NonNullable<Landing['gate_results']>[number]) =>
   gate.state ?? (gate.exit_code === 0 ? 'passed' : 'failed');
@@ -25,8 +27,13 @@ const findGate = (projectId: string) =>
     command(USER_PRINCIPAL_ID, 'project.baseline.start', { project_id: projectId }),
   )}'`;
 
-const allowGateChange = (what: string, branch: string, message: string | undefined) =>
-  `Land with ${what}: pantheon land ${quote(branch)}${
+const allowGateChange = (
+  what: string,
+  branch: string,
+  message: string | undefined,
+  deliveryId?: string,
+) =>
+  `Land with ${what}: pantheon land ${deliveryId ? `--delivery ${quote(deliveryId)}` : quote(branch)}${
     message === undefined ? '' : ` --message=${quote(message)}`
   } --allow-gate-change`;
 
@@ -65,14 +72,27 @@ const cancel = async (daemon: Daemon, root: string, branch: string) => {
 export const land = async (
   connect: () => Daemon | Promise<Daemon>,
   positionals: string[],
-  values: { message?: string; 'allow-gate-change'?: boolean; cancel?: boolean },
+  values: { message?: string; 'allow-gate-change'?: boolean; cancel?: boolean; delivery?: string },
 ) => {
-  if (positionals.length > 1) usageError(`Usage: pantheon ${landUsage}`);
-  const branch = positionals[0]
-    ? sharedRef(positionals[0])
-    : (currentBranch() ?? usageError('HEAD is detached; name the branch to land.'));
-  const root = projectRoot(),
-    daemon = await connect();
+  if (
+    positionals.length > 1 ||
+    (values.delivery !== undefined && (!values.delivery || positionals.length || values.cancel))
+  )
+    usageError(`Usage: pantheon ${landUsage}`);
+  const branchRef = values.delivery
+    ? undefined
+    : positionals[0]
+      ? sharedRef(positionals[0])
+      : (currentBranch() ?? usageError('HEAD is detached; name the branch to land.'));
+  const localRoot = branchRef === undefined ? undefined : projectRoot();
+  const daemon = await connect();
+  const delivery = values.delivery ? await readDelivery(daemon, values.delivery) : undefined;
+  if (delivery && (!delivery.can_land || !delivery.head_sha || !delivery.target_sha)) {
+    console.error(`Delivery ${values.delivery}: ${delivery.reason ?? delivery.stage}`);
+    return 1;
+  }
+  const branch = delivery?.delivery.branch ?? branchRef!;
+  const root = delivery?.delivery.root ?? localRoot!;
   if (values.cancel) return cancel(daemon, root, branch);
   const sent = await sendCommand(
     daemon,
@@ -80,6 +100,12 @@ export const land = async (
     {
       root,
       branch,
+      ...(delivery && {
+        delivery_id: delivery.delivery.id,
+        expected_head: delivery.head_sha,
+        expected_target: delivery.target_sha,
+        expected_contract_version: delivery.delivery.contract?.version ?? 0,
+      }),
       ...(values.message === undefined ? {} : { message: values.message }),
       ...(values['allow-gate-change'] ? { allow_gate_change: true } : {}),
     },
@@ -134,8 +160,8 @@ export const land = async (
     if (gateState(gate) === 'failed') console.log(`gate ${gate.name} failed:\n${gate.output}`);
   if (result.conflicts?.length) console.log(`conflicts:\n${result.conflicts.join('\n')}`);
   if (result.reason === 'gate_files_changed')
-    console.log(allowGateChange('the gate files changed', branch, values.message));
+    console.log(allowGateChange('the gate files changed', branch, values.message, values.delivery));
   if (result.reason?.startsWith('tests_dropped:'))
-    console.log(allowGateChange('changed test counts', branch, values.message));
+    console.log(allowGateChange('changed test counts', branch, values.message, values.delivery));
   return 1;
 };

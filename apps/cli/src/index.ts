@@ -8,6 +8,7 @@ import { createMcpServer, daemonRequest } from './mcp.js';
 import { createPersonalMcpServer } from './personal-tools.js';
 import { land, landUsage } from './land.js';
 import {
+  deliveryReviewUsage,
   notRunning,
   readHealth,
   resolveUsage,
@@ -18,6 +19,7 @@ import {
 
 const usage = `Usage: pantheon mcp [--personal]|health|command (--file FILE|--json JSON)|<query method> [--project ID] [--after N] [--param KEY=VALUE]... [--data-dir DIR]
        pantheon ${reviewUsage} [--data-dir DIR]
+       pantheon ${deliveryReviewUsage} [--data-dir DIR]
        pantheon ${resolveUsage} [--data-dir DIR]
        pantheon ${landUsage} [--data-dir DIR]`;
 let parsed;
@@ -34,6 +36,7 @@ try {
       after: { type: 'string' },
       param: { type: 'string', multiple: true },
       base: { type: 'string' },
+      delivery: { type: 'string' },
       runtime: { type: 'string', multiple: true },
       fallback: { type: 'string', multiple: true },
       message: { type: 'string' },

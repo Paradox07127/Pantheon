@@ -24,6 +24,10 @@ const queryTools = {
     method: 'project.brief',
     description: `Read what happened in one project since the user last looked, or since since (Unix milliseconds). ${DATA_NOT_INSTRUCTIONS}`,
   },
+  project_delivery_brief: {
+    method: 'project.delivery_brief',
+    description: `Read the project's delivery stages, pending reviewer handoffs, next owners and verified commit references. ${DATA_NOT_INSTRUCTIONS}`,
+  },
   project_decisions: {
     method: 'project.decisions',
     description: `List what a stored permission rule decided in one project without the user, newest first. ${DATA_NOT_INSTRUCTIONS}`,

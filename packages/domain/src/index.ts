@@ -1,5 +1,10 @@
+export type * from './delivery-inbox.js';
 export * from './planning.js';
 export * from './workflow.js';
+export type * from './review-experiment.js';
+export type * from './review-strategy-evidence.js';
+export type * from './review-strategy-adoption.js';
+export type * from './delivery-coordinator-runtime.js';
 import type { GateFailureClass } from './planning.js';
 export type * from './change-story.js';
 export type * from './trace.js';
@@ -366,7 +371,8 @@ export interface NeedsYouItem {
       | 'sessions'
       | 'workflow_policies'
       | 'memory_records'
-      | 'setting_change_proposals';
+      | 'setting_change_proposals'
+      | 'delivery_attention';
     id: string;
     revision: number;
   };
@@ -377,8 +383,21 @@ export interface NeedsYouItem {
     | 'session.gate_failed'
     | 'session.merge_blocked'
     | 'project.over_budget'
+    | 'delivery_attention'
     | 'setting.proposed';
   project_id: string;
+  delivery_id?: string;
+  delivery_title?: string;
+  delivery_attention?:
+    | 'watch_blocked'
+    | 'delivery_unknown'
+    | 'writer_declined'
+    | 'writer_unconfirmed'
+    | 'review_failed'
+    | 'gate_failed'
+    | 'landing_blocked'
+    | 'ready_to_land'
+    | 'landed';
   session_id?: string;
   turn_id?: string;
   request_id?: string;
@@ -401,6 +420,8 @@ export interface NeedsYouItem {
     | 'session_turn_stalled'
     | 'background_task_long'
     | 'project_over_budget'
+    | 'project_budget_history_incomplete'
+    | 'delivery_attention'
     | 'setting_proposed';
   decision: 'question' | 'permission' | 'budget' | 'other';
   primary?: string;
@@ -412,7 +433,7 @@ export interface NeedsYouItem {
   }[];
   resets_at?: number;
   background?: BackgroundTask;
-  project_budget?: { used_input_tokens: number; input_tokens: number };
+  project_budget?: { used_input_tokens: number; input_tokens: number; history_incomplete?: true };
   setting?: {
     command: ProposableSettingCommand;
     root?: string;
@@ -481,7 +502,110 @@ export interface LandingItem {
     failure_class?: GateFailureClass;
   }[];
 }
+export interface DeliveryContract {
+  version: number;
+  criteria: string[];
+  focus?: string;
+  revised_at: number;
+  accepted?: { by: string; at: number };
+}
+export interface Delivery extends Entity {
+  project_id: string;
+  root: string;
+  branch: string;
+  target_branch: string;
+  title: string;
+  writer: string;
+  reviewer: string;
+  contract?: DeliveryContract;
+  focus?: string;
+  created_at: number;
+}
+export interface DeliveryDispatch extends Entity {
+  watch_id?: string;
+  observed_target_sha?: string;
+  delivery_id: string;
+  project_id: string;
+  contract_version: number;
+  base_sha: string;
+  head_sha: string;
+  reviewer: string;
+  requested_by: string;
+  requested_at: number;
+  state:
+    'queued' | 'dispatched' | 'acknowledged' | 'completed' | 'cancelled' | 'failed' | 'unknown';
+  reason?: string;
+  review_id?: string;
+  dispatched_at?: number;
+  acknowledged_at?: number;
+  finished_at?: number;
+}
+export interface DeliveryWatch extends Entity {
+  project_id: string;
+  delivery_id: string;
+  handoff_id: string;
+  session_id: string;
+  reviewer: string;
+  root: string;
+  branch: string;
+  target_branch: string;
+  contract_version: number;
+  armed_source_sha: string;
+  armed_target_sha: string;
+  requested_by: string;
+  armed_at: number;
+  expires_at: number;
+  state: 'armed' | 'consumed' | 'cancelled' | 'expired' | 'failed';
+  observed_head_sha?: string;
+  observed_target_sha?: string;
+  observed_base_sha?: string;
+  observed_at?: number;
+  dispatch_id?: string;
+  dispatch_state?: DeliveryDispatch['state'];
+  review_id?: string;
+  finished_at?: number;
+  reason?: string;
+}
+export interface DeliveryHandoff extends Entity {
+  delivery_id: string;
+  project_id: string;
+  session_id: string;
+  runtime: string;
+  workspace_path: string;
+  branch: string;
+  contract_version: number;
+  expected_head: string;
+  expected_target: string;
+  review_id?: string;
+  requested_by: string;
+  requested_at: number;
+  state:
+    | 'queued'
+    | 'assigned'
+    | 'sending'
+    | 'delivered'
+    | 'accepted'
+    | 'declined'
+    | 'unconfirmed'
+    | 'recalled'
+    | 'failed'
+    | 'unknown';
+  turn_id?: string;
+  assigned_at?: number;
+  sent_at?: number;
+  delivered_at?: number;
+  reply?: 'accepted' | 'declined';
+  reply_at?: number;
+  recalled_at?: number;
+  reason?: string;
+}
 export interface Landing extends Entity {
+  delivery_id?: string;
+  delivery_contract_version?: number;
+  source_head_sha?: string;
+  delivery_target_sha?: string;
+  delivery_review_id?: string;
+  queued_at?: number;
   project_id: string;
   root: string;
   branch: string;
@@ -583,6 +707,7 @@ export interface SessionComment extends Entity {
 }
 
 export interface Session extends Entity {
+  delivery_coordinator?: { coordinator_id: string; binding_generation: number };
   runtime_review?: import('./trace.js').RuntimeReview;
   memory_observed_signature?: string;
   memory_delivery?: {
@@ -743,6 +868,9 @@ export interface TurnSkill {
 }
 export type PersonalVia = { kind: 'personal'; key_id: string };
 export interface SessionTurn extends Entity {
+  coordinator_batch_id?: string;
+  dispatched_prompt_hash?: string;
+  handoff_id?: string;
   project_id: string;
   session_id: string;
   model?: string | null;
@@ -763,6 +891,8 @@ export interface SessionTurn extends Entity {
   via?: PersonalVia;
   usage?: Usage;
   origin?:
+    | 'handoff_offer'
+    | 'delivery_inbox'
     | 'agent'
     | 'notice'
     | 'tracker'
@@ -810,11 +940,22 @@ export interface ReviewFinding {
   };
 }
 export interface Review extends Entity {
+  workflow_strategy?: import('./review-strategy-adoption.js').ReviewStrategyUse;
+  workflow_experiment?: import('./review-experiment.js').ReviewExperimentExposure;
+  delivery_dispatch_id?: string;
+  delivery_id?: string;
+  delivery_contract_version?: number;
   project_id: string;
   session_id?: string;
   notify_session_id?: string;
   range?: { source: string; from_sha: string; to_sha: string };
-  refs?: { base: string; head: string; paths?: string[] };
+  refs?: {
+    base: string;
+    head: string;
+    paths?: string[];
+    focus?: string;
+    exclude_deleted?: boolean;
+  };
   input_hash?: string;
   round: number;
   runtimes: string[];
@@ -996,6 +1137,7 @@ export interface SessionSpec {
 export const PLAN_MODE_INSTRUCTION =
   'Plan mode is on: read and plan only, then call ExitPlanMode with the plan.';
 export interface UserTurn {
+  confirmation_only?: true;
   turn_id: string;
   input: string;
   compact?: true;
@@ -1134,6 +1276,7 @@ export type AgentEvent = {
       reason: 'rate_limit' | 'overloaded' | 'network';
     }
   | { kind: 'message.delta'; text: string }
+  | { kind: 'writer_handoff.reply_text'; text: string }
   | { kind: 'reasoning'; text: string; summary?: true }
   | {
       kind: 'tool.started';
@@ -1254,6 +1397,7 @@ export interface RuntimeStatus {
   error?: string;
 }
 export interface HarnessAdapter {
+  supportsHandoffConfirmation?: true;
   name: string;
   report: CapabilityReport;
   backendProtocols?: readonly string[];
@@ -1386,6 +1530,7 @@ export interface SettingProposal extends Entity {
 export interface ProjectPlan extends Entity {
   project_id: string;
   session_id: string;
+  revision_required?: true;
   milestones: { id: string; title: string }[];
   items: PlanItem[];
   updated_at: string;

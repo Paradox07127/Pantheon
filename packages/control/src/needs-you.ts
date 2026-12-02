@@ -11,6 +11,7 @@ import type { NeedsYouDraft, NeedsYouScope } from './needs-you-item.js';
 import { sessionItems } from './needs-you-sessions.js';
 import { settingProposalItems } from './needs-you-settings.js';
 import { projectBudgetItems } from './needs-you-workflow.js';
+import { deliveryAttentionItems } from './delivery-attention.js';
 
 export { latestEvent } from './needs-you-item.js';
 
@@ -57,6 +58,7 @@ export function needsYou(
     items.push(
       ...sessionItems(ctx, scope, sessions),
       ...projectBudgetItems(ctx, scope),
+      ...deliveryAttentionItems(ctx, scope),
       ...settingProposalItems(ctx, scope),
     );
   }

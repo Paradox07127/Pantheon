@@ -22,6 +22,15 @@ if (args[0] === '--boot') {
     if (args[i] === '--out' || args[i] === '--size') bootArgs.push(args[i], args[++i]);
     else asked.push(args[i]);
   }
+  if (
+    !asked.length ||
+    asked.some((id) =>
+      ['project.delivery', 'project.delivery-automation', 'project.delivery-handoff'].includes(id),
+    )
+  )
+    bootArgs.push('--with-delivery-writer');
+  if (!asked.length || asked.includes('project.delivery-handoff'))
+    bootArgs.push('--with-handoff-writer');
   boot = await startBoot(bootArgs);
   runDir = boot.runDir;
 } else {

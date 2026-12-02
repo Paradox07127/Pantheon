@@ -1,6 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { id, type Principal, type ProjectPlan, type Session } from '@pantheon/domain';
-import type { ProjectPlanResult } from '@pantheon/protocol';
+import {
+  id,
+  type DomainError,
+  type Principal,
+  type ProjectPlan,
+  type Session,
+} from '@pantheon/domain';
+import { command, type ProjectPlanResult } from '@pantheon/protocol';
 import { settle, user } from '../helpers.js';
 import { workbenchFixture } from './workbench-fixture.js';
 
@@ -31,11 +37,11 @@ async function openConductor(f: Fixture) {
 }
 
 /** The error a command throws, whether it runs at once or after reading git. */
-async function refusal(run: () => unknown): Promise<{ code?: string; message?: string }> {
+async function refusal(run: () => unknown): Promise<DomainError> {
   try {
     await run();
   } catch (error) {
-    return error as { code?: string; message?: string };
+    return error as DomainError;
   }
   throw new Error('Expected the command to fail');
 }
@@ -54,18 +60,24 @@ const exportPlan: PlanInput = {
   ],
 };
 
-const writePlan = (f: Fixture, sessionId: string, plan: PlanInput) =>
+const writePlan = (
+  f: Fixture,
+  sessionId: string,
+  plan: PlanInput,
+  expectedRevision: number | null = null,
+) =>
   f.call<Promise<ProjectPlanResult>>(
     'conductor.plan_set',
     plan,
-    null,
+    expectedRevision,
     principalOf(f, sessionId, 'conductor'),
   );
 
 async function planFixture() {
   const f = await workbenchFixture();
   const conductor = await openConductor(f);
-  const write = (plan: PlanInput, session: Session = conductor) => writePlan(f, session.id, plan);
+  const write = (plan: PlanInput, session: Session = conductor, revision: number | null = null) =>
+    writePlan(f, session.id, plan, revision);
   const readState = (session: Session = conductor) =>
     f.call<Promise<{ plan: ProjectPlan | null }>>(
       'conductor.state',
@@ -118,7 +130,7 @@ it('stores the plan a main agent writes and gives the same plan back through rea
   ).toEqual([{ session_id: conductor.id, items: 2, revision: 1 }]);
 });
 
-it('takes two writes without a revision and the later one wins', async () => {
+it('lets the original writer continue an unversioned legacy plan', async () => {
   const { f, write, stored } = await planFixture();
 
   await write(exportPlan);
@@ -130,6 +142,112 @@ it('takes two writes without a revision and the later one wins', async () => {
     changes: { removed: ['writer'], moved: [] },
   });
   expect(stored()).toMatchObject({ revision: 2, items: [exportPlan.items[0]] });
+});
+
+it('preserves concurrent conductors’ edits across a stale replacement, a merge and a replay', async () => {
+  const { f, conductor, write, readState, sessionRow, stored } = await planFixture();
+  const other = sessionRow(undefined, { conductor: true });
+  const actor = principalOf(f, conductor.id, 'conductor');
+  expect(await refusal(() => write(exportPlan, other, 1))).toMatchObject({
+    code: 'revision_conflict',
+    details: { current_revision: 0, current_plan: null },
+  });
+  const create = command(actor.id, 'conductor.plan_set', exportPlan, 0);
+  const created = await f.control.execute(actor, create);
+  const changed = { ...exportPlan, items: [...exportPlan.items, { id: 'test', title: 'Test' }] };
+  const docs = { id: 'docs', title: 'Document the export' };
+  const history = () => f.control.projectPlanHistory(user, f.project.id).revisions;
+  const events = () => f.store.kindEvents(f.project.id, ['project.plan_updated']);
+
+  expect(await refusal(() => write(exportPlan, other, 0))).toMatchObject({
+    code: 'revision_conflict',
+    details: { expected_revision: 0, current_revision: 1 },
+  });
+  const firstRead = (await readState(conductor)).plan!;
+  const secondRead = (await readState(other)).plan!;
+  expect(secondRead).toEqual(firstRead);
+  await write(changed, conductor, firstRead.revision);
+  const stale = { ...exportPlan, items: [...exportPlan.items, docs] };
+  expect(await refusal(() => write(stale, other, secondRead.revision))).toMatchObject({
+    code: 'revision_conflict',
+    details: {
+      expected_revision: 1,
+      current_revision: 2,
+      current_plan: changed,
+      pending_edits: {
+        items: { put: ['docs'], remove: [], overlap: [], order: ['parser', 'writer', 'docs'] },
+      },
+    },
+    message: expect.stringContaining('read_state'),
+  });
+  expect(await refusal(() => write(stale, other))).toMatchObject({ code: 'revision_conflict' });
+  expect(history()).toHaveLength(2);
+  expect(events()).toHaveLength(2);
+  const current = (await readState(other)).plan!;
+  const merged = await write(
+    {
+      milestones: current.milestones,
+      items: [...current.items.map((item) => ({ ...item })), docs],
+    },
+    other,
+    current.revision,
+  );
+  expect(merged.plan.items.map((item) => item.id)).toEqual(['parser', 'writer', 'test', 'docs']);
+  expect(await refusal(() => write(stale, other))).toMatchObject({ code: 'revision_conflict' });
+  expect(await f.control.execute(actor, { ...create, command_id: id() })).toEqual(created);
+  expect(stored()).toEqual(merged.plan);
+  expect(history()).toHaveLength(3);
+  expect(events()).toHaveLength(3);
+});
+
+it('requires a new base after the user accepts an item', async () => {
+  const { conductor, write, readState, accept } = await planFixture();
+  await write(exportPlan, conductor, 0);
+  const observed = (await readState()).plan!;
+  await accept('parser');
+  expect(await refusal(() => write(exportPlan, conductor, observed.revision))).toMatchObject({
+    code: 'revision_conflict',
+    details: { current_revision: 2 },
+  });
+  expect((await readState()).plan?.items[0]?.accepted).toBeDefined();
+});
+
+it('lists concurrent row and order edits and bounds recovery data for a large plan', async () => {
+  const { conductor, write, readState } = await planFixture();
+  const item = (id: string, title = id) => ({ id, title });
+  const base = { milestones: [], items: ['a', 'b', 'c', 'd'].map((id) => item(id)) };
+  await write(base, conductor, 0);
+  const large = Array.from({ length: 12 }, () => 'x'.repeat(500));
+  await write(
+    {
+      milestones: [],
+      items: [
+        { ...item('b'), acceptance: large },
+        { ...item('c'), acceptance: large },
+        { ...item('a'), acceptance: large },
+        item('d', 'Live title'),
+      ],
+    },
+    conductor,
+    1,
+  );
+  const proposed = { milestones: [], items: [item('a'), item('c'), item('b')] };
+  const conflict = await refusal(() => write(proposed, conductor, 1));
+  expect(conflict.details).toMatchObject({
+    current_revision: 2,
+    pending_edits: {
+      items: {
+        put: [],
+        remove: ['d'],
+        overlap: ['d'],
+        order: ['a', 'c', 'b'],
+        order_conflict: true,
+      },
+    },
+  });
+  expect(conflict.details).not.toHaveProperty('current_plan');
+  expect(Buffer.byteLength(JSON.stringify(conflict.details))).toBeLessThanOrEqual(16_384);
+  expect((await readState()).plan?.items[0]?.acceptance).toEqual(large);
 });
 
 it('keeps each written plan and acceptance with its author, status changes and re-plans', async () => {
@@ -228,6 +346,13 @@ it('starts history at the next write to a plan that predates revision storage', 
       },
     },
   ]);
+  const conductor = await openConductor(f);
+  const stale = await refusal(() => writePlan(f, conductor.id, exportPlan, 7));
+  expect(stale.details).toMatchObject({
+    current_revision: 8,
+    current_plan: { milestones: [], items: [{ id: 'one', title: 'First item' }] },
+  });
+  expect(stale.details).not.toHaveProperty('pending_edits');
 });
 
 it.each(['user', 'writer session'] as const)(
@@ -391,6 +516,44 @@ it('keeps an item the user accepted: a plan without it is refused, one marking i
   ]);
 });
 
+it('preserves the accepted requirements until the user withdraws acceptance', async () => {
+  const { f, write, accept, stored, sessionRow, conductor } = await planFixture();
+  const first = sessionRow(conductor, { contract: { acceptance: ['Reads CSV', 'Works offline'] } });
+  const second = sessionRow(conductor, {
+    contract: { acceptance: ['Requires a network service'] },
+  });
+  const item = { id: 'export', title: 'Export', depends_on: ['parser'], session_ids: [first.id] };
+  const plan = (overrides: Record<string, unknown>) => ({
+    milestones: [],
+    items: [
+      { id: 'parser', title: 'Parse' },
+      { ...item, ...overrides },
+    ],
+  });
+  await write(plan({}));
+  await accept('export');
+  const unchanged = await write(plan({ acceptance: ['Works offline', 'Reads CSV'] }));
+  expect(unchanged.plan.items[1]?.accepted).toBeDefined();
+  for (const overrides of [
+    { acceptance: ['Requires a network service'] },
+    { acceptance: [] },
+    { session_ids: [second.id] },
+    { depends_on: [] },
+  ]) {
+    expect(await refusal(() => write(plan(overrides)))).toMatchObject({
+      code: 'invalid_input',
+      message: expect.stringContaining('export'),
+    });
+    expect(stored()).toEqual(unchanged.plan);
+  }
+  expect(f.control.projectPlanHistory(user, f.project.id, 1).revisions[0]?.revision).toBe(
+    unchanged.revision,
+  );
+  await accept('export', false);
+  const changed = await write(plan({ session_ids: [second.id] }));
+  expect(changed.plan.items[1]?.accepted).toBeUndefined();
+});
+
 it('keeps the time a session was first named on an item and times a newly named one', async () => {
   const { f, conductor, write, sessionRow } = await planFixture();
   const spawned = sessionRow(conductor);
@@ -457,11 +620,17 @@ it('keeps the plan after its main agent closes, and another main agent writes it
   );
   const next = await openConductor(f);
 
-  expect((await readState(next)).plan).toMatchObject({
+  const inherited = (await readState(next)).plan!;
+  expect(inherited).toMatchObject({
     session_id: conductor.id,
     items: exportPlan.items,
   });
-  const { plan } = await write({ ...exportPlan, items: [exportPlan.items[0]!] }, next);
+  const changed = { ...exportPlan, items: [exportPlan.items[0]!] };
+  expect(await refusal(() => write(changed, next))).toMatchObject({
+    code: 'revision_conflict',
+    details: { expected_revision: null, current_revision: inherited.revision },
+  });
+  const { plan } = await write(changed, next, inherited.revision);
 
   expect(plan).toMatchObject({ session_id: next.id, revision: 2, items: [exportPlan.items[0]] });
 });

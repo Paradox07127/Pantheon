@@ -169,7 +169,7 @@ describe('reason text', () => {
     [
       'lists each shared file with the other sessions that changed it, not the daemon message',
       'shared_paths',
-      'Shared paths: notes.txt (s2: Edit notes). You can land anyway with allow_shared_paths: true.',
+      'Shared paths: notes.txt (s2: Edit notes). To land anyway, pass the confirmed paths in allow_shared_paths.',
       '别的会话也改了这些文件：notes.txt（Edit notes），app.ts（Edit notes, Fix build）',
       {
         paths: [

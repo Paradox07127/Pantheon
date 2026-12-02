@@ -62,6 +62,8 @@ These decisions were comments in `packages/adapters` until ADR 0001 removed comm
 
 ## `src/claude.ts`
 
+- A Claude result with `is_error` ends the turn as failed even when its subtype is `success`. Failure receipts use a top-level SDK assistant error category, a known terminal or startup reason, a bounded HTTP status or a recognized service signature. The wording comes from local templates. Result text, model replies and SDK error bodies may contain prompts or credentials. The existing usage-limit signals continue to determine quota fallback.
+- Claude confirmation turns reject tool requests at the tool hook and SDK permission callback. The SDK input queue gives a local receipt. A bounded top-level response must match the completed result tied to the exact input UUID to provide a writer reply.
 - `READ_ONLY_TOOLS`: READ_ONLY_TOOLS are allowed without asking the user in ask, plan and auto modes, and are the only non-Bash tools a read-only turn allows.
 - `readOnlyBash`: readOnlyBash fails closed: any command whose effect it cannot be certain of is treated as not read-only.
 - `readOnlyBash`: The redirections 2>&1, >/dev/null, 1>/dev/null and 2>/dev/null are stripped before the read-only check because they only discard output or merge it into the pipe.
@@ -208,6 +210,8 @@ These decisions were comments in `packages/adapters` until ADR 0001 removed comm
 - `ClaudeAdapter.cancel`: stoppedProcesses is started before the abort so it reads the CLI's process tree while the CLI still runs.
 
 ## `src/codex.ts`
+
+- A writer confirmation switches to the native read-only turn profile and declines approval requests. The next ordinary turn restores the original approval policy. A writer reply must come from a completed top-level `agentMessage` item with the exact native thread and turn IDs. The transport receipt requires an acknowledged `turn/start` with a native turn ID.
 
 - `usedUpReset`: usedUpReset returns the reset time of the later rate-limit window that is fully used up, in Unix epoch milliseconds, or undefined when no window is at 100 percent.
 - `usedUpReset`: Codex reports rate-limit resetsAt in Unix epoch seconds, so the adapter multiplies it by 1000 to get the Unix milliseconds Pantheon uses everywhere.

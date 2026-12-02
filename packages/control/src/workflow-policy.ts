@@ -30,7 +30,12 @@ export const DEFAULT_WORKFLOW_POLICY: PolicySettings = {
 };
 
 const INHERITED = workflowPolicyParams;
-const SETTINGS: (keyof PolicySettings)[] = [...INHERITED, 'project_budget', 'main_agent_commands'];
+const SETTINGS: (keyof PolicySettings)[] = [
+  ...INHERITED,
+  'project_budget',
+  'main_agent_commands',
+  'main_agent_tools',
+];
 
 export function ownPolicySettings(stored: WorkflowPolicy | undefined): Partial<PolicySettings> {
   if (!stored) return {};
@@ -64,6 +69,7 @@ export function workflowPolicy(ctx: ControlContext, projectId: string): Workflow
       ...(stored.main_agent_commands !== undefined && {
         main_agent_commands: stored.main_agent_commands,
       }),
+      ...(stored.main_agent_tools && { main_agent_tools: stored.main_agent_tools }),
       ...(stored.project_budget && { project_budget: stored.project_budget }),
     };
   return { ...settings, id: projectId, revision: 0, project_id: projectId, policy_version: 0 };
@@ -111,10 +117,21 @@ function checkPolicy(policy: WorkflowPolicy): void {
 export function projectBudgetUse(
   ctx: ControlContext,
   projectId: string,
-): { used_input_tokens: number; input_tokens: number; reached_at?: number } | undefined {
+):
+  | {
+      used_input_tokens: number;
+      input_tokens: number;
+      reached_at?: number;
+      history_incomplete?: true;
+    }
+  | undefined {
   const budget = workflowPolicy(ctx, projectId).project_budget;
   if (!budget) return;
-  const rows = turnInputTokens(ctx, { project_id: projectId, since: budget.since });
+  const rows = turnInputTokens(ctx, {
+    project_id: projectId,
+    since: budget.since,
+    since_sequence: budget.since_sequence,
+  });
   let used = 0,
     reachedAt: number | undefined;
   for (const row of rows) {
@@ -124,12 +141,19 @@ export function projectBudgetUse(
   return {
     used_input_tokens: used,
     input_tokens: budget.input_tokens,
+    ...(budget.history_incomplete && { history_incomplete: true }),
     ...(reachedAt === undefined ? {} : { reached_at: reachedAt }),
   };
 }
 
 export function projectOverBudget(ctx: ControlContext, projectId: string): boolean {
-  return projectBudgetUse(ctx, projectId)?.reached_at !== undefined;
+  return projectBudgetBlock(ctx, projectId) !== undefined;
+}
+
+export function projectBudgetBlock(ctx: ControlContext, projectId: string) {
+  const usage = projectBudgetUse(ctx, projectId);
+  if (usage?.history_incomplete) return 'project_budget_history_incomplete';
+  if (usage?.reached_at !== undefined) return 'project_budget_exhausted';
 }
 
 function writePolicy(
@@ -221,9 +245,8 @@ export const workflowPolicyHandlers: Handlers = {
   },
   'workflow.policy.set': (ctx, p, c) => {
     userOnly(p);
-    const { project_id, project_budget, main_agent_commands, ...input } = c.input as ReturnType<
-      (typeof inputSchemas)['workflow.policy.set']['parse']
-    >;
+    const { project_id, project_budget, main_agent_commands, main_agent_tools, ...input } =
+      c.input as ReturnType<(typeof inputSchemas)['workflow.policy.set']['parse']>;
     projectAccess(ctx, p, project_id, c.type);
     ctx.store.must<Project>('projects', project_id);
     const old = ctx.store.get<WorkflowPolicy>('workflow_policies', project_id);
@@ -241,12 +264,16 @@ export const workflowPolicyHandlers: Handlers = {
       Object.assign(next, { [key]: value ?? inherited[key] });
     }
     if (main_agent_commands !== undefined) next.main_agent_commands = main_agent_commands;
+    if (main_agent_tools !== undefined) next.main_agent_tools = [...new Set(main_agent_tools)];
     const overridden = [...overrides];
     if (project_budget === null) delete next.project_budget;
     else if (project_budget)
       next.project_budget = {
+        ...(current.project_budget ?? {
+          since: ctx.store.now(),
+          since_sequence: ctx.store.cursor(),
+        }),
         input_tokens: project_budget.input_tokens,
-        since: current.project_budget?.since ?? ctx.store.now(),
       };
     checkPolicy(next);
     const changed = changedParams(current, next, own, overridden);

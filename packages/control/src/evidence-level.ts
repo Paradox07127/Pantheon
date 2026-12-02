@@ -1,14 +1,12 @@
+import type { Review } from '@pantheon/domain';
 import { runtimeIndependence } from './runtime-vendor.js';
+import { passingReviewers, type ReviewResult } from './review-verdict.js';
 
 export function planItemEvidence(facts: {
   landed: boolean;
   accepted: boolean;
   gate?: 'passed' | 'failed' | 'skipped';
-  review?: {
-    failed: boolean;
-    to_sha?: string;
-    verdicts: { runtime: string; verdict: 'pass' | 'fail' }[];
-  };
+  review?: ReviewResult & Pick<Review, 'range'>;
   landed_head?: string;
   writer?: string;
 }):
@@ -21,14 +19,9 @@ export function planItemEvidence(facts: {
   if (!facts.landed) return undefined;
   const writer = facts.writer;
   const independent =
-    facts.review &&
-    !facts.review.failed &&
-    facts.review.to_sha !== undefined &&
-    facts.review.to_sha === facts.landed_head &&
-    writer
-      ? facts.review.verdicts
-          .filter((given) => given.verdict === 'pass')
-          .map((given) => runtimeIndependence([writer], given.runtime))
+    facts.review?.range && facts.review.range.to_sha === facts.landed_head && writer
+      ? passingReviewers(facts.review)
+          .map((runtime) => runtimeIndependence([writer], runtime))
           .filter((independence) => independence !== 'same_runtime')
       : [];
   if (independent.length)

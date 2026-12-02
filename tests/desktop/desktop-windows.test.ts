@@ -1811,6 +1811,12 @@ describe('pantheon links', () => {
   it('registers the pantheon scheme only in a packaged app', async () => {
     const packaged = await startMain('darwin');
     expect(packaged.module.app.protocolClients).toEqual(['pantheon']);
+    const preview = await startMain('darwin', tempRoot(), () => {
+      const arg = '--no-protocol-registration';
+      process.argv.push(arg);
+      cleanups.push(() => void process.argv.splice(process.argv.indexOf(arg), 1));
+    });
+    expect(preview.module.app.protocolClients).toEqual([]);
     const dev = await startMain('darwin', tempRoot(), ({ module }) => {
       module.app.isPackaged = false;
       fakeDaemon();

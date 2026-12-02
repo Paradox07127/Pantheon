@@ -1,7 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
-import type { Landing, Principal, Project, Review, Session, Workspace } from '@pantheon/domain';
+import type {
+  Delivery,
+  Landing,
+  Principal,
+  Project,
+  Review,
+  Session,
+  Workspace,
+} from '@pantheon/domain';
 import { projectChanges } from '../../packages/control/dist/changes.js';
 import type { ControlContext } from '../../packages/control/dist/context.js';
 import * as gitModule from '../../packages/control/dist/git.js';
@@ -1048,6 +1056,114 @@ it('ends a landing cancelled before it runs as cancelled, without its gate, and 
   expect(removalsQueued(f)).toContain(done.workspace_id);
   expect(git(f.source, 'rev-parse', 'main')).toBe(base);
   expect(await land(f)).toMatchObject({ state: 'queued', branch: 'feature' });
+});
+
+async function linkedDelivery(f: Fixture) {
+  f.control.adapters.set('second-runtime', f.adapter);
+  const target = git(f.source, 'rev-parse', 'main');
+  const head = branch(f, 'feature', [['feature.txt', 'verified\n']]);
+  const delivery = await f.call<Promise<Delivery>>('delivery.create', {
+    project_id: f.project.id,
+    root: f.source,
+    branch: 'feature',
+    target_branch: 'main',
+    writer: f.adapter.name,
+    reviewer: 'second-runtime',
+    title: 'Change the feature',
+  });
+  const review = f.store.insert<Review>('reviews', {
+    id: 'delivery-verdict',
+    revision: 1,
+    project_id: f.project.id,
+    delivery_id: delivery.id,
+    range: { source: f.source, from_sha: target, to_sha: head },
+    refs: { base: 'refs/heads/main', head: 'refs/heads/feature' },
+    round: 1,
+    runtimes: [delivery.reviewer],
+    verdicts: [
+      {
+        runtime: delivery.reviewer,
+        verdict: 'pass',
+        summary: 'Matches requirement',
+        at: Date.now(),
+      },
+    ],
+    state: 'completed',
+    findings: [],
+    session_ids: [],
+  });
+  return {
+    head,
+    target,
+    delivery,
+    review,
+    input: { delivery_id: delivery.id, expected_head: head, expected_target: target },
+  };
+}
+
+it.each(['main', 'feature'] as const)(
+  'blocks linked landing when %s changes during its gate',
+  async (moving) => {
+    const f = await landFixture();
+    const { input, head, target, review } = await linkedDelivery(f);
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const gate = vi.spyOn(validation, 'runValidationCommand').mockImplementation(async () => {
+      await wait;
+      return passedGate();
+    });
+    const started = await land(f, input);
+    expect(started).toMatchObject({
+      delivery_id: input.delivery_id,
+      delivery_review_id: review.id,
+      source_head_sha: head,
+      delivery_target_sha: target,
+    });
+    try {
+      await eventually(
+        () => gate.mock.calls.length === 1,
+        () => f.control.tick(),
+        10000,
+      );
+      git(f.source, 'switch', '--quiet', moving);
+      const latest = commit(f.source, 'parallel.txt', 'changed while the gate ran\n');
+      git(f.source, 'switch', '--quiet', 'main');
+      release();
+      const done = await ended(f, started.id);
+      expect(done).toMatchObject({
+        state: 'blocked',
+        reason: moving === 'main' ? 'delivery_target_changed' : 'delivery_source_changed',
+      });
+      expect(git(f.source, 'rev-parse', 'main')).toBe(moving === 'main' ? latest : target);
+      expect(gate).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+    }
+  },
+);
+
+it('requires the reviewed head, confirmation commits and explicit delivery identity at landing admission', async () => {
+  const f = await landFixture();
+  const { input, delivery, review, head, target } = await linkedDelivery(f);
+  await expect(land(f, { ...input, expected_head: target })).rejects.toHaveProperty(
+    'code',
+    'revision_conflict',
+  );
+  f.store.update<Review>('reviews', { ...review, delivery_id: 'another-work' }, review.revision);
+  await expect(land(f, input)).rejects.toThrow('passing verdict');
+  await expect(async () =>
+    f.call('review.range', {
+      root: f.source,
+      base: 'refs/heads/main',
+      head: 'refs/heads/feature',
+      delivery_id: delivery.id,
+      expected_range: { from_sha: target, to_sha: head },
+      paths: ['feature.txt'],
+    }),
+  ).rejects.toThrow('covers the whole diff');
+  expect(f.store.list('landings')).toEqual([]);
 });
 
 it('ends a landing cancelled while its gate runs as cancelled and leaves the target where it was', async () => {

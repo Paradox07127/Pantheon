@@ -349,6 +349,7 @@ export function buildClaudeOptions(
   turnActive: () => boolean = () => true,
   mounted: (target: string) => boolean = (target) =>
     process.platform !== 'linux' || existsSync(target),
+  confirmationOnly: () => boolean = () => false,
 ): Options {
   const overrides = spec.extensions?.mode === 'inherit' ? spec.extensions.overrides : undefined;
   const deniedSkills = (overrides?.disabled_skills ?? []).map((name) => `Skill(${name})`);
@@ -509,6 +510,14 @@ export function buildClaudeOptions(
         {
           hooks: [
             async (input) => {
+              if (confirmationOnly())
+                return {
+                  hookSpecificOutput: {
+                    hookEventName: 'PreToolUse',
+                    permissionDecision: 'deny',
+                    permissionDecisionReason: 'Writer confirmation cannot use tools',
+                  },
+                };
               const mode = permissionMode();
               if (
                 input.hook_event_name === 'PreToolUse' &&
@@ -557,6 +566,8 @@ export function buildClaudeOptions(
       : 'dontAsk',
     ...(spec.sandbox ? { allowDangerouslySkipPermissions: true } : {}),
     canUseTool: async (tool, input, options) => {
+      if (confirmationOnly())
+        return { behavior: 'deny', message: 'Writer confirmation cannot use tools' };
       if (
         spec.pantheon_mcp &&
         options.mcpServer?.source === 'dynamic' &&
@@ -1117,6 +1128,88 @@ async function stoppedProcesses(
   };
 }
 
+const serviceErrors = new Map<string, string>([
+  ['authentication_failed', 'Authentication failed. Check the Claude Code sign-in.'],
+  [
+    'oauth_org_not_allowed',
+    'The organization rejected this sign-in. Check the Claude Code account.',
+  ],
+  ['account_on_hold', 'The Claude account is on hold. Check the account status.'],
+  ['verification_required', 'Complete account verification in Claude Code.'],
+  ['billing_error', 'The service reported a billing error. Check the account billing settings.'],
+  ['rate_limit', 'The service rate limit was reached. Wait before retrying.'],
+  ['overloaded', 'The Claude service is overloaded. Retry later.'],
+  [
+    'invalid_request',
+    'The service rejected the request. Check the selected model and request settings.',
+  ],
+  ['model_not_found', 'The selected model is unavailable. Check model access.'],
+  ['server_error', 'The Claude service reported a server error. Retry later.'],
+  ['max_output_tokens', 'The output limit was reached. Request a shorter result.'],
+  ['cloud_credential_error', 'Check the credentials for the configured cloud provider.'],
+  ['prompt_too_long', 'The prompt exceeds the context window. Shorten the input.'],
+  ['gateway_signin_required', 'Sign in to the configured Claude gateway.'],
+  ['gateway_access_denied', 'The Claude gateway denied access. Check the account permissions.'],
+]);
+
+const errorSubtypes = new Set([
+  'error_during_execution',
+  'error_max_turns',
+  'error_max_budget_usd',
+  'error_max_structured_output_retries',
+]);
+
+function claudeResultFailure(
+  message: SDKResultMessage,
+  assistantError: string | undefined,
+  usageLimit: boolean,
+): string {
+  const successSubtype = message.subtype === 'success';
+  const prefix = errorSubtypes.has(message.subtype)
+    ? `Claude result: ${message.subtype}`
+    : 'Claude turn failed';
+  const texts = successSubtype
+    ? [message.result]
+    : Array.isArray(message.errors)
+      ? message.errors
+      : [];
+  let status = successSubtype ? message.api_error_status : undefined;
+  let fromText: string | undefined;
+  for (const text of texts.slice(0, 4)) {
+    if (typeof text !== 'string') continue;
+    const start = text.slice(0, 256).trimStart();
+    const http = /^API Error:\s*([45]\d\d)\b/i.exec(start);
+    if (http && status == null) status = Number(http[1]);
+    if (/^(?:not logged in|invalid API key|failed to authenticate)\b/i.test(start))
+      fromText = 'authentication_failed';
+    else if (/^(?:your credit balance is too low|credit balance is too low)\b/i.test(start))
+      fromText = 'billing_error';
+    else if (/^you(?:'|’)(?:ve hit|re out of) your (?:session |weekly )?limit\b/i.test(start))
+      fromText = 'rate_limit';
+  }
+  const http =
+    typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599
+      ? status
+      : undefined;
+  const byStatus =
+    http === 401
+      ? 'authentication_failed'
+      : http === 429
+        ? 'rate_limit'
+        : http === 503 || http === 529
+          ? 'overloaded'
+          : http && http >= 500
+            ? 'server_error'
+            : undefined;
+  const reason =
+    serviceErrors.get(assistantError ?? '') ??
+    serviceErrors.get((successSubtype ? undefined : message.startup_failure_reason) ?? '') ??
+    serviceErrors.get(message.terminal_reason ?? '') ??
+    serviceErrors.get(fromText ?? '') ??
+    serviceErrors.get(usageLimit ? 'rate_limit' : (byStatus ?? ''));
+  return `${prefix}${http ? ` (HTTP ${http})` : ''}. ${reason ?? 'Check the failed turn in Claude Code for details.'}`;
+}
+
 interface ClaudeSession {
   spec: SessionSpec;
   emit: (event: EventBody) => void;
@@ -1136,8 +1229,15 @@ interface ClaudeSession {
     id: string;
     compact?: true;
     historyEnd?: string;
+    assistantError?: string;
     autoCompactAtTokens?: number;
     readOnly: boolean;
+    confirmation: boolean;
+    confirmationStarted?: boolean;
+    confirmationText?: string;
+    confirmationMessage?: string;
+    confirmationBlocks?: Set<string>;
+    confirmationAmbiguous?: boolean;
     permissions: Map<
       string,
       (
@@ -1418,6 +1518,7 @@ const OWN_CAPABILITIES: Record<string, Capability> = {
 };
 
 export class ClaudeAdapter implements HarnessAdapter {
+  readonly supportsHandoffConfirmation = true;
   name = 'claude';
   backendProtocols = ['anthropic'] as const;
   questionTool = 'AskUserQuestion';
@@ -2081,6 +2182,7 @@ export class ClaudeAdapter implements HarnessAdapter {
           () => session.turn?.readOnly === true,
           () => !!session.turn && !abort.signal.aborted,
           mounted,
+          () => session.turn?.confirmation === true,
         ),
       });
       const initialized = await Promise.race([
@@ -2213,8 +2315,18 @@ export class ClaudeAdapter implements HarnessAdapter {
     const session = this.sessions.get(handle);
     if (!session || session.state !== 'idle')
       return { turn_id: turn.turn_id, status: 'unsupported', reason: 'Session is not idle' };
+    if (
+      turn.confirmation_only &&
+      (!turn.read_only || turn.compact || turn.attachments?.length || turn.skills?.length)
+    )
+      return {
+        turn_id: turn.turn_id,
+        status: 'unsupported',
+        reason: 'Writer confirmation requires a read-only text turn',
+      };
     session.state = 'running';
-    if (session.autoTitle && !turn.compact) session.autoTitle.input ??= turn.input;
+    if (session.autoTitle && !turn.compact && !turn.confirmation_only)
+      session.autoTitle.input ??= turn.input;
     let timer: NodeJS.Timeout | undefined,
       left = session.spec.budget.wall_time_ms,
       since = Date.now();
@@ -2228,6 +2340,7 @@ export class ClaudeAdapter implements HarnessAdapter {
       id: turn.turn_id,
       ...(turn.compact ? { compact: true as const } : {}),
       readOnly: turn.read_only === true,
+      confirmation: turn.confirmation_only === true,
       permissions: new Map(),
       pauseClock: (paused) => {
         if (session.turn !== current) return;
@@ -2326,11 +2439,17 @@ export class ClaudeAdapter implements HarnessAdapter {
         );
       }
     })();
-    return { turn_id: turn.turn_id, status: 'delivered' };
+    return { turn_id: turn.turn_id, status: turn.confirmation_only ? 'queued' : 'delivered' };
   }
   async steer(handle: SessionHandle, turn: UserTurn): Promise<DeliveryReceipt> {
     const session = this.sessions.get(handle);
     const prepared = session?.prepared;
+    if (turn.confirmation_only || session?.turn?.confirmation)
+      return {
+        turn_id: turn.turn_id,
+        status: 'queued',
+        reason: 'Cannot steer a writer confirmation',
+      };
     if (!session?.turn || !prepared || session.turn.abort !== prepared.abort)
       return {
         turn_id: turn.turn_id,
@@ -2409,7 +2528,7 @@ export class ClaudeAdapter implements HarnessAdapter {
   }
   setTurnReadOnly(handle: SessionHandle, readOnly: boolean): void {
     const turn = this.sessions.get(handle)?.turn;
-    if (turn) turn.readOnly = readOnly;
+    if (turn && !turn.confirmation) turn.readOnly = readOnly;
   }
   async setModel(
     handle: SessionHandle,
@@ -2848,6 +2967,36 @@ export class ClaudeAdapter implements HarnessAdapter {
             native: tracePayload(message),
           });
         if (message.type === 'assistant' && message.error === 'rate_limit') rateLimitError = true;
+        if (message.type === 'assistant' && !message.parent_tool_use_id)
+          current.assistantError = message.error;
+        if (
+          current.confirmation &&
+          message.type === 'assistant' &&
+          message.parent_tool_use_id === null &&
+          message.session_id === handle.native_session_id &&
+          answered?.length === 1 &&
+          answered.every((uuid) => current.sent.has(uuid))
+        ) {
+          if (!current.confirmationStarted) {
+            current.confirmationStarted = true;
+            session.emit({ turn_id: current.id, kind: 'turn.started', native_type: 'assistant' });
+          }
+          const blocks = (current.confirmationBlocks ??= new Set());
+          if (blocks.size < 12 && !blocks.has(message.uuid)) {
+            blocks.add(message.uuid);
+            for (const content of message.message.content) {
+              if (content.type !== 'text' || !content.text) continue;
+              current.confirmationMessage ??= message.message.id;
+              if (current.confirmationMessage !== message.message.id)
+                current.confirmationAmbiguous = true;
+              const text = current.confirmationText ?? '';
+              current.confirmationText =
+                text + content.text.slice(0, Math.max(0, 161 - text.length));
+            }
+          }
+          if (blocks.size >= 12 || message.error || message.resume_reason)
+            current.confirmationAmbiguous = true;
+        }
         if (message.type === 'assistant' && !message.parent_tool_use_id && message.message.usage) {
           contextTokens =
             message.message.usage.input_tokens +
@@ -3042,8 +3191,29 @@ export class ClaudeAdapter implements HarnessAdapter {
           if (echoed.some((uuid) => current.unanswered.has(uuid)))
             for (const uuid of echoed) current.unanswered.delete(uuid);
           else current.unanswered.clear();
+          const assistantError = current.assistantError;
+          current.assistantError = undefined;
           const end = () => {
             const failed = message.subtype !== 'success' || message.is_error;
+            if (
+              current.confirmation &&
+              !current.interrupted &&
+              !failed &&
+              !current.confirmationAmbiguous &&
+              message.subtype === 'success' &&
+              message.session_id === handle.native_session_id &&
+              !message.resume_reason &&
+              echoed.length === 1 &&
+              echoed.every((uuid) => current.sent.has(uuid)) &&
+              current.confirmationText &&
+              current.confirmationText.length <= 160 &&
+              message.result === current.confirmationText
+            )
+              session.emit({
+                turn_id: current.id,
+                kind: 'writer_handoff.reply_text',
+                text: current.confirmationText,
+              });
             const usageLimit =
               failed &&
               !current.interrupted &&
@@ -3052,7 +3222,9 @@ export class ClaudeAdapter implements HarnessAdapter {
             streamed.clear();
             current.finish(
               current.interrupted ? 'interrupted' : failed ? 'failed' : 'completed',
-              failed && !current.interrupted ? `Claude result: ${message.subtype}` : undefined,
+              failed && !current.interrupted
+                ? claudeResultFailure(message, assistantError, usageLimit)
+                : undefined,
               message.type,
               usageLimit ? 'usage_limit' : undefined,
               usageLimit && rateLimit?.resetsAt !== undefined

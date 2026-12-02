@@ -1,3 +1,4 @@
+import { reasonText } from '../../data/needs-you';
 import { useEffect, useState } from 'react';
 import { LoadError } from '../../components/LoadError';
 import { create } from 'zustand';
@@ -94,6 +95,9 @@ export function UsagePage({ project }: { project: Project }) {
   const name = t({ id: 'settings.usage.projectBudget', defaultMessage: 'Project budget' });
   return (
     <div className="ps-rows">
+      {policy.project_budget?.history_incomplete && (
+        <p role="status">{reasonText('project_budget_history_incomplete')}</p>
+      )}
       <div
         role="group"
         aria-label={name}

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -602,7 +602,10 @@ it('keeps a successful edit tool path across turns and refuses overlapping owner
   expect(row(editor.id)?.holds_folder).toBe(true);
   const writer = await folderSession(
     f,
-    script({ write: { path: 'answer.txt', text: 'changed\n' } }),
+    script(
+      { write: { path: 'answer.txt', text: 'changed\n' } },
+      { write: { path: 'notes.txt', text: 'notes' } },
+    ),
     'in_place',
   );
   expect(row(writer.id)?.holds_folder).toBe(true);
@@ -615,14 +618,46 @@ it('keeps a successful edit tool path across turns and refuses overlapping owner
     details: {
       paths: [{ path: 'answer.txt', sessions: [{ id: editor.id, title: editor.title }] }],
     },
-    message: expect.stringContaining('allow_shared_paths'),
+    message: `Shared paths: answer.txt (${editor.id}: ${editor.title}). To land anyway, pass the confirmed paths in allow_shared_paths.`,
   });
   expect(head(f)).toBe(before);
-  await f.call(
-    'session.merge',
-    { session_id: writer.id, allow_shared_paths: true },
-    current(f, writer.id).revision,
+  f.call(
+    'session.send',
+    {
+      session_id: editor.id,
+      input: script({ write: { path: 'notes.txt', text: 'shared notes' } }),
+    },
+    current(f, editor.id).revision,
   );
+  await eventually(
+    () => f.turns(editor.id).at(-1)?.state === 'completed',
+    () => f.control.tick(),
+  );
+  const merge = (confirmed: string[], principal = user) =>
+    f.call(
+      'session.merge',
+      {
+        session_id: writer.id,
+        allow_shared_paths: confirmed,
+      },
+      current(f, writer.id).revision,
+      principal,
+    );
+  await expect(merge(['answer.txt'])).rejects.toMatchObject({
+    code: 'shared_paths',
+    details: {
+      paths: [
+        { path: 'answer.txt', sessions: [{ id: editor.id, title: editor.title }] },
+        { path: 'notes.txt', sessions: [{ id: editor.id, title: editor.title }] },
+      ],
+    },
+  });
+  expect(head(f)).toBe(before);
+  expect(
+    (await refusal(() => merge(['answer.txt', 'notes.txt'], { ...user, session_id: editor.id })))
+      .code,
+  ).toBe('permission_denied');
+  await merge(['answer.txt', 'notes.txt']);
   expect(current(f, writer.id).outcome).toBe('merged');
 });
 
@@ -662,27 +697,36 @@ it('remembers both owners of a shell write during overlapping turns after one is
   });
 });
 
-it('recovers successful edit paths from a folder session recorded before path tracking', async () => {
-  const f = await workbenchFixture();
-  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
-  const session = await folderSession(
-    f,
-    script({ trace: { tool: 'Write', input: { file_path: 'legacy.txt', content: 'legacy' } } }),
-  );
-  f.store.db.exec(
-    "DELETE FROM events WHERE kind IN ('session.folder_changes','workspace.folder_turns')",
-  );
-  writeFileSync(path.join(f.source, 'legacy.txt'), 'legacy');
-  writeFileSync(path.join(f.source, 'unrelated.txt'), 'unrelated');
-  await f.restart();
-  expect(f.list().find((row) => row.id === session.id)?.holds_folder).toBe(true);
-  await land(f, session.id);
-  expect(git(f.source, 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD')).toBe(
-    'legacy.txt',
-  );
-});
+it.each(['shell', 'edit tool'] as const)(
+  'recovers uncommitted %s edits from a folder session recorded before path tracking',
+  async (tool) => {
+    const f = await workbenchFixture();
+    vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+    const session = await folderSession(
+      f,
+      script(
+        tool === 'shell'
+          ? { write: { path: 'legacy.txt', text: 'legacy' } }
+          : { trace: { tool: 'Write', input: { file_path: 'legacy.txt', content: 'legacy' } } },
+      ),
+    );
+    f.store.db.exec(
+      "DELETE FROM events WHERE kind IN ('session.folder_changes','workspace.folder_turns')",
+    );
+    writeFileSync(path.join(f.source, 'answer.txt'), 'formatted\n');
+    await f.restart();
+    expect(f.list().find((row) => row.id === session.id)?.holds_folder).toBe(true);
+    // Only the recovered tool call can claim a working file first written after restart.
+    if (tool === 'edit tool') writeFileSync(path.join(f.source, 'legacy.txt'), 'legacy');
+    writeFileSync(path.join(f.source, 'later.txt'), 'after recovery');
+    await land(f, session.id);
+    expect(git(f.source, 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD')).toBe(
+      'answer.txt\nlegacy.txt',
+    );
+  },
+);
 
-it.each(['archive', 'discard'] as const)(
+it.each(['archive', 'discard', 'delete'] as const)(
   'keeps dirty shared paths after a peer leaves through %s',
   async (action) => {
     const f = await workbenchFixture();
@@ -690,8 +734,15 @@ it.each(['archive', 'discard'] as const)(
     const edit = (text: string) =>
       script({ write: { path: 'answer.txt', text } }, { write: { path: 'notes.txt', text } });
     const owner = await folderSession(f, edit('first'));
-    const peer = await folderSession(f, edit('second'), 'in_place');
-    await f.call(`session.${action}`, { session_id: peer.id }, peer.revision);
+    const second = await folderSession(f, edit('second'), 'in_place');
+    const peer = f.call<Session>(
+      'session.rename',
+      { session_id: second.id, title: 'Revise the notes' },
+      second.revision,
+    );
+    if (action === 'delete')
+      await f.call('session.discard', { session_id: peer.id }, peer.revision);
+    await f.call(`session.${action}`, { session_id: peer.id }, current(f, peer.id).revision);
     git(f.source, 'add', 'answer.txt');
     git(f.source, 'restore', '--source=HEAD', '--worktree', 'answer.txt');
     const before = head(f);
@@ -830,4 +881,121 @@ it('recovers committed work from a clean folder session recorded before path tra
       .statement('SELECT sha FROM landing_commits WHERE session_id=? ORDER BY sha')
       .all(session.id),
   ).toEqual([first, topic, merged].sort().map((sha) => ({ sha })));
+});
+
+it('attributes both surviving commits when a turn amends its second commit', async () => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  const send = f.adapter.send.bind(f.adapter);
+  vi.spyOn(f.adapter, 'send').mockImplementationOnce((handle, turn) => {
+    const commit = (...args: string[]) =>
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=Fixture',
+          '-c',
+          'user.email=fixture@example.invalid',
+          'commit',
+          '-qam',
+          ...args,
+        ],
+        {
+          cwd: f.source,
+          env: {
+            ...process.env,
+            GIT_CONFIG_GLOBAL: '/dev/null',
+            GIT_CONFIG_NOSYSTEM: '1',
+            GIT_REFLOG_ACTION: `pantheon-session ${handle.platform_session_id}`,
+          },
+        },
+      );
+    writeFileSync(path.join(f.source, 'answer.txt'), 'first\n');
+    commit('First');
+    writeFileSync(path.join(f.source, 'answer.txt'), 'second\n');
+    commit('Second');
+    writeFileSync(path.join(f.source, 'answer.txt'), 'amended\n');
+    commit('Amended', '--amend');
+    return send(handle, turn);
+  });
+  const session = await folderSession(f, 'Revise the answer');
+  expect(await f.control.sessionPreflight(user, session.id)).toMatchObject({ commit_count: 2 });
+});
+
+it.each(['restore', 'reset'] as const)('refuses empty folder work after a %s', async (undo) => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  const session = await folderSession(
+    f,
+    script(
+      { write: { path: 'answer.txt', text: 'temporary' } },
+      ...(undo === 'reset' ? [{ commit: 'Temporary edit' }] : []),
+    ),
+  );
+  if (undo === 'reset') git(f.source, 'reset', '--hard', 'HEAD^');
+  else git(f.source, 'restore', 'answer.txt');
+  expect(await f.control.sessionPreflight(user, session.id)).toMatchObject({
+    commit_count: 0,
+    files_changed: 0,
+    can_merge: false,
+    blocked_reason: 'no_changes',
+  });
+  await expect(land(f, session.id)).rejects.toMatchObject({ code: 'no_changes' });
+  expect(current(f, session.id).state).toBe('open');
+});
+
+it('counts only owned commits and dirty paths in each folder session row', async () => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  const owner = await folderSession(
+    f,
+    script(
+      { write: { path: 'notes.txt', text: 'first\n' } },
+      { commit: 'Add notes' },
+      { write: { path: 'a.txt', text: 'one\n' } },
+    ),
+  );
+  writeFileSync(path.join(f.source, 'notes.txt'), 'foreign\ncommit\n');
+  git(f.source, 'commit', '-qam', 'External notes');
+  const peer = await folderSession(
+    f,
+    script({ write: { path: 'b.txt', text: 'two\n' } }),
+    'in_place',
+  );
+  await f.prefetch();
+  const rows = f.list();
+  expect(rows.find((row) => row.id === peer.id)?.changes).toEqual({
+    files: 1,
+    additions: 1,
+    deletions: 0,
+  });
+  expect(rows.find((row) => row.id === owner.id)?.changes).toEqual({
+    files: 2,
+    additions: 2,
+    deletions: 0,
+  });
+});
+
+it('lists only holders of the root an automatic session would open', async () => {
+  const f = await workbenchFixture({ adoptable: true });
+  vi.spyOn(f.store, 'now').mockReturnValue(1700000000000);
+  const first = path.join(f.root, 'first');
+  git(f.source, 'clone', '--quiet', f.source, first);
+  f.store.update('projects', { ...f.project, roots: [first, f.source] }, f.project.revision);
+  const adopted = await f.adopt({ cwd: f.source });
+  f.call(
+    'session.send',
+    { session_id: adopted.id, input: script({ hang: true }) },
+    adopted.revision,
+  );
+  await eventually(
+    () => f.turns(adopted.id)[0]?.delivery === 'delivered',
+    () => f.control.tick(),
+  );
+  expect(f.list().find((row) => row.id === adopted.id)?.holds_folder).toBeUndefined();
+  const next = await folderSession(f, 'Read the first folder');
+  expect(f.store.must<Workspace>('workspaces', next.workspace_id!)).toMatchObject({
+    kind: 'in_place',
+    source: first,
+  });
 });

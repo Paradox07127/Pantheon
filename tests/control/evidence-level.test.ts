@@ -4,10 +4,12 @@ import { runtimeIndependence } from '../../packages/control/dist/runtime-vendor.
 
 type Facts = Parameters<typeof planItemEvidence>[0];
 
-const passedBy = (runtime: string, to_sha?: string): Facts['review'] => ({
-  failed: false,
-  to_sha,
-  verdicts: [{ runtime, verdict: 'pass' }],
+const passedBy = (runtime: string, to_sha?: string): NonNullable<Facts['review']> => ({
+  state: 'completed',
+  ...(to_sha ? { range: { source: '/project', from_sha: 'base', to_sha } } : {}),
+  runtimes: [runtime],
+  findings: [],
+  verdicts: [{ runtime, verdict: 'pass', summary: 'Checked', at: 1 }],
 });
 
 it.each<[string, Facts, ReturnType<typeof planItemEvidence>]>([
@@ -67,7 +69,7 @@ it.each<[string, Facts, ReturnType<typeof planItemEvidence>]>([
     {
       landed: true,
       accepted: false,
-      review: { failed: true, to_sha: 'abc', verdicts: [{ runtime: 'codex', verdict: 'pass' }] },
+      review: { ...passedBy('codex', 'abc'), state: 'failed' },
       landed_head: 'abc',
       writer: 'claude',
     },

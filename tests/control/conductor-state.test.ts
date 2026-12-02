@@ -211,7 +211,7 @@ it("lists the project's changes, their review and to-dos to a conductor session 
   expect(rows.get(`session:${running.id}`)).toMatchObject({ status: 'running' });
   expect(rows.get(`session:${running.id}`)).not.toHaveProperty('self');
   expect(rows.get(`session:${ahead.id}`)).toMatchObject({
-    status: 'ready',
+    status: 'failed',
     ahead: 1,
     review: {
       id: reviewId,
@@ -219,6 +219,7 @@ it("lists the project's changes, their review and to-dos to a conductor session 
       blocking_open: 3,
       to_sha: 'b'.repeat(40),
       verdicts: [{ runtime: 'reviewer', verdict: 'fail' }],
+      rejection: { review_id: reviewId, runtime: 'reviewer', summary: 'Two bugs' },
     },
   });
   expect(rows.get(`landing:${blocked.id}`)).toMatchObject({

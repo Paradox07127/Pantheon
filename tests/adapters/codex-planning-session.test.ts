@@ -189,6 +189,97 @@ async function opened(sessionSpec: SessionSpec, method: 'start' | 'resume' = 'st
   return { ...server, adapter, handle, events, params, args };
 }
 
+it('takes a writer reply only from the matching Codex item and restores writer permissions', async () => {
+  const f = await opened(spec('writer'), 'resume');
+  const threadId = 'planning-thread';
+  const turnId = 'native-turn';
+  await expect(
+    f.adapter.send(f.handle, {
+      turn_id: 'handoff',
+      input: 'Reply',
+      read_only: true,
+      confirmation_only: true,
+    }),
+  ).resolves.toMatchObject({ status: 'delivered' });
+  const starts = () => f.frames.filter((frame) => frame.method === 'turn/start');
+  expect(f.events.filter((e) => e.kind === 'turn.started')).toEqual([
+    expect.objectContaining({ turn_id: 'handoff', native_type: 'turn/start' }),
+  ]);
+  expect(starts()[0]?.params).toMatchObject({
+    threadId,
+    approvalPolicy: 'never',
+    permissions: expect.stringMatching(/_read$/),
+  });
+  expect(starts()[0]?.params).not.toHaveProperty('sandboxPolicy');
+  const message = (id: string, text: string, thread = threadId, turn = turnId) =>
+    f.send({
+      method: 'item/completed',
+      params: { threadId: thread, turnId: turn, item: { type: 'agentMessage', id, text } },
+    });
+  message('other-thread', 'DECLINE example', 'child');
+  message('other-turn', 'DECLINE example', threadId, 'older');
+  f.send({
+    method: 'item/agentMessage/delta',
+    params: { threadId, turnId, delta: 'DECLINE example' },
+  });
+  f.send({
+    id: 700,
+    method: 'item/tool/requestUserInput',
+    params: { threadId, turnId, questions: [] },
+  });
+  message('assistant', 'ACCEPT example');
+  message('assistant', 'ACCEPT example');
+  f.send({
+    method: 'turn/completed',
+    params: { threadId, turn: { id: turnId, status: 'completed' } },
+  });
+  await vi.waitFor(() =>
+    expect(f.events).toContainEqual(
+      expect.objectContaining({ kind: 'turn.completed', turn_id: 'handoff' }),
+    ),
+  );
+  expect(f.events.filter((e) => e.kind === 'writer_handoff.reply_text')).toEqual([
+    expect.objectContaining({ turn_id: 'handoff', text: 'ACCEPT example' }),
+  ]);
+  expect(f.events.find((e) => e.kind === 'permission.requested')).toBeUndefined();
+  await f.adapter.send(f.handle, { turn_id: 'ordinary', input: 'Continue' });
+  expect(starts()[1]?.params).toMatchObject({
+    approvalPolicy: 'on-request',
+    permissions: expect.stringMatching(/^pantheon_[a-f0-9-]+$/),
+  });
+  f.send({
+    method: 'turn/completed',
+    params: { threadId, turn: { id: turnId, status: 'completed' } },
+  });
+});
+
+it('emits the native confirmation receipt before a buffered failure', async () => {
+  const f = await opened(spec('writer'), 'resume');
+  const sent = f.adapter.send(f.handle, {
+    turn_id: 'fast-failure',
+    input: 'Reply',
+    read_only: true,
+    confirmation_only: true,
+  });
+  f.send({
+    method: 'turn/completed',
+    params: {
+      threadId: 'planning-thread',
+      turn: { id: 'native-turn', status: 'failed', error: 'refused' },
+    },
+  });
+  await expect(sent).resolves.toMatchObject({ status: 'delivered' });
+  expect(
+    f.events.filter(
+      (e) =>
+        e.turn_id === 'fast-failure' && (e.kind === 'turn.started' || e.kind === 'turn.completed'),
+    ),
+  ).toEqual([
+    expect.objectContaining({ kind: 'turn.started' }),
+    expect.objectContaining({ kind: 'turn.completed', status: 'failed' }),
+  ]);
+});
+
 const planningFeatures = {
   image_generation: false,
   goals: false,

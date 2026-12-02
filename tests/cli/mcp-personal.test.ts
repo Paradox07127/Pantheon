@@ -43,7 +43,7 @@ async function connect(server: Awaited<ReturnType<typeof createMcpServer>>) {
   return client;
 }
 
-it('lists the four personal tools for a personal key', async () => {
+it('lists the read-only personal tools for a personal key', async () => {
   stubDaemon(() => ({}));
   const client = await connect(
     await createPersonalMcpServer('http://127.0.0.1:4321', 'personal-token'),
@@ -52,6 +52,7 @@ it('lists the four personal tools for a personal key', async () => {
     'needs_you',
     'project_brief',
     'project_decisions',
+    'project_delivery_brief',
     'projects_overview',
   ]);
 });

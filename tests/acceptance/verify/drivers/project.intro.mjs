@@ -9,6 +9,12 @@ result.intro = intro;
 const firstParagraph = intro.intro?.summary?.split(/\n\s*\n/)[0]?.trim() ?? null;
 
 await page.click({ role: 'button', name: '项目', exact: true });
+await page.waitFor(
+  `[...document.querySelectorAll('button[aria-label="添加到项目"]')].some((b) => b.getClientRects().length)`,
+  'add menu',
+);
+await page.click({ role: 'button', name: '添加到项目', exact: true });
+await page.click({ role: 'menuitem', name: '项目介绍', exact: true });
 const readCard = () =>
   page.evaluate(`(() => {
     const card = [...document.querySelectorAll('section[aria-label="项目介绍"]')].find((e) => e.getClientRects().length);

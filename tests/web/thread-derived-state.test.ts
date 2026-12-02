@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Transcript, TurnView } from '@/data/transcript';
-import { mount, nodes, unmountAll } from './web-hook-host.js';
+import { mount, nodes, text, unmountAll } from './web-hook-host.js';
+import { zh } from './i18n-setup.js';
 const mock = vi.hoisted(() => ({
   board: {} as any,
   view: null as Transcript | null,
@@ -174,4 +175,18 @@ describe('items outside any turn', () => {
     mock.transcript = 'expanded';
     expect(owners((await thread()).value)).toEqual([]);
   });
+});
+
+it('opens the coordinator transcript for inspection without a message composer', async () => {
+  mock.view = { turns: [turn('inbox-batch')], loose: { text: '', usage: null, items: [] } };
+  mock.board.board.sessions[0].delivery_coordinator = {
+    coordinator_id: 'coordinator',
+    binding_generation: 2,
+  };
+  const h = await thread();
+  expect(text(h.value)).toContain(zh('project.coordinator.readOnlySession'));
+  expect(
+    nodes(h.value).some((n) => typeof n.type === 'function' && n.type.name === 'SessionCompose'),
+  ).toBe(false);
+  expect(nodes(h.value).some((n) => n.props.view?.turn.id === 'inbox-batch')).toBe(true);
 });

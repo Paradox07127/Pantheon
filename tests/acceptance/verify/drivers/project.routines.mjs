@@ -35,6 +35,16 @@ const before = await query('project.routines', { project_id });
 check('对照组：新建前 routines 为空', before.routines.length === 0, before.routines);
 
 await page.click({ role: 'button', name: '项目', exact: true });
+await page.waitFor(
+  `[...document.querySelectorAll('button[aria-label="添加到项目"]')].some((b) => b.getClientRects().length)`,
+  'add menu',
+);
+const hiddenFirst = await page.evaluate(
+  `![...document.querySelectorAll('section[aria-label="例程"]')].some((s) => s.getClientRects().length)`,
+);
+check('还没设置时不占位：不显示"例程"卡片', hiddenFirst, hiddenFirst);
+await page.click({ role: 'button', name: '添加到项目', exact: true });
+await page.click({ role: 'menuitem', name: '例程', exact: true });
 const readCard = () =>
   page.evaluate(`(() => {
     const card = [...document.querySelectorAll('section[aria-label="例程"]')].find((s) => s.getClientRects().length);

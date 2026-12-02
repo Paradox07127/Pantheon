@@ -32,7 +32,7 @@ apps/daemon ──> packages/control ─> packages/adapters, packages/store, pac
 
 ## 带工具的会话
 
-`session.create` 带 `purpose: 'conductor'` 开的会话，凭证角色是 `conductor`,可以是工作树会话，也可以是就地会话。Pantheon 只给它多 `sessionTools.conductor` 里的工具和一段说明(`conductor.ts` 的 `CONDUCTOR_INSTRUCTIONS`),计划、拆活和子 agent 用运行时自己的。`conductor.*` 工具对应 `conductor.ts` 的命令;`project_read` 和 `memory_*` 是规划会话也用的同一组命令(`project.read`、`memory.*`),记忆只经工具读，不自动注入回合;`draw` 和项目搭建会话的画图是同一个命令(`visual.draw`):
+`session.create` 带 `purpose: 'conductor'` 开的会话，凭证角色是 `conductor`,可以是工作树会话，也可以是就地会话。Pantheon 只给它多 `sessionTools.conductor` 里的工具和一段说明(`conductor.ts` 的 `CONDUCTOR_INSTRUCTIONS`);项目工作流策略的 `main_agent_tools` 打开 `mainAgentTools` 里的 `draw`、`memory` 两组后，工具表和说明再各加对应的部分(`context.ts` 的 `mainAgentToolGroups`),计划、拆活和子 agent 用运行时自己的。`conductor.*` 工具对应 `conductor.ts` 的命令;`project_read` 和 `memory_*` 是规划会话也用的同一组命令(`project.read`、`memory.*`),记忆只经工具读，不自动注入回合;`draw` 和项目搭建会话的画图是同一个命令(`visual.draw`):
 
 - `request_review`(`conductor.review`):别家运行时审它自己或它起的会话已提交的改动，结果作为一条消息回到它。
 - `report_ready`(`conductor.ready`):把它自己或它起的会话交给门禁并落地；这份工作最近一次审查还有未解决的阻塞发现时拒绝(`review_blocking_open`)。对自己调用时，门禁和落地在这个回合结束后开始。用户自己点合并不受这条限制。
@@ -146,3 +146,13 @@ A runtime review skill and the Trace action share the evidence review contract i
 ## 项目记忆
 
 `packages/control/src/memory.ts` 处理候选/确认/归档、会话送达和持久化文档维护；`memory-access.ts` 提供共享有效性、任务作用域与来源签名；`memory-catalog.ts` 提供分页元数据、按需详情、FTS5/中文/精确筛选、来源身份和有界关系图；领域类型在 `packages/domain/src/memory.ts`，严格协议在 `packages/protocol/src/memory.ts`。SQLite migration 27 增加记忆状态、版本、任务和 FTS5；正文复用 ArtifactFiles。记忆屏(`screens/memory/`,概览、条目、图解三页)经 `data/memory.ts` 按需调用目录、正文和文档查询，用户命令维护状态，MCP 只开放当前读与候选提交，且只给 Pantheon 自己起的几种会话。存储布局、调用示例、预算与边界见 [memory.md](memory.md)。测试在 `tests/control/project-memory.test.ts`、`tests/control/memory-catalog.test.ts`、`tests/daemon/project-memory.test.ts`、`tests/web/memory-read.test.ts`;真实 Electron 冒烟是 `tests/acceptance/memory-catalog-smoke.mjs`。
+
+## 交付记录
+
+`delivery.ts` 管理显式交付身份和查询投影。它把当前 Git 分支事实与 `review.ts`、`branch-landing.ts` 已持久化的回执关联。数据库迁移新增交付表及外审和落地的关联索引。CLI 与桌面读取同一投影。
+
+`delivery-dispatch.ts` 保存用户对指定提交范围的一次外审授权。daemon 的调度循环在项目内该 reviewer 有执行名额时派发，派发和原生运行时接收各有独立回执。桌面关闭后 daemon 仍可处理队列。
+
+`delivery-contract.ts` 在现有交付记录上保存验收条款、版本与用户签收。修改条款后，同一对 Git 提交也需要按新版本复审。每次改版在同一 SQLite 事务内归档上一版条款与签名。投影返回完整版本历史和各次审查、落地使用的版本号。
+
+`delivery-handoff.ts` 核验接手写会话的真实仓库、分支和签收版本，复用 session turn 与 outbox 发送一个只读回合。`delivery-handoff-state.ts` 分别保存用户撤回、原生运行时接收、写手的明确答复。只有与当前工作快照匹配的交接才能决定下一位写手的 session ID。

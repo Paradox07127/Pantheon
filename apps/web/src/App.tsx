@@ -320,6 +320,7 @@ function MainWindow({ kind }: { kind: 'main' | 'project' }) {
     openSettings,
     openProject,
     openProjectSession,
+    openProjectDelivery,
     startNewSession,
     back,
     forward,
@@ -469,10 +470,12 @@ function MainWindow({ kind }: { kind: 'main' | 'project' }) {
 
   useEffect(
     () =>
-      window.pantheon?.onShowInMainWindow(({ project_id, session_id }) =>
-        session_id === undefined
-          ? openProject(project_id)
-          : openProjectSession(project_id, session_id),
+      window.pantheon?.onShowInMainWindow(({ project_id, session_id, delivery_id }) =>
+        delivery_id
+          ? openProjectDelivery(project_id, delivery_id)
+          : session_id === undefined
+            ? openProject(project_id)
+            : openProjectSession(project_id, session_id),
       ),
     [],
   );

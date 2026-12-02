@@ -6,6 +6,8 @@ These decisions were comments in `apps/daemon` until ADR 0001 removed comments f
 
 ## `src/index.ts`
 
+- `project.deliveries` and `delivery.read` are user reads of the same live projection. An individual work item can be reopened by ID independently of the current checkout.
+- `project.range_reviews` dispatches to the project-scoped user read. Both CLI and desktop ranges are discoverable after reconnect.
 - `buildTime`: The daemon reads its build time once at module load, so a rebuild on disk while it runs cannot change the build_time_ms that /health reports for the running process.
 - `issueLines`: issueLines formats a schema validation error as one 'path: message' line per issue by reading the error's issues field structurally, because the daemon package deliberately does not depend on zod.
 - `TRACE_HINT_MS`: TRACE_HINT_MS (300 ms) debounces trace file watcher events: events closer together than this start a single trace scan.

@@ -450,9 +450,86 @@ it.each<
     { level: 'reviewed', reviewer: 'other_runtime' },
   ],
   [
+    'a landed item with a passing verdict in a review that is still running',
+    (h, id) => {
+      reviewedAt(h, id, 'head-sha', { state: 'running' });
+      h.merged(id, 'head-sha');
+    },
+    { level: 'report' },
+  ],
+  [
+    'a landed item whose gate passed but one reviewer never completed',
+    (h, id) => {
+      reviewedAt(h, id, 'head-sha', { incomplete: 'reviewer did not finish' });
+      h.gateChecked(id, [passed]);
+      h.merged(id, 'head-sha');
+    },
+    { level: 'gate' },
+  ],
+  [
     'a landed item reviewed at a commit before the one that landed',
     (h, id) => {
       reviewedAt(h, id, 'older-sha');
+      h.merged(id, 'head-sha');
+    },
+    { level: 'report' },
+  ],
+  [
+    'a manually landed item with mixed verdicts at its commit',
+    (h, id) => {
+      reviewedAt(h, id, 'head-sha', {
+        runtimes: ['codex', 'claude'],
+        verdicts: [given('codex', 'pass'), given('claude', 'fail')],
+      });
+      h.gateChecked(id, [passed]);
+      h.merged(id, 'head-sha');
+    },
+    { level: 'gate' },
+  ],
+  [
+    'a manually landed item with an unresolved blocking finding despite its pass',
+    (h, id) => {
+      reviewedAt(h, id, 'head-sha', {}, true);
+      h.merged(id, 'head-sha');
+    },
+    { level: 'report' },
+  ],
+  [
+    'a passed landing followed by a review of a different commit in the same session',
+    (h, id) => {
+      reviewedAt(h, id, 'head-sha');
+      h.merged(id, 'head-sha');
+      reviewedAt(h, id, 'next-sha');
+    },
+    { level: 'reviewed', reviewer: 'other_runtime' },
+  ],
+  [
+    'a failed round followed by a passing replacement reviewer on the landed commit',
+    (h, id) => {
+      reviewedAt(h, id, 'head-sha', { verdicts: [given('codex', 'fail')] });
+      reviewedAt(h, id, 'head-sha', {
+        runtimes: ['codex', 'claude'],
+        replacements: [
+          { runtime: 'codex', session_id: 'limited', by: 'claude', reason: 'usage_limit' },
+        ],
+        verdicts: [given('claude', 'pass')],
+      });
+      h.merged(id, 'head-sha');
+    },
+    { level: 'reviewed', reviewer: 'other_runtime' },
+  ],
+  [
+    'a rejection that arrives while a passing reviewer is already working on the same commit',
+    (h, id) => {
+      const first = reviewedAt(h, id, 'head-sha', { verdicts: [given('codex', 'fail')] });
+      const parallel = reviewedAt(h, id, 'head-sha', {
+        runtimes: ['claude'],
+        verdicts: [given('claude', 'pass')],
+      });
+      h.f.store.event('review.requested', first, h.f.project.id, {});
+      h.f.store.event('review.requested', parallel, h.f.project.id, {});
+      h.f.store.event('review.completed', first, h.f.project.id, {});
+      h.f.store.event('review.completed', parallel, h.f.project.id, {});
       h.merged(id, 'head-sha');
     },
     { level: 'report' },
@@ -464,6 +541,56 @@ it.each<
   await setup(h, session.id);
 
   expect((await h.itemOf()).evidence).toEqual(expected);
+});
+
+it('shows the rejecting reviewer in live changes and the plan until a passing re-review', async () => {
+  const h = await planFixture();
+  const session = await h.worker('Write the parser', { commit: true });
+  await h.write([item([session.id])]);
+  const rejection = reviewedAt(h, session.id, 'head', {
+    verdicts: [
+      { runtime: 'codex', verdict: 'fail', summary: 'Missing empty-input case', at: 1234 },
+    ],
+  });
+  const parallel = reviewedAt(h, session.id, 'head', {
+    runtimes: ['claude'],
+    verdicts: [given('claude', 'pass')],
+  });
+  for (const entry of [rejection, parallel])
+    h.f.store.event('review.requested', entry, h.f.project.id, {});
+  for (const entry of [rejection, parallel])
+    h.f.store.event('review.completed', entry, h.f.project.id, {});
+  const blocked = await h.itemOf();
+  expect(blocked).toMatchObject({
+    stage: 'review',
+    status: 'failed',
+    change: {
+      status: 'failed',
+      review: {
+        id: parallel.id,
+        rejection: {
+          review_id: rejection.id,
+          runtime: 'codex',
+          summary: 'Missing empty-input case',
+        },
+      },
+    },
+  });
+  const change = h.f.control
+    .projectChanges(user, h.f.project.id)
+    .changes.find((row) => row.id === `session:${session.id}`);
+  expect(change?.review?.rejection).toEqual(blocked.change!.review!.rejection);
+  const retry = reviewedAt(h, session.id, 'head');
+  h.f.store.event('review.requested', retry, h.f.project.id, {});
+  h.f.store.event('review.completed', retry, h.f.project.id, {});
+  const cleared = await h.itemOf();
+  expect(cleared).toMatchObject({
+    stage: 'merge',
+    status: 'ready',
+    change: { review: { id: retry.id } },
+  });
+  expect(cleared.change!.review).not.toHaveProperty('rejection');
+  expect(cleared).not.toHaveProperty('failure');
 });
 
 it('grades an accepted item no session worked on as accepted', async () => {
@@ -498,14 +625,31 @@ it.each([
   expect((await h.itemOf()).acceptance).toEqual(expected);
 });
 
-function reviewedAt(h: Harness, sessionId: string, toSha: string) {
-  const review = h.review(sessionId, 'completed');
-  h.f.store.update<Review>(
+const given = (runtime: string, verdict: 'pass' | 'fail') => ({
+  runtime,
+  verdict,
+  summary: 'Checked',
+  at: 1,
+});
+
+function reviewedAt(
+  h: Harness,
+  sessionId: string,
+  toSha: string,
+  status: Partial<
+    Pick<Review, 'state' | 'incomplete' | 'runtimes' | 'replacements' | 'verdicts'>
+  > = {},
+  blocking = false,
+) {
+  const review = h.review(sessionId, 'completed', blocking);
+  return h.f.store.update<Review>(
     'reviews',
     {
       ...review,
       range: { source: h.f.source, from_sha: 'base-sha', to_sha: toSha },
-      verdicts: [{ runtime: 'codex', verdict: 'pass', summary: 'Checked', at: h.f.store.now() }],
+      runtimes: ['codex'],
+      verdicts: [given('codex', 'pass')],
+      ...status,
     },
     review.revision,
   );

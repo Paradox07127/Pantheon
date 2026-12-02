@@ -95,6 +95,12 @@ const blockingText = (count: number) =>
 const incompleteText = () =>
   t({ id: 'changes.review.incomplete', defaultMessage: 'Review incomplete' });
 
+export const rejectionText = (runtime: string) =>
+  t(
+    { id: 'changes.review.rejectedBy', defaultMessage: 'Changes requested by {runtime}' },
+    { runtime: runtimeName(runtime) },
+  );
+
 function landingOf(row: ChangeRow): { tone: string; text: string } | null {
   if (row.landing === 'queued')
     return {
@@ -130,6 +136,18 @@ function ReviewCell({ review }: { review: ChangeRow['review'] }) {
     return (
       <span className="chg-mu">
         {t({ id: 'changes.review.none', defaultMessage: 'Not reviewed' })}
+      </span>
+    );
+  if (review.rejection)
+    return (
+      <span className="chg-h" title={review.rejection.summary}>
+        <i className="chg-dot" data-tone="bad" />
+        <span>{rejectionText(review.rejection.runtime)}</span>
+        {review.state === 'running' && (
+          <span className="chg-mu">
+            {t({ id: 'changes.review.running', defaultMessage: 'Reviewing' })}
+          </span>
+        )}
       </span>
     );
   if (review.verdicts.length === 0)
@@ -444,7 +462,8 @@ export function ChangeDetails({
   );
   const landingId = row.kind === 'branch' && row.landing ? changeLandingId(row) : null;
   const gates = useSessionGates(sessionId);
-  const review = useReview(row.review?.id ?? null);
+  const rejection = row.review?.rejection;
+  const review = useReview(rejection?.review_id ?? row.review?.id ?? null);
   const [cancel, setCancel] = useState<{
     busy: boolean;
     accepted: boolean;
@@ -541,18 +560,29 @@ export function ChangeDetails({
               <Eye className="ic-sm chg-mu" aria-hidden="true" />
               <b>{reviewName}</b>
             </div>
+            {rejection && (
+              <div>
+                <b>{rejectionText(rejection.runtime)}</b>
+                <p>{rejection.summary}</p>
+              </div>
+            )}
             {review.data && <ReviewGuide review={review.data} sessionId={sessionId} />}
             {!review.data && review.error && (
               <Failure error={review.error} onRetry={review.reload} />
             )}
             {!review.data && !review.error && <Skeleton />}
-            {row.review.verdicts.map((v) => (
+            {(rejection
+              ? (review.data?.verdicts ?? []).filter((v) => v.runtime !== rejection.runtime)
+              : row.review.verdicts
+            ).map((v) => (
               <div key={v.runtime} className="chg-h">
                 <RuntimeGlyph runtime={v.runtime} />
                 <span>{verdictText(v.runtime, v.verdict)}</span>
               </div>
             ))}
-            {row.review.incomplete && <span className="chg-mu">{incompleteText()}</span>}
+            {(rejection ? review.data?.incomplete : row.review.incomplete) && (
+              <span className="chg-mu">{incompleteText()}</span>
+            )}
           </section>
         )}
       </div>

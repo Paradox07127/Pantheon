@@ -87,7 +87,7 @@ export function Welcome({ onOpenFolder, onOpened, onHold }: WelcomeProps) {
           {t({
             id: 'welcome.intro',
             defaultMessage:
-              'Pick a git repository. Each session makes its changes in its own worktree, and they merge only after the gates pass.',
+              'Pick a Git repository. A session can edit the project folder directly or work in a separate worktree.',
           })}
         </p>
       </div>

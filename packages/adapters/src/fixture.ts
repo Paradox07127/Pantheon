@@ -187,6 +187,7 @@ function scriptSteps(input: string): ScriptStep[] | Error | undefined {
 }
 
 export class FixtureAdapter implements HarnessAdapter {
+  readonly supportsHandoffConfirmation = true;
   name = 'fixture';
   report = report('fixture', '1', true, {
     manual_compaction: {
@@ -315,6 +316,10 @@ export class FixtureAdapter implements HarnessAdapter {
       : scriptSteps(turn.input);
     if (steps !== undefined) {
       current.stop = this.runScript(session, turn, current, steps);
+      return { turn_id: turn.turn_id, status: 'delivered' };
+    }
+    if (turn.confirmation_only) {
+      finish(0);
       return { turn_id: turn.turn_id, status: 'delivered' };
     }
     if (this.traceEvents) {
@@ -768,8 +773,20 @@ export class FixtureAdapter implements HarnessAdapter {
     };
     const run = async () => {
       if (steps instanceof Error) throw steps;
+      let reply = '';
       for (const [index, step] of steps.entries()) {
         if (!live()) return;
+        if (turn.confirmation_only) {
+          if (!(
+            'say' in step ||
+            'wait' in step ||
+            'hang' in step ||
+            'fail' in step ||
+            'usage' in step
+          ))
+            throw new Error('Writer confirmation cannot use tools');
+          if ('say' in step) reply += step.say.slice(0, Math.max(0, 161 - reply.length));
+        }
         if ('wait' in step || 'hang' in step || 'ask' in step) {
           await perform(step, `${turn.turn_id}:${index}`);
           continue;
@@ -789,6 +806,12 @@ export class FixtureAdapter implements HarnessAdapter {
           clearTimeout(timer);
         }
       }
+      if (turn.confirmation_only && reply)
+        session.emit({
+          turn_id: turn.turn_id,
+          kind: 'writer_handoff.reply_text',
+          text: reply.length <= 160 ? reply : '',
+        });
     };
     void run()
       .catch((error: unknown) => {

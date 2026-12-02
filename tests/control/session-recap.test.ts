@@ -164,6 +164,7 @@ describe('session recaps', () => {
       (f: Fixture, turn: SessionTurn) => {
         const now = Date.now();
         vi.spyOn(f.store, 'now').mockImplementation(() => now - 60_000);
+        vi.spyOn(f.store, 'cursor').mockReturnValue(0);
         f.call('workflow.policy.set', {
           project_id: f.project.id,
           project_budget: { input_tokens: 100 },

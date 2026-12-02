@@ -270,7 +270,8 @@ export function Thread(props: {
     );
     return [{ id: p.id, at, turn: turn?.turn.id ?? null, question: !!p.questions?.length }];
   });
-  const retryable = !!session && composeState(session).send.enabled;
+  const retryable =
+    !!session && !session.delivery_coordinator && composeState(session).send.enabled;
   const memoryTurns = useMemorySessionTurns(sessionId).data?.turns;
   const memoryCounts = new Map(memoryTurns?.map((m) => [m.turn_id, m.count]));
   const times = JSON.stringify(turnTimes);
@@ -382,7 +383,11 @@ export function Thread(props: {
                       }
                       marks={marks.get(t.turn.id)}
                       memoryCount={memoryCounts.get(t.turn.id)}
-                      statusInCompose={session?.state === 'running' && t === runningTurn}
+                      statusInCompose={
+                        !session?.delivery_coordinator &&
+                        session?.state === 'running' &&
+                        t === runningTurn
+                      }
                       forkSteps={forkSteps}
                       sessions={listedSessions}
                     />
@@ -414,7 +419,15 @@ export function Thread(props: {
           </div>
         </MarkdownBaseProvider>
       </div>
-      {session ? (
+      {session?.delivery_coordinator ? (
+        <div className="cp-dock" role="status">
+          {t({
+            id: 'project.coordinator.readOnlySession',
+            defaultMessage:
+              'Read-only coordinator session. Manage batch authorization in the project coordinator inbox.',
+          })}
+        </div>
+      ) : session ? (
         <SessionCompose
           session={session}
           listed={listed}

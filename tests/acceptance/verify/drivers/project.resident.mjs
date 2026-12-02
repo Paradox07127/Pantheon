@@ -36,6 +36,16 @@ const before = await query('project.resident', { project_id });
 check('对照组：设常驻前 session_id 为 null', before.session_id === null, before.session_id);
 
 await page.click({ role: 'button', name: '项目', exact: true });
+await page.waitFor(
+  `[...document.querySelectorAll('button[aria-label="添加到项目"]')].some((b) => b.getClientRects().length)`,
+  'add menu',
+);
+const hiddenFirst = await page.evaluate(
+  `![...document.querySelectorAll('section[aria-label="常驻"]')].some((s) => s.getClientRects().length)`,
+);
+check('还没设置时不占位：不显示"常驻"卡片', hiddenFirst, hiddenFirst);
+await page.click({ role: 'button', name: '添加到项目', exact: true });
+await page.click({ role: 'menuitem', name: '常驻', exact: true });
 const readCard = () =>
   page.evaluate(`(() => {
     const card = [...document.querySelectorAll('section[aria-label="常驻"]')].find((s) => s.getClientRects().length);

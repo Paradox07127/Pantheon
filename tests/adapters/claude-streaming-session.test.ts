@@ -191,6 +191,66 @@ const textDelta = (text: string, parent: string | null = null) =>
 const completions = (events: AgentEvent[]) =>
   events.filter((event) => event.kind === 'turn.completed');
 
+it.each([true, false])(
+  'requires an exact, top-level Claude handoff answer (bound result: %s)',
+  async (bound) => {
+    const f = fakeClaude();
+    const { handle, events } = await opened(f, 'native-streaming');
+    const pending = {
+      turn_id: 'writer-handoff',
+      input: 'Verify receipt',
+      read_only: true,
+      confirmation_only: true,
+    } as const;
+    await expect(f.adapter.send(handle, pending)).resolves.toEqual({
+      turn_id: pending.turn_id,
+      status: 'queued',
+    });
+    const q = f.queries.at(-1)!;
+    await vi.waitFor(() => expect(q.inputs).toHaveLength(1));
+    const nativeInput = q.inputs[0]!.uuid;
+    for (const tool of ['Bash', 'Write', 'AskUserQuestion', 'mcp__external__write']) {
+      const args = {
+        signal: new AbortController().signal,
+        toolUseID: 'attempt',
+        requestId: 'approval',
+      };
+      await expect(q.options.canUseTool!(tool, {}, args)).resolves.toMatchObject({
+        behavior: 'deny',
+      });
+    }
+    await expect(
+      f.adapter.steer(handle, { turn_id: 'other', input: 'Edit' }),
+    ).resolves.toMatchObject({ status: 'queued' });
+    const sendText = (uuid: string, text: string, parent: string | null, user?: string) =>
+      q.output.push({
+        ...init,
+        type: 'assistant',
+        uuid,
+        parent_tool_use_id: parent,
+        user_message_uuid: user,
+        message: { id: 'same-assistant-message', content: [{ type: 'text', text }] },
+      });
+    q.output.push(init);
+    sendText('other-turn', 'ACCEPT wrong', null, 'older-turn');
+    sendText('first', 'ACCEPT ', null, nativeInput);
+    sendText('fork', 'DECLINE example', 'subagent');
+    sendText('second', 'example', null);
+    sendText('second', 'example', null);
+    q.output.push({
+      ...result(0),
+      session_id: 'native-streaming',
+      result: bound ? 'ACCEPT example' : 'ACCEPT example with more text',
+      user_message_uuid: nativeInput,
+    });
+    await vi.waitFor(() => expect(completions(events)).toHaveLength(1));
+    expect(events.filter((e) => e.kind === 'turn.started')).toHaveLength(1);
+    expect(events.filter((e) => e.kind === 'writer_handoff.reply_text')).toEqual(
+      bound ? [expect.objectContaining({ turn_id: pending.turn_id, text: 'ACCEPT example' })] : [],
+    );
+  },
+);
+
 async function turn(
   f: ReturnType<typeof fakeClaude>,
   handle: SessionHandle,

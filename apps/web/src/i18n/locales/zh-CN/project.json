@@ -1,4 +1,10 @@
 {
+  "project.add.inbox": "协调员收件箱",
+  "project.add.experiment": "复审实验",
+  "project.add.intro": "项目介绍",
+  "project.add.label": "添加到项目",
+  "project.add.resident": "常驻",
+  "project.add.routines": "例程",
   "project.status.label": "项目状态",
   "project.status.running": "在跑",
   "project.status.waiting": "等你",

@@ -41,7 +41,7 @@ daemon 只监听 `127.0.0.1`。客户端有桌面端(`apps/desktop`,经 preload 
 ```
 
 - `input` 按下方命令表里该 `type` 的 schema 校验，多出的字段被拒(strict)。
-- `expected_revision`:新建传 `null`;改已有对象传它当前的 revision,不一致返回 `revision_conflict`。
+- 多数命令新建传 `expected_revision: null`，修改已有对象传其当前版本。主控创建计划传 `0`，更新传 `read_state.plan.revision`。旧格式计划允许原主控继续无版本写入，首次显式版本写入后所有写者均需带版本。版本不一致返回 `revision_conflict`。
 - 幂等：同一 principal 的 `idempotency_key` 或 `command_id` 重复且输入相同，返回原回执；输入不同返回 `conflict`。
 - `packages/protocol` 的 `command(actor, type, input, expected_revision)` 生成这个信封。
 
@@ -267,6 +267,27 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | `conductor.state` | — | read_state (conductor) |
 | `conductor.stop` | `session_id`: string<br>`close?`: boolean<br>`reason?`: string | stop_session (conductor) |
 
+### delivery
+
+| type | input | MCP 工具 |
+|---|---|---|
+| `delivery.attention.read` | `project_id`: string<br>`delivery_id`: string<br>`attention_id`: string |  |
+| `delivery.contract.accept` | `delivery_id`: string<br>`version`: integer |  |
+| `delivery.contract.update` | `delivery_id`: string<br>`criteria`: string[]<br>`focus?`: string \| null |  |
+| `delivery.coordinator.batch.cancel` | `project_id`: string<br>`batch_id`: string |  |
+| `delivery.coordinator.bind` | `project_id`: string<br>`runtime`: string |  |
+| `delivery.coordinator.policy` | `project_id`: string<br>`settings`: object \| null |  |
+| `delivery.coordinator.set` | `project_id`: string<br>`name`: string<br>`delivery_ids?`: string[] \| null |  |
+| `delivery.create` | `project_id`: string<br>`root`: string<br>`branch`: string<br>`target_branch`: string<br>`title`: string<br>`writer`: string<br>`reviewer`: string<br>`focus?`: string<br>`criteria?`: string[] |  |
+| `delivery.dispatch.cancel` | `dispatch_id`: string |  |
+| `delivery.dispatch.queue` | `delivery_id`: string<br>`base_sha`: string<br>`head_sha`: string<br>`contract_version`: integer |  |
+| `delivery.handoff.offer` | `decision_id?`: string<br>`decision_revision?`: integer<br>`delivery_id`: string<br>`session_id`: string<br>`contract_version`: integer<br>`expected_head`: string<br>`expected_target`: string<br>`review_id?`: string |  |
+| `delivery.handoff.recall` | `handoff_id`: string |  |
+| `delivery.inbox.done` | `project_id`: string<br>`decision_id`: string |  |
+| `delivery.inbox.read` | `project_id`: string<br>`decision_id`: string |  |
+| `delivery.watch.arm` | `decision_id?`: string<br>`decision_revision?`: integer<br>`delivery_id`: string<br>`handoff_id`: string<br>`contract_version`: integer<br>`expected_head`: string<br>`expected_target`: string<br>`expires_at`: integer |  |
+| `delivery.watch.cancel` | `watch_id`: string |  |
+
 ### device
 
 | type | input | MCP 工具 |
@@ -293,14 +314,14 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 |---|---|---|
 | `memory.archive` | `memory_id`: string |  |
 | `memory.commit` | `memory_id`: string |  |
-| `memory.context` | `project_id`: string<br>`max_bytes?`: integer | memory_context (reviewer), memory_context (planner), memory_context (conductor) |
-| `memory.get` | `memory_id`: string | memory_get (reviewer), memory_get (planner), memory_get (conductor) |
+| `memory.context` | `project_id`: string<br>`max_bytes?`: integer | memory_context (reviewer), memory_context (planner) |
+| `memory.get` | `memory_id`: string | memory_get (reviewer), memory_get (planner) |
 | `memory.history` | `project_id`: string<br>`key?`: string<br>`limit?`: integer<br>`ids?`: string[] |  |
 | `memory.maintain` | `project_id`: string |  |
-| `memory.propose` | `project_id`: string<br>`key`: string<br>`kind`: "decision" \| "report" \| "note"<br>`title?`: string<br>`summary?`: string<br>`tags?`: string[]<br>`references?`: object[]<br>`text`: string<br>`dependencies?`: string[]<br>`expires_at?`: integer<br>`based_on?`: string | memory_propose (reviewer), memory_propose (planner), memory_propose (conductor) |
-| `memory.related` | `project_id`: string<br>`memory_id`: string<br>`state?`: "active" \| "draft" \| "archived" \| "all"<br>`kind?`: "decision" \| "report" \| "note"<br>`tag?`: string \| string[]<br>`q?`: string<br>`relation?`: "all" \| "dependency" \| "dependent" \| "version" \| "tag"<br>`depth?`: integer<br>`limit?`: integer | memory_related (reviewer), memory_related (planner), memory_related (conductor) |
+| `memory.propose` | `project_id`: string<br>`key`: string<br>`kind`: "decision" \| "report" \| "note"<br>`title?`: string<br>`summary?`: string<br>`tags?`: string[]<br>`references?`: object[]<br>`text`: string<br>`dependencies?`: string[]<br>`expires_at?`: integer<br>`based_on?`: string | memory_propose (reviewer), memory_propose (planner) |
+| `memory.related` | `project_id`: string<br>`memory_id`: string<br>`state?`: "active" \| "draft" \| "archived" \| "all"<br>`kind?`: "decision" \| "report" \| "note"<br>`tag?`: string \| string[]<br>`q?`: string<br>`relation?`: "all" \| "dependency" \| "dependent" \| "version" \| "tag"<br>`depth?`: integer<br>`limit?`: integer | memory_related (reviewer), memory_related (planner) |
 | `memory.restore` | `memory_id`: string |  |
-| `memory.search` | `project_id`: string<br>`state?`: "active" \| "draft" \| "archived" \| "all"<br>`kind?`: "decision" \| "report" \| "note"<br>`tag?`: string \| string[]<br>`q?`: string<br>`limit?`: integer | memory_search (reviewer), memory_search (planner), memory_search (conductor) |
+| `memory.search` | `project_id`: string<br>`state?`: "active" \| "draft" \| "archived" \| "all"<br>`kind?`: "decision" \| "report" \| "note"<br>`tag?`: string \| string[]<br>`q?`: string<br>`limit?`: integer | memory_search (reviewer), memory_search (planner) |
 | `memory.undo_retraction` | `memory_id`: string |  |
 
 ### permission
@@ -377,7 +398,7 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 
 | type | input | MCP 工具 |
 |---|---|---|
-| `project.land` | `root`: string<br>`branch`: string<br>`message?`: string<br>`allow_gate_change?`: boolean |  |
+| `project.land` | `expected_contract_version?`: integer<br>`delivery_id?`: string<br>`expected_head?`: string<br>`expected_target?`: string<br>`root`: string<br>`branch`: string<br>`message?`: string<br>`allow_gate_change?`: boolean |  |
 
 ### project.landing
 
@@ -471,9 +492,25 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 |---|---|---|
 | `review.finding` | `location`: string<br>`quote`: string<br>`evidence`: string<br>`impact`: string<br>`blocking`: boolean<br>`reproduction?`: object | review_finding (reviewer) |
 | `review.finding.resolve` | `review_id`: string<br>`finding_id`: string<br>`outcome`: "fixed" \| "intentional" \| "not_worth_it" \| "wrong"<br>`note?`: string |  |
-| `review.range` | `root`: string<br>`base`: string<br>`head?`: string<br>`paths?`: string[]<br>`exclude_deleted?`: boolean<br>`focus?`: string<br>`runtimes?`: string[]<br>`fallback?`: string[] |  |
+| `review.range` | `expected_contract_version?`: integer<br>`dispatch_id?`: string<br>`delivery_id?`: string<br>`root`: string<br>`base`: string<br>`head?`: string<br>`expected_range?`: object<br>`paths?`: string[]<br>`exclude_deleted?`: boolean<br>`focus?`: string<br>`runtimes?`: string[]<br>`fallback?`: string[] |  |
 | `review.request` | `session_id`: string<br>`runtimes`: string[]<br>`fallback?`: string[] |  |
 | `review.verdict` | `verdict`: "pass" \| "fail"<br>`summary`: string | review_verdict (reviewer) |
+
+### review_experiment
+
+| type | input | MCP 工具 |
+|---|---|---|
+| `review_experiment.start` | `project_id`: string<br>`label`: string |  |
+| `review_experiment.stop` | `experiment_id`: string |  |
+
+### review_strategy
+
+| type | input | MCP 工具 |
+|---|---|---|
+| `review_strategy.adopt` | `project_id`: string<br>`evidence_id`: string<br>`max_uses`: integer<br>`expires_at`: integer |  |
+| `review_strategy.map` | `project_id`: string<br>`root`: string<br>`external_project`: string<br>`required_checks`: string[] |  |
+| `review_strategy.revoke` | `adoption_id`: string |  |
+| `review_strategy.verify` | `project_id`: string<br>`review_id`: string<br>`candidate_id`: string |  |
 
 ### runtime
 
@@ -501,7 +538,7 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | `session.gates.cancel` | `session_id`: string |  |
 | `session.gates.run` | `session_id`: string<br>`only_failed?`: boolean |  |
 | `session.interrupt` | `session_id`: string |  |
-| `session.merge` | `session_id?`: string<br>`project_id?`: string<br>`allow_shared_paths?`: boolean<br>`allow_gate_change?`: boolean |  |
+| `session.merge` | `session_id?`: string<br>`project_id?`: string<br>`allow_shared_paths?`: string[]<br>`allow_gate_change?`: boolean |  |
 | `session.merge.cancel` | `session_id`: string |  |
 | `session.pin` | `session_id`: string<br>`pinned`: boolean |  |
 | `session.reconnect` | `session_id`: string |  |
@@ -549,7 +586,7 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | type | input | MCP 工具 |
 |---|---|---|
 | `visual.arrange` | `project_id`: string<br>`order`: string[] |  |
-| `visual.draw` | `title`: string<br>`kind`: "vega-lite" \| "kline" \| "mermaid" \| "graph" \| "html" \| "table" \| "timeline"<br>`spec`: object<br>`source?`: string<br>`size?`: "S" \| "M" \| "L"<br>`replaces?`: string<br>`pin?`: "S" \| "M" \| "L" | draw (planner), draw (conductor) |
+| `visual.draw` | `title`: string<br>`kind`: "vega-lite" \| "kline" \| "mermaid" \| "graph" \| "html" \| "table" \| "timeline"<br>`spec`: object<br>`source?`: string<br>`size?`: "S" \| "M" \| "L"<br>`replaces?`: string<br>`pin?`: "S" \| "M" \| "L" | draw (planner) |
 | `visual.list` | `project_id`: string<br>`pinned?`: boolean<br>`session_id?`: string |  |
 | `visual.pin` | `visual_id`: string<br>`size`: "S" \| "M" \| "L"<br>`width?`: 4 \| 6 \| 8 \| 12 |  |
 | `visual.read` | `visual_id`: string |  |
@@ -560,7 +597,7 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | type | input | MCP 工具 |
 |---|---|---|
 | `workflow.policy.reset` | `project_id`: string |  |
-| `workflow.policy.set` | `project_id`: string<br>`gate_on_fail?`: "retry" \| "stop" \| null<br>`gate_runner?`: "daemon" \| "session" \| null<br>`max_spawned?`: integer \| null<br>`runtime_parallel?`: object \| null<br>`task_size?`: "small" \| "medium" \| "large" \| null<br>`verify_timing?`: "each_session" \| "before_landing" \| null<br>`kind_routes?`: object[] \| null<br>`main_agent_commands?`: boolean<br>`project_budget?`: object \| null |  |
+| `workflow.policy.set` | `project_id`: string<br>`gate_on_fail?`: "retry" \| "stop" \| null<br>`gate_runner?`: "daemon" \| "session" \| null<br>`max_spawned?`: integer \| null<br>`runtime_parallel?`: object \| null<br>`task_size?`: "small" \| "medium" \| "large" \| null<br>`verify_timing?`: "each_session" \| "before_landing" \| null<br>`kind_routes?`: object[] \| null<br>`main_agent_commands?`: boolean<br>`main_agent_tools?`: ("draw" \| "memory")[]<br>`project_budget?`: object \| null |  |
 
 ### workspace
 
@@ -578,6 +615,9 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | `change_story.diff` | `story_id`: string |
 | `change_story.list` | `project_id`: string |
 | `connections.status` | `refresh?`: string |
+| `delivery.handoff.candidates` | `delivery_id`: string |
+| `delivery.read` | `delivery_id`: string |
+| `delivery.watch.read` | `watch_id`: string |
 | `device.list` | `refresh?`: string |
 | `device.probe` | `id`: string |
 | `device.ssh_hosts` | — |
@@ -607,6 +647,11 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | `project.collab` | `project_id`: string<br>`since`: number<br>`until`: number |
 | `project.decisions` | `project_id`: string<br>`since?`: integer |
 | `project.defaults` | — |
+| `project.deliveries` | `project_id`: string |
+| `project.delivery_brief` | `project_id`: string |
+| `project.delivery_coordinator` | `project_id`: string |
+| `project.delivery_dispatches` | `project_id`: string |
+| `project.delivery_inbox` | `project_id`: string<br>`before?`: integer<br>`limit?`: integer<br>`status?`: "open" \| "done" \| "superseded" \| "all" |
 | `project.environment.checks` | `project_id`: string<br>`baseline_id?`: string<br>`limit?`: integer |
 | `project.facts.read` | `project_id`: string |
 | `project.gates.history` | `project_id`: string<br>`since?`: number<br>`limit?`: integer |
@@ -620,9 +665,12 @@ All settings writes require the user. `workflow.policy.reset` uses the policy ro
 | `project.overlap` | `project_id`: string |
 | `project.plan` | `project_id`: string |
 | `project.plan.history` | `project_id`: string<br>`limit?`: integer |
+| `project.range_reviews` | `project_id`: string |
 | `project.read` | `project_id`: string |
 | `project.resident` | `project_id`: string |
 | `project.review.metrics` | `project_id`: string |
+| `project.review_experiments` | `project_id`: string |
+| `project.review_strategy_evidence` | `project_id`: string |
 | `project.routines` | `project_id`: string |
 | `project.setting_proposals` | `project_id`: string |
 | `project.signals` | `project_id`: string |

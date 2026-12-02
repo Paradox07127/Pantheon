@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { inputSchemas, sessionTools, visualDrawInputSchema, visualSpecs } from '@pantheon/protocol';
+import {
+  inputSchemas,
+  mainAgentTools,
+  sessionTools,
+  visualDrawInputSchema,
+  visualSpecs,
+} from '@pantheon/protocol';
 
 it.each(['S', 'M', 'L'])('accepts an optional source and display height %s', (size) => {
   const input = {
@@ -52,9 +58,10 @@ it('leaves kind spec validation to the draw handler without dropping the raw spe
   expect(inputSchemas['visual.draw'].parse(input)).toEqual(input);
 });
 
-it('offers draw to planners and conductors only', () => {
+it('offers draw to planners, and to conductors only through the project switch', () => {
   expect(sessionTools.planner).toHaveProperty('draw', 'visual.draw');
-  expect(sessionTools.conductor).toHaveProperty('draw', 'visual.draw');
+  expect(sessionTools.conductor).not.toHaveProperty('draw');
+  expect(mainAgentTools.draw).toHaveProperty('draw', 'visual.draw');
   expect(sessionTools.reviewer).not.toHaveProperty('draw');
 });
 

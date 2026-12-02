@@ -162,10 +162,11 @@ export async function launchDesktopApp({
   repoRoot,
   dataDir,
   deadline,
+  executable,
   size = { width: 1280, height: 800 },
 }) {
   const appDir = path.join(repoRoot, 'apps/desktop');
-  const electron = createRequire(path.join(appDir, 'package.json'))('electron');
+  const electron = executable ?? createRequire(path.join(appDir, 'package.json'))('electron');
   const port = await freePort();
   // The main process carries the marker; its helpers carry this run's user data directory.
   const marker = `--pantheon-acceptance-run=${randomBytes(8).toString('hex')}`;
@@ -188,7 +189,7 @@ export async function launchDesktopApp({
   const child = spawn(
     electron,
     [
-      appDir,
+      ...(executable ? ['--no-protocol-registration'] : [appDir]),
       `--remote-debugging-port=${port}`,
       '--disable-renderer-backgrounding',
       '--disable-background-timer-throttling',

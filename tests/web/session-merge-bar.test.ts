@@ -596,7 +596,7 @@ describe('merge dialog', () => {
 
   it('keeps landing on when another session changed the same files, lists them from the refusal and lands anyway', async () => {
     const message =
-      'Shared paths: notes.txt (s2: Edit notes). You can land anyway with allow_shared_paths: true.';
+      'Shared paths: notes.txt (s2: Edit notes). To land anyway, pass the confirmed paths in allow_shared_paths.';
     const shared = preflight({
       can_merge: false,
       blocked_reason: 'shared_paths',
@@ -638,7 +638,7 @@ describe('merge dialog', () => {
     await d.flush();
     expect(commands.map((c: any) => c.input)).toEqual([
       { session_id: 'session-a' },
-      { session_id: 'session-a', allow_shared_paths: true },
+      { session_id: 'session-a', allow_shared_paths: ['notes.txt'] },
     ]);
   });
 
@@ -858,23 +858,44 @@ describe('merge bar readiness', () => {
   });
 
   it.each([
-    { name: 'ends a session', from: session, extra: {}, says: 'consequence' },
+    { name: 'ends a session', row: listed, from: session, extra: {}, says: 'consequence' },
     {
       name: 'keeps a session with the Pantheon tools',
+      row: listed,
       from: { ...session, conductor: true as const },
       extra: {},
       says: 'directConsequence',
     },
     {
+      name: 'lands only its own files from the project folder and ends',
+      row: { ...listed, lands: true as const },
+      from: session,
+      extra: {},
+      says: 'landConsequence',
+    },
+    {
+      name: 'lands only its own files from the project folder and keeps a session with the Pantheon tools',
+      row: { ...listed, lands: true as const },
+      from: { ...session, conductor: true as const },
+      extra: {},
+      says: 'directLandConsequence',
+    },
+    {
       name: 'says nothing without commits to merge',
+      row: listed,
       from: session,
       extra: { commit_count: 0, can_merge: false, blocked_reason: 'no_changes' },
       says: null,
     },
-  ])('says what merging does: $name', ({ from, extra, says }) => {
+  ])('says what merging does: $name', ({ row, from, extra, says }) => {
     mock.preflight = preflight(extra);
-    const said = text(bar(listed, from).value);
-    for (const id of ['consequence', 'directConsequence'])
+    const said = text(bar(row, from).value);
+    for (const id of [
+      'consequence',
+      'directConsequence',
+      'landConsequence',
+      'directLandConsequence',
+    ])
       expect(said.includes(zh(`sessions.mergeBar.${id}`))).toBe(id === says);
   });
 

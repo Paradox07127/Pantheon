@@ -54,12 +54,13 @@ export const landedSince = (ctx: ControlContext, projectId: string, from: number
     );
 
 function itemRef(ctx: ControlContext, item: NeedsYouItem): ProjectBriefRef {
+  if (item.delivery_id) return { kind: 'delivery', id: item.delivery_id };
   const { table, id } = item.source;
   if (table === 'approvals') return { kind: 'approval', id };
   const latest = ctx.store.db
     .prepare('SELECT event_id FROM events WHERE aggregate_id=? ORDER BY sequence DESC LIMIT 1')
-    .get(id) as { event_id: string };
-  return { kind: 'event', id: latest.event_id };
+    .get(id) as { event_id: string } | undefined;
+  return { kind: 'event', id: latest?.event_id ?? id };
 }
 
 export function projectBrief(

@@ -210,7 +210,10 @@ it('closes an idle conversation process after ten minutes and resumes on the nex
     expect(processOf(f, session)).toBeDefined();
     now += 1;
     await f.control.tick();
-    await eventually(() => processOf(f, session) === undefined);
+    await eventually(
+      () =>
+        processOf(f, session) === undefined && ![...f.control.handles.values()].includes(handle),
+    );
     expect(stub.close).toHaveBeenCalledTimes(1);
     expect(stub.close.mock.calls[0]![0]).toBe(handle);
     await converse(f, stub, session);

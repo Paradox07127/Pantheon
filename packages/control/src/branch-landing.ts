@@ -18,6 +18,9 @@ import {
   type Handlers,
   type Preparers,
 } from './context.js';
+import { deliveryAttempts, deliveryFor, deliveryReviewFor } from './delivery.js';
+import { requireDeliveryContract } from './delivery-contract.js';
+import { passingReviewers } from './review-verdict.js';
 import { gitFailure, runGit } from './git.js';
 import {
   afterSourceLandings,
@@ -58,7 +61,23 @@ async function prepareBranchLanding(
   principal: Principal,
   command: Command,
 ): Promise<Handler> {
-  const { input, root } = landTarget(ctx, principal, command);
+  const { input, root, project } = landTarget(ctx, principal, command);
+  const delivery = input.delivery_id
+    ? deliveryFor(ctx, principal, input.delivery_id, project.id, root)
+    : undefined;
+  const contractVersion = delivery ? requireDeliveryContract(delivery) : 0;
+  if (delivery)
+    requireThat(
+      contractVersion === (input.expected_contract_version ?? 0),
+      'revision_conflict',
+      'The delivery contract has changed. Refresh it before landing.',
+    );
+  if (delivery)
+    requireThat(
+      input.branch === delivery.branch || input.branch === `refs/heads/${delivery.branch}`,
+      'invalid_input',
+      'The source branch must match the delivery.',
+    );
   const checkedOut = await runGit(root, ['symbolic-ref', '--short', '-q', 'HEAD'], undefined, true);
   requireThat(
     checkedOut.exit_code === 0,
@@ -66,18 +85,61 @@ async function prepareBranchLanding(
     `${root} has a detached HEAD; check out the branch to land onto`,
   );
   const target_branch = checkedOut.stdout.toString().trim();
-  const tip = await commitOf(root, input.branch),
-    base = await mergeBase(root, await commitOf(root, 'HEAD'), tip);
+  const tip = await commitOf(root, delivery ? `refs/heads/${delivery.branch}` : input.branch);
+  const target = await commitOf(root, delivery ? `refs/heads/${target_branch}` : 'HEAD');
+  const base = await mergeBase(root, target, tip);
   requireThat(base, 'invalid_input', `${input.branch} and ${target_branch} share no history`);
+  if (delivery) {
+    requireThat(
+      target_branch === delivery.target_branch,
+      'invalid_state',
+      `Check out ${delivery.target_branch} in the project folder before landing.`,
+    );
+    requireThat(
+      input.expected_head === tip && input.expected_target === target,
+      'revision_conflict',
+      'The source or target commit changed. Refresh the delivery before landing.',
+    );
+    requireThat(tip !== base, 'invalid_state', 'The target already contains the source branch.');
+  }
   return (ctx: ControlContext, principal: Principal, command: Command) => {
     const { input, root, project } = landTarget(ctx, principal, command);
+    const reviewId = (() => {
+      if (!delivery) return;
+      const current = deliveryFor(ctx, principal, delivery.id, project.id, root);
+      requireThat(
+        requireDeliveryContract(current) === contractVersion,
+        'revision_conflict',
+        'The delivery contract has changed. Refresh it before landing.',
+      );
+      const { reviews, landings } = deliveryAttempts(ctx, current);
+      requireThat(
+        !landings.some((row) => ['landed', 'queued', 'running'].includes(row.state)),
+        'invalid_state',
+        'This delivery is landing or has already landed.',
+      );
+      requireThat(
+        !reviews.some((row) => row.state === 'running'),
+        'resource_busy',
+        'A delivery review is in progress.',
+      );
+      const reviewed = deliveryReviewFor(current, reviews, base, tip);
+      requireThat(
+        reviewed && passingReviewers(reviewed).includes(delivery.reviewer),
+        'invalid_state',
+        'The current source and review base need a passing verdict from the delivery reviewer.',
+      );
+      return reviewed.id;
+    })();
     requireThat(
       !ctx.store
         .list<Landing>('landings')
         .some(
           (row) =>
             row.root === root &&
-            row.branch === input.branch &&
+            (delivery
+              ? row.branch.replace(/^refs\/heads\//, '') === delivery.branch
+              : row.branch === input.branch) &&
             (row.state === 'queued' || row.state === 'running'),
         ),
       'resource_busy',
@@ -106,9 +168,19 @@ async function prepareBranchLanding(
       revision: 1,
       project_id: project.id,
       root,
-      branch: input.branch,
+      branch: delivery?.branch ?? input.branch,
       target_branch,
       workspace_id: workspace.id,
+      ...(delivery
+        ? {
+            delivery_id: delivery.id,
+            delivery_review_id: reviewId,
+            ...(contractVersion && { delivery_contract_version: contractVersion }),
+            source_head_sha: tip,
+            delivery_target_sha: target,
+            queued_at: ctx.store.now(),
+          }
+        : {}),
       ...(input.message === undefined ? {} : { message: input.message, squashed_sha: tip }),
       ...(input.allow_gate_change ? { allow_gate_change: true } : {}),
       state: 'queued',
@@ -373,6 +445,15 @@ async function landBranch(
         cancelled,
         allowGateChange: row.allow_gate_change,
         squashedTip,
+        ...(row.delivery_id && row.delivery_target_sha && row.source_head_sha
+          ? {
+              expectedTarget: row.delivery_target_sha,
+              expectedSource: {
+                ref: `refs/heads/${row.branch}`,
+                sha: row.source_head_sha,
+              },
+            }
+          : {}),
         event: (kind, payload) =>
           updateRow(ctx, landingId, (current) => {
             if (kind === 'gate_started') {

@@ -10,6 +10,8 @@ import type { ChangeRow, ProjectChanges, WorkbenchSession } from '@pantheon/prot
 import { projectAccess, type ControlContext } from './context.js';
 import { gateFailed } from './landing.js';
 import { needsYou } from './needs-you.js';
+import { currentReviewRejection } from './review.js';
+import { blockingUnresolved } from './review-verdict.js';
 import { sessionList } from './workbench-session.js';
 
 export type { ChangeRow };
@@ -67,7 +69,10 @@ export function projectChanges(
     if (!listed.workspace_id || session.review_id || session.runtime_review) continue;
     const status = sessionStatus(listed, waiting, landed);
     if (!status) continue;
-    const review = reviews.findLast((each) => each.session_id === listed.id);
+    const sessionReviews = reviews.filter((each) => each.session_id === listed.id);
+    const review = sessionReviews.at(-1);
+    const rejection =
+      status === 'merged' ? undefined : currentReviewRejection(ctx, listed.id, sessionReviews);
     const gateFailedMerge = listed.merge?.state === 'blocked' && listed.merge.gate;
     rows.push({
       id: `session:${listed.id}`,
@@ -76,7 +81,7 @@ export function projectChanges(
       ...(listed.branch !== undefined ? { branch: listed.branch } : {}),
       runtime: listed.runtime,
       ...(session.spawned_by ? { spawned_by: session.spawned_by.session_id } : {}),
-      status,
+      status: status === 'ready' && rejection && listed.state !== 'merging' ? 'failed' : status,
       ...(listed.ahead !== undefined ? { ahead: listed.ahead } : {}),
       ...(listed.behind !== undefined ? { behind: listed.behind } : {}),
       gate: gateFailedMerge
@@ -102,16 +107,12 @@ export function projectChanges(
               id: review.id,
               state: review.state,
               ...(review.incomplete ? { incomplete: true as const } : {}),
+              ...(rejection ? { rejection } : {}),
               verdicts: (review.verdicts ?? []).map(({ runtime, verdict }) => ({
                 runtime,
                 verdict,
               })),
-              blocking_open: review.findings.filter(
-                (finding) =>
-                  (finding.status === 'open' || finding.status === 'stale') &&
-                  finding.blocking &&
-                  !finding.resolution,
-              ).length,
+              blocking_open: review.findings.filter(blockingUnresolved).length,
               ...(review.range ? { to_sha: review.range.to_sha } : {}),
             },
           }

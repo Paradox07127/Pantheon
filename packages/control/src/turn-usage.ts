@@ -1,35 +1,35 @@
 import type { ControlContext } from './context.js';
 
-interface TurnInputTokens {
-  input_tokens: number;
-  ended_at: number;
-}
-
 export function turnInputTokens(
   ctx: ControlContext,
-  query: { project_id: string; session_ids?: string[]; since: number; until?: number },
-): TurnInputTokens[] {
-  const params: (string | number)[] = [query.project_id, query.since];
-  let filter = '';
+  query: {
+    project_id: string;
+    since: number;
+    since_sequence?: number;
+    until?: number;
+    session_ids?: string[];
+  },
+): { input_tokens: number; ended_at: number }[] {
+  if (query.session_ids?.length === 0) return [];
+  const cursor = query.since_sequence;
+  const conditions = ['project_id=?', cursor === undefined ? 'ended_at>?' : 'terminal_sequence>?'];
+  const params: (string | number)[] = [query.project_id, cursor ?? query.since];
   if (query.until !== undefined) {
-    filter += ' AND e.created_at<?';
+    conditions.push('ended_at<?');
     params.push(query.until);
   }
   if (query.session_ids) {
-    filter += ` AND t.data->>'$.session_id' IN (${query.session_ids.map(() => '?').join(',')})`;
+    conditions.push(`session_id IN (${query.session_ids.map(() => '?').join(',')})`);
     params.push(...query.session_ids);
   }
-  const rows = ctx.store.db
-    .prepare(
-      `SELECT json_extract(t.data,'$.usage.input_tokens') AS input_tokens, json_extract(t.data,'$.usage.tokens_unreported') AS unreported, min(e.created_at) AS ended_at FROM events e JOIN session_turns t ON t.id=e.aggregate_id WHERE e.project_id=? AND e.kind IN ('turn.completed','turn.failed','turn.cancelled') AND e.created_at>?${filter} GROUP BY t.id ORDER BY ended_at`,
+  return ctx.store
+    .statement(
+      `
+    SELECT coalesce(input_tokens,0) AS input_tokens, ended_at
+    FROM project_turn_usage
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY ${cursor === undefined ? 'ended_at, terminal_sequence' : 'terminal_sequence'}
+  `,
     )
-    .all(...params) as {
-    input_tokens: number | null;
-    unreported: number | null;
-    ended_at: number;
-  }[];
-  return rows.map((row) => ({
-    input_tokens: row.unreported ? 0 : (row.input_tokens ?? 0),
-    ended_at: row.ended_at,
-  }));
+    .all(...params) as { input_tokens: number; ended_at: number }[];
 }

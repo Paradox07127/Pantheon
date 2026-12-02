@@ -175,9 +175,21 @@ beforeAll(async () => {
   git(repo, 'branch', 'a.txt', 'large');
   const tree = git(repo, 'rev-parse', 'main^{tree}').trim();
   git(repo, 'branch', 'lonely', git(repo, 'commit-tree', tree, '-m', 'lonely').trim());
+  git(
+    repo,
+    'branch',
+    'same-tree',
+    git(repo, 'commit-tree', tree, '-p', 'main', '-m', 'empty').trim(),
+  );
   git(repo, 'checkout', '-q', '-b', 'feature', 'main');
+  writeFileSync(path.join(repo, 'feature.txt'), 'feature\n');
+  git(repo, 'add', 'feature.txt');
+  git(repo, 'commit', '-q', '-m', 'feature');
   linked = path.join(parent, 'linked');
   git(repo, 'worktree', 'add', '-q', '-b', 'linked-branch', linked);
+  writeFileSync(path.join(linked, 'linked.txt'), 'linked\n');
+  git(linked, 'add', 'linked.txt');
+  git(linked, 'commit', '-q', '-m', 'linked');
   detached = path.join(parent, 'detached');
   git(repo, 'worktree', 'add', '-q', '--detach', detached);
 });
@@ -397,12 +409,44 @@ describe('pnpm cli review', () => {
       line: 'not_found',
     },
     {
+      name: 'no available read-only reviewer',
+      args: ['--base', 'main'],
+      answers: [
+        {
+          status: 409,
+          body: {
+            error: 'unsupported_capability',
+            message: 'No runtime can run a read-only review',
+          },
+        },
+      ],
+      code: 2,
+      stream: 'stderr',
+      line: 'pantheon runtime.status',
+    },
+    {
       name: 'no base',
       args: ['feature'],
       answers: [],
       code: 64,
       stream: 'stderr',
       line: 'Usage: pantheon review',
+    },
+    {
+      name: 'a local checkout without a known target',
+      args: [],
+      answers: [],
+      code: 64,
+      stream: 'stderr',
+      line: 'pantheon review --base REF',
+    },
+    {
+      name: 'distinct commits with the same tree',
+      args: ['main..same-tree'],
+      answers: [],
+      code: 2,
+      stream: 'stderr',
+      line: 'No committed changes to review',
     },
     {
       name: 'a base given twice',
@@ -426,7 +470,7 @@ describe('pnpm cli review', () => {
       answers: [],
       code: 2,
       stream: 'stderr',
-      line: 'Only deleted files changed',
+      line: 'pass their repository-relative paths with --paths',
     },
     {
       name: 'a range that needs more than eight parts',
@@ -454,23 +498,25 @@ describe('pnpm cli review', () => {
   });
 
   it.each([
-    { range: ['--base', 'main'] },
-    { range: ['main..HEAD'] },
-    { range: ['HEAD', '--base', 'main'] },
+    { range: [], base: 'feature' },
+    { range: ['--base', 'main'], base: 'main' },
+    { range: ['main..HEAD'], base: 'main' },
+    { range: ['HEAD', '--base', 'main'], base: 'main' },
   ])(
     'reviews from a linked worktree against the main checkout with the worktree branch for $range',
-    async ({ range }) => {
-      await cli(
+    async ({ range, base }) => {
+      const result = await cli(
         linked,
         ['review', ...range],
         [{ body: { receipt: running } }, { body: reviewOf({}) }],
       );
       expect(sentInput().input).toEqual({
         root: repo,
-        base: commit('main'),
+        base: commit(base),
         head: commit('linked-branch'),
         exclude_deleted: true,
       });
+      expect(result.stderr).toContain(commit(base).slice(0, 12));
     },
   );
 
@@ -481,7 +527,7 @@ describe('pnpm cli review', () => {
   ])(
     'sends from a linked worktree the head of $range as the main checkout reads it',
     async ({ range, head }) => {
-      git(repo, 'tag', '-f', 'shared-tag', 'main');
+      git(repo, 'tag', '-f', 'shared-tag', 'feature');
       git(linked, 'update-ref', 'ORIG_HEAD', 'HEAD');
       await cli(
         linked,
@@ -521,6 +567,108 @@ describe('pnpm cli review', () => {
     } finally {
       git(repo, 'update-ref', '-d', 'refs/worktree/marked');
     }
+  });
+
+  it('uses a sole cached remote default and asks for the target when it is missing or ambiguous', async () => {
+    git(repo, 'remote', 'add', 'upstream', repo);
+    try {
+      const unknown = await cli(repo, ['review'], []);
+      expect(unknown.code).toBe(64);
+      expect(unknown.stderr).toContain('--base REF');
+      expect(requests).toHaveLength(0);
+      git(repo, 'update-ref', 'refs/remotes/upstream/trunk', 'main');
+      git(repo, 'symbolic-ref', 'refs/remotes/upstream/HEAD', 'refs/remotes/upstream/trunk');
+      const known = await cli(
+        repo,
+        ['review', '--runtime', 'codex'],
+        [started, { body: reviewOf({}) }],
+      );
+      expect(known.code).toBe(0);
+      expect(known.stderr).toContain('refs/remotes/upstream/trunk');
+      expect(sentInput().input).toMatchObject({
+        base: commit('main'),
+        head: commit('feature'),
+        runtimes: ['codex'],
+      });
+      git(repo, 'remote', 'add', 'other', repo);
+      try {
+        const ambiguous = await cli(repo, ['review'], []);
+        expect(ambiguous.code).toBe(64);
+        expect(ambiguous.stderr).toContain('--base REF');
+        expect(requests).toHaveLength(0);
+      } finally {
+        git(repo, 'remote', 'remove', 'other');
+      }
+    } finally {
+      git(repo, 'remote', 'remove', 'upstream');
+    }
+  });
+
+  it('identifies an unregistered checkout and tells the user how to register it', async () => {
+    const result = await cli(
+      repo,
+      ['review', 'main..feature'],
+      [{ status: 404, body: { error: 'not_found', message: `${repo} is not a project root` } }],
+    );
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(`Open ${repo} as a project in Pantheon`);
+    expect(requests).toHaveLength(1);
+  });
+
+  it('keeps the daemon’s session-owned range calculation for a net-zero aggregate diff', async () => {
+    const result = await cli(
+      repo,
+      ['review', 'main..same-tree'],
+      [started, { body: reviewOf({}) }],
+      { sessionId: 'reviewing-session' },
+    );
+    expect(result.code).toBe(0);
+    expect(sentInput()).toMatchObject({
+      from_session_id: 'reviewing-session',
+      input: { base: commit('main'), head: commit('same-tree') },
+    });
+  });
+
+  it('explains why an unborn checkout has nothing for a reviewer', async () => {
+    const empty = mkdtempSync(path.join(path.dirname(repo), 'empty-'));
+    git(empty, 'init', '-q', '-b', 'trunk');
+    const result = await cli(empty, ['review'], []);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('Make the first commit');
+    expect(healthReads).toBe(0);
+  });
+
+  it('explains an untracked-only change even when Git normally hides untracked files', async () => {
+    const untracked = path.join(repo, 'untracked');
+    git(repo, 'config', 'status.showUntrackedFiles', 'no');
+    writeFileSync(untracked, 'pending\n');
+    try {
+      const result = await cli(repo, ['review', '--base', 'feature'], []);
+      expect(result.code).toBe(2);
+      expect(result.stderr).toContain('Uncommitted changes');
+      expect(result.stderr).toContain('No committed changes to review between feature and HEAD');
+      expect(healthReads).toBe(0);
+      expect(requests).toHaveLength(0);
+    } finally {
+      rmSync(untracked);
+      git(repo, 'config', '--unset', 'status.showUntrackedFiles');
+    }
+  });
+
+  it('reviews the deletion-only range when requested with paths', async () => {
+    const result = await cli(
+      repo,
+      ['review', 'main..gone', '--paths', 'a.txt'],
+      [started, { body: reviewOf({}) }],
+    );
+    expect(result.code).toBe(0);
+    expect(sentInput().input).toEqual({
+      root: repo,
+      base: commit('main'),
+      head: commit('gone'),
+      paths: ['a.txt'],
+    });
+    expect(result.stdout).not.toContain('LEFT OUT');
   });
 
   it('checks for uncommitted changes without running the fsmonitor the repository configures', async () => {

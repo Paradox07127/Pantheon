@@ -128,7 +128,7 @@ async function twoProjects() {
 
 const reads: Record<
   (typeof PERSONAL_QUERIES)[number],
-  (f: Workbench, ids: string[], p: Principal) => string[]
+  (f: Workbench, ids: string[], p: Principal) => string[] | Promise<string[]>
 > = {
   'projects.summary': (f, _ids, p) =>
     f.control
@@ -138,6 +138,8 @@ const reads: Record<
   'needs_you.list': (f, _ids, p) => f.control.needsYou(p).items.map((item) => item.project_id),
   'project.brief': (f, ids, p) =>
     ids.filter((id) => f.control.projectBrief(p, id).items.length > 0),
+  'project.delivery_brief': async (f, ids, p) =>
+    Promise.all(ids.map(async (id) => (await f.control.projectDeliveryBrief(p, id)).project_id)),
   'session.thread': (f, ids, p) =>
     ids.filter((id) => {
       const session = f.store.list<Session>('sessions').find((row) => row.project_id === id)!;
@@ -149,8 +151,9 @@ const reads: Record<
 
 it.each(PERSONAL_QUERIES)('reads %s of two projects for a personal principal', async (query) => {
   const { f, ids } = await twoProjects();
-  expect([...new Set(reads[query](f, ids, personal))].sort()).toEqual(ids);
-  expect(reads[query](f, ids, personal)).toEqual(reads[query](f, ids, user));
+  const actual = await reads[query](f, ids, personal);
+  expect([...new Set(actual)].sort()).toEqual(ids);
+  expect(actual).toEqual(await reads[query](f, ids, user));
 });
 
 it('lists for a personal principal the needs-you items the user sees, with actions it may not take disabled', async () => {

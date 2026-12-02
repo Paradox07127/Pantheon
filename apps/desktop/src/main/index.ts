@@ -1402,7 +1402,10 @@ handle('pantheon:showInMainWindow', async (place: unknown) => {
   if (!read)
     return {
       ok: false,
-      error: { code: 'invalid_input', message: 'place must name a project, and maybe a session' },
+      error: {
+        code: 'invalid_input',
+        message: 'place must name a project and at most one session or delivery',
+      },
     };
   sendLoaded(reveal(), 'pantheon:show-in-main', read);
   return { ok: true, value: null };
@@ -1863,7 +1866,8 @@ void app.whenReady().then(() => {
   powerMonitor.on('shutdown', () => {
     quitting = true;
   });
-  if (app.isPackaged) app.setAsDefaultProtocolClient('pantheon');
+  if (app.isPackaged && !process.argv.includes('--no-protocol-registration'))
+    app.setAsDefaultProtocolClient('pantheon');
   applyMenu();
   applyAboutPanel();
   if (process.platform === 'win32') app.setAppUserModelId('dev.pantheon.desktop');

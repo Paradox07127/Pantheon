@@ -343,6 +343,25 @@ describe('how many sessions the main agent spawns', () => {
     expect(() => button(tree(h), useGlobal(spawn('mainAgentCommands')))).toThrow();
   });
 
+  it('turns drawing and memory on for the main agent one group at a time and keeps the other', async () => {
+    const h = await page();
+    const draw = input(() => tree(h), spawn('mainAgentDraw'));
+    const memory = input(() => tree(h), spawn('mainAgentMemory'));
+    expect([draw().props.checked, memory().props.checked]).toEqual([false, false]);
+    draw().props.onChange({ target: { checked: true } });
+    await settle(h);
+    memory().props.onChange({ target: { checked: true } });
+    await settle(h);
+    draw().props.onChange({ target: { checked: false } });
+    await settle(h);
+    expect(sent()).toEqual([
+      { project_id: project.id, main_agent_tools: ['draw'] },
+      { project_id: project.id, main_agent_tools: ['draw', 'memory'] },
+      { project_id: project.id, main_agent_tools: ['memory'] },
+    ]);
+    expect([draw().props.checked, memory().props.checked]).toEqual([false, true]);
+  });
+
   it("shows a failed save of the main agent's say over commands in its group, and the switch as saved", async () => {
     bridge.replies.push({ ok: false, error: { code: 'conflict', message: 'stale revision' } });
     const h = await page();

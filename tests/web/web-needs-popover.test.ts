@@ -79,7 +79,12 @@ beforeEach(() => {
     events: [],
     resync: 0,
   };
-  mock.shell = { openProjectSession: vi.fn(), openProject: vi.fn(), openSettings: vi.fn() };
+  mock.shell = {
+    openProjectDelivery: vi.fn(),
+    openProjectSession: vi.fn(),
+    openProject: vi.fn(),
+    openSettings: vi.fn(),
+  };
   vi.mocked(runCommand).mockClear();
   // The open list reads what was approved today.
   vi.stubGlobal('window', {
@@ -317,16 +322,24 @@ describe('needs-you list', () => {
   );
 
   it.each([
-    ['a retried merge', 'gate_required', 'board.needs.actions.merge', {}],
+    ['a retried merge', 'gate_required', 'board.needs.actions.merge', {}, true],
     [
       'a merge landed anyway over changed gate files',
       'gate_files_changed',
       'board.needs.actions.mergeAnyway',
       { allow_gate_change: true },
+      true,
+    ],
+    [
+      'a merge the daemon already holds back for shared files',
+      'gate_required',
+      'board.needs.actions.merge',
+      {},
+      false,
     ],
   ] as const)(
     'lists the shared files of %s that another session changed, then lands it anyway',
-    async (_name, reason, sent, also) => {
+    async (_name, reason, sent, also, allowed) => {
       mock.board.board.sessions.push({
         id: 'session-folder',
         project_id: 'alpha',
@@ -338,14 +351,18 @@ describe('needs-you list', () => {
         kind: 'session.merge_blocked',
         reason: 'merge_blocked',
         primary: 'session.merge',
-        actions: [{ command: 'session.merge', allowed: true }],
+        actions: [
+          allowed
+            ? { command: 'session.merge', allowed }
+            : { command: 'session.merge', allowed, disabled_reason: 'shared_paths' },
+        ],
       });
       vi.mocked(runCommand).mockResolvedValueOnce({
         ok: false,
         error: {
           code: 'shared_paths',
           message:
-            'Shared paths: notes.txt (s2: Edit notes). You can land anyway with allow_shared_paths: true.',
+            'Shared paths: notes.txt (s2: Edit notes). To land anyway, pass the confirmed paths in allow_shared_paths.',
           details: {
             paths: [{ path: 'notes.txt', sessions: [{ id: 's2', title: 'Edit notes' }] }],
           },
@@ -367,7 +384,7 @@ describe('needs-you list', () => {
       await press(zh('board.needs.actions.mergeAnyway'));
       expect(runCommand).toHaveBeenLastCalledWith(
         'session.merge',
-        { session_id: 'session-folder', ...also, allow_shared_paths: true },
+        { session_id: 'session-folder', ...also, allow_shared_paths: ['notes.txt'] },
         4,
       );
     },
@@ -745,4 +762,41 @@ describe('running and ready lists', () => {
     button(h.value, zh('projects.ready.review')).props.onClick();
     expect(mock.shell.openProjectSession).toHaveBeenCalledWith('alpha', 'ready');
   });
+});
+
+it('opens the named delivery and marks only the separately selected attention receipt as read', async () => {
+  const item: NeedsYouItem = {
+    project_id: 'alpha',
+    source: { table: 'delivery_attention', id: 'exact-fact', revision: 4 },
+    kind: 'delivery_attention',
+    delivery_id: 'selected',
+    delivery_title: 'Parser',
+    delivery_attention: 'delivery_unknown',
+    reason: 'delivery_attention',
+    decision: 'other',
+    status: 'pending',
+    created_at: 1,
+    actions: [{ command: 'delivery.attention.read', allowed: true }],
+  };
+  const h = mount(() => NeedsPopover({ items: [item], trigger }));
+  root(h.value).props.onOpenChange(true);
+  h.render();
+  expect(text(button(h.value, 'Parser'))).toContain('送达情况待核实');
+  button(h.value, zh('project.watch.openDelivery')).props.onClick();
+  expect(mock.shell.openProjectDelivery).toHaveBeenCalledWith('alpha', 'selected');
+  expect(runCommand).not.toHaveBeenCalled();
+  h.render();
+  root(h.value).props.onOpenChange(true);
+  h.render();
+  find(
+    h.value,
+    (n) => typeof n.props.onClick === 'function' && text(n) === zh('project.watch.markRead'),
+  ).props.onClick();
+  await vi.waitFor(() =>
+    expect(runCommand).toHaveBeenCalledWith(
+      'delivery.attention.read',
+      { project_id: 'alpha', delivery_id: 'selected', attention_id: 'exact-fact' },
+      4,
+    ),
+  );
 });

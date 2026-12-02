@@ -105,7 +105,7 @@ These decisions were comments in `packages/domain` until ADR 0001 removed commen
 - `SessionComment.turn_id`: SessionComment.turn_id names the turn whose diff the comment was made on; absent means the comment was made on the whole branch diff.
 - `SessionComment.created_at`: SessionComment.created_at is Unix epoch milliseconds.
 - `Session.project_setup`: Session.project_setup marks a session that starts a project from an empty folder using the setup guide.
-- `Session.conductor`: Session.conductor marks a native session that gets only the conductor tools (sessionTools.conductor in the protocol package).
+- `Session.conductor`: Session.conductor marks a native session that gets only the conductor tools (sessionTools.conductor in the protocol package), plus the mainAgentTools groups its project's workflow policy turns on in main_agent_tools.
 - `Session.ready`: Session.ready records the conductor turn (and its command_id) that declared the work ready; the session merges only once that turn completes.
 - `Session.spawned_by`: Session.spawned_by names the conductor session that started this one; a spawned session gets no Pantheon tools.
 - `Session.contract`: Session.contract is what the spawning conductor gave the session: acceptance is what done means, owns is the path globs it may change, and group is an id shared by sessions started together on several runtimes.
@@ -168,7 +168,7 @@ These decisions were comments in `packages/domain` until ADR 0001 removed commen
 - `ReviewFinding.resolution.outcome`: Every resolution outcome ends the finding: fixed, intentional (true but intended), not_worth_it (true but not worth changing), or wrong (not true).
 - `Review.notify_session_id`: Review.notify_session_id is the session that is told when the review ends, which may differ from the reviewed session.
 - `Review.range`: Review.range is a frozen committed range (source, from_sha, to_sha) and the same range is supplied to every reviewer.
-- `Review.refs`: Review.refs holds the refs, and optional paths, the user named for a range review; it is absent on every other kind of review.
+- `Review.refs`: Range reviews store the requested refs and any supplied paths, focus and deletion filter so the original scope can be read after restart. Older receipts may omit the focus or filter.
 - `Review.input_hash`: Review.input_hash is the artifact-store SHA-256 of the full reviewer input, set only when that input was supplied.
 - `Review.fallback`: Review.fallback lists runtimes that take over, in order, from a reviewer whose turn ends on its usage limit.
 - `Review.replacements`: Review.replacements records each reviewer session that a fallback runtime took over from; the runtime that took over is also added to Review.runtimes.
@@ -274,7 +274,11 @@ These decisions were comments in `packages/domain` until ADR 0001 removed commen
 - `SettingProposal.before`: SettingProposal.before is the current value of what the input changes, read at the time the change was proposed.
 - `SettingProposal.notified_at`: SettingProposal.notified_at is when the answer went to the proposing main agent; an answered proposal without it is still waiting for the agent to take its notices.
 - `ProjectPlan`: There is one ProjectPlan per project, written by main agents; its id is the project id.
+- A Delivery binds one registered project root, two local branches, a writer and a different reviewer to a durable ID. A linked Landing records its source and target commits and the exact review that authorized the gate.
+- `UserTurn.confirmation_only` identifies a read-only handoff to a particular writer. Supported adapters explicitly advertise `supportsHandoffConfirmation` and emit a bounded `writer_handoff.reply_text` for each verified top-level assistant message. The handoff links one `SessionTurn` by ID and records native delivery, the writer's explicit reply and any recall separately.
+- A structured delivery contract holds the acceptance criteria, optional review focus, revision time and the accepting user's ID and time. A content change creates a new unsigned version. A work item created without criteria keeps the original manual review and landing path at version zero. Review and Landing rows carry the contract version used for that attempt.
 - `ProjectPlan.session_id`: ProjectPlan.session_id is the main agent session that wrote the plan last.
+- `ProjectPlan.revision_required`: A successful versioned plan write sets this flag. Older rows omit it. Once set, it persists across agent writes and user acceptance.
 - `PlanItem.id`: PlanItem.id is stable across plan writes, so other records may refer to it.
 - `PlanItem.milestone`: PlanItem.milestone refers to a milestones[].id of the same plan.
 - `PlanItem.depends_on`: PlanItem.depends_on holds items[].id values of the same plan, and the dependencies must not form a cycle.

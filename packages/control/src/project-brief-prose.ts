@@ -1,4 +1,4 @@
-import type { Approval, Landing, Principal, Session } from '@pantheon/domain';
+import type { Approval, Delivery, Landing, Principal, Session } from '@pantheon/domain';
 import { inputSchemas, type ProjectBriefProse, type ProjectBriefRef } from '@pantheon/protocol';
 import { readAppSettings } from './app-settings.js';
 import { userOnly, type ControlContext, type Handlers } from './context.js';
@@ -27,6 +27,7 @@ const refKey = (ref: ProjectBriefRef) => `${ref.kind}:${ref.id}`;
 const asked = new WeakMap<ControlContext, Set<string>>();
 
 function refTitle(ctx: ControlContext, ref: ProjectBriefRef): string | undefined {
+  if (ref.kind === 'delivery') return ctx.store.get<Delivery>('deliveries', ref.id)?.title;
   const session =
     ref.kind === 'merge'
       ? ref.id
@@ -52,7 +53,7 @@ export function briefFacts(
     const text = landed
       ? `Branch "${landed.branch}" landed on "${landed.target_branch}".`
       : item.kind === 'decisions'
-        ? `${item.count} decisions wait on the user, ${item.new} of them new; the first is ${item.top.reason}${named ? ` on ${named}` : ''}.`
+        ? `${item.count} updates need attention, ${item.new} of them new; the first is ${item.top.delivery_attention ?? item.top.reason}${named ? ` on ${named}` : ''}.`
         : item.kind === 'merge'
           ? `${named ?? 'An untitled session'} merged.`
           : `${named ?? 'A session'} failed: ${item.reason}.`;

@@ -324,6 +324,30 @@ describe('changes screen', () => {
     expect(text(rows(h.value)[0]!)).toContain(zh('sessions.screen.gateRunning'));
   });
 
+  it('names the outstanding rejection when a concurrent later review reports a pass', async () => {
+    changes = [
+      row({
+        id: 'session:one',
+        title: 'One',
+        review: {
+          id: 'parallel',
+          state: 'completed',
+          verdicts: [{ runtime: 'codex', verdict: 'pass' }],
+          blocking_open: 0,
+          rejection: {
+            review_id: 'rejected',
+            runtime: 'claude',
+            summary: 'Empty input fails',
+            at: 1,
+          },
+        },
+      }),
+    ];
+    const cell = reviewCell(await screen());
+    expect(text(cell)).toContain(zhf('changes.review.rejectedBy', { runtime: 'Claude' }));
+    expect(nodes(cell).some((node) => node.props['data-tone'] === 'ok')).toBe(false);
+  });
+
   it.each([
     ['its close button', (h: HookHost<ReactElement>) => inspectorOf(h)!.props.onClose()],
     ['Escape', (h: HookHost<ReactElement>) => press(h, 'Escape')],
@@ -579,6 +603,33 @@ describe('change inspector', () => {
   it('offers no cancel on a landed row', async () => {
     const h = await inspector(row({ id: 'landing:land-8', title: 'docs/old', status: 'merged' }));
     expect(button(h.value, zh('changes.inspector.cancelLanding'))).toBeUndefined();
+  });
+
+  it('opens the rejecting round and shows its actual rationale when no finding was recorded', async () => {
+    answers['review.read'] = { id: 'rejected', findings: [], verdicts: [] };
+    const h = await inspector(
+      row({
+        id: 'session:one',
+        title: 'One',
+        review: {
+          id: 'latest',
+          state: 'completed',
+          verdicts: [{ runtime: 'codex', verdict: 'pass' }],
+          blocking_open: 0,
+          rejection: {
+            review_id: 'rejected',
+            runtime: 'claude',
+            summary: 'Empty input fails',
+            at: 1,
+          },
+        },
+      }),
+    );
+    expect(query).toHaveBeenCalledWith('review.read', { review_id: 'rejected' });
+    expect(text(h.value)).toContain('Empty input fails');
+    expect(text(h.value)).not.toContain(
+      zhf('changes.review.verdict', { runtime: 'Codex', verdict: 'pass' }),
+    );
   });
 
   it('opens the session of a session row and shows the guide of its review', async () => {

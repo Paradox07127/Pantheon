@@ -14,10 +14,12 @@ import {
   type SessionSpec,
   type Role,
   type Workspace,
+  type WorkflowPolicy,
 } from '@pantheon/domain';
 import {
   sessionTools,
   coordinationTools,
+  mainAgentTools,
   type CommandType,
   type Command,
   type DeviceStatus,
@@ -29,9 +31,11 @@ import { runGit, type GitResult } from './git.js';
 import { introInstructions } from './project-intro-brief.js';
 import { baselineSkill } from './baseline-skill.js';
 import type { TraceIndex } from './trace-index.js';
+import type { reviewStrategyProviderConfig } from './review-strategy-provider.js';
 import { OUTSIDE_PERSONAL_SCOPE, PERSONAL_COMMANDS, PERSONAL_QUERIES } from './personal-scope.js';
 
 export interface ControlContext {
+  readonly reviewStrategyProvider: ReturnType<typeof reviewStrategyProviderConfig>;
   readonly store: Store;
   readonly files: ArtifactFiles;
   readonly workspaceRoot?: string;
@@ -298,9 +302,22 @@ export function purposeSessionInstructions(session: Session): string | undefined
   if (session.review_id) return REVIEWER_BASE;
 }
 
+export function mainAgentToolGroups(ctx: ControlContext, session: Session) {
+  return session.conductor
+    ? (ctx.store.get<WorkflowPolicy>('workflow_policies', session.project_id)?.main_agent_tools ??
+        [])
+    : [];
+}
+
 export function sessionAction(ctx: ControlContext, principal: Principal, action: string): void {
   const session = sessionPrincipal(ctx, principal);
-  const tools = sessionTools[principal.role as keyof typeof sessionTools];
+  const tools = {
+    ...sessionTools[principal.role as keyof typeof sessionTools],
+    ...Object.assign(
+      {},
+      ...mainAgentToolGroups(ctx, session).map((group) => mainAgentTools[group]),
+    ),
+  };
   const purposeTools = purposeSessionTools(session);
   const permitted = purposeTools ? { ...tools, ...coordinationTools } : tools;
   requireThat(

@@ -209,6 +209,13 @@ function review(
   );
 }
 
+const verdict = (runtime: string, verdict: 'pass' | 'fail') => ({
+  runtime,
+  verdict,
+  summary: 'Checked the change',
+  at: 1,
+});
+
 it.skipIf(insideSandbox)(
   "lands a conductor's own work after the turn it declared it ready in, without auto-merge, and tells it where",
   async () => {
@@ -299,16 +306,23 @@ it.skipIf(insideSandbox)(
   },
 );
 
-it.skipIf(insideSandbox)(
-  'does not land work declared ready when a review that blocks it arrives before the turn ends',
-  async () => {
+it.skipIf(insideSandbox).each([
+  { code: 'review_blocking_open', blocking: true, fields: {} },
+  {
+    code: 'review_verdict_failed',
+    blocking: false,
+    fields: { verdicts: [verdict('codex', 'fail')] },
+  },
+])(
+  'does not land work declared ready when $code arrives before the turn ends',
+  async ({ code, blocking, fields }) => {
     const f = await readyFixture();
     const { session, workspace } = await openConductor(f);
     const sourceHead = git(f.source, 'rev-parse', 'main');
     commit(workspace.path, 'answer.txt', 'reviewed late\n');
     duringNextTurn(f, async () => {
       const declared = await ready(f, session.id);
-      review(f, session.id, 'late-review', true);
+      review(f, session.id, 'late-review', blocking, 'open', fields);
       return declared;
     });
     send(f, session.id);
@@ -317,7 +331,7 @@ it.skipIf(insideSandbox)(
       () => f.control.tick(),
       10000,
     );
-    expect(messages(f, session.id)).toEqual([expect.stringContaining('review_blocking_open')]);
+    expect(messages(f, session.id)).toEqual([expect.stringContaining(code)]);
     expect(payloads(f, session.id, 'session.merge_started')).toEqual([]);
     expect(git(f.source, 'rev-parse', 'main')).toBe(sourceHead);
   },
@@ -561,10 +575,94 @@ it.each([
   },
 );
 
+it.each([
+  { name: 'a missing verdict', fields: {} },
+  {
+    name: 'a partial pass',
+    fields: { runtimes: ['codex', 'claude'], verdicts: [verdict('codex', 'pass')] },
+  },
+])(
+  'requires a passing re-review after an explicit failure, including after $name',
+  async ({ fields }) => {
+    const f = await readyFixture([]);
+    const { session: conductor } = await openConductor(f);
+    const { session, workspace } = await spawnedBy(f, conductor.id);
+    commit(workspace.path, 'answer.txt', 'reviewed answer\n');
+    const reportReady = () => ready(f, conductor.id, { session_id: session.id });
+    review(f, session.id, 'rejected', false, 'open', {
+      runtimes: ['codex', 'claude'],
+      verdicts: [verdict('codex', 'pass'), verdict('claude', 'fail')],
+    });
+    await expect(reportReady()).rejects.toMatchObject({
+      code: 'review_verdict_failed',
+      message: expect.stringMatching(/rejected.*claude.*request_review/),
+    });
+    review(f, session.id, 'follow-up', false, 'open', fields);
+    expect(await refusal(reportReady)).toBe('review_verdict_failed');
+    expect(payloads(f, session.id, 'session.merge_started')).toHaveLength(0);
+    review(f, session.id, 'passing-retry', false, 'open', {
+      runtimes: ['codex', 'grok', 'claude'],
+      replacements: [
+        { runtime: 'grok', session_id: 'limited-reviewer', by: 'claude', reason: 'usage_limit' },
+      ],
+      verdicts: [verdict('codex', 'pass'), verdict('claude', 'pass')],
+    });
+    await reportReady();
+    expect(payloads(f, session.id, 'session.merge_started')).toHaveLength(1);
+  },
+);
+
+it('identifies the rejecting reviewer and hands the decision to the user at the round limit', async () => {
+  const f = await readyFixture([]);
+  const { session } = await openConductor(f);
+  review(f, session.id, 'first-round', false);
+  review(f, session.id, 'second-round', false);
+  review(f, session.id, 'third-round', false, 'open', { verdicts: [verdict('codex', 'fail')] });
+  await expect(ready(f, session.id)).rejects.toMatchObject({
+    code: 'review_verdict_failed',
+    message: expect.stringMatching(/third-round.*codex.*round limit.*tell the user/i),
+  });
+  expect(payloads(f, session.id, 'session.merge_started')).toHaveLength(0);
+});
+
+it.each([
+  {
+    code: 'review_verdict_failed',
+    blocking: false,
+    fields: { verdicts: [verdict('codex', 'fail')] },
+  },
+  { code: 'review_blocking_open', blocking: true, fields: {} },
+])(
+  'requires a new request after $code, even when a concurrent reviewer passed',
+  async ({ code, blocking, fields }) => {
+    const f = await readyFixture([]);
+    const { session } = await openConductor(f);
+    review(f, session.id, 'first', blocking, 'open', fields);
+    review(f, session.id, 'parallel', false, 'open', {
+      runtimes: ['claude'],
+      verdicts: [verdict('claude', 'pass')],
+    });
+    const event = (kind: string, id: string) =>
+      f.store.event(kind, f.store.must<Review>('reviews', id), f.project.id, {});
+    vi.spyOn(f.store, 'now').mockReturnValue(f.store.now());
+    event('review.requested', 'first');
+    event('review.requested', 'parallel');
+    event('review.completed', 'first');
+    event('review.completed', 'parallel');
+    expect(await refusal(() => ready(f, session.id))).toBe(code);
+    review(f, session.id, 'after-rejection', false, 'open', {
+      verdicts: [verdict('codex', 'pass')],
+    });
+    event('review.requested', 'after-rejection');
+    event('review.completed', 'after-rejection');
+    expect(await refusal(() => ready(f, session.id))).toBe('invalid_state');
+  },
+);
+
 it('weighs only the reviews requested since the session last landed', async () => {
   const f = await readyFixture();
   const { session } = await openConductor(f);
-  review(f, session.id, 'landed-review', true);
+  review(f, session.id, 'landed-review', true, 'open', { verdicts: [verdict('codex', 'fail')] });
   f.store.transaction(() => {
     f.store.event(
       'review.requested',
@@ -579,16 +677,22 @@ it('weighs only the reviews requested since the session last landed', async () =
   expect(await refusal(() => ready(f, session.id))).toBe('review_blocking_open');
 });
 
-it.skipIf(insideSandbox).each(['open', 'stale'] as const)(
-  "refuses a spawned session's work with an unresolved %s blocking finding to its conductor but not to the user's merge",
-  async (status) => {
+it.skipIf(insideSandbox).each([
+  { name: 'an open blocking finding', status: 'open' as const, blocking: true },
+  { name: 'a stale blocking finding', status: 'stale' as const, blocking: true },
+  { name: 'a fail verdict', status: 'open' as const, blocking: false },
+])(
+  "refuses a spawned session's work with $name to its conductor but not to the user's merge",
+  async ({ status, blocking }) => {
     const f = await readyFixture();
     const { session: conductor } = await openConductor(f);
     const { session, workspace } = await spawnedBy(f, conductor.id);
     const head = commit(workspace.path, 'answer.txt', 'by the user\n');
-    review(f, session.id, 'spawned-review', true, status);
+    review(f, session.id, 'spawned-review', blocking, status, {
+      verdicts: [verdict('codex', 'fail')],
+    });
     expect(await refusal(() => ready(f, conductor.id, { session_id: session.id }))).toBe(
-      'review_blocking_open',
+      blocking ? 'review_blocking_open' : 'review_verdict_failed',
     );
     expect(payloads(f, session.id, 'session.merge_started')).toEqual([]);
     await f.call('session.merge', { session_id: session.id }, current(f, session.id).revision);

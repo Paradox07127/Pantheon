@@ -107,12 +107,13 @@ const lead = listed('lead', { conductor: true });
 
 const card = (
   read: ProjectResident | null,
-  state: { error?: string | null; reload?: () => void } = {},
+  state: { error?: string | null; reload?: () => void; wanted?: boolean } = {},
 ) =>
   mount(
     () =>
       ResidentCard({
         projectId: 'alpha',
+        wanted: state.wanted ?? true,
         main: lead,
         sessions: [lead],
         resident: {
@@ -181,6 +182,10 @@ describe('the resident read', () => {
 });
 
 describe('making the main agent resident', () => {
+  it('takes no room until the user adds it', () => {
+    expect(card(NONE, { wanted: false }).value).toBeNull();
+  });
+
   it('offers the main agent and sends its id', async () => {
     const h = card(NONE);
     expect(text(h.value)).toContain(zh('project.resident.none'));

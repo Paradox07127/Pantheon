@@ -254,7 +254,11 @@ await poll(async () => {
 }, 30_000);
 result.backend = backendOf(view);
 result.shown = shown;
-check('计划区在计划外上面', shown?.beforeUnplanned === true, shown?.beforeUnplanned);
+check(
+  '计划外在计划区下面，没有计划外时整块不显示',
+  shown && shown.beforeUnplanned !== false,
+  shown?.beforeUnplanned,
+);
 check(
   '后端对照：组按 milestones 顺序，无里程碑项在最后一组 "其他"',
   JSON.stringify(shown?.groups.map((g) => g.name)) ===

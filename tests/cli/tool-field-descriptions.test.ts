@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Client } from '../../apps/cli/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
 import { InMemoryTransport } from '../../apps/cli/node_modules/@modelcontextprotocol/sdk/dist/esm/inMemory.js';
-import { sessionTools } from '@pantheon/protocol';
+import { sessionTools, type MainAgentToolGroup } from '@pantheon/protocol';
 import { createMcpServer } from '../../apps/cli/src/mcp.js';
 
 const cleanup: (() => Promise<unknown>)[] = [];
@@ -42,7 +42,10 @@ function undescribed(schema: JsonSchema, path: string): string[] {
   return missing;
 }
 
-async function listTools(role: keyof typeof sessionTools) {
+async function listTools(
+  role: keyof typeof sessionTools,
+  mainAgentTools: MainAgentToolGroup[] = [],
+) {
   vi.stubGlobal('fetch', async () =>
     Response.json({
       principal: {
@@ -52,6 +55,7 @@ async function listTools(role: keyof typeof sessionTools) {
         project_id: 'project',
         expires_at: Date.now() + 60_000,
       },
+      main_agent_tools: mainAgentTools,
     }),
   );
   const server = await createMcpServer('http://127.0.0.1:4321', 'session-token');
@@ -92,23 +96,39 @@ it.each(['reviewer', 'planner', 'conductor'] as const)(
 
 it('lists the tools that read the project and manage spawned sessions to a conductor', async () => {
   const tools = Object.fromEntries((await listTools('conductor')).map((tool) => [tool.name, tool]));
-  for (const name of [
-    'project_read',
-    'memory_context',
-    'memory_search',
-    'memory_related',
-    'memory_get',
-    'memory_propose',
-    'read_needs_you',
-    'message_session',
-    'stop_session',
-  ])
+  for (const name of ['project_read', 'read_needs_you', 'message_session', 'stop_session'])
     expect(tools[name]?.description, name).toBeTruthy();
   expect(tools.message_session!.description).toContain('2 messages a minute');
   expect(
     (tools.spawn_session!.inputSchema.properties as Record<string, { enum?: string[] }>)
       .permission_mode?.enum,
   ).toEqual(['ask', 'auto_edit']);
+});
+
+it('leaves drawing and memory out of a conductor until the project turns them on', async () => {
+  const names = async (groups: MainAgentToolGroup[]) =>
+    (await listTools('conductor', groups)).map((tool) => tool.name);
+  const without = await names([]);
+  expect(without).not.toContain('draw');
+  expect(without.filter((name) => name.startsWith('memory_'))).toEqual([]);
+  expect(await names(['draw'])).toContain('draw');
+  const memory = Object.fromEntries(
+    (await listTools('conductor', ['memory'])).map((tool) => [tool.name, tool.description]),
+  );
+  expect(Object.keys(memory)).toEqual(
+    expect.arrayContaining([
+      'memory_context',
+      'memory_search',
+      'memory_related',
+      'memory_get',
+      'memory_propose',
+    ]),
+  );
+  expect(memory.memory_context).toContain('does not add this packet');
+  expect(
+    Object.fromEntries((await listTools('planner')).map((tool) => [tool.name, tool.description]))
+      .memory_context,
+  ).toContain('already adds this packet');
 });
 
 it('offers a conductor to spawn one task on several runtimes with what done means and the paths it owns', async () => {

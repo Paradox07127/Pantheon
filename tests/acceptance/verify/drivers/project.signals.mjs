@@ -46,7 +46,7 @@ const readCard = () =>
   })()`);
 const pageShown = await poll(() =>
   page.evaluate(
-    `[...document.querySelectorAll('section[aria-label="项目介绍"]')].some((s) => s.getClientRects().length)`,
+    `[...document.querySelectorAll('section[aria-label="项目状态"]')].some((s) => s.getClientRects().length)`,
   ),
 );
 check('前置：项目页已打开', pageShown, pageShown);

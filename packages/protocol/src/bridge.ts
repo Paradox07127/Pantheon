@@ -107,6 +107,7 @@ export type WindowRequest =
   | { kind: 'project'; project_id: string };
 export interface WindowPlace {
   project_id: string;
+  delivery_id?: string;
   session_id?: string;
 }
 type AppIconShape = 'pantheon' | 'monad' | 'sigma';

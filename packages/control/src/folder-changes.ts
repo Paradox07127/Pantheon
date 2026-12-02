@@ -65,8 +65,13 @@ export async function reachableFolderRanges(root: string, ranges: CommitRange[],
   return kept;
 }
 
-export function sharedFolderPaths(ctx: ControlContext, session: Session, dirtyPaths: string[]) {
-  const { paths } = folderWork(ctx, session.id);
+export function sharedFolderPaths(
+  ctx: ControlContext,
+  session: Session,
+  paths: ReturnType<typeof folderWork>['paths'],
+  dirtyPaths: string[],
+  confirmed?: string[],
+) {
   const root = ctx.store.must<Workspace>('workspaces', session.workspace_id!).source;
   for (const other of ctx.store.list<Session>('sessions')) {
     if (
@@ -82,6 +87,20 @@ export function sharedFolderPaths(ctx: ControlContext, session: Session, dirtyPa
     for (const name of folderWork(ctx, other.id, true).paths.keys())
       if (!left || dirtyPaths.includes(name)) paths.get(name)?.set(other.id, other.title ?? '');
   }
+  const deleted = ctx.store
+    .statement(
+      `SELECT d.aggregate_id AS id, d.payload->>'$.title' AS title FROM events d
+     JOIN events o ON o.aggregate_id=d.aggregate_id AND o.kind='session.opened'
+     JOIN workspaces w ON w.id=o.payload->>'$.workspace_id'
+     WHERE d.kind='session.deleted' AND d.project_id=? AND w.data->>'$.kind'='in_place'
+       AND w.data->>'$.source'=?`,
+    )
+    .all(session.project_id, root!) as { id: string; title: string }[];
+  for (const peer of deleted) {
+    for (const peers of paths.values()) peers.delete(peer.id);
+    for (const name of folderWork(ctx, peer.id, true).paths.keys())
+      if (dirtyPaths.includes(name)) paths.get(name)?.set(peer.id, peer.title);
+  }
   const conflicts = [...paths]
     .filter(([, peers]) => peers.size)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -92,10 +111,10 @@ export function sharedFolderPaths(ctx: ControlContext, session: Session, dirtyPa
         title: ctx.store.get<Session>('sessions', id)?.title ?? title,
       })),
     }));
-  if (conflicts.length)
+  if (conflicts.some((file) => !confirmed?.includes(file.path)))
     return new DomainError(
       'shared_paths',
-      `Shared paths: ${conflicts.map((file) => `${file.path} (${file.sessions.map((peer) => `${peer.id}: ${peer.title}`).join(', ')})`).join('; ')}. You can land anyway with allow_shared_paths: true.`,
+      `Shared paths: ${conflicts.map((file) => `${file.path} (${file.sessions.map((peer) => `${peer.id}: ${peer.title}`).join(', ')})`).join('; ')}. To land anyway, pass the confirmed paths in allow_shared_paths.`,
       { paths: conflicts },
     );
 }
@@ -233,20 +252,27 @@ async function observe(
         2,
       );
       // The filesystem identifies the overlapping turns; the Git process identifies the commit author.
-      const reflog = await git(root, [
-        'reflog',
-        'show',
-        '-z',
-        '--format=%H%x00%gs',
-        '-n',
-        String(history.length),
-        'HEAD',
-      ]);
-      const entries = reflog.split('\0');
+      const missing = new Set(history.map(({ fields }) => fields[0]!));
       const owners = new Map<string, string>();
-      for (let i = 0; i + 1 < entries.length; i += 2) {
-        const owner = /^pantheon-session ([^: ]+):/.exec(entries[i + 1]!)?.[1];
-        if (owner) owners.set(entries[i]!, owner);
+      const pageSize = 256;
+      for (let skip = 0; missing.size; skip += pageSize) {
+        const reflog = await git(root, [
+          'reflog',
+          'show',
+          '-z',
+          '--format=%H%x00%gs',
+          '--grep-reflog=^pantheon-session ',
+          '-n',
+          String(pageSize),
+          `--skip=${skip}`,
+          'HEAD',
+        ]);
+        const entries = reflog.split('\0');
+        for (let i = 0; i + 1 < entries.length; i += 2) {
+          const owner = /^pantheon-session ([^: ]+):/.exec(entries[i + 1]!)?.[1];
+          if (owner && missing.delete(entries[i]!)) owners.set(entries[i]!, owner);
+        }
+        if (entries.length <= 2 * pageSize) break;
       }
       for (const {
         fields: [sha, parents],
@@ -329,6 +355,11 @@ export function recordFolderEdit(
     );
 }
 
+export async function folderDirtyPaths(root: string, untracked: string[]) {
+  const tracked = await git(root, ['diff', '--name-only', '--no-renames', '-z', 'HEAD', '--']);
+  return [...new Set([...tracked.split('\0').filter(Boolean), ...untracked])];
+}
+
 export async function recoverFolderTurns(ctx: ControlContext) {
   for (const workspace of ctx.store.list<Workspace>('workspaces')) {
     if (workspace.kind !== 'in_place') continue;
@@ -344,9 +375,18 @@ export async function recoverFolderTurns(ctx: ControlContext) {
           continue;
         const root = workspace.source!;
         const base = session.in_place?.base_sha;
-        let committed: FolderChange | undefined;
+        let legacy: FolderChange | undefined;
         if (!session.archived_at && base && (await gitFolderAsync(root))) {
           const head = (await git(root, ['rev-parse', 'HEAD'])).trim();
+          const untracked = await git(root, [
+            ...(await globalExcludes()),
+            'ls-files',
+            '--others',
+            '--exclude-standard',
+            '-z',
+          ]);
+          const paths = await folderDirtyPaths(root, untracked.split('\0').filter(Boolean));
+          legacy = { paths, shared: [] };
           if (head !== base) {
             // Before folder sharing, the open writer owned the entire base..HEAD range.
             const names = await git(root, [
@@ -357,16 +397,13 @@ export async function recoverFolderTurns(ctx: ControlContext) {
               base,
               head,
             ]);
-            committed = {
-              paths: names.split('\0').filter(Boolean),
-              shared: [],
-              range: { from_sha: base, to_sha: head, include_merged: true },
-            };
+            legacy.paths = [...new Set([...paths, ...names.split('\0').filter(Boolean)])];
+            legacy.range = { from_sha: base, to_sha: head, include_merged: true };
           }
         }
         ctx.store.transaction(() => {
-          if (committed)
-            ctx.store.event('session.folder_changes', session, session.project_id, committed);
+          if (legacy && (legacy.paths.length || legacy.range))
+            ctx.store.event('session.folder_changes', session, session.project_id, legacy);
           const cutoff = latestEvent(ctx, session.id, 'session.merged')?.sequence ?? 0;
           const calls = ctx.store
             .statement(

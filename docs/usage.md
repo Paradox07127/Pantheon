@@ -146,6 +146,28 @@ The gate runs the files of the commit it tests, so a change to those files waits
 
 `pantheon review` and `pantheon land` warn when the daemon runs an older build and continue. Restart Pantheon to load the new code; in a source checkout, run `pnpm relaunch`. If the daemon stops during a branch landing’s gate, the next daemon runs the gate again from the first command and lands the branch if it passes.
 
+## Track a branch through delivery
+
+Open **Project → Deliveries → New delivery**, select the source and target branches, and give the work its goal, writer runtime and a different reviewer runtime. Continue in the writer's native tool and commit to the source branch. Refresh the delivery to see the current commit and who is next. The same delivery records review rounds, the writer's fixes, gate results and the final target commit. Reopening the project restores the panel and its selected delivery.
+
+Review each new source commit through the delivery before landing. A failed or incomplete review does not provide a passing verdict. The landing dialog displays both source and target commits before it runs the project gate. A gate failure leaves the target in place. A squash or rebase can produce a new final SHA and the receipt records both. The writer role is the assignment you record at creation. Work on that branch is still done through the native tool.
+
+Use `pantheon project.deliveries --project PROJECT_ID` to find the delivery ID, `pantheon delivery.read --param delivery_id=ID` to see its state, `pantheon review --delivery ID` to review its full committed diff, and `pantheon land --delivery ID` to run the gate and land. Match the CLI data directory to the desktop instance. The review's branch, scope, focus and reviewer come from the delivery record. The history contains both desktop and CLI attempts.
+
+For structured work, open **Delivery contract** and record the acceptance criteria. Sign the displayed version before authorizing review. An edit creates a draft. The next review and landing must use the newly signed version, even on the same Git commit.
+
+Use **Writer handoff** when a delivery needs writing or fixes. Choose a local writer session with the source branch checked out, then check the session, commits and contract version. Sending authorizes one read-only confirmation turn. The receipt distinguishes the runtime receiving the request from the writer accepting or declining it. The next-actor link opens the selected writer session. If delivery is uncertain it asks you to check the session. Recall cancels a request that is still queued and records your decision if the session may already have received it. Continue editing and committing from the native session using its normal permissions.
+
+After the writer accepts, use **Review after a commit** to authorize one review of the next qualifying branch tip the daemon sees before the displayed expiry. The authorization records the accepted session, contract, source and target SHA, and reviewer. The daemon can capture the commit with the project window closed. It keeps the exact dispatch while a runtime or budget is unavailable. A moved target or rewritten source stops the authorization. Open the receipt for an uncertain send before authorizing again. Landing still requires the project gate and the user's confirmation.
+
+The attention menu links to the exact delivery for review decisions, send uncertainty and gate results. **Mark as read** dismisses that update across windows and restarts. Open the delivery to inspect its history. If an older budget is paused because its activation history is unavailable, reset the budget period in project settings.
+
+**Review dispatch** queues one review for the confirmed range and signed version. The daemon can continue while the project view is closed. It waits for the assigned runtime, capacity and project budget, and records the runtime's receipt separately from the final review. You can cancel a queued job. If delivery to the harness is uncertain, read the linked review before you authorize another attempt.
+
+**Workflow experiments** compares the regular follow-up review prompt with one that includes bounded evidence from the last rejection. Starting an experiment enrolls eligible reviews without issuing another turn. Stopping it leaves the results available to inspect. The personal MCP tool `project_delivery_brief` reports work owners, commit references and dispatch states for a selected project.
+
+**RSI review strategy** in the same panel connects a registered evaluator project. Choose a completed experiment review with a recorded native input, then verify the evaluator's signed candidate receipt. After stopping the project experiment, authorize a limited number of eligible follow-ups for the attested repository and explicit reviewer settings. Revoking the adoption takes effect locally. A review that still awaits native dispatch uses the regular prompt. History retains the original receipts. Ordinary delivery remains available if evidence becomes unavailable. [Evaluator setup and evidence](rsi-review-strategy.md)
+
 ## Import an external session
 
 Pantheon reads the native history of Claude Code and Codex.
@@ -162,7 +184,7 @@ If a process outside Pantheon holds the native session, Pantheon refuses to cont
 A session that you create with `"purpose": "conductor"` in its `session.create` command gets these Pantheon tools. In the app, turn on the "Main agent" toggle (the crown) in the row under the new session's message box before you start it. The session list and the session bar mark the session with the crown, and the list's type filter has a "Main agent" type. The session plans, splits the work and runs subagents with the tools of its own runtime.
 
 - `request_review`: a runtime of another vendor reviews the committed changes of the session, or of a session that it started. The result comes back to the session as a message.
-- `report_ready`: the committed changes go through the project gate and land. Pantheon refuses this while the latest review of the work has open blocking findings. When you click "Merge into <target>" yourself, this rule does not apply. It can carry a `reason`, which you read under "Decided for you".
+- `report_ready`: the committed changes go through the project gate and land. Pantheon checks this session’s reviews since its last landing. A running review, unresolved blocking finding, or latest review that failed or ended incomplete blocks landing. An explicit fail verdict also blocks it until a later review finishes with a pass from every active reviewer and no unresolved blocking findings. When you click "Merge into <target>" yourself, this rule does not apply. It can carry a `reason`, which you read under "Decided for you".
 - `spawn_session`: starts a session of another runtime in a new worktree from the current commit. The new session has no Pantheon tools. Its permission mode is "Manual" (`ask`), or "Auto edit" (`auto_edit`) when the tool asks for it; other modes are refused. When its turn ends or fails, the session that started it gets a message. While the session that started it is idle, these messages come in batches, at most 30 seconds after the first item; each item starts on a new line with its state in brackets: `[completed]`, `[failed]`, `[input_required]` when the session waits for you, `[review]`, `[landed]` or `[blocked]`. At most 4 sessions that a session started can run a turn at the same time. When the project spent its budget, Pantheon refuses this. `acceptance` lists what done means: the first message ends with the list, and `request_review` on that session asks the reviewer for a verdict on each item. `owns` lists the paths the session may change: its first message names them, and `read_state` lists its changed files outside them. `runtimes` instead of `runtime` starts the same task once on each of two or three runtimes, each on the model a new session of that runtime gets; each counts toward the 4. To keep the best result, review them, land one with `report_ready` and close the others with `stop_session` and `close`. It can carry a `reason`, which you read under "Decided for you".
 - `message_session`: sends a message to a session that it started, as a new turn (`send`) or into the running turn (`steer`). At most 2 messages a minute go to one session.
 - `stop_session`: interrupts the running turn of a session that it started. With `close` it closes that session and discards its worktree. It can carry a `reason`, which you read under "Decided for you".
@@ -171,9 +193,11 @@ A session that you create with `"purpose": "conductor"` in its `session.create` 
 - `answer_request`: answers or declines a question of a session it started, with a reason you read under "Decided for you". The first answer, its own or yours, counts. Only you answer permission requests and questions that ask for a secret.
 - `propose_setting`: proposes a change to the project's gate commands, protected paths, budget, session defaults or extension switches. It waits for you in needs-you with its value now and after, runs as your own command only when you approve it, and the session hears the outcome at once on a line that starts with `[setting]`.
 - `project_read`: the settings, the brief and the memory of the project.
-- `memory_context`, `memory_search`, `memory_related`, `memory_get`: read the project memory. Pantheon does not add the memory to the turns of this session.
-- `memory_propose`: writes a memory entry. A decision stays a draft until you confirm it.
-- `draw`: a chart or diagram that you see in the conversation.
+
+Two more tool groups are off until you turn them on for the project under "Settings" > "Gates" > "Spawned sessions". Each switch applies to main agent sessions that start after you change it.
+
+- `memory_context`, `memory_search`, `memory_related`, `memory_get`: read the project memory. Pantheon does not add the memory to the turns of this session. `memory_propose`: writes a memory entry. A decision stays a draft until you confirm it. Switch: "The main agent can read and propose project memory".
+- `draw`: a chart or diagram that you see in the conversation. Switch: "The main agent can draw charts and diagrams".
 
 The session can only message, interrupt and close the sessions that it started.
 
@@ -231,6 +255,7 @@ You can replay a turn and see the file changes of one step.
 
 - The default data directory on macOS is `~/Library/Application Support/Pantheon/`. On Linux and in WSL it is `${XDG_DATA_HOME:-~/.local/share}/pantheon/data`.
 - Use `--data-dir /absolute/path` or `PANTHEON_DATA_DIR` to set another data directory. The data directory must be outside the projects.
+- To try a packaged desktop build alongside an installation, launch its executable with a separate `PANTHEON_DATA_DIR` and `--no-protocol-registration`. This keeps its project database and desktop preferences separate and skips claiming `pantheon:` links.
 - User settings, such as runtime executables and arguments, are in `~/.pantheon/config.json`.
 - The daemon listens only on `127.0.0.1`.
 - `daemon.json` is the discovery file (mode 0600). `user.token` holds the local user credential. Do not put the token in a URL, a repository or a model context.
@@ -250,11 +275,15 @@ In a checkout, run the CLI with `pnpm cli`. In the packaged app (macOS and Linux
 | `pnpm cli command --file /absolute/path/command.json`               | Runs one command envelope.                                                  |
 | `pnpm cli mcp`                                                      | MCP tool server for a native session.                                       |
 | `pnpm cli mcp --personal`                                           | MCP tool server for your own agent.                                         |
-| `pnpm cli review --base REF [HEAD]` or `pnpm cli review BASE..HEAD` | Reviews the commits from the merge base of the two refs up to the head ref. |
+| `pnpm cli review --base REF [HEAD]` or `pnpm cli review BASE..HEAD` | Reviews the committed diff from the merge base to the head ref. Omit both refs to use the current checkout. |
 | `pnpm cli review resolve REVIEW_ID FINDING_ID OUTCOME`              | Records the outcome of one finding.                                         |
 | `pnpm cli land [BRANCH]`                                            | Lands a branch through the project gate.                                    |
 
-`pnpm cli review` reviews only committed content; without a head it reviews the branch of the current directory. Add `--runtime NAME` once per reviewing runtime. Add `--fallback NAME`, in order, for the runtimes that take over from a reviewer whose turn ends on its usage limit. It waits for the result and prints the open findings and each reviewer's verdict. It exits 0 when every reviewer passes, 1 on a blocking finding or a fail verdict, 2 when the review failed, is incomplete or was refused or the daemon could not be read, and 64 on a usage error. Ctrl-C stops the wait; the review goes on.
+From a project checkout, run `pantheon review` to review its committed changes. In a linked worktree the default base is the branch checked out in the main project directory, the same target used for landing. In the main checkout the CLI uses the default branch recorded locally for the sole configured Git remote. It reads local Git metadata without fetching. If the target is unknown or there are multiple remotes in the main checkout, choose it with `pantheon review --base REF`. The CLI prints the requested commit range before starting a reviewer. If all changes are uncommitted, commit the changes you want reviewed and retry.
+
+In the desktop project page, open “Review branch” to request a range review. Reopen the project to see recent range reviews started from the terminal or the desktop.
+
+Add `--runtime NAME` once per reviewing runtime. Add `--fallback NAME`, in order, for the runtimes that take over from a reviewer whose turn ends on its usage limit. It waits for the result and prints the open findings and each reviewer's verdict. It exits 0 when every reviewer passes, 1 on a blocking finding or a fail verdict, 2 when the review failed, is incomplete or was refused or the daemon could not be read, and 64 on a usage error. Ctrl-C stops the wait; the review goes on.
 
 `--focus TEXT` (up to 2000 characters) tells the reviewers what to look at closely; it goes into their input after the goal. `--paths A,B` reviews only the changes of those repository-relative paths, up to 500, in one review, deletions included as given, and prints no `LEFT OUT` line. Without `--paths`, a range whose diff is over 150 KB is split by file into parts of at most 150 KB each, a larger file alone in its part, at most 8 parts; it refuses a range that needs more, so narrow it with `--paths`. Deleted files go into no part and are listed on one line, `LEFT OUT (deleted): ...`. Each part is a review of its own: it prints `PART i/n` with the review id, then that part's findings and verdicts, and after the last part one line per part with its outcome and its number of blocking findings. The exit code is 1 when any part blocks, else 2 when any part did not pass, else 0.
 
@@ -293,3 +322,7 @@ The agent can:
 - read the summary of every project (`projects_overview`), what needs you (`needs_you`), a project's brief (`project_brief`) and the decisions made without you (`project_decisions`).
 
 The agent cannot read sessions, answer a question or a permission prompt, or upload attachments. Revoke the key with `personal.key.revoke`; the agent loses access at once.
+
+### Let your agent request reviews and landings
+
+[`skills/pantheon-review`](skills/pantheon-review/SKILL.md) is an Agent Skill that teaches your agent to run `pantheon review` and `pantheon land` and read their exit codes. For Claude Code, copy the folder to `~/.claude/skills/pantheon-review`. For another agent, put it where that agent loads skills. The skill needs `pantheon` on the PATH ("Install Command Line Tool…"). It tells the agent to land only when you ask and never to add `--allow-gate-change` on its own.

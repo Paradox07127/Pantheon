@@ -2,6 +2,7 @@ import { tickMemory } from './memory.js';
 import type { Session, SessionTurn } from '@pantheon/domain';
 import type { ControlContext } from './context.js';
 import { startTurn, stopConversations } from './session.js';
+import { coordinatorOutboxReady } from './delivery-coordinator.js';
 import { isRuntimeHeld } from './runtime-status.js';
 import {
   deliverPermissionAnswer,
@@ -21,7 +22,7 @@ import { retrySpawnerNotices } from './conductor.js';
 import { tickSignals } from './signals.js';
 import { fireDueTimers } from './timers.js';
 
-export async function tick(ctx: ControlContext): Promise<void> {
+export async function tick(ctx: ControlContext, dispatch?: () => Promise<void>): Promise<void> {
   if (ctx.busy || ctx.closing) return;
   ctx.busy = true;
   try {
@@ -46,6 +47,7 @@ export async function tick(ctx: ControlContext): Promise<void> {
       } else if (out.kind === 'session.turn') {
         const turn = ctx.store.must<SessionTurn>('session_turns', payload.turn_id!);
         const session = ctx.store.must<Session>('sessions', turn.session_id);
+        if (!coordinatorOutboxReady(ctx, turn)) continue;
         if (isRuntimeHeld(ctx, session.runtime)) continue;
         ctx.store.mark(out.id, 'sent');
         await startTurn(ctx, payload.turn_id!);
@@ -82,6 +84,7 @@ export async function tick(ctx: ControlContext): Promise<void> {
         recordAnswerDelivery(ctx, payload, error instanceof Error ? error.message : String(error));
       }
     }
+    if (!ctx.closing) await dispatch?.();
     if (!ctx.closing) fireDueTimers(ctx);
   } finally {
     ctx.busy = false;

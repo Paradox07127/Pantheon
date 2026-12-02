@@ -393,4 +393,25 @@ describe('the unplanned list', () => {
     expect(useShell.getState()).toMatchObject({ screen: 'sessions', sessionId: 'bump' });
     expect(nodes(lines[1]).some((n) => n.type === 'button')).toBe(false);
   });
+  it('makes a rejecting reviewer and the full reason available on an unplanned change', () => {
+    const line = ChangeLine({
+      row: row('session:worker', 'Parser', {
+        review: {
+          id: 'later',
+          state: 'completed',
+          verdicts: [],
+          blocking_open: 0,
+          rejection: {
+            review_id: 'rejected',
+            runtime: 'claude',
+            summary: 'Empty input crashes',
+            at: 1,
+          },
+        },
+      }),
+    });
+    const disclosure = nodes(line).find((n) => n.type === 'details')!;
+    expect(text(disclosure)).toContain('Claude 要求修改');
+    expect(text(disclosure)).toContain('Empty input crashes');
+  });
 });

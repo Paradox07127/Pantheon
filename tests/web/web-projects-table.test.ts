@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImportCandidate, ProjectSummary } from '@pantheon/protocol';
 import { find, mount, named, nodes, text, unmountAll } from './web-hook-host.js';
@@ -148,8 +147,8 @@ describe('project table row', () => {
     expect(cells(tree)).toHaveLength(6);
     const open = find(name, (n) => n.type === 'button');
     expect(text(open)).toBe('name of project-b');
-    expect(nodes(name).some((n) => n.props.path === '/work/project-b')).toBe(true);
-    expect(text(goal)).toContain('—');
+    expect(open.props.title).toBe('/work/project-b');
+    expect(text(goal)).toBe('');
     expect(buttons(sessions).length).toBeGreaterThan(0);
     expect(text(needs)).toContain('4');
     expect(byLabel(actions, zhf('projects.row.more', { name: 'name of project-b' }))).toBeTruthy();
@@ -171,18 +170,6 @@ describe('project table row', () => {
   it('keeps the count buttons outside the button that opens the row', () => {
     const open = opener(row(full));
     expect(nodes(open.props.children).some((n) => n.type === 'button')).toBe(false);
-  });
-
-  it('lifts the path above the row click target so its title and text reach the pointer', () => {
-    const css = readFileSync(
-      new URL('../../apps/web/src/screens/projects/projects.css', import.meta.url),
-      'utf8',
-    );
-    const rule = (selector: string) =>
-      css.match(new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')} \\{([^}]*)\\}`))?.[1] ?? '';
-    expect(rule('.pr-open::after')).toContain('inset: 0');
-    expect(rule('.pr-path')).toContain('position: relative');
-    expect(rule('.pr-path')).toContain('z-index: 1');
   });
 
   it('counts running, ready and failed sessions with a glyph each and leaves zero and waiting out', () => {
@@ -344,17 +331,17 @@ describe('project table row', () => {
     expect(text(cells(row(waits(MINUTE)))[4])).toBe(`${needsYou}1 分钟`);
   });
 
-  it('dims an idle project and puts its last activity in the goal column and dashes after it', () => {
+  it('dims an idle project and puts its last activity in the goal column and leaves the other cells empty', () => {
     const idle = row(summary('project-b', { last_activity_at: '2026-10-28T12:00:00.000Z' }));
     expect(idle.props.className).toBe('pr-row pr-idle');
     const [, , goal, sessions, needs] = cells(idle);
     expect(text(goal)).toBe('上次活动 6 天');
-    expect(text(sessions)).toBe('—');
-    expect(text(needs)).toBe('—');
-    expect(text(cells(row(summary('project-b')))[2])).toBe('—');
+    expect(text(sessions)).toBe('');
+    expect(text(needs)).toBe('');
+    expect(text(cells(row(summary('project-b')))[2])).toBe('');
   });
 
-  it('keeps a project with sessions undimmed, with a dash for the goal and for needs-you', () => {
+  it('keeps a project with sessions undimmed, with an empty goal and needs-you cell', () => {
     const busy = row(
       summary('project-b', {
         counts: { running: 0, waiting: 0, ready: 1, failed: 0 },
@@ -363,8 +350,8 @@ describe('project table row', () => {
     );
     expect(busy.props.className).toBe('pr-row');
     const [, , goal, , needs] = cells(busy);
-    expect(text(goal)).toBe('—');
-    expect(text(needs)).toBe('—');
+    expect(text(goal)).toBe('');
+    expect(text(needs)).toBe('');
   });
 });
 
@@ -857,7 +844,7 @@ describe('projects screen while it is open', () => {
     const alpha = rowOf('alpha');
     expect(text(byText(alpha, decisions(1)))).toBe(decisions(1));
     expect(text(byLabel(alpha, permissions(1)))).toBe('1');
-    expect(text(cells(rowOf('gamma'))[4])).toBe('—');
+    expect(text(cells(rowOf('gamma'))[4])).toBe('');
     expect(text(asks().props.trigger)).toBe(
       `${zh('projects.summary.needsYou')}1${zhf('projects.summary.across', { count: 1 })}`,
     );

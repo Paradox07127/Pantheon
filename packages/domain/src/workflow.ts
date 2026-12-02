@@ -10,7 +10,13 @@ export interface WorkflowPolicy extends Entity {
   verify_timing?: 'each_session' | 'before_landing';
   kind_routes?: (RuntimeChoice & { kind: string; fallbacks?: RuntimeChoice[] })[];
   main_agent_commands?: boolean;
-  project_budget?: { input_tokens: number; since: number };
+  main_agent_tools?: ('draw' | 'memory')[];
+  project_budget?: {
+    input_tokens: number;
+    since: number;
+    since_sequence?: number;
+    history_incomplete?: true;
+  };
   overridden?: Exclude<
     keyof WorkflowPolicy,
     | keyof Entity
@@ -18,6 +24,7 @@ export interface WorkflowPolicy extends Entity {
     | 'policy_version'
     | 'project_budget'
     | 'main_agent_commands'
+    | 'main_agent_tools'
     | 'overridden'
   >[];
 }

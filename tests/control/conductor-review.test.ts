@@ -251,25 +251,34 @@ it('returns a blocking finding that went stale before the review ended', async (
   expect(sent[0]!.trimEnd().endsWith(BLOCKING_TAIL)).toBe(true);
 });
 
-it('leaves the blocking sentence out of a passing review', async () => {
-  const { f, reviewer, request, ready, settled, messages } = await conductorFixture();
-  const { review_id } = await request();
-  await ready();
-  const review = f.store.must<Review>('reviews', review_id);
-  f.call('review.verdict', { verdict: 'pass', summary: 'Checked answer.txt' }, null, {
-    id: `session:${review.session_ids[0]}`,
-    role: 'reviewer',
-    session_id: review.session_ids[0],
-    project_id: f.project.id,
-    expires_at: f.store.now() + 60000,
-  });
-  reviewer.emit({ kind: 'turn.completed', status: 'completed' });
-  await settled(review_id);
-  const sent = messages();
-  expect(sent).toHaveLength(1);
-  expect(sent[0]).toContain('Verdict pass: Checked answer.txt');
-  expect(sent[0]).not.toContain(BLOCKING_TAIL);
-});
+it.each(['pass', 'fail'] as const)(
+  'returns the %s verdict and its next action to the conductor',
+  async (verdict) => {
+    const { f, reviewer, request, ready, settled, messages } = await conductorFixture();
+    const { review_id } = await request();
+    await ready();
+    const review = f.store.must<Review>('reviews', review_id);
+    f.call('review.verdict', { verdict, summary: 'Checked answer.txt' }, null, {
+      id: `session:${review.session_ids[0]}`,
+      role: 'reviewer',
+      session_id: review.session_ids[0],
+      project_id: f.project.id,
+      expires_at: f.store.now() + 60000,
+    });
+    reviewer.emit({ kind: 'turn.completed', status: 'completed' });
+    await settled(review_id);
+    const sent = messages();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain(`Verdict ${verdict}: Checked answer.txt`);
+    expect(sent[0]).not.toContain(BLOCKING_TAIL);
+    if (verdict === 'fail') {
+      expect(sent[0]).toContain(`Review ${review_id} has a fail verdict from ${reviewer.name}`);
+      expect(sent[0]).toContain('call request_review');
+    } else {
+      expect(sent[0]).not.toContain('report_ready is refused');
+    }
+  },
+);
 
 it('keeps a passing verdict complete when tool events arrive after the reply', async () => {
   const { f, reviewer, request, ready, settled, messages } = await conductorFixture();

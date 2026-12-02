@@ -18,12 +18,14 @@ import {
   type Project,
   type Session,
   type SessionTurn,
+  type Review,
   type UserTurn,
   type Workspace,
   NATIVE_ENV_ALLOWLIST,
   type SessionHandle,
   type SessionSpec,
   type AgentEvent,
+  type DeliveryHandoff,
   type HarnessAdapter,
   type ProcessIdentity,
   type Principal,
@@ -62,6 +64,7 @@ import {
 import { agentEvent, saveSessionHandle, stopSession, turnDelivery } from './agent.js';
 import { loseSessionApprovals } from './approvals.js';
 import { REVIEW_WALL_TIME_MS, reviewerDirectory, settleReview } from './review.js';
+import { recordReviewInput } from './review-strategy-adoption.js';
 import { BASELINE_WALL_TIME_MS } from './baseline.js';
 import { STORY_WALL_TIME_MS } from './run-state.js';
 import { confirmTermination } from './process.js';
@@ -90,6 +93,9 @@ import { projectOverBudget } from './workflow-policy.js';
 import { backgroundTasks } from './progress.js';
 import { afterSpawnedTurn, dropReadyAfterEndedTurn } from './conductor.js';
 import { personalKeyId } from './personal-scope.js';
+import { claimDeliveryHandoff, recordHandoffTransport } from './delivery-handoff.js';
+import { claimCoordinatorBatch, recordCoordinatorTransport } from './delivery-coordinator.js';
+import { advanceDeliveryInbox } from './delivery-inbox.js';
 import {
   applyModel,
   applyPermissionMode,
@@ -211,7 +217,9 @@ export function recoverQueuedHandoff(
   }
   const pending = interrupted.filter(
     (turn) =>
-      turn.state === 'queued' && (turn.delivery === 'pending' || turn.delivery === 'queued'),
+      turn.origin !== 'handoff_offer' &&
+      turn.state === 'queued' &&
+      (turn.delivery === 'pending' || turn.delivery === 'queued'),
   );
   if (session.queued_handoff?.blocked) return true;
   if (!pending.length || !session.queued_handoff) return false;
@@ -370,7 +378,17 @@ export function queuedTurn(
   kind: SessionTurn['kind'],
   extras: Pick<
     SessionTurn,
-    'attachments' | 'skills' | 'refs' | 'reference_context' | 'handoff' | 'app' | 'via' | 'origin'
+    | 'attachments'
+    | 'skills'
+    | 'refs'
+    | 'reference_context'
+    | 'handoff'
+    | 'app'
+    | 'via'
+    | 'origin'
+    | 'handoff_id'
+    | 'coordinator_batch_id'
+    | 'read_only'
   > = {},
 ): SessionTurn {
   return {
@@ -423,6 +441,22 @@ export function acceptInput(
     'Session is being merged',
   );
   requireThat(!session.stop_requested, 'invalid_state', 'Session is being discarded');
+  if (kind === 'steer')
+    requireThat(
+      !ctx.store.db
+        .prepare(
+          `
+        SELECT 1 FROM session_turns
+        WHERE json_extract(data,'$.session_id')=?
+          AND json_extract(data,'$.origin')='handoff_offer'
+          AND json_extract(data,'$.state') IN ('queued','running')
+        LIMIT 1
+      `,
+        )
+        .get(session.id),
+      'resource_busy',
+      'Wait for the writer to finish the handoff reply before steering',
+    );
   requireThat(
     !session.rollback_pending,
     'rollback_in_progress',
@@ -444,6 +478,11 @@ export const queueInput = (
     session = ctx.store.must<Session>('sessions', input.session_id);
   projectAccess(ctx, p, session.project_id, p.role === 'personal' ? 'request.send' : c.type);
   requireThat(!session.review_id, 'permission_denied', 'Reviewer input is fixed by its artifact');
+  requireThat(
+    !session.delivery_coordinator,
+    'permission_denied',
+    'Coordinator input is fixed by the authorized inbox batch',
+  );
   if (session.runtime_review) {
     userOnly(p);
     requireThat(
@@ -479,12 +518,72 @@ export const queueInput = (
   }
   revision(ctx, c, session);
   acceptInput(ctx, session, kind);
-  const turn = queuedTurn(session, input.input, kind, {
-    ...turnExtras(ctx, session, input),
-    ...(input.app ? { app: input.app } : {}),
-    ...(p.role === 'personal' ? { via: { kind: 'personal', key_id: personalKeyId(p) } } : {}),
-    ...(origin ? { origin } : {}),
-  });
+  return persistInput(
+    ctx,
+    session,
+    queuedTurn(session, input.input, kind, {
+      ...turnExtras(ctx, session, input),
+      ...(input.app ? { app: input.app } : {}),
+      ...(p.role === 'personal' ? { via: { kind: 'personal', key_id: personalKeyId(p) } } : {}),
+      ...(origin ? { origin } : {}),
+    }),
+    cause,
+    p.role === 'user' || p.role === 'personal',
+  );
+};
+
+export function queueHandoffTurn(
+  ctx: ControlContext,
+  offer: DeliveryHandoff,
+  input: string,
+): SessionTurn {
+  const session = ctx.store.must<Session>('sessions', offer.session_id);
+  acceptInput(ctx, session, 'send');
+  return persistInput(
+    ctx,
+    session,
+    queuedTurn(session, input, 'send', {
+      origin: 'handoff_offer',
+      handoff_id: offer.id,
+      read_only: true,
+    }),
+    offer.id,
+    false,
+  );
+}
+
+export function queueCoordinatorTurn(
+  ctx: ControlContext,
+  session: Session,
+  input: string,
+  batchId: string,
+): SessionTurn {
+  requireThat(
+    session.delivery_coordinator && session.state === 'open',
+    'invalid_state',
+    'The coordinator conversation is not ready.',
+  );
+  acceptInput(ctx, session, 'send');
+  return persistInput(
+    ctx,
+    session,
+    queuedTurn(session, input, 'send', {
+      origin: 'delivery_inbox',
+      coordinator_batch_id: batchId,
+      read_only: true,
+    }),
+    batchId,
+    false,
+  );
+}
+
+function persistInput(
+  ctx: ControlContext,
+  session: Session,
+  turn: SessionTurn,
+  cause: string,
+  userMessage: boolean,
+): SessionTurn {
   const { archived_at, ...rest } = session;
   const next = ctx.store.update(
     'sessions',
@@ -492,7 +591,7 @@ export const queueInput = (
       ...rest,
       state: 'running' as const,
       turn_count: session.turn_count + 1,
-      merge: undefined,
+      merge: turn.handoff_id ? session.merge : undefined,
     },
     session.revision,
   );
@@ -500,9 +599,9 @@ export const queueInput = (
   ctx.store.enqueue('session.turn', { turn_id: turn.id });
   insert(ctx, 'session_turns', turn, 'turn.queued', session.project_id, cause);
   ctx.store.event('session.turn.delivery', turn, turn.project_id, { delivery: 'pending' }, cause);
-  if (p.role === 'user' || p.role === 'personal') unsnooze(ctx, session.id, 'user_message', cause);
+  if (userMessage) unsnooze(ctx, session.id, 'user_message', cause);
   return turn;
-};
+}
 
 const interruptTurn: Handler = (ctx, p, c) => {
   const cause = c.command_id,
@@ -674,6 +773,11 @@ export const sessionHandlers: Handlers = {
     const input = inputSchemas['session.compact'].parse(c.input),
       session = ctx.store.must<Session>('sessions', input.session_id);
     projectAccess(ctx, p, session.project_id, c.type);
+    requireThat(
+      !session.delivery_coordinator,
+      'permission_denied',
+      'Coordinator sessions only process authorized inbox batches',
+    );
     revision(ctx, c, session);
     acceptInput(ctx, session, 'send');
     requireThat(!session.outcome, 'invalid_state', 'Session has ended');
@@ -881,6 +985,10 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
     });
     const ready = (async () => {
       let dispatched = false;
+      let awaitingSendReceipt = false;
+      const handoff = turn.origin === 'handoff_offer';
+      const coordinator = turn.origin === 'delivery_inbox';
+      const confirmation = handoff || coordinator;
       try {
         await observeFolder(ctx, ctx.store.must<Session>('sessions', turn.session_id), 'start');
         if (turn.origin === 'compaction') {
@@ -908,7 +1016,7 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
           return;
         }
         const device = onDevice(ctx.store.must<Session>('sessions', turn.session_id));
-        if (turn.origin !== 'reflection') {
+        if (turn.origin !== 'reflection' && !confirmation) {
           ctx.store.event('turn.prepare_started', turn, turn.project_id, {
             session_id: turn.session_id,
           });
@@ -919,7 +1027,7 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
         const copied = await deviceTurn(ctx, turn.session_id, userTurn(turn));
         requireThat(!interrupted(), 'invalid_state', 'Session interrupted before input delivery');
         const beforeDelivery = ctx.store.must<Session>('sessions', turn.session_id);
-        const readOnly = turn.origin === 'reflection';
+        const readOnly = turn.origin === 'reflection' || confirmation;
         const delivered = ctx.store.transaction(() => {
           const s = ctx.store.must<Session>('sessions', turn.session_id);
           const t = ctx.store.must<SessionTurn>('session_turns', turn.id);
@@ -927,9 +1035,10 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
             'session_turns',
             {
               ...t,
-              ...(s.handoff_before_turn_id && {
-                handoff: buildHandoff(ctx, s, s.handoff_before_turn_id),
-              }),
+              ...(!confirmation &&
+                s.handoff_before_turn_id && {
+                  handoff: buildHandoff(ctx, s, s.handoff_before_turn_id),
+                }),
               state: 'running' as const,
               ...(readOnly && { read_only: true }),
               model: s.reported_model ?? s.requested_model ?? null,
@@ -937,7 +1046,7 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
             },
             t.revision,
           );
-          if (s.handoff_before_turn_id)
+          if (!confirmation && s.handoff_before_turn_id)
             ctx.store.update('sessions', { ...s, handoff_before_turn_id: undefined }, s.revision);
           ctx.store.event('turn.running', next, t.project_id, {});
           return next;
@@ -949,9 +1058,9 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
             turn.id,
             spec.role !== 'writer' || beforeDelivery.permission_mode === 'plan' || readOnly,
           );
-        dispatched = true;
         const input = { ...copied, input: userTurn(delivered).input };
         const memory =
+          confirmation ||
           beforeDelivery.runtime_review ||
           beforeDelivery.conductor ||
           !usesPantheonTools(ctx, beforeDelivery)
@@ -964,13 +1073,63 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
                 ),
               );
         const appContext = turn.origin ? undefined : takeAppContext(ctx, turn.session_id);
-        const parts = appContext ? [appContext, input.input] : [input.input];
-        if (memory) parts.push('[Pantheon current project memory]\n' + JSON.stringify(memory));
+        const prompt = recordReviewInput(
+          ctx,
+          beforeDelivery,
+          turn.id,
+          handle,
+          input.input,
+          appContext,
+          memory ? '[Pantheon current project memory]\n' + JSON.stringify(memory) : undefined,
+        );
+        if (handoff) {
+          requireThat(
+            adapter.supportsHandoffConfirmation,
+            'unsupported_capability',
+            'Runtime cannot deliver a writer confirmation',
+          );
+          requireThat(
+            !interrupted(),
+            'invalid_state',
+            'Session interrupted before writer confirmation',
+          );
+          await claimDeliveryHandoff(ctx, delivered);
+        }
+        if (coordinator) {
+          requireThat(
+            adapter.supportsHandoffConfirmation,
+            'unsupported_capability',
+            'Runtime cannot confirm a coordinator batch',
+          );
+          await advanceDeliveryInbox(ctx);
+          requireThat(
+            !interrupted(),
+            'invalid_state',
+            'Session interrupted before coordinator confirmation',
+          );
+          claimCoordinatorBatch(ctx, delivered);
+        }
+        dispatched = true;
+        awaitingSendReceipt = true;
+        if (handoff) ctx.failpoint('handoff_claimed_before_native_send');
+        if (coordinator) ctx.failpoint('coordinator_claimed_before_native_send');
         const receipt = await adapter.send(handle, {
           ...input,
-          input: parts.join('\n\n'),
+          input: prompt,
           ...(readOnly ? { read_only: true } : {}),
+          ...(confirmation ? { confirmation_only: true as const } : {}),
         });
+        awaitingSendReceipt = false;
+        if (handoff) {
+          ctx.failpoint('handoff_native_send_before_receipt');
+          ctx.store.transaction(() =>
+            recordHandoffTransport(
+              ctx,
+              turn.id,
+              receipt.status === 'unsupported' ? 'native_rejected' : receipt.status,
+            ),
+          );
+        }
         if (memory)
           finishMemoryDelivery(
             ctx,
@@ -979,9 +1138,18 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
             memory,
             receipt.status === 'delivered',
           );
+        if (coordinator) {
+          ctx.failpoint('coordinator_native_send_before_receipt');
+          recordCoordinatorTransport(
+            ctx,
+            turn.id,
+            receipt.status === 'unsupported' ? 'refused' : receipt.status,
+          );
+        }
         saveSessionHandle(ctx, handle);
         const wasHeld = !!ctx.store.must<Session>('sessions', turn.session_id).queued_handoff;
         const retry =
+          !confirmation &&
           receipt.status === 'unsupported' &&
           ctx.store.transaction(() =>
             retryQueuedHandoff(ctx, turn.session_id, receipt.reason ?? 'Input was refused'),
@@ -1003,6 +1171,40 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
         failure = String(error);
         const retry = ctx.store.transaction(() => {
           const session = ctx.store.must<Session>('sessions', turn.session_id);
+          if (handoff) {
+            recordHandoffTransport(
+              ctx,
+              turn.id,
+              dispatched ? 'unknown' : 'rejected',
+              dispatched
+                ? 'native_delivery_unknown'
+                : error instanceof DomainError
+                  ? error.code
+                  : 'handoff_preflight_failed',
+            );
+            return false;
+          }
+          if (coordinator) {
+            recordCoordinatorTransport(
+              ctx,
+              turn.id,
+              'ended',
+              dispatched
+                ? 'native_delivery_unknown'
+                : error instanceof DomainError
+                  ? error.code
+                  : 'coordinator_preflight_failed',
+            );
+            return false;
+          }
+          if (
+            awaitingSendReceipt &&
+            session.review_id &&
+            ctx.store.get<Review>('reviews', session.review_id)?.delivery_dispatch_id
+          )
+            ctx.store.event('session.turn.delivery_unknown', turn, turn.project_id, {
+              review_id: session.review_id,
+            });
           if (!session.queued_handoff) return false;
           if (!dispatched) return retryQueuedHandoff(ctx, turn.session_id, failure!);
           const next = ctx.store.update(
@@ -1075,10 +1277,14 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
             ctx.store.update('sessions', { ...session, state: 'open' as const }, session.revision);
           loseSessionApprovals(ctx, session.id);
         });
-        dropReadyAfterEndedTurn(ctx, initial.session_id);
-        if (state === 'completed' && current.origin !== 'compaction')
+        if (current.origin !== 'handoff_offer') dropReadyAfterEndedTurn(ctx, initial.session_id);
+        if (
+          state === 'completed' &&
+          current.origin !== 'compaction' &&
+          current.origin !== 'handoff_offer'
+        )
           autoMergeAfterTurn(ctx, initial.session_id);
-        afterSpawnedTurn(ctx, initial.session_id);
+        if (current.origin !== 'handoff_offer') afterSpawnedTurn(ctx, initial.session_id);
         ctx.changed();
         resolveTurn = undefined;
         waitingForInput = true;
@@ -1095,7 +1301,7 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
         const finished = ctx.store.update('session_turns', { ...t, state }, t.revision);
         ctx.store.event(`turn.${state}`, finished, t.project_id, { error: failure });
       });
-      afterSpawnedTurn(ctx, initial.session_id);
+      if (current.origin !== 'handoff_offer') afterSpawnedTurn(ctx, initial.session_id);
       sent = send(next);
     }
   };
@@ -1153,6 +1359,20 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
       if (settled || interrupted() || turn.delivery !== 'pending' || turn.state !== 'queued')
         return;
       if (connectorsChanged()) {
+        if (turn.origin === 'handoff_offer') {
+          const reason = 'The selected session connectors changed before handoff';
+          record(turn, 'failed', reason, 'failed');
+          ctx.store.transaction(() => {
+            const session = ctx.store.must<Session>('sessions', turn.session_id);
+            if (session.state === 'running' && waitingForInput)
+              ctx.store.update(
+                'sessions',
+                { ...session, state: 'open' as const },
+                session.revision,
+              );
+          });
+          return;
+        }
         if (waitingForInput) queue.handoff(turn);
         else record(turn, 'queued');
         return;
@@ -1165,7 +1385,13 @@ export function createTurnQueue(ctx: ControlContext, initial: SessionTurn, resum
         await sent.ready;
         return;
       }
-      if (!inProgress || !adapter.steer || current.origin === 'compaction') {
+      if (
+        !inProgress ||
+        !adapter.steer ||
+        current.origin === 'compaction' ||
+        current.origin === 'handoff_offer' ||
+        turn.origin === 'handoff_offer'
+      ) {
         if (inProgress) record(turn, 'queued');
         return;
       }
@@ -1307,6 +1533,7 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
       session.runtime,
       session.review_id ||
         session.runtime_review ||
+        session.delivery_coordinator ||
         session.baseline ||
         session.change_story ||
         session.intro
@@ -1344,11 +1571,20 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
     const reviewerPath = session.review_id
       ? reviewerDirectory(ctx, session.project_id, session.review_id, session.id)
       : undefined;
-    const analysisRoot = path.join(ctx.workspaceRoot ?? os.tmpdir(), 'runtime-analysis');
-    const analysisPath = session.runtime_review
-      ? resolvedPath(path.join(analysisRoot, session.id))
-      : undefined;
+    const analysisRoot = session.delivery_coordinator
+      ? path.join(ctx.workspaceRoot ?? path.dirname(ctx.files.directory), 'delivery-coordinator')
+      : path.join(ctx.workspaceRoot ?? os.tmpdir(), 'runtime-analysis');
+    const analysisPath =
+      session.runtime_review || session.delivery_coordinator
+        ? resolvedPath(path.join(analysisRoot, session.id))
+        : undefined;
     if (analysisPath) {
+      if (session.delivery_coordinator)
+        requireThat(
+          inside(ctx.workspaceRoot ?? path.dirname(ctx.files.directory), analysisPath),
+          'scope_violation',
+          'Coordinator directory outside managed data.',
+        );
       if (ctx.workspaceRoot) {
         assertManagedLocation(analysisPath);
         requireThat(
@@ -1370,14 +1606,21 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
           model: session.requested_model,
           effort: session.requested_effort,
           profile_version: session.profile_version,
-          ...(session.runtime_review ? { runtime_analysis: true as const } : {}),
+          ...(session.runtime_review || session.delivery_coordinator
+            ? { runtime_analysis: true as const }
+            : {}),
           ...(session.baseline ? { read_only_shell: true as const } : {}),
           ...(session.permission_mode === 'plan' ? { permission_mode: 'plan' as const } : {}),
-          control_instructions: session.runtime_review
-            ? RUNTIME_REVIEW_CONTRACT
-            : purposeSessionInstructions(session),
+          control_instructions: session.delivery_coordinator
+            ? 'Read only the supplied inbox records and return the single requested acknowledgement. Tools and files are outside this role.'
+            : session.runtime_review
+              ? RUNTIME_REVIEW_CONTRACT
+              : purposeSessionInstructions(session),
           account_ref: session.account_ref,
-          role: session.review_id || session.runtime_review ? 'reviewer' : 'planner',
+          role:
+            session.review_id || session.runtime_review || session.delivery_coordinator
+              ? 'reviewer'
+              : 'planner',
           cwd: analysisPath ?? reviewerPath ?? project.roots[0]!,
           ...(analysisPath
             ? { workspace: { id: session.id, path: analysisPath } }
@@ -1438,7 +1681,17 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
                     }).map(({ path, deny }) => ({ path, deny })),
                   },
                 }
-              : {}),
+              : session.delivery_coordinator
+                ? {
+                    sandbox: {
+                      writable_roots: [],
+                      protected_entries: project.roots.map((root) => ({
+                        path: root,
+                        deny: 'read_write' as const,
+                      })),
+                    },
+                  }
+                : {}),
           env_allowlist: NATIVE_ENV_ALLOWLIST,
           skills: [],
           mcp_servers: [],
@@ -1449,8 +1702,9 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
           device_id: session.device_id ?? 'local',
           budget: {
             max_turns: 1,
-            wall_time_ms:
-              session.review_id || session.runtime_review
+            wall_time_ms: session.delivery_coordinator
+              ? 45_000
+              : session.review_id || session.runtime_review
                 ? REVIEW_WALL_TIME_MS
                 : session.baseline
                   ? BASELINE_WALL_TIME_MS
@@ -1500,7 +1754,9 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
         ctx,
         spec,
         turn.id,
-        spec.role !== 'writer' || session.permission_mode === 'plan',
+        spec.role !== 'writer' ||
+          session.permission_mode === 'plan' ||
+          turn.origin === 'handoff_offer',
       );
       bindSessionAdapter(ctx, session, adapter);
       closeToolRelay(ctx, session.id);
@@ -1768,7 +2024,8 @@ async function finishTurn(
     if (s.review_id) settleReview(ctx, s.review_id);
     if (turns.length) unsnooze(ctx, s.id, 'turn_ended');
   });
-  afterSpawnedTurn(ctx, ctx.store.must<SessionTurn>('session_turns', key).session_id);
+  if (ctx.store.must<SessionTurn>('session_turns', key).origin !== 'handoff_offer')
+    afterSpawnedTurn(ctx, sessionId);
   if (stop?.receipt?.stopped === true)
     closeToolRelay(ctx, ctx.store.must<SessionTurn>('session_turns', key).session_id);
   ctx.changed();
