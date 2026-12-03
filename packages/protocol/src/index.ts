@@ -15,6 +15,7 @@ import type {
   GraphStatus,
   EffortLevel,
   McpServerStatus,
+  MilestoneCheckRun,
   Approval,
   Delivery,
   DeliveryHandoff,
@@ -2056,6 +2057,11 @@ export const inputSchemas = {
       .describe(
         'Path globs relative to the repository root that the session may change; read_state lists its changed files outside them.',
       ),
+    plan_item: planId
+      .optional()
+      .describe(
+        'The id of the plan item the session works on; the new session joins its session_ids. Refused while its milestone is locked.',
+      ),
     model: str
       .optional()
       .describe(
@@ -2133,6 +2139,13 @@ export const inputSchemas = {
         z.strictObject({
           id: planId.describe('A stable id of the milestone.'),
           title: z.string().min(1).max(120).describe('What the milestone delivers.'),
+          checks: z
+            .array(gateCommand)
+            .max(8)
+            .optional()
+            .describe(
+              'Optional: at most 8 commands, shaped like gate commands, that run in order on the latest commit of the target branch once every item of the milestone has landed, and again when another of its items lands; the milestone is done only when they all pass.',
+            ),
         }),
       )
       .max(8)
@@ -2173,6 +2186,19 @@ export const inputSchemas = {
     project_id: str,
     item_id: str,
     accepted: z.boolean(),
+  }),
+  'project.plan.milestone.require': z.strictObject({
+    project_id: str,
+    milestone_id: str,
+    required: z.boolean(),
+  }),
+  'project.plan.milestone.accept': z.strictObject({
+    project_id: str,
+    milestone_id: str,
+  }),
+  'project.plan.milestone.recheck': z.strictObject({
+    project_id: str,
+    milestone_id: str,
   }),
   /** The user only; approve runs the proposed command as the user's own, reject drops it. */
   'setting.proposal.respond': z.strictObject({
@@ -2687,7 +2713,7 @@ export interface PlanRevision extends Pick<
   ProjectPlan,
   'revision' | 'milestones' | 'items' | 'updated_at'
 > {
-  /** The writing session id, or user for an acceptance. */
+  /** The writing session id, user for a user command, or pantheon for a milestone a landing completed. */
   author: string;
   changes: {
     added: string[];
@@ -2790,6 +2816,8 @@ export interface ProjectRoutines {
 export interface ProjectSettingProposals {
   proposals: SettingProposal[];
 }
+export type MilestoneState =
+  'locked' | 'open' | 'checking' | 'check_failed' | 'waiting_you' | 'done';
 /** GET /v1/project.plan. */
 export interface ProjectPlanView {
   plan: null | {
@@ -2797,7 +2825,15 @@ export interface ProjectPlanView {
     conductor_open: boolean;
     revision: number;
     updated_at: string;
-    milestones: { id: string; title: string }[];
+    milestones: {
+      id: string;
+      title: string;
+      state: MilestoneState;
+      require_user_accept?: true;
+      done_at?: string;
+      check?: { passed: number; total: number; failed?: string };
+      check_run?: MilestoneCheckRun;
+    }[];
     items: PlanItemView[];
   };
   /** Change rows no plan item names, the sessions the user opened among them. */
@@ -2947,7 +2983,7 @@ export type SessionSearchHit = {
 } & (
   { kind: 'title' | 'branch' } | { kind: 'message'; turn_id: string; speaker: 'user' | 'agent' }
 );
-/** The receipt of conductor.plan_set and project.plan.accept. */
+/** The receipt of conductor.plan_set and the project.plan user commands. */
 export interface ProjectPlanResult {
   revision: number;
   plan: ProjectPlan;

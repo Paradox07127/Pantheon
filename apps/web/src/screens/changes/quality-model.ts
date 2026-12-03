@@ -48,7 +48,7 @@ export function gateQuality(runs: readonly ProjectGateRun[]): {
   };
 }
 
-type MatrixKey = 'unresolved' | 'adopted' | 'dismissed' | 'invalid';
+export type MatrixKey = 'unresolved' | 'adopted' | 'dismissed' | 'invalid';
 
 const MATRIX_COUNT: Record<MatrixKey, (r: ReviewMetrics) => number> = {
   unresolved: (r) => r.unresolved,

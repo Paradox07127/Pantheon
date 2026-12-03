@@ -22,7 +22,6 @@ import { Deliveries, deliveriesTitle } from './Deliveries';
 import { AgentList } from './AgentList';
 import { ConductorComposer } from './ConductorComposer';
 import { ItemInspector } from './ItemInspector';
-import { hasDependencies } from './plan-flow';
 import { PlanHistory } from './PlanHistory';
 import { PlanList } from './PlanList';
 import { mainAgent, type ShownPlanItem } from './project-model';
@@ -73,7 +72,7 @@ const VIEW_KEY = 'pantheon.planView.';
 
 function loadPlanView(projectId: string | null): PlanView {
   const stored = projectId ? readStorage(VIEW_KEY + projectId) : null;
-  return stored === 'flow' || stored === 'history' ? stored : 'list';
+  return stored === 'list' || stored === 'history' ? stored : 'flow';
 }
 
 function usePlanView(projectId: string | null) {
@@ -149,8 +148,20 @@ export function ProjectScreen({
       projectId,
       cards: now.projectId === projectId ? [...now.cards, card] : [card],
     }));
-  const flowable = hasDependencies(shown);
+  const flowable = !!shown?.items.some((item) => !item.dropped);
   const view = chosenView === 'flow' && !flowable ? 'list' : chosenView;
+  const planList = (as: 'list' | 'flow') => (
+    <PlanList
+      plan={shown}
+      sessions={sessions}
+      selected={chosen ? chosen.id : null}
+      onSelect={setSelected}
+      view={as}
+      overlap={shared}
+      projectId={projectId}
+      main={main}
+    />
+  );
   return (
     <div className="tb-pg">
       <TopBar title={SCREEN_NAMES.project}>
@@ -255,6 +266,7 @@ export function ProjectScreen({
         )}
         {reviewing && <BranchReview key={projectId} projectId={projectId} />}
         <StatusPanel summary={summary} main={main} latest={plan.read?.latest_landing} />
+        {view === 'flow' && planList('flow')}
         <div className="pj-grid" data-inspector={chosen ? '' : undefined}>
           <div className="pj-pane">
             {sessions && mainKnown && !main && projectId && (
@@ -280,16 +292,7 @@ export function ProjectScreen({
                 onSelect={setSelected}
               />
             ) : (
-              <PlanList
-                plan={shown}
-                sessions={sessions}
-                selected={chosen ? chosen.id : null}
-                onSelect={setSelected}
-                view={view === 'flow' ? 'flow' : 'list'}
-                overlap={shared}
-                projectId={projectId}
-                main={main}
-              />
+              view === 'list' && planList('list')
             )}
             {projectId && <UsagePanel projectId={projectId} />}
             <UnplannedList

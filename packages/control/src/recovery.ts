@@ -23,6 +23,7 @@ import { recoverQueuedHandoff, unsnooze } from './session.js';
 import { waitingNotice } from './session-wake.js';
 import { afterSpawnedTurn, tellSpawners } from './conductor.js';
 import { recoverEnvironmentChecks } from './environment-check.js';
+import { recoverMilestoneChecks } from './milestone-gate.js';
 import { reconciledStates } from './non-writer-audit.js';
 import { recoverDeliveryHandoffs } from './delivery-handoff-state.js';
 import {
@@ -143,6 +144,7 @@ export async function recover(ctx: ControlContext): Promise<void> {
     recoverChildProcesses(ctx);
     recoverGateRuns(ctx);
     recoverEnvironmentChecks(ctx);
+    recoverMilestoneChecks(ctx);
     for (const workspace of ctx.store
       .list<Workspace>('workspaces')
       .filter((workspace) => workspace.owner.startsWith('landing:')))

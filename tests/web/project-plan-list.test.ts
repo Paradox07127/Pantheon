@@ -54,9 +54,9 @@ const plan = (items: PlanItemView[], extra: Partial<Plan> = {}): Plan => ({
   revision: 4,
   updated_at: '2026-11-26T09:00:00.000Z',
   milestones: [
-    { id: 'signatures', title: 'Signature checks' },
-    { id: 'audit', title: 'Audit log' },
-    { id: 'unused', title: 'Nothing left in it' },
+    { id: 'signatures', title: 'Signature checks', state: 'open' },
+    { id: 'audit', title: 'Audit log', state: 'open' },
+    { id: 'unused', title: 'Nothing left in it', state: 'open' },
   ],
   items,
   ...extra,

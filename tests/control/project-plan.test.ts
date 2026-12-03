@@ -6,12 +6,17 @@ import {
   type ProjectPlan,
   type Session,
 } from '@pantheon/domain';
-import { command, type ProjectPlanResult } from '@pantheon/protocol';
+import { command, type CommandType, type ProjectPlanResult } from '@pantheon/protocol';
+import type { ControlContext } from '../../packages/control/dist/context.js';
+import { recoverMilestoneChecks } from '../../packages/control/dist/milestone-gate.js';
 import { settle, user } from '../helpers.js';
 import { workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
-type PlanInput = { milestones: { id: string; title: string }[]; items: Record<string, unknown>[] };
+type PlanInput = {
+  milestones: { id: string; title: string; checks?: { name: string; argv: string[] }[] }[];
+  items: Record<string, unknown>[];
+};
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -246,6 +251,130 @@ it('lets only the user accept an item, records it and takes the acceptance back'
     { item_id: 'parser', accepted: true },
     { item_id: 'parser', accepted: false },
   ]);
+});
+
+const stagedPlan: PlanInput = {
+  milestones: [
+    { id: 'first', title: 'Parser ships' },
+    { id: 'second', title: 'Writer ships' },
+  ],
+  items: [
+    { id: 'parser', title: 'Parse the export format', milestone: 'first' },
+    { id: 'writer', title: 'Write the export file', milestone: 'second' },
+  ],
+};
+
+it('refuses a plan write that names a new session on an item behind an unfinished milestone', async () => {
+  const { conductor, write, sessionRow, stored } = await planFixture();
+  await write(stagedPlan);
+  const worker = sessionRow(conductor);
+  const withSession = (itemId: string) => ({
+    ...stagedPlan,
+    items: stagedPlan.items.map((item) =>
+      item.id === itemId ? { ...item, session_ids: [worker.id] } : item,
+    ),
+  });
+
+  expect(await refusal(() => write(withSession('writer')))).toMatchObject({
+    code: 'invalid_state',
+    message: expect.stringContaining('Parser ships'),
+  });
+  await write({
+    ...stagedPlan,
+    items: [stagedPlan.items[0]!, { ...stagedPlan.items[1]!, title: 'Write the file' }],
+  });
+  await write(withSession('parser'));
+
+  expect(stored()!.items[0]!.session_ids).toEqual([worker.id]);
+});
+
+it('waits for the user on a milestone that needs the user, keeps the switch across plan writes and lets only the user accept', async () => {
+  const { f, conductor, write, stored } = await planFixture();
+  await write(stagedPlan);
+  const asConductor = principalOf(f, conductor.id, 'conductor');
+  const milestoneCommand = (type: CommandType, input: Record<string, unknown>, principal = user) =>
+    f.call<Promise<ProjectPlanResult>>(
+      type,
+      { project_id: f.project.id, milestone_id: 'first', ...input },
+      stored()!.revision,
+      principal,
+    );
+  const states = async () => {
+    await f.prefetch();
+    return f.control.projectPlan(user, f.project.id).plan!.milestones.map((each) => each.state);
+  };
+  const waiting = () =>
+    f.control.needsYou(user, f.project.id).items.filter((item) => item.kind === 'milestone_accept');
+
+  for (const principal of [asConductor, { ...asConductor, role: 'planner' as const }]) {
+    expect(
+      (
+        await refusal(() =>
+          milestoneCommand('project.plan.milestone.require', { required: true }, principal),
+        )
+      ).code,
+    ).toBe('permission_denied');
+    expect(
+      (await refusal(() => milestoneCommand('project.plan.milestone.accept', {}, principal))).code,
+    ).toBe('permission_denied');
+  }
+  await milestoneCommand('project.plan.milestone.require', { required: true });
+  expect((await refusal(() => milestoneCommand('project.plan.milestone.accept', {}))).code).toBe(
+    'invalid_state',
+  );
+  await write({
+    ...stagedPlan,
+    items: [{ ...stagedPlan.items[0]!, dropped: true }, stagedPlan.items[1]!],
+  });
+
+  expect(stored()!.milestones[0]).toEqual({
+    id: 'first',
+    title: 'Parser ships',
+    require_user_accept: true,
+  });
+  expect(await states()).toEqual(['waiting_you', 'locked']);
+  expect(waiting()).toMatchObject([
+    {
+      milestone: { id: 'first', title: 'Parser ships' },
+      actions: [{ command: 'project.plan.milestone.accept', allowed: true }],
+    },
+  ]);
+
+  const accepted = await milestoneCommand('project.plan.milestone.accept', {});
+
+  expect(accepted.plan.milestones[0]).toMatchObject({ done: { by: 'user' } });
+  expect(await states()).toEqual(['done', 'open']);
+  expect(waiting()).toEqual([]);
+  expect(
+    f.store.kindEvents(f.project.id, ['project.milestone_done']).map((event) => event.payload),
+  ).toEqual([{ milestone_id: 'first', by: 'user' }]);
+  expect(
+    f.control.projectPlanHistory(user, f.project.id).revisions.map((each) => each.author),
+  ).toEqual(['user', conductor.id, 'user', conductor.id]);
+});
+
+it('fails the check of a milestone that a daemon restart interrupted', async () => {
+  const { f, write, stored } = await planFixture();
+  await write({
+    milestones: [
+      {
+        id: 'first',
+        title: 'Parser ships',
+        checks: [{ name: 'Test', argv: ['sh', '-c', 'true'] }],
+      },
+    ],
+    items: [],
+  });
+  expect(stored()!.milestones[0]!.check_run).toMatchObject({ started_at: expect.any(String) });
+
+  recoverMilestoneChecks((f.control as unknown as { ctx: ControlContext }).ctx);
+
+  await f.prefetch();
+  expect(f.control.projectPlan(user, f.project.id).plan!.milestones[0]).toMatchObject({
+    state: 'check_failed',
+    check: { passed: 0, total: 1 },
+    check_run: { error: 'daemon_restart', finished_at: expect.any(String) },
+  });
 });
 
 it('keeps the plan after its main agent closes, and another main agent writes it on', async () => {

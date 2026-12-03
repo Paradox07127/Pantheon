@@ -220,6 +220,11 @@ function knownReason(code: string): string | null {
         id: 'data.reason.settingProposed',
         defaultMessage: 'The main agent proposes a settings change',
       });
+    case 'milestone_accept':
+      return t({
+        id: 'data.reason.milestoneAccept',
+        defaultMessage: 'Milestone waiting for your acceptance',
+      });
     case 'artifact_commit_missing':
       return t({
         id: 'data.reason.artifactCommitMissing',

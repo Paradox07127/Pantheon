@@ -175,7 +175,7 @@ const strip = () =>
       rows: hist ? [...hist.querySelectorAll('.ql-gtn span')].map((e) => e.textContent) : null,
       cells: hist ? [...hist.querySelectorAll('.ql-tc')].map((c) => ({ label: c.getAttribute('aria-label'), button: c.tagName === 'BUTTON' })) : null,
       adoption: ad ? ad.textContent.replace('各评审方的采纳率', '').trim() : null,
-      reviewers: ad ? [...ad.querySelectorAll('.cq-rr')].length : null,
+      reviewers: ad ? [...ad.querySelectorAll('[role=rowheader]')].length : null,
     };
   })()`);
 const shown = await poll(async () => {

@@ -374,7 +374,8 @@ export interface NeedsYouItem {
       | 'workflow_policies'
       | 'memory_records'
       | 'setting_change_proposals'
-      | 'delivery_attention';
+      | 'delivery_attention'
+      | 'project_plans';
     id: string;
     revision: number;
   };
@@ -386,7 +387,8 @@ export interface NeedsYouItem {
     | 'session.merge_blocked'
     | 'project.over_budget'
     | 'delivery_attention'
-    | 'setting.proposed';
+    | 'setting.proposed'
+    | 'milestone_accept';
   project_id: string;
   delivery_id?: string;
   delivery_title?: string;
@@ -424,7 +426,8 @@ export interface NeedsYouItem {
     | 'project_over_budget'
     | 'project_budget_history_incomplete'
     | 'delivery_attention'
-    | 'setting_proposed';
+    | 'setting_proposed'
+    | 'milestone_accept';
   decision: 'question' | 'permission' | 'budget' | 'other';
   primary?: string;
   actions: {
@@ -444,6 +447,7 @@ export interface NeedsYouItem {
     after?: Record<string, unknown>;
     reason: string;
   };
+  milestone?: { id: string; title: string };
   waited_ms?: number;
   escalated?: true;
   failure_class?: GateFailureClass;
@@ -1531,9 +1535,26 @@ export interface ProjectPlan extends Entity {
   project_id: string;
   session_id: string;
   revision_required?: true;
-  milestones: { id: string; title: string }[];
+  milestones: PlanMilestone[];
   items: PlanItem[];
   updated_at: string;
+}
+export interface PlanMilestone {
+  id: string;
+  title: string;
+  checks?: NonNullable<Project['gates']>[string];
+  require_user_accept?: true;
+  done?: { at: string; by: 'auto' | 'user' };
+  check_run?: MilestoneCheckRun;
+}
+export interface MilestoneCheckRun {
+  id: string;
+  commit?: string;
+  started_at: string;
+  finished_at?: string;
+  results: NonNullable<LandingItem['gate_results']>;
+  failed?: string;
+  error?: string;
 }
 export interface PlanItem {
   id: string;

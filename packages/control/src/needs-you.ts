@@ -12,6 +12,7 @@ import { sessionItems } from './needs-you-sessions.js';
 import { settingProposalItems } from './needs-you-settings.js';
 import { projectBudgetItems } from './needs-you-workflow.js';
 import { deliveryAttentionItems } from './delivery-attention.js';
+import { milestoneAcceptItems } from './milestone-gate.js';
 
 export function needsYou(
   ctx: ControlContext,
@@ -58,6 +59,7 @@ export function needsYou(
       ...projectBudgetItems(ctx, scope),
       ...deliveryAttentionItems(ctx, scope),
       ...settingProposalItems(ctx, scope),
+      ...milestoneAcceptItems(ctx, scope),
     );
   }
   const shown =

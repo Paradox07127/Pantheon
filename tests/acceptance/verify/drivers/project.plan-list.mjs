@@ -97,7 +97,7 @@ const plan = {
     { id: 'second', title: `第二里程碑-${stamp}` },
   ],
   items: [
-    { id: 'busy', title: T.busy, milestone: 'first', session_ids: [started?.busy.id ?? ''] },
+    { id: 'busy', title: T.busy, session_ids: [started?.busy.id ?? ''] },
     { id: 'dropped', title: T.dropped, milestone: 'first', dropped: true },
     { id: 'done', title: T.done, milestone: 'second', session_ids: [started?.done.id ?? ''] },
     { id: 'self', title: T.self, milestone: 'second', session_ids: [conductor.id] },
@@ -186,6 +186,7 @@ result.backend = backendOf(view);
 check('前置：落地的项和接受的项都有证据', view, result.backend?.items);
 
 await page.click({ role: 'button', name: '项目', exact: true });
+await page.click({ role: 'radio', name: '列表', exact: true });
 const readPlan = () =>
   page.evaluate(`(() => {
     const s = [...document.querySelectorAll('section[aria-label="计划"]')].find((e) => e.getClientRects().length);
@@ -260,9 +261,14 @@ check(
   shown?.beforeUnplanned,
 );
 check(
-  '后端对照：组按 milestones 顺序，无里程碑项在最后一组 "其他"',
+  '后端对照：有未放弃项的组按 milestones 顺序，无里程碑项在最后一组 "其他"',
   JSON.stringify(shown?.groups.map((g) => g.name)) ===
-    JSON.stringify([...(view?.milestones.map((m) => m.title) ?? []), '其他']),
+    JSON.stringify([
+      ...(view?.milestones
+        .filter((m) => view.items.some((i) => i.milestone === m.id && !i.dropped))
+        .map((m) => m.title) ?? []),
+      '其他',
+    ]),
   shown?.groups.map((g) => g.name),
 );
 check(
@@ -396,6 +402,7 @@ check('对照组：打开的不是另一个会话', opened && !currentRow(DONE),
 
 // The main agent's own item, with no change row, opens the main agent.
 await page.click({ role: 'button', name: '项目', exact: true });
+await page.click({ role: 'radio', name: '列表', exact: true });
 await poll(() =>
   page.evaluate(
     `[...document.querySelectorAll('section[aria-label="计划"]')].some((e) => e.getClientRects().length)`,
@@ -433,6 +440,7 @@ const closed = await poll(async () => {
 }, 30_000);
 check('前置：project.plan 的 conductor_open 为 false', closed, closed?.conductor_open);
 await page.click({ role: 'button', name: '项目', exact: true });
+await page.click({ role: 'radio', name: '列表', exact: true });
 const head = await poll(
   () =>
     page.evaluate(

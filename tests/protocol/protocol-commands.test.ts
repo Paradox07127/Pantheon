@@ -283,7 +283,13 @@ it('gives a conductor session exactly its tools with strict inputs', () => {
     [
       'conductor.plan_set' as CommandType,
       {
-        milestones: [{ id: 'export', title: 'Export ships' }],
+        milestones: [
+          {
+            id: 'export',
+            title: 'Export ships',
+            checks: [{ name: 'Test', argv: ['pnpm', 'test'], timeout_ms: 60000 }],
+          },
+        ],
         items: [
           {
             id: 'parser',
@@ -304,8 +310,55 @@ it('gives a conductor session exactly its tools with strict inputs', () => {
         { milestones: [], items: [{ id: 'parser', title: 'Parse', dropped: false }] },
         { milestones: [], items: [{ id: 'parser', title: 'Parse', accepted: { at: 'now' } }] },
         { milestones: [], items: [{ id: 'parser', title: 'Parse', named_at: {} }] },
+        {
+          milestones: [{ id: 'export', title: 'Export ships', require_user_accept: true }],
+          items: [],
+        },
+        {
+          milestones: [{ id: 'export', title: 'Export ships', done: { at: 'now', by: 'user' } }],
+          items: [],
+        },
+        {
+          milestones: [
+            {
+              id: 'export',
+              title: 'Export ships',
+              checks: Array(9).fill({ name: 'Test', argv: ['pnpm', 'test'] }),
+            },
+          ],
+          items: [],
+        },
+        {
+          milestones: [
+            { id: 'export', title: 'Export ships', checks: [{ name: 'Test', argv: [] }] },
+          ],
+          items: [],
+        },
         { items: [] },
       ],
+    ],
+    [
+      'conductor.spawn' as CommandType,
+      { runtime: 'codex', input: 'Write the docs', plan_item: 'docs' },
+      [{ runtime: 'codex', input: 'Write the docs', plan_item: '' }],
+    ],
+    [
+      'project.plan.milestone.require' as CommandType,
+      { project_id: 'project', milestone_id: 'export', required: true },
+      [
+        { project_id: 'project', milestone_id: 'export' },
+        { project_id: 'project', milestone_id: 'export', required: 'yes' },
+      ],
+    ],
+    [
+      'project.plan.milestone.accept' as CommandType,
+      { project_id: 'project', milestone_id: 'export' },
+      [{ project_id: 'project' }],
+    ],
+    [
+      'project.plan.milestone.recheck' as CommandType,
+      { project_id: 'project', milestone_id: 'export' },
+      [{ project_id: 'project' }],
     ],
   ];
   for (const [type, valid, invalid] of cases) {

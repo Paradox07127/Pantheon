@@ -5,6 +5,7 @@ import {
   type Event,
   type LandingItem,
   type PlanItem,
+  type PlanMilestone,
   type Principal,
   type ProjectPlan,
   type Review,
@@ -14,8 +15,8 @@ import {
 import {
   inputSchemas,
   type ChangeRow,
+  type Command,
   type PlanItemView,
-  type PlanItemStatus,
   type PlanRevision,
   type ProjectPlanHistory,
   type ProjectPlanResult,
@@ -33,6 +34,17 @@ import {
 } from './context.js';
 import { planItemEvidence } from './evidence-level.js';
 import { gateFailed } from './landing.js';
+import {
+  closeMilestones,
+  mergeOf,
+  milestoneCheck,
+  milestoneStates,
+  recordDone,
+  recordPlan,
+  requireUnlocked,
+  withDueCheck,
+  writeMilestones,
+} from './milestone-gate.js';
 import { latestEvent } from './needs-you-item.js';
 import { needsYou } from './needs-you.js';
 import { landedSince } from './project-brief.js';
@@ -92,51 +104,6 @@ function nameable(ctx: ControlContext, callerId: string, projectId: string, sess
   return Boolean(spawner?.conductor);
 }
 
-const writtenStatus = (item: PlanItem): PlanItemStatus =>
-  item.dropped ? 'dropped' : item.accepted ? 'accepted' : 'open';
-
-function recordPlan(
-  ctx: ControlContext,
-  before: ProjectPlan | undefined,
-  plan: ProjectPlan,
-  author: string,
-) {
-  const previous = new Map(before?.items.map((item) => [item.id, item]));
-  const changes: PlanRevision['changes'] = {
-    added: [],
-    removed: [],
-    status_changed: [],
-    moved: [],
-  };
-  for (const item of plan.items) {
-    const old = previous.get(item.id);
-    if (!old) {
-      changes.added.push(item.id);
-      continue;
-    }
-    previous.delete(item.id);
-    const from = writtenStatus(old),
-      to = writtenStatus(item);
-    if (from !== to) changes.status_changed.push({ id: item.id, from, to });
-    if (old.milestone !== item.milestone)
-      changes.moved.push({ id: item.id, from: old.milestone ?? null, to: item.milestone ?? null });
-  }
-  changes.removed = [...previous.keys()];
-  const { revision, updated_at, milestones, items } = plan;
-  const snapshot: PlanRevision = {
-    revision,
-    updated_at,
-    author,
-    milestones,
-    items,
-    changes,
-    replan: changes.removed.length > 0 || changes.moved.length > 0,
-  };
-  ctx.store
-    .statement('INSERT INTO project_plan_revisions(project_id, revision, data) VALUES(?,?,?)')
-    .run(plan.project_id, revision, JSON.stringify(snapshot));
-}
-
 export function projectPlanHistory(
   ctx: ControlContext,
   p: Principal,
@@ -154,6 +121,10 @@ export function projectPlanHistory(
 }
 
 type PlanRows = Pick<ProjectPlan, 'milestones' | 'items'>;
+
+function writableMilestones(milestones: PlanMilestone[]) {
+  return milestones.map(({ id, title, checks }) => ({ id, title, ...(checks ? { checks } : {}) }));
+}
 
 function writableItems(items: PlanItem[]) {
   return items.map(({ accepted: _accepted, named_at: _named, ...item }) => item);
@@ -217,7 +188,11 @@ function planConflict(
         : undefined;
   if (base) {
     details.pending_edits = {
-      milestones: pendingEdits(base.milestones, proposed.milestones, current?.milestones ?? []),
+      milestones: pendingEdits(
+        writableMilestones(base.milestones),
+        proposed.milestones,
+        writableMilestones(current?.milestones ?? []),
+      ),
       items: pendingEdits(
         writableItems(base.items),
         proposed.items,
@@ -226,7 +201,7 @@ function planConflict(
     };
   }
   details.current_plan = current
-    ? { milestones: current.milestones, items: writableItems(current.items) }
+    ? { milestones: writableMilestones(current.milestones), items: writableItems(current.items) }
     : null;
   const maxBytes = 16_384;
   if (Buffer.byteLength(JSON.stringify(details)) > maxBytes) {
@@ -317,13 +292,39 @@ const setPlan: Handler = (ctx, p, command): ProjectPlanResult => {
       : {};
     return { ...item, ...named, ...(old?.accepted ? { accepted: old.accepted } : {}) };
   });
+  const merges = ctx.store.kindEvents(projectId, ['session.merged']);
+  const closed = closeMilestones(
+    {
+      milestones: input.milestones.map(({ id, title, checks }): PlanMilestone => {
+        const old = before?.milestones.find((each) => each.id === id);
+        const sameChecks = canonical(old?.checks ?? null) === canonical(checks ?? null);
+        return {
+          id,
+          title,
+          ...(checks ? { checks } : {}),
+          ...(old?.require_user_accept ? { require_user_accept: true } : {}),
+          ...(old?.done ? { done: old.done } : {}),
+          ...(sameChecks && old?.check_run ? { check_run: old.check_run } : {}),
+        };
+      }),
+      items,
+    },
+    merges,
+    now,
+  );
+  for (const item of items) {
+    const old = before?.items.find((each) => each.id === item.id);
+    if (item.session_ids?.some((each) => !old?.session_ids?.includes(each)))
+      requireUnlocked({ milestones: closed }, item);
+  }
+  const milestones = withDueCheck(ctx, projectId, { milestones: closed, items }, merges);
   const value: ProjectPlan = {
     id: projectId,
     revision: 1,
     project_id: projectId,
     session_id: p.session_id!,
     ...(!legacyWrite ? { revision_required: true as const } : {}),
-    milestones: input.milestones,
+    milestones,
     items,
     updated_at: now,
   };
@@ -338,6 +339,89 @@ const setPlan: Handler = (ctx, p, command): ProjectPlanResult => {
     { session_id: plan.session_id, items: items.length, revision: plan.revision },
     command.command_id,
   );
+  recordDone(ctx, before?.milestones ?? [], plan, command.command_id);
+  return { revision: plan.revision, plan };
+};
+
+function userPlan(
+  ctx: ControlContext,
+  p: Principal,
+  command: Command,
+  projectId: string,
+  milestoneId: string,
+) {
+  projectAccess(ctx, p, projectId, command.type);
+  const before = ctx.store.must<ProjectPlan>(TABLE, projectId);
+  revision(ctx, command, before);
+  requireThat(
+    before.milestones.some((each) => each.id === milestoneId),
+    'not_found',
+    `The plan has no milestone ${milestoneId}`,
+  );
+  return before;
+}
+
+const requireMilestone: Handler = (ctx, p, command): ProjectPlanResult => {
+  userOnly(p);
+  const input = inputSchemas['project.plan.milestone.require'].parse(command.input);
+  const before = userPlan(ctx, p, command, input.project_id, input.milestone_id);
+  const milestones = before.milestones.map((milestone): PlanMilestone => {
+    if (milestone.id !== input.milestone_id) return milestone;
+    const { require_user_accept: _required, ...rest } = milestone;
+    return input.required ? { ...rest, require_user_accept: true } : rest;
+  });
+  const merges = ctx.store.kindEvents(before.project_id, ['session.merged']);
+  const plan = writeMilestones(ctx, before, milestones, merges, 'user', command.command_id);
+  ctx.store.event(
+    'project.milestone_required',
+    plan,
+    plan.project_id,
+    { milestone_id: input.milestone_id, required: input.required },
+    command.command_id,
+  );
+  return { revision: plan.revision, plan };
+};
+
+const acceptMilestone: Handler = (ctx, p, command): ProjectPlanResult => {
+  userOnly(p);
+  const input = inputSchemas['project.plan.milestone.accept'].parse(command.input);
+  const before = userPlan(ctx, p, command, input.project_id, input.milestone_id);
+  const merges = ctx.store.kindEvents(before.project_id, ['session.merged']);
+  const { milestone, state } = milestoneStates(before, merges).find(
+    (each) => each.milestone.id === input.milestone_id,
+  )!;
+  requireThat(
+    state === 'waiting_you',
+    'invalid_state',
+    `Milestone "${milestone.title}" is ${state}; only a milestone waiting for you can be accepted`,
+  );
+  const at = iso(ctx.store.now());
+  const milestones = before.milestones.map((each) =>
+    each.id === milestone.id ? { ...each, done: { at, by: 'user' as const } } : each,
+  );
+  const plan = writeMilestones(ctx, before, milestones, merges, 'user', command.command_id);
+  return { revision: plan.revision, plan };
+};
+
+const recheckMilestone: Handler = (ctx, p, command): ProjectPlanResult => {
+  userOnly(p);
+  const input = inputSchemas['project.plan.milestone.recheck'].parse(command.input);
+  const before = userPlan(ctx, p, command, input.project_id, input.milestone_id);
+  const merges = ctx.store.kindEvents(before.project_id, ['session.merged']);
+  const { milestone, state } = milestoneStates(before, merges).find(
+    (each) => each.milestone.id === input.milestone_id,
+  )!;
+  requireThat(
+    state === 'check_failed',
+    'invalid_state',
+    `Milestone "${milestone.title}" is ${state}; only a milestone whose check failed can be checked again`,
+  );
+  const milestones = before.milestones.map((each) => {
+    if (each !== milestone) return each;
+    const { check_run: _run, ...rest } = each;
+    return rest;
+  });
+  const plan = writeMilestones(ctx, before, milestones, merges, 'user', command.command_id);
   return { revision: plan.revision, plan };
 };
 
@@ -373,6 +457,9 @@ const acceptItem: Handler = (ctx, p, command): ProjectPlanResult => {
 export const projectPlanPreparers: Preparers = {
   'conductor.plan_set': () => setPlan,
   'project.plan.accept': () => acceptItem,
+  'project.plan.milestone.require': () => requireMilestone,
+  'project.plan.milestone.accept': () => acceptMilestone,
+  'project.plan.milestone.recheck': () => recheckMilestone,
 };
 
 type GateResults = NonNullable<LandingItem['gate_results']>;
@@ -415,10 +502,7 @@ function sessionPlace(
   sessionId: string,
   facts: PlanFacts,
 ): SessionPlace {
-  const namedAt = Date.parse(item.named_at?.[sessionId] ?? '') || 0;
-  const merged = facts.merges.findLast(
-    (event) => event.aggregate_id === sessionId && event.created_at >= namedAt,
-  );
+  const merged = mergeOf(item, sessionId, facts.merges);
   const change = facts.rows.get(`session:${sessionId}`),
     listed = facts.listed.get(sessionId);
   const known = {
@@ -639,7 +723,15 @@ export function projectPlanView(
         !!conductor && conductor.state !== 'closed' && conductor.outcome !== 'discarded',
       revision: plan.revision,
       updated_at: plan.updated_at,
-      milestones: plan.milestones,
+      milestones: milestoneStates(plan, merges).map(({ milestone, state }) => ({
+        id: milestone.id,
+        title: milestone.title,
+        state,
+        ...(milestone.require_user_accept ? { require_user_accept: true as const } : {}),
+        ...(milestone.done ? { done_at: milestone.done.at } : {}),
+        ...(milestone.checks?.length ? { check: milestoneCheck(milestone) } : {}),
+        ...(milestone.check_run ? { check_run: milestone.check_run } : {}),
+      })),
       items: plan.items.map((item) => itemView(ctx, item, facts)),
     },
     unplanned: changes.filter(

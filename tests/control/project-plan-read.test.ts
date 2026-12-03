@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import type { Principal, Project, Session, Workspace } from '@pantheon/domain';
+import type { Principal, Project, ProjectPlan, Session, Workspace } from '@pantheon/domain';
 import type { ProjectPlanView } from '@pantheon/protocol';
 import { awaitWorkspaceReady, eventually, settle, user, waitOutStatusReuse } from '../helpers.js';
 import { git, workbenchFixture } from './workbench-fixture.js';
@@ -101,6 +101,125 @@ it('reads no plan before a main agent writes one, with every change row unplanne
 
   expect(read.plan).toBeNull();
   expect(read.unplanned.map((row) => row.id)).toContain(`session:${own.id}`);
+});
+
+it('opens the next milestone once every item of the one before it lands, and keeps it open when that one grows', async () => {
+  const h = await planFixture();
+  const parser = await h.worker('Write the parser', { commit: true });
+  const docs = await h.worker('Write the docs');
+  const actor = principalOf(h.f, h.conductor.id, 'conductor');
+  const milestones = [
+    { id: 'first', title: 'Parser ships' },
+    { id: 'second', title: 'Docs ship' },
+  ];
+  const items = [
+    item([parser.id], { milestone: 'first' }),
+    { id: 'docs', title: 'Document the export', milestone: 'second' },
+  ];
+  const writePlan = (planItems: Record<string, unknown>[]) =>
+    h.f.call('conductor.plan_set', { milestones, items: planItems }, null, actor);
+  const states = async () => (await h.view()).plan!.milestones.map((each) => each.state);
+  writePlan(items);
+  expect(await states()).toEqual(['open', 'locked']);
+
+  h.f.call('session.merge', { session_id: parser.id }, h.row(parser.id).revision);
+  await eventually(
+    () => h.row(parser.id).outcome === 'merged',
+    () => h.f.control.tick(),
+  );
+
+  expect(await states()).toEqual(['done', 'open']);
+  expect(
+    h.f.store.kindEvents(h.f.project.id, ['project.milestone_done']).map((event) => event.payload),
+  ).toEqual([{ milestone_id: 'first', by: 'auto' }]);
+  writePlan([
+    ...items,
+    { id: 'lexer', title: 'Lex the export format', milestone: 'first' },
+    { id: 'tests', title: 'Test the docs', milestone: 'second', session_ids: [docs.id] },
+  ]);
+  expect(await states()).toEqual(['done', 'open']);
+});
+
+it('runs the checks of a milestone once its items land: a failure holds the next one and tells the main agent, a passing recheck by the user opens it', async () => {
+  const h = await planFixture();
+  const parser = await h.worker('Write the parser', { commit: true });
+  const actor = principalOf(h.f, h.conductor.id, 'conductor');
+  const marker = path.join(h.f.root, 'checks-pass');
+  const plan = {
+    milestones: [
+      {
+        id: 'first',
+        title: 'Parser ships',
+        checks: [
+          { name: 'Lint', argv: ['sh', '-c', 'true'] },
+          { name: 'Smoke', argv: ['sh', '-c', `test -f '${marker}'`] },
+        ],
+      },
+      { id: 'second', title: 'Docs ship' },
+    ],
+    items: [
+      item([parser.id], { milestone: 'first' }),
+      { id: 'docs', title: 'Document the export', milestone: 'second' },
+    ],
+  };
+  h.f.call('conductor.plan_set', plan, null, actor);
+  const stored = () => h.f.store.must<ProjectPlan>('project_plans', h.f.project.id);
+  const recheck = (principal: Principal = user) =>
+    h.f.call(
+      'project.plan.milestone.recheck',
+      { project_id: h.f.project.id, milestone_id: 'first' },
+      stored().revision,
+      principal,
+    );
+  const settled = (state: string) =>
+    eventually(
+      () => stored().milestones[0]!.check_run?.finished_at !== undefined,
+      () => h.f.control.tick(),
+      20000,
+    ).then(async () => {
+      const milestones = (await h.view()).plan!.milestones;
+      expect(milestones[0]!.state).toBe(state);
+      return milestones;
+    });
+  expect(() => recheck()).toThrow(expect.objectContaining({ code: 'invalid_state' }));
+
+  h.f.call('session.merge', { session_id: parser.id }, h.row(parser.id).revision);
+  await eventually(
+    () => h.row(parser.id).outcome === 'merged',
+    () => h.f.control.tick(),
+  );
+  const failed = await settled('check_failed');
+
+  expect(failed[0]).toMatchObject({
+    check: { passed: 1, total: 2, failed: 'Smoke' },
+    check_run: {
+      commit: git(h.f.source, 'rev-parse', 'HEAD'),
+      started_at: expect.any(String),
+      results: [
+        { name: 'Lint', state: 'passed', exit_code: 0 },
+        { name: 'Smoke', state: 'failed', exit_code: 1 },
+      ],
+    },
+  });
+  expect(failed[1]!.state).toBe('locked');
+  expect(
+    h.f
+      .turns(h.conductor.id)
+      .some(
+        (turn) => turn.input.includes('Milestone "Parser ships"') && turn.input.includes('Smoke'),
+      ),
+  ).toBe(true);
+  expect(() => recheck(actor)).toThrow(expect.objectContaining({ code: 'permission_denied' }));
+
+  writeFileSync(marker, '');
+  recheck();
+  const passed = await settled('done');
+
+  expect(passed[0]!.check).toEqual({ passed: 2, total: 2 });
+  expect(passed[1]!.state).toBe('open');
+  expect(
+    h.f.store.kindEvents(h.f.project.id, ['project.milestone_done']).map((event) => event.payload),
+  ).toEqual([{ milestone_id: 'first', by: 'auto' }]);
 });
 
 it('refuses a principal of another project', async () => {

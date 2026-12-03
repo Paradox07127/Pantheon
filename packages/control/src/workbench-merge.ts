@@ -8,6 +8,7 @@ import {
   type CommitRange,
 } from './folder-changes.js';
 import { listLandedCommits, recordSessionLanding } from './project-landings.js';
+import { settleMilestones } from './milestone-gate.js';
 import { workflowPolicy } from './workflow-policy.js';
 import { onDevice } from './remote-workspace.js';
 import {
@@ -260,6 +261,7 @@ async function completeMerge(ctx: ControlContext, sessionId: string, jobId: stri
         additions: files.reduce((sum, file) => sum + (file.additions ?? 0), 0),
         deletions: files.reduce((sum, file) => sum + (file.deletions ?? 0), 0),
       });
+      settleMilestones(ctx, next.project_id);
       // A run resumed after a restart landed on the results its earlier run saved.
       recordGateBaseline(
         ctx,
@@ -1239,6 +1241,7 @@ async function prepareLand(
       },
       c.command_id,
     );
+    settleMilestones(ctx, next.project_id, c.command_id);
     recordGateBaseline(
       ctx,
       next,

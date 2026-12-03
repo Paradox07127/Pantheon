@@ -1,0 +1,545 @@
+.pc {
+  --pc-z: 1;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background-image: radial-gradient(var(--bd) 1px, transparent 1px);
+  background-size: 16px 16px;
+  cursor: grab;
+}
+.pc-lg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-6);
+  padding: var(--sp-2) var(--sp-3) 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  color: var(--mu);
+}
+.pc-lgl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pc-lgl > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pc-lg-dot {
+  --pc-c: var(--e-pend);
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pc-c);
+}
+.pc-lg-dot[data-look='stalled'] {
+  --pc-c: var(--bad);
+}
+.pc-lg-ln {
+  flex: none;
+  width: 24px;
+  height: 8px;
+  overflow: visible;
+}
+.pc-lg-ln path {
+  fill: none;
+  stroke-width: 1.2;
+}
+.pc-lg-ln:is([data-state='active'], [data-state='blocked']) path {
+  stroke-dasharray: 4 4;
+}
+.pc-pane {
+  position: relative;
+  overflow: hidden;
+}
+.pc .react-flow {
+  --xy-background-color: transparent;
+  position: relative;
+  z-index: 1;
+}
+.pc .react-flow__pane.dragging {
+  cursor: grabbing;
+}
+.pc .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.pc .react-flow__node {
+  cursor: default;
+}
+.pc .react-flow__node:focus {
+  outline: none;
+}
+.pc .react-flow__node:focus-visible .pc-nd {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.pc .react-flow__node:focus-visible :is(.pc-npill, .pc-ndot) {
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: 1.5px;
+}
+.pc-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.pc-lanes {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.pc-lanes[data-layer='fill'] {
+  z-index: 0;
+}
+.pc-lane-fill {
+  position: absolute;
+  left: 0;
+  border-radius: calc(var(--r-md) + 2px);
+  background: var(--sf2);
+}
+.pc-lane {
+  position: absolute;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0 0 12px;
+  border: var(--hair) dashed var(--bd3);
+  border-radius: calc(var(--r-md) + 2px);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  color: var(--mu);
+}
+.pc-lane[data-state='locked'] {
+  border-style: solid;
+  border-color: var(--bd2);
+}
+.pc-lane-h {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.pc-lane-lk {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.pc-lane-t {
+  min-width: 0;
+  max-width: 64px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+.pc-lane-n {
+  font-variant-numeric: tabular-nums;
+}
+.pc-lane-bar {
+  display: flex;
+  gap: 2px;
+  width: 64px;
+  height: 6px;
+}
+.pc-lane-bar i {
+  flex: 1 1 0;
+  min-width: 2px;
+  border-radius: 2px;
+  background: var(--bd);
+  transition: background-color var(--dur-2) var(--ease-std);
+}
+.pc-lane-bar i[data-tone='landed'] {
+  background: var(--ok);
+}
+.pc-lane-bar i[data-tone='active'] {
+  background: var(--run);
+}
+.pc-lane-bar i[data-tone='needs_you'] {
+  background: var(--wait);
+}
+.pc-lane-bar i[data-tone='failed'] {
+  background: var(--bad);
+}
+.pc-lane-bar i[data-tone='abandoned'] {
+  background: var(--idle);
+}
+
+.pc-nd {
+  --pc-c: var(--e-pend);
+  position: relative;
+  box-sizing: border-box;
+  width: 232px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--sf);
+  border: var(--hair) solid var(--bd);
+  border-radius: var(--r-md);
+  color: var(--tx);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  transition:
+    background-color var(--dur-2) var(--ease-std),
+    border-color var(--dur-2) var(--ease-std);
+}
+.pc-nd[data-look='queue'] {
+  border-style: dashed;
+}
+.pc-nd:hover {
+  background: var(--sf2);
+  border-color: var(--e-str);
+}
+.pc-nd[data-sel] {
+  border-color: var(--tx);
+  outline: 1px solid var(--tx);
+}
+:is(.pc-nd, .pc-ndot, .pc-lg-dot)[data-look='run'] {
+  --pc-c: var(--run);
+}
+:is(.pc-nd, .pc-ndot, .pc-lg-dot)[data-look='approval'] {
+  --pc-c: var(--wait);
+}
+:is(.pc-nd, .pc-ndot, .pc-lg-dot)[data-look='review'] {
+  --pc-c: var(--ready);
+}
+:is(.pc-nd, .pc-ndot, .pc-lg-dot)[data-look='done'] {
+  --pc-c: var(--ok);
+}
+:is(.pc-nd, .pc-ndot, .pc-lg-dot)[data-look='failed'] {
+  --pc-c: var(--bad);
+}
+:is(.pc-nd, .pc-ndot, .pc-lg-dot)[data-look='stuck'] {
+  --pc-c: var(--idle);
+}
+.pc-nrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 16px;
+  min-width: 0;
+}
+.pc-ng {
+  display: inline-flex;
+  flex: none;
+}
+.pc-nt {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.pc-nw,
+.pc-nq,
+.pc-nrv,
+.pc-nwhy {
+  color: var(--mu);
+}
+.pc-nrt {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.pc-na {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pc-ntm {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.pc-nd[data-health='stuck'] .pc-ntm::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bad);
+}
+.pc-nstg {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 8px;
+}
+.pc-nstg i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bd);
+  transition:
+    background-color var(--dur-2) var(--ease-std),
+    transform var(--dur-2) var(--ease-std);
+}
+.pc-nstg i[data-at='done'] {
+  background: var(--ok);
+}
+.pc-nstg i[data-at='now'] {
+  transform: scaleY(2);
+  background: var(--pc-c);
+}
+.pc-nd[data-look='run'] .pc-nstg i[data-at='now'] {
+  animation: pc-breathe 2.4s ease-in-out infinite alternate;
+}
+@keyframes pc-breathe {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.4;
+  }
+}
+.pc-nstn {
+  flex: none;
+  color: var(--mu);
+  font-variant-numeric: tabular-nums;
+}
+.pc-nstw {
+  flex: none;
+  max-width: 64px;
+  color: var(--mu);
+}
+.pc-nev {
+  display: flex;
+  min-width: 0;
+}
+.pc-ngate {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  width: 40px;
+  height: 6px;
+}
+.pc-ngate i {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--ok);
+  transition: background-color var(--dur-2) var(--ease-std);
+}
+.pc-ngate i[data-run='failed'] {
+  background: var(--bad);
+}
+.pc-ngate i[data-run='skipped'] {
+  background: var(--idle);
+}
+.pc-ngn {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.pc-ndiff {
+  display: inline-flex;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.pc-nacc {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.pc-nacc i {
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--bd3);
+  border-radius: 2px;
+}
+.pc-nvd {
+  display: inline-flex;
+  flex: none;
+}
+.pc-nvd svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2;
+}
+.pc-nvd[data-verdict='passed'] {
+  color: var(--ok);
+}
+.pc-nvd[data-verdict='failed'] {
+  color: var(--bad);
+}
+
+.pc-nmini {
+  display: flex;
+  align-items: center;
+}
+.pc-npill {
+  flex: none;
+  transform: scale(calc(1 / var(--pc-z)));
+  transform-origin: left center;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 24px;
+  max-width: calc(232px * var(--pc-z));
+  padding: 0 var(--sp-2);
+  border: var(--hair) solid var(--bd);
+  border-radius: 12px;
+  background: var(--sf);
+  color: var(--tx);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  white-space: nowrap;
+  transition: border-color var(--dur-2) var(--ease-std);
+}
+.pc-npill[data-look='queue'] {
+  border-style: dashed;
+}
+.pc-npill:hover {
+  border-color: var(--bd3);
+}
+.pc-npill[data-sel] {
+  border-color: var(--ink);
+}
+.pc-npill .pc-nt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+.pc-ndot {
+  --pc-c: var(--e-pend);
+  flex: none;
+  transform: scale(calc(1 / var(--pc-z)));
+  transform-origin: left center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.pc-ndot circle {
+  fill: var(--pc-c);
+  transition: fill var(--dur-2) var(--ease-std);
+}
+
+.pc-ms-ic {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.pc-ms-p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pc-ms-ring {
+  flex: none;
+}
+.pc-ms-ring circle {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke: var(--track);
+}
+.pc-ms-ring circle + circle {
+  stroke: var(--ok);
+}
+.pc-ms-n {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.pc-ms-s {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--tx2);
+}
+.pc-ms-x {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: var(--hair) solid var(--bd2);
+}
+.pc-ms-sw {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--tx2);
+}
+.pc-ms-gi {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.pc-ms-cmd {
+  font-family: var(--font-mono);
+  color: var(--tx2);
+}
+.pc-ms-acts {
+  display: flex;
+  gap: 8px;
+}
+.pc-ms-err {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--bad);
+}
+.pc .react-flow__node.pc-n-locked {
+  opacity: 0.55;
+}
+
+.pc-e .react-flow__edge-path {
+  fill: none;
+  stroke-width: 1.2;
+  transition: stroke var(--dur-4) var(--ease-std);
+}
+.pc-e-met .react-flow__edge-path {
+  stroke: var(--e-done);
+}
+.pc-e-pending .react-flow__edge-path {
+  stroke: var(--e-str);
+}
+.pc-e-blocked .react-flow__edge-path {
+  stroke: var(--bad);
+  stroke-dasharray: 4 4;
+}
+.pc-e-active .react-flow__edge-path {
+  stroke: transparent;
+}
+.pc-e-cross {
+  opacity: 0.6;
+}
+.pc-pulse {
+  fill: none;
+  stroke: var(--e-act);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 4;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-2) var(--ease-std);
+}
+.pc-e-active .pc-pulse {
+  opacity: 1;
+  animation: pc-flow 0.8s linear infinite;
+}
+@keyframes pc-flow {
+  to {
+    stroke-dashoffset: -8;
+  }
+}

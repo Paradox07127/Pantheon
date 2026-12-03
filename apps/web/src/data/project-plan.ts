@@ -13,6 +13,8 @@ const isPlanView = (value: unknown): boolean => {
 const PLAN_KINDS: ReadonlySet<string> = new Set([
   'project.plan_updated',
   'project.plan_accepted',
+  'project.milestone_done',
+  'project.milestone_required',
   'session.opened',
   'session.closed',
   'session.renamed',

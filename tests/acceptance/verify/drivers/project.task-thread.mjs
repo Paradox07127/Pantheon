@@ -85,6 +85,7 @@ check(
 );
 
 await page.click({ role: 'button', name: '项目', exact: true });
+await page.click({ role: 'radio', name: '列表', exact: true });
 const readThread = () =>
   page.evaluate(`(() => {
     const s = [...document.querySelectorAll('section[aria-label="经过"]')].find((e) => e.getClientRects().length);

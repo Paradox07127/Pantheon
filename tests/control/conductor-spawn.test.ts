@@ -1,12 +1,12 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import type { Principal, Session, SessionTurn, Workspace } from '@pantheon/domain';
+import type { Principal, ProjectPlan, Session, SessionTurn, Workspace } from '@pantheon/domain';
 import { NOTICE_HOLD_MS } from '../../packages/control/dist/conductor.js';
 import { usesPantheonTools, type ControlContext } from '../../packages/control/dist/context.js';
 import { releaseIdleConversations } from '../../packages/control/dist/session.js';
 import { workbenchSessionSpec } from '../../packages/control/dist/workbench-turn-spec.js';
-import { awaitWorkspaceReady, eventually, passTime, settle } from '../helpers.js';
+import { awaitWorkspaceReady, eventually, passTime, settle, user } from '../helpers.js';
 import { git, workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
@@ -149,6 +149,50 @@ it('tells the conductor once when a turn of the session it spawned completes', a
     () => f.control.tick(),
   );
   expect(trackerTurns(f, conductor.id)[1]!.input).toContain(COMMITS_LINE);
+});
+
+it('refuses a plan item behind an unfinished milestone and adds the new session to an open one', async () => {
+  const f = await workbenchFixture();
+  const conductor = await openConductor(f);
+  const actor = principalOf(f, conductor.id, 'conductor');
+  await f.call(
+    'conductor.plan_set',
+    {
+      milestones: [
+        { id: 'first', title: 'Parser ships' },
+        { id: 'second', title: 'Writer ships' },
+      ],
+      items: [
+        { id: 'parser', title: 'Parse the export format', milestone: 'first' },
+        { id: 'writer', title: 'Write the export file', milestone: 'second' },
+        { id: 'gone', title: 'Old idea', dropped: true },
+      ],
+    },
+    0,
+    actor,
+  );
+  const spawnFor = (planItem: string) =>
+    f.call<Promise<{ session_id: string }>>(
+      'conductor.spawn',
+      { runtime: f.adapter.name, input: 'Port the parser', plan_item: planItem },
+      null,
+      actor,
+    );
+
+  expect(refusal(() => spawnFor('writer'))).toMatchObject({
+    code: 'invalid_state',
+    message: expect.stringContaining('Parser ships'),
+  });
+  expect(refusal(() => spawnFor('missing')).code).toBe('invalid_input');
+  expect(refusal(() => spawnFor('gone')).code).toBe('invalid_input');
+  const { session_id } = await spawnFor('parser');
+
+  const plan = f.store.must<ProjectPlan>('project_plans', f.project.id);
+  expect(plan.items[0]!.session_ids).toEqual([session_id]);
+  expect(f.control.projectPlanHistory(user, f.project.id).revisions[0]).toMatchObject({
+    revision: plan.revision,
+    author: conductor.id,
+  });
 });
 
 it('refuses the user, a planner and a writer, and tells no one about a session the user opened', async () => {

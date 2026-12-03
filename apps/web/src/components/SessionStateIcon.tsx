@@ -197,6 +197,8 @@ const GLYPHS = {
 
 export type GlyphName = keyof typeof GLYPHS;
 
+export const glyphLabel = (name: GlyphName): string => GLYPHS[name].label;
+
 function Svg({ glyph, place }: { glyph: Glyph; place?: string }) {
   return (
     <svg

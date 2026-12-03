@@ -3,10 +3,18 @@ import { useGateHistory, useReviewMetrics } from '../../data/quality';
 import { t } from '../../i18n';
 import { useShell } from '../../store';
 import { GateTracker } from '../sessions/GateTracker';
-import { gateQuality, reviewMatrix } from './quality-model';
+import { gateQuality, reviewMatrix, type MatrixKey } from './quality-model';
 import './quality-strip.css';
 
 const percent = (share: number | null) => (share === null ? '—' : `${Math.round(share * 100)}%`);
+
+const outcomeName = (key: MatrixKey) =>
+  ({
+    unresolved: () => t({ id: 'changes.quality.unresolved', defaultMessage: 'Unresolved' }),
+    adopted: () => t({ id: 'changes.quality.adopted', defaultMessage: 'Adopted' }),
+    dismissed: () => t({ id: 'changes.quality.dismissed', defaultMessage: 'Dismissed' }),
+    invalid: () => t({ id: 'changes.quality.invalid', defaultMessage: 'Invalid' }),
+  })[key]();
 
 export function QualityStrip({
   projectId,
@@ -85,45 +93,78 @@ export function QualityStrip({
           />
         </div>
       )}
-      <div className="cq-part" role="group" aria-label={adoptionName}>
+      <div className="cq-part cq-adopt" role="group" aria-label={adoptionName}>
         <span className="cq-k">{adoptionName}</span>
         {matrix && matrix.length > 0 ? (
-          <ul className="cq-rev">
+          <div className="cq-mx" role="table" aria-label={adoptionName}>
+            <div className="cq-mxr cq-mxh" role="row">
+              <span role="columnheader">
+                {t({ id: 'changes.quality.reviewer', defaultMessage: 'Reviewer' })}
+              </span>
+              {matrix[0]!.cells.map((c) => (
+                <span key={c.key} role="columnheader">
+                  <i className="cq-sw" style={{ backgroundColor: c.color }} />
+                  {outcomeName(c.key)}
+                </span>
+              ))}
+              <span
+                role="columnheader"
+                aria-label={t({
+                  id: 'changes.quality.adoptionRate',
+                  defaultMessage: 'Adoption rate',
+                })}
+              />
+            </div>
             {matrix.map((row) => {
               const name = runtimeName(row.runtime);
               return (
-                <li key={row.runtime} className="cq-rr">
-                  <span className="cq-glyph" role="img" aria-label={name}>
-                    <RuntimeGlyph runtime={row.runtime} />
+                <div
+                  key={row.runtime}
+                  className="cq-mxr"
+                  role="row"
+                  aria-label={t(
+                    {
+                      id: 'changes.quality.outcomes',
+                      defaultMessage:
+                        '{runtime}: {findings, plural, one {# finding} other {# findings}}, {adopted} adopted, {dismissed} dismissed, {unresolved} unresolved, {invalid} invalid',
+                    },
+                    {
+                      runtime: name,
+                      findings: row.findings,
+                      ...Object.fromEntries(row.cells.map((c) => [c.key, c.count])),
+                    },
+                  )}
+                >
+                  <span className="cq-rt" role="rowheader">
+                    <span className="cq-glyph" aria-hidden>
+                      <RuntimeGlyph runtime={row.runtime} />
+                    </span>
+                    {name}
                   </span>
-                  <span
-                    className="cq-bar"
-                    role="img"
-                    aria-label={t(
-                      {
-                        id: 'changes.quality.outcomes',
-                        defaultMessage:
-                          '{runtime}: {findings, plural, one {# finding} other {# findings}}, {adopted} adopted, {dismissed} dismissed, {unresolved} unresolved, {invalid} invalid',
-                      },
-                      {
-                        runtime: name,
-                        findings: row.findings,
-                        ...Object.fromEntries(row.cells.map((c) => [c.key, c.count])),
-                      },
-                    )}
-                  >
-                    {row.cells.map((c) => (
-                      <i
-                        key={c.key}
-                        style={{ width: `${c.share * 100}%`, backgroundColor: c.color }}
-                      />
-                    ))}
-                  </span>
-                  <b>{percent(row.adoption)}</b>
-                </li>
+                  {row.cells.map((c) => (
+                    <span
+                      key={c.key}
+                      className="cq-mxc"
+                      role="cell"
+                      aria-label={t(
+                        {
+                          id: 'changes.quality.cell',
+                          defaultMessage: '{runtime} {outcome} {count}',
+                        },
+                        { runtime: name, outcome: outcomeName(c.key), count: c.count },
+                      )}
+                    >
+                      <span className="cq-mxt">
+                        <i style={{ width: `${c.share * 100}%`, backgroundColor: c.color }} />
+                      </span>
+                      <span className="cq-mxn">{c.count}</span>
+                    </span>
+                  ))}
+                  <b role="cell">{percent(row.adoption)}</b>
+                </div>
               );
             })}
-          </ul>
+          </div>
         ) : (
           <span className="cq-v">
             <b>—</b>

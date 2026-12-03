@@ -1,11 +1,11 @@
-import { createElement } from 'react';
+import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NeedsYouItem } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import { reasonText } from '@/lib/daemon-text';
-import { find, mount, nodes, text, unmountAll } from './web-hook-host.js';
+import { find, mount, named, nodes, text, unmountAll } from './web-hook-host.js';
 
-const mock = vi.hoisted(() => ({ board: {} as any, shell: {} as any }));
+const mock = vi.hoisted(() => ({ board: {} as any, shell: {} as any, plan: null as any }));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
 vi.mock('@/data/board', () => ({
   useBoard: Object.assign((selector: any) => selector(mock.board), {
@@ -20,6 +20,9 @@ vi.mock('@/store', () => ({
 }));
 vi.mock('@/data/commands', () => ({
   runCommand: vi.fn(async () => ({ ok: true, value: null })),
+}));
+vi.mock('@/data/project-plan', () => ({
+  useProjectPlan: () => ({ read: mock.plan, error: null, loading: false, reload() {} }),
 }));
 import { NeedsPopover, SessionsPopover } from '@/components/NeedsPopover';
 import { GateMark } from '@/components/SessionStateIcon';
@@ -206,6 +209,77 @@ describe('a settings change the main agent proposes', () => {
       );
     },
   );
+});
+
+describe('a milestone waiting for the user to accept it', () => {
+  const waiting = item({
+    source: { table: 'project_plans', id: 'plan-alpha', revision: 7 },
+    kind: 'milestone_accept',
+    reason: 'milestone_accept',
+    decision: 'other',
+    primary: 'project.plan.milestone.accept',
+    actions: [{ command: 'project.plan.milestone.accept', allowed: true }],
+    milestone: { id: 'audit', title: 'Audit log' },
+  });
+
+  const landedText = () => {
+    const h = mount(() => NeedsPopover({ items: [waiting], trigger }));
+    root(h.value).props.onOpenChange(true);
+    h.render();
+    const landed = named(h.value, 'MilestoneLanded');
+    return text(mount(() => (landed.type as (props: unknown) => ReactNode)(landed.props)).value);
+  };
+
+  it('adds the check count when the milestone carries checks', () => {
+    mock.plan = {
+      plan: {
+        milestones: [
+          { id: 'audit', title: 'Audit log', state: 'waiting_you', check: { passed: 3, total: 3 } },
+        ],
+        items: [{ id: 'a', milestone: 'audit', stage: 'landed' }],
+      },
+      unplanned: [],
+    };
+    expect(landedText()).toBe('1 / 1 已落地验收命令 3 / 3');
+  });
+
+  it('shows its flag, title and landed count, and accepts it at the plan revision', async () => {
+    mock.plan = {
+      plan: {
+        milestones: [{ id: 'audit', title: 'Audit log', state: 'waiting_you' }],
+        items: [
+          { id: 'a', milestone: 'audit', stage: 'landed' },
+          { id: 'b', milestone: 'audit', stage: 'landed' },
+          { id: 'c', milestone: 'audit', stage: 'dropped', dropped: true },
+          { id: 'd', milestone: 'rollout', stage: 'plan' },
+        ],
+      },
+      unplanned: [],
+    };
+    const h = mount(() => NeedsPopover({ items: [waiting], trigger }));
+    root(h.value).props.onOpenChange(true);
+    h.render();
+    const row = text(groups(h.value)[0]);
+    expect(row).toContain('Audit log');
+    expect(row).toContain(zh('data.reason.milestoneAccept'));
+    expect(
+      find(
+        h.value,
+        (n) =>
+          n.props.role === 'img' && n.props['aria-label'] === zh('data.reason.milestoneAccept'),
+      ),
+    ).toBeTruthy();
+    const landed = named(h.value, 'MilestoneLanded');
+    expect(
+      text(mount(() => (landed.type as (props: unknown) => ReactNode)(landed.props)).value),
+    ).toBe('2 / 2 已落地');
+    await button(h.value, zh('board.needs.actions.acceptMilestone')).props.onClick();
+    expect(runCommand).toHaveBeenCalledWith(
+      'project.plan.milestone.accept',
+      { project_id: 'alpha', milestone_id: 'audit' },
+      7,
+    );
+  });
 });
 
 describe('running and ready lists', () => {

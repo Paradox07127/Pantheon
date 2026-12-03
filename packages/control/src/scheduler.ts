@@ -13,6 +13,8 @@ import { removeWorkspace } from './workspace-removal.js';
 import { runLanding } from './branch-landing.js';
 import { autoMergesRead, mergeSession } from './workbench-merge.js';
 import { removeReviewDirectories } from './review-removal.js';
+import { runMilestoneCheck } from './milestone-check.js';
+import type { MilestoneCheckJob } from './milestone-gate.js';
 import { startWorkspaceProvisioning } from './provisioning.js';
 import { tickChangeStories } from './change-story.js';
 import { tickProjectBaselines } from './baseline.js';
@@ -56,7 +58,10 @@ export async function tick(ctx: ControlContext, dispatch?: () => Promise<void>):
       else if (out.kind === 'landing.run') runLanding(ctx, payload.landing_id!, out.id);
       else if (out.kind === 'workspace.remove')
         await removeWorkspace(ctx, payload.workspace_id!, out.id);
-      else if (out.kind === 'review.remove')
+      else if (out.kind === 'milestone.check') {
+        ctx.store.mark(out.id, 'done');
+        runMilestoneCheck(ctx, payload as unknown as MilestoneCheckJob);
+      } else if (out.kind === 'review.remove')
         removeReviewDirectories(ctx, payload.review_id!, out.id);
       else if (out.kind !== 'permission.answer') ctx.store.mark(out.id, 'done');
     }

@@ -147,6 +147,13 @@ describe('choosing a plan item', () => {
     item('worked', { stage: 'checks', status: 'failed', change: change('worker') }),
     item('queued'),
   ];
+  beforeEach(() =>
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => (key.startsWith('pantheon.planView.') ? 'list' : null),
+      setItem() {},
+    }),
+  );
+  afterEach(() => vi.unstubAllGlobals());
 
   /** The screen with its plan list, the list's rows and the inspector drawn in the same host. */
   const at = { projectId: 'alpha' };

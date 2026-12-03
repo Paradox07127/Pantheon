@@ -74,7 +74,7 @@ const plan = (extra: Partial<Plan> = {}): Plan => ({
   conductor_open: true,
   revision: 4,
   updated_at: '2026-11-26T09:00:00.000Z',
-  milestones: [{ id: 'm-1', title: 'Beta' }],
+  milestones: [{ id: 'm-1', title: 'Beta', state: 'open' }],
   items: [
     item('plan-1', 'API'),
     item('plan-2', 'Docs'),

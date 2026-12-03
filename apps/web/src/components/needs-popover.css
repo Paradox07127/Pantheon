@@ -74,6 +74,11 @@
 .np-ic {
   display: flex;
 }
+.np-flag {
+  width: 14px;
+  height: 14px;
+  color: var(--wait);
+}
 .np-open {
   display: flex;
   flex-direction: column;

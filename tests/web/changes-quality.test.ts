@@ -115,4 +115,59 @@ describe('quality strip', () => {
     ).toEqual(['test']);
     expect(text(flaky)).toBe(`${zh('changes.quality.flaky')}1test`);
   });
+
+  it('counts each outcome of a reviewer in its own cell of the adoption matrix', async () => {
+    answers = {
+      'project.gates.history': { runs: [] },
+      'project.review.metrics': [
+        {
+          runtime: 'codex',
+          reviews: 3,
+          reviews_without_findings: 0,
+          findings: 10,
+          unresolved: 1,
+          fixed: 4,
+          intentional: 1,
+          not_worth_it: 1,
+          wrong: 0,
+          invalid: 3,
+        },
+      ],
+    };
+    const h = await strip();
+    const adoption = group(h.value, 'changes.quality.adoption');
+    const cells = nodes(adoption).filter((n) => n.props.role === 'cell');
+    expect(cells.slice(0, 4).map((n) => n.props['aria-label'])).toEqual(
+      (
+        [
+          ['changes.quality.unresolved', 1],
+          ['changes.quality.adopted', 4],
+          ['changes.quality.dismissed', 2],
+          ['changes.quality.invalid', 3],
+        ] as const
+      ).map(([outcome, count]) =>
+        zhf('changes.quality.cell', { runtime: 'Codex', outcome: zh(outcome), count }),
+      ),
+    );
+    expect(cells.map((n) => text(n))).toEqual(['1', '4', '2', '3', '40%']);
+    const row = nodes(adoption).find((n) => n.props.role === 'row' && n.key === 'codex');
+    expect(row?.props['aria-label']).toBe(
+      zhf('changes.quality.outcomes', {
+        runtime: 'Codex',
+        findings: 10,
+        unresolved: 1,
+        adopted: 4,
+        dismissed: 2,
+        invalid: 3,
+      }),
+    );
+  });
+
+  it('shows a dash for adoption when there is no review data', async () => {
+    answers = { 'project.gates.history': { runs: [] }, 'project.review.metrics': [] };
+    const h = await strip();
+    const adoption = group(h.value, 'changes.quality.adoption');
+    expect(nodes(adoption).some((n) => n.props.role === 'table')).toBe(false);
+    expect(text(adoption)).toBe(`${zh('changes.quality.adoption')}—`);
+  });
 });

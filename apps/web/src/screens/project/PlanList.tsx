@@ -1,9 +1,8 @@
-import { useEffect, useMemo, type CSSProperties } from 'react';
+import { useEffect, type CSSProperties } from 'react';
 import type { ProjectOverlap, ProjectPlanView, WorkbenchSession } from '@pantheon/protocol';
 import { Clip } from '../../components/Clip';
 import { DiffCounts } from '../../components/DiffCounts';
 import { StateGlyph } from '../../components/SessionStateIcon';
-import { GraphDiagram } from '../../components/visual/GraphDiagram';
 import { useBoard } from '../../data/board';
 import { t } from '../../i18n';
 import { durationText, useNow } from '../../lib/time-text';
@@ -11,7 +10,7 @@ import { useShell } from '../../store';
 import { RowMark } from '../changes/ChangesScreen';
 import { EvidenceMark } from './EvidenceMark';
 import { livePending, planContent } from './plan-edit';
-import { flowEdgeNames, itemNode, nodeItem, planFlow } from './plan-flow';
+import { PlanCanvas } from './PlanCanvas';
 import { PlanEditor, startPlanEdit } from './PlanEditor';
 import {
   forYouText,
@@ -168,8 +167,6 @@ const pendingMark = () => (
   />
 );
 
-const FLOW_HEIGHT = 440;
-
 export function PlanList({
   plan,
   sessions,
@@ -193,7 +190,6 @@ export function PlanList({
   const draft = useShell((s) => (projectId ? s.planDrafts[projectId] : undefined));
   const sent = useShell((s) => (projectId ? s.planPending[projectId] : undefined));
   const target = useBoard((s) => s.board?.sessions.find((x) => x.id === sent?.sessionId));
-  const flow = useMemo(() => (plan && view === 'flow' ? planFlow(plan) : null), [plan, view]);
   useEffect(() => {
     if (!projectId || !sent || !plan || planContent(plan) === sent.content) return;
     useShell.setState((s) => {
@@ -239,14 +235,13 @@ export function PlanList({
           </button>
         )}
       </div>
-      {flow ? (
-        <GraphDiagram
-          spec={flow}
-          height={FLOW_HEIGHT}
-          grows
-          selected={selected === null ? null : itemNode(selected)}
-          onSelect={(nodeId) => onSelect(nodeId === undefined ? null : nodeItem(nodeId))}
-          styleNames={flowEdgeNames()}
+      {view === 'flow' ? (
+        <PlanCanvas
+          plan={plan}
+          sessions={sessions}
+          selected={selected}
+          onSelect={onSelect}
+          projectId={projectId}
         />
       ) : (
         shownGroups.map((group) => (

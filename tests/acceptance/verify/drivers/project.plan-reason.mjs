@@ -110,6 +110,7 @@ const askNeeds = settled?.sessions.find((s) => s.id === started?.ask.id)?.recap?
 result.askNeeds = askNeeds ?? null;
 
 await page.click({ role: 'button', name: '项目', exact: true });
+await page.click({ role: 'radio', name: '列表', exact: true });
 const readReasons = () =>
   page.evaluate(`(() => {
     const s = [...document.querySelectorAll('section[aria-label="计划"]')].find((e) => e.getClientRects().length);

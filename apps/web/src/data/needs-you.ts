@@ -67,6 +67,9 @@ export function touchesNeedsYou(kind: string): boolean {
       'workflow.policy_changed',
       'setting.proposed',
       'setting.proposal_decided',
+      'project.plan_updated',
+      'project.milestone_done',
+      'project.milestone_required',
     ].includes(kind)
   );
 }

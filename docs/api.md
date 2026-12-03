@@ -259,7 +259,7 @@ All settings writes require the user and use the project revision.
 | `conductor.propose_setting` | `command`: "project.gate.set" \| "workflow.policy.set" \| "project.sessionDefaults.set" \| "project.extensions.set"<br>`input`: object<br>`reason`: string | propose_setting (conductor) |
 | `conductor.ready` | `session_id?`: string<br>`reason?`: string | report_ready (conductor) |
 | `conductor.review` | `runtimes`: string[]<br>`session_id?`: string | request_review (conductor) |
-| `conductor.spawn` | `kind?`: string<br>`runtime?`: string<br>`runtimes?`: string[]<br>`input`: string<br>`acceptance?`: string[]<br>`owns?`: string[]<br>`model?`: string<br>`effort?`: "none" \| "minimal" \| "low" \| "medium" \| "high" \| "xhigh" \| "max" \| "ultra"<br>`permission_mode?`: "ask" \| "auto_edit"<br>`reason?`: string | spawn_session (conductor) |
+| `conductor.spawn` | `kind?`: string<br>`runtime?`: string<br>`runtimes?`: string[]<br>`input`: string<br>`acceptance?`: string[]<br>`owns?`: string[]<br>`plan_item?`: string<br>`model?`: string<br>`effort?`: "none" \| "minimal" \| "low" \| "medium" \| "high" \| "xhigh" \| "max" \| "ultra"<br>`permission_mode?`: "ask" \| "auto_edit"<br>`reason?`: string | spawn_session (conductor) |
 | `conductor.state` | — | read_state (conductor) |
 | `conductor.stop` | `session_id`: string<br>`close?`: boolean<br>`reason?`: string | stop_session (conductor) |
 
@@ -418,6 +418,9 @@ All settings writes require the user and use the project revision.
 | type | input | MCP 工具 |
 |---|---|---|
 | `project.plan.accept` | `project_id`: string<br>`item_id`: string<br>`accepted`: boolean |  |
+| `project.plan.milestone.accept` | `project_id`: string<br>`milestone_id`: string |  |
+| `project.plan.milestone.recheck` | `project_id`: string<br>`milestone_id`: string |  |
+| `project.plan.milestone.require` | `project_id`: string<br>`milestone_id`: string<br>`required`: boolean |  |
 
 ### project.read
 

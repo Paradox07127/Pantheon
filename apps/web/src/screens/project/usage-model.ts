@@ -1,4 +1,4 @@
-import type { RoleUsage, SessionRole } from '@pantheon/domain';
+import type { LandingRecord, RoleUsage, SessionRole } from '@pantheon/domain';
 import type { ProjectUsageDaily } from '@pantheon/protocol';
 import { t } from '../../i18n';
 
@@ -94,6 +94,49 @@ export function dailyStack(daily: ProjectUsageDaily, metric: UsageMetric): Stack
     });
     return { day: date, parts, total: parts.reduce((sum, p) => sum + p.value, 0) };
   });
+}
+
+export const ROLE_HATCH: ReadonlySet<SessionRole> = new Set(['spawned']);
+
+interface UsageKpis {
+  tokens: number;
+  change: number | null;
+  bars: number[];
+  cacheShare: number | null;
+  landed: number | null;
+}
+
+const dayTokens = (day: ProjectUsageDaily['days'][number]) =>
+  day.roles.reduce((sum, row) => sum + tokens(row), 0);
+
+const localStart = (date: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y!, m! - 1, d!).getTime();
+};
+
+export function usageKpis(
+  daily: ProjectUsageDaily,
+  landings: readonly Pick<LandingRecord, 'state' | 'ended_at'>[] | null,
+  days: number,
+): UsageKpis {
+  const current = daily.days.slice(-days);
+  const previous = daily.days.slice(0, -days).slice(-days);
+  const bars = current.map(dayTokens);
+  const total = bars.reduce((sum, v) => sum + v, 0);
+  const before = previous.reduce((sum, d) => sum + dayTokens(d), 0);
+  const cached = current.flatMap((d) => d.roles).filter((r) => r.cached_input_tokens != null);
+  const input = cached.reduce((sum, r) => sum + r.input_tokens, 0);
+  const from = current[0] ? localStart(current[0].date) : Infinity;
+  return {
+    tokens: total,
+    change: before > 0 ? (total - before) / before : null,
+    bars,
+    cacheShare:
+      input > 0 ? cached.reduce((sum, r) => sum + (r.cached_input_tokens ?? 0), 0) / input : null,
+    landed: landings
+      ? landings.filter((r) => r.state === 'landed' && r.ended_at >= from).length
+      : null,
+  };
 }
 
 export const unreportedTurns = (daily: ProjectUsageDaily): number =>

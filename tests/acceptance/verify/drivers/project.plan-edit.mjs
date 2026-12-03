@@ -51,6 +51,7 @@ check(
 );
 
 await page.click({ role: 'button', name: '项目', exact: true });
+await page.click({ role: 'radio', name: '列表', exact: true });
 // A read-only row's title is the name of its first button, the one that opens the item.
 const planState = () =>
   page.evaluate(`(() => {

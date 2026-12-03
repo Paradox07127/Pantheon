@@ -115,7 +115,7 @@ export function planGroups(plan: Plan, keep?: ReadonlySet<string>): PlanGroup[] 
   ].filter((group) => group.items.length > 0);
 }
 
-export type PlanBucket = 'landed' | 'active' | 'needs_you' | 'failed' | 'not_started' | 'abandoned';
+type PlanBucket = 'landed' | 'active' | 'needs_you' | 'failed' | 'not_started' | 'abandoned';
 
 const BUCKETS: readonly PlanBucket[] = [
   'landed',
@@ -141,7 +141,7 @@ const BUCKET_TEXT: Record<PlanBucket, (count: number) => string> = {
     t({ id: 'project.plan.count.abandoned', defaultMessage: '{count} abandoned' }, { count }),
 };
 
-export function planBucket(item: ShownPlanItem): PlanBucket {
+function planBucket(item: ShownPlanItem): PlanBucket {
   if (item.stage === 'landed') return 'landed';
   if (
     item.status === 'needs_you' ||

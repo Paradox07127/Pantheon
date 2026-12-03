@@ -1923,9 +1923,19 @@ async function compactLayout(
   const edges = mergeBack(spec.edges);
   const ids = new Set(spec.nodes.map((node) => node.id));
   const across = direction === 'LR';
-  const drawing = edges.every((edge) => ids.has(edge.from) && ids.has(edge.to))
+  const flat = edges.every((edge) => ids.has(edge.from) && ids.has(edge.to))
     ? await flatLayout(spec, edges, tree, across, elk)
-    : await nestedLayout(spec, edges, tree, across, elk);
+    : null;
+  const within = (id: string, outer: string): boolean => {
+    for (let up = tree.parent(id); up !== null; up = tree.parent(up)) if (up === outer) return true;
+    return false;
+  };
+  const crossed = flat?.groups.some((a, i) =>
+    flat.groups
+      .slice(i + 1)
+      .some((b) => !within(a.id, b.id) && !within(b.id, a.id) && overlaps(a, b)),
+  );
+  const drawing = flat && !crossed ? flat : await nestedLayout(spec, edges, tree, across, elk);
   const shaped = new Map(drawing.nodes.filter((node) => node.shape).map((node) => [node.id, node]));
   for (const edge of drawing.edges) {
     const { points } = edge;

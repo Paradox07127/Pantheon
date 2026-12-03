@@ -20,6 +20,7 @@ export type NeedActionKey =
   | 'stop_background'
   | 'usage'
   | 'read_delivery'
+  | 'accept_milestone'
   | 'open';
 
 export interface NeedAction {
@@ -185,6 +186,14 @@ export function needActions(
       },
       open,
     ];
+  if (item.kind === 'milestone_accept')
+    return [
+      {
+        key: 'accept_milestone',
+        label: t({ id: 'board.needs.actions.acceptMilestone', defaultMessage: 'Accept' }),
+        reason: offReason(item, 'project.plan.milestone.accept'),
+      },
+    ];
   if (item.kind === 'project.over_budget')
     return [
       {
@@ -248,6 +257,12 @@ export function needCommand(
         delivery_id: item.delivery_id,
         attention_id: item.source.id,
       },
+      revision: item.source.revision,
+    };
+  if (key === 'accept_milestone' && item.milestone)
+    return {
+      type: 'project.plan.milestone.accept',
+      input: { project_id: item.project_id, milestone_id: item.milestone.id },
       revision: item.source.revision,
     };
   const sessionId = needSession(item);

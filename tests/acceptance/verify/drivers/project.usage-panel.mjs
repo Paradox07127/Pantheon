@@ -82,7 +82,7 @@ const readPanel = () =>
       })),
       days: [...s.querySelectorAll('svg g[data-day]')].map((g) => ({
         day: g.getAttribute('data-day'),
-        roles: [...g.querySelectorAll('rect[data-role]')].map((r) => r.getAttribute('data-role')),
+        roles: [...g.querySelectorAll('[data-role]')].map((r) => r.getAttribute('data-role')),
       })),
       text: s.innerText,
     };

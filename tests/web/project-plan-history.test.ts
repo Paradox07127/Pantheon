@@ -172,8 +172,8 @@ const PLAN: NonNullable<ProjectPlanView['plan']> = {
   revision: 3,
   updated_at: new Date(T3).toISOString(),
   milestones: [
-    { id: 'signatures', title: 'Signature checks' },
-    { id: 'audit', title: 'Audit log' },
+    { id: 'signatures', title: 'Signature checks', state: 'open' },
+    { id: 'audit', title: 'Audit log', state: 'open' },
   ],
   items: [view('parser', { milestone: 'audit' }), view('audit', { milestone: 'audit' })],
 };

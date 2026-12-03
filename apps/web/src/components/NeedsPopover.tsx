@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { Popover } from '@base-ui/react/popover';
-import { CircleCheck, Ellipsis } from 'lucide-react';
+import { CircleCheck, Ellipsis, Flag } from 'lucide-react';
 import type { NeedsYouItem } from '@pantheon/domain';
 import type { WorkbenchSession } from '@pantheon/protocol';
 import { decisionText, nextKey, primaryAction } from '../data/attention';
@@ -19,6 +19,7 @@ import { useCurrentProject } from '../data/current-project';
 import { useDecisionsToday } from '../data/decisions-for-user';
 import { failureText, reasonText, sharedPaths } from '../lib/daemon-text';
 import { deliveryAttentionText, reloadDeliveryAttention, needRowKey } from '../data/needs-you';
+import { useProjectPlan } from '../data/project-plan';
 import { visibleProjects } from '../data/projects';
 import { sessionTitle } from '../data/transcript';
 import { t } from '../i18n';
@@ -174,9 +175,42 @@ function needsGlyph(item: NeedsYouItem): ReactNode {
       return <StateGlyph name="failed" />;
     case 'session.merge_blocked':
       return <MergeBlockedGlyph />;
+    case 'milestone_accept':
+      return <Flag className="np-flag" role="img" aria-label={reasonText(item.reason)} />;
     default:
       return <StateGlyph name="baseline_review" />;
   }
+}
+
+function MilestoneLanded({ projectId, milestoneId }: { projectId: string; milestoneId: string }) {
+  const plan = useProjectPlan(projectId).read?.plan;
+  if (!plan) return null;
+  const items = plan.items.filter((item) => !item.dropped && item.milestone === milestoneId);
+  const check = plan.milestones.find((m) => m.id === milestoneId)?.check;
+  return (
+    <>
+      <span className="np-c">
+        {t(
+          {
+            id: 'components.needsPopover.milestoneLanded',
+            defaultMessage: '{landed} / {total} landed',
+          },
+          { landed: items.filter((item) => item.stage === 'landed').length, total: items.length },
+        )}
+      </span>
+      {check && (
+        <span className="np-c">
+          {t(
+            {
+              id: 'components.needsPopover.milestoneChecks',
+              defaultMessage: 'Checks {passed} / {total}',
+            },
+            { passed: check.passed, total: check.total },
+          )}
+        </span>
+      )}
+    </>
+  );
 }
 
 // A session item's source is the session itself.
@@ -465,11 +499,16 @@ export function NeedsPopover({
       }),
       since: item.created_at,
       icon: needsGlyph(item),
-      title: item.delivery_title ?? setting ?? kind ?? named ?? reason,
+      title: item.delivery_title ?? item.milestone?.title ?? setting ?? kind ?? named ?? reason,
       detail: failed ? (
         <span role="alert">{failed}</span>
       ) : item.kind === 'delivery_attention' ? (
         reason
+      ) : item.milestone ? (
+        <>
+          {reason}
+          <MilestoneLanded projectId={item.project_id} milestoneId={item.milestone.id} />
+        </>
       ) : kind || setting ? (
         (named ?? reason)
       ) : named ? (

@@ -41,6 +41,7 @@ import { gateCommands, inScope } from './landing.js';
 import { sessionGoal } from './landing-diff.js';
 import { executed, latestEvent } from './needs-you-item.js';
 import { needsYou } from './needs-you.js';
+import { addPlanItemSessions, requirePlanItemOpen } from './milestone-gate.js';
 import { SETTING_PROPOSALS } from './needs-you-settings.js';
 import {
   requireCrossReview,
@@ -64,7 +65,7 @@ import { sessionDefaults } from './user-config.js';
 import { projectOverBudget, workflowPolicy } from './workflow-policy.js';
 
 export const CONDUCTOR_INSTRUCTIONS =
-  "Pantheon gives this session these tools. request_review: another vendor reviews your committed changes or those of a session you spawned; unavailable runtimes are refused with the available choices. The result comes back to you as a message. report_ready: committed changes go through the project's gate and land unless a review is still running, blocking findings remain, the latest finished review failed or ended incomplete, or an explicit fail verdict still needs a later full passing review. spawn_session: another vendor's session starts in a new worktree from your current commit, in permission mode ask or auto_edit; you hear when its turn ends. News of the sessions you spawned comes in batches while you are idle, at most 30 s after its first item; each item starts on a new line with its state in brackets: [completed], [failed], [input_required] when it waits for the user, [review], [landed] or [blocked]. News of sessions, reviews and landings reaches you only after your turn ends: once you have spawned sessions or requested reviews and have nothing else to do now, end your turn and wait; do not sleep or poll read_state to wait. Give it acceptance, what done means; its first message ends with the list, and request_review on it checks each item. Give it owns, the paths it may change; its first message names them, and read_state lists its changed files outside them. Give runtimes, two or three, to run the same task once on each. To keep the best result, review them, land one with report_ready and close the others with stop_session close. message_session: a message to a session you spawned, or a steer into its running turn; at most 2 a minute to one session. stop_session: interrupts the running turn of a session you spawned, or closes that session. read_state: this project's changes, checks, landing queue and items waiting for the user, and each session you spawned with its state and what it used. read_needs_you: the items waiting for the user, with an approval_id for each request you may answer. answer_request: answer questions from sessions you spawned and, where the project allows it, allow or decline their commands that run a gate command or a package.json test or run script once. Give your reason for either decision. The user reads it and may also answer. The first answer counts. Other requests are the user's. propose_setting: a change to the project's gate commands, protected paths, budget, session defaults or extension switches, which waits for the user and runs only once the user approves it; the outcome comes back at once on a line that starts with [setting]. write_plan: the project's plan, milestones and items with stable ids and the sessions working on each; each call replaces the whole plan. Pass expected_revision from read_state.plan.revision, or 0 when plan is null. On revision_conflict, read_state again and reapply your changes to the current plan. Items the user accepted must stay, marked dropped if you give one up. project_read: the project's settings, budget, session defaults, brief and memory. Plan, split work and run subagents with your own tools.";
+  "Pantheon gives this session these tools. request_review: another vendor reviews your committed changes or those of a session you spawned; unavailable runtimes are refused with the available choices. The result comes back to you as a message. report_ready: committed changes go through the project's gate and land unless a review is still running, blocking findings remain, the latest finished review failed or ended incomplete, or an explicit fail verdict still needs a later full passing review. spawn_session: another vendor's session starts in a new worktree from your current commit, in permission mode ask or auto_edit; you hear when its turn ends. Give it plan_item, the id of the plan item it works on; it is refused while that item's milestone is locked, until every milestone before it is done. News of the sessions you spawned comes in batches while you are idle, at most 30 s after its first item; each item starts on a new line with its state in brackets: [completed], [failed], [input_required] when it waits for the user, [review], [landed] or [blocked]. News of sessions, reviews and landings reaches you only after your turn ends: once you have spawned sessions or requested reviews and have nothing else to do now, end your turn and wait; do not sleep or poll read_state to wait. Give it acceptance, what done means; its first message ends with the list, and request_review on it checks each item. Give it owns, the paths it may change; its first message names them, and read_state lists its changed files outside them. Give runtimes, two or three, to run the same task once on each. To keep the best result, review them, land one with report_ready and close the others with stop_session close. message_session: a message to a session you spawned, or a steer into its running turn; at most 2 a minute to one session. stop_session: interrupts the running turn of a session you spawned, or closes that session. read_state: this project's changes, checks, landing queue and items waiting for the user, and each session you spawned with its state and what it used. read_needs_you: the items waiting for the user, with an approval_id for each request you may answer. answer_request: answer questions from sessions you spawned and, where the project allows it, allow or decline their commands that run a gate command or a package.json test or run script once. Give your reason for either decision. The user reads it and may also answer. The first answer counts. Other requests are the user's. propose_setting: a change to the project's gate commands, protected paths, budget, session defaults or extension switches, which waits for the user and runs only once the user approves it; the outcome comes back at once on a line that starts with [setting]. write_plan: the project's plan, milestones and items with stable ids and the sessions working on each; each call replaces the whole plan. Milestones run in order: an item of a locked milestone takes no new session, by write_plan or by spawn_session, until every milestone before it is done. Pass expected_revision from read_state.plan.revision, or 0 when plan is null. On revision_conflict, read_state again and reapply your changes to the current plan. Items the user accepted must stay, marked dropped if you give one up. project_read: the project's settings, budget, session defaults, brief and memory. Plan, split work and run subagents with your own tools.";
 export const MAIN_AGENT_TOOL_INSTRUCTIONS: Record<MainAgentToolGroup, string> = {
   memory:
     'memory_context, memory_search, memory_related and memory_get: project memory, which Pantheon does not add to your turns. memory_propose: a memory entry; a decision stays a draft until the user confirms it.',
@@ -401,6 +402,7 @@ function prepareConductorSpawn(
     input,
     acceptance,
     owns,
+    plan_item,
     model,
     effort,
     permission_mode,
@@ -450,6 +452,7 @@ function prepareConductorSpawn(
     sessionInput({ runtime, model, effort }),
   );
   const checkedInputs = (statuses: RuntimeStatus[]) => {
+    if (plan_item) requirePlanItemOpen(ctx, caller.project_id, plan_item);
     requireBudgetLeft(ctx, caller.project_id);
     const policy = workflowPolicy(ctx, caller.project_id);
     const known = kind ? kindRoute(policy, kind) : undefined;
@@ -502,6 +505,15 @@ function prepareConductorSpawn(
         });
         return session.id;
       });
+      if (plan_item)
+        addPlanItemSessions(
+          ctx,
+          caller.project_id,
+          plan_item,
+          opened,
+          caller.id,
+          command.command_id,
+        );
       return runtimes ? { session_ids: opened } : { session_id: opened[0]! };
     };
   });
