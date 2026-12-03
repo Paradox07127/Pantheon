@@ -454,7 +454,7 @@ it('mounts only the conductor tools and their instructions on a conductor worktr
   expect(spec.pantheon_mcp).toBeDefined();
   expect(spec.pantheon_mcp).not.toHaveProperty('ask_tools');
   expect(spec.control_instructions).toBe(
-    `You are working for the user in the git worktree at ${workspace.path}. When your changes are complete, commit them there with git. Do not write files outside this worktree.\n\n${CONDUCTOR_TEXT}`,
+    `You are working for the user in the git worktree at ${workspace.path}. When your changes are complete, commit them there with git. Do not write files outside this worktree.\n\n${CONDUCTOR_TEXT} draw: a chart or diagram the user sees in this session.`,
   );
   const send = vi.mocked(f.adapter.send);
   await eventually(
@@ -473,6 +473,7 @@ it('mounts only the conductor tools and their instructions on a conductor worktr
   expect(tools.map((tool) => tool.name)).toEqual([
     ...conductorCalls.map(([name]) => name),
     ...conductorReadTools,
+    'draw',
   ]);
   expect(
     tools.filter((tool) => tool.name !== 'draw').map((tool) => [tool.name, fields(tool)]),

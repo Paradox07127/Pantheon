@@ -6,7 +6,12 @@ import {
   type WorkflowPolicy,
 } from '@pantheon/domain';
 import { nativeRuntimes, acpProfiles } from '@pantheon/adapters';
-import { inputSchemas, SPAWNED_SESSION_LIMIT, workflowPolicyParams } from '@pantheon/protocol';
+import {
+  DEFAULT_MAIN_AGENT_TOOLS,
+  inputSchemas,
+  SPAWNED_SESSION_LIMIT,
+  workflowPolicyParams,
+} from '@pantheon/protocol';
 import {
   projectAccess,
   revision,
@@ -69,10 +74,17 @@ export function workflowPolicy(ctx: ControlContext, projectId: string): Workflow
       ...(stored.main_agent_commands !== undefined && {
         main_agent_commands: stored.main_agent_commands,
       }),
-      ...(stored.main_agent_tools && { main_agent_tools: stored.main_agent_tools }),
+      main_agent_tools: stored.main_agent_tools ?? DEFAULT_MAIN_AGENT_TOOLS,
       ...(stored.project_budget && { project_budget: stored.project_budget }),
     };
-  return { ...settings, id: projectId, revision: 0, project_id: projectId, policy_version: 0 };
+  return {
+    ...settings,
+    main_agent_tools: DEFAULT_MAIN_AGENT_TOOLS,
+    id: projectId,
+    revision: 0,
+    project_id: projectId,
+    policy_version: 0,
+  };
 }
 
 export const ownParams = (ctx: ControlContext, projectId: string) =>

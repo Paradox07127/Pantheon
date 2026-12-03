@@ -194,7 +194,7 @@ A session that you create with `"purpose": "conductor"` in its `session.create` 
 - `propose_setting`: proposes a change to the project's gate commands, protected paths, budget, session defaults or extension switches. It waits for you in needs-you with its value now and after, runs as your own command only when you approve it, and the session hears the outcome at once on a line that starts with `[setting]`.
 - `project_read`: the settings, the brief and the memory of the project.
 
-Two more tool groups are off until you turn them on for the project under "Settings" > "Gates" > "Spawned sessions". Each switch applies to main agent sessions that start after you change it.
+Two more tool groups have a switch per project under "Settings" > "Gates" > "Spawned sessions": `draw` is on and the memory tools are off until you change them. Each switch applies to main agent sessions that start after you change it.
 
 - `memory_context`, `memory_search`, `memory_related`, `memory_get`: read the project memory. Pantheon does not add the memory to the turns of this session. `memory_propose`: writes a memory entry. A decision stays a draft until you confirm it. Switch: "The main agent can read and propose project memory".
 - `draw`: a chart or diagram that you see in the conversation. Switch: "The main agent can draw charts and diagrams".

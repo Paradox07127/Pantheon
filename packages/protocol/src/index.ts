@@ -317,6 +317,7 @@ export const sessionTools = {
 } as const;
 export const MAIN_AGENT_TOOL_GROUPS = ['draw', 'memory'] as const;
 export type MainAgentToolGroup = (typeof MAIN_AGENT_TOOL_GROUPS)[number];
+export const DEFAULT_MAIN_AGENT_TOOLS: MainAgentToolGroup[] = ['draw'];
 export const mainAgentTools = {
   draw: { draw: 'visual.draw' },
   memory: memoryTools,

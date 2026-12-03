@@ -35,7 +35,7 @@ async function drawings() {
   return { ...f, create, session, principal, call, draw };
 }
 
-it('lets a conductor session draw once the project turns drawing on', async () => {
+it('lets a conductor session draw by default until the project turns drawing off', async () => {
   const f = await drawings();
   const conductor = await f.call<Promise<Session>>('session.create', {
     project_id: f.project.id,
@@ -50,15 +50,17 @@ it('lets a conductor session draw once the project turns drawing on', async () =
     session_id: conductor.id,
   };
   const ctx = (f.control as unknown as { ctx: ControlContext }).ctx;
-  expect(() => f.draw({}, principal)).toThrow(
-    expect.objectContaining({ code: 'permission_denied' }),
-  );
-  expect(conductorInstructions(ctx, f.project.id)).not.toContain('draw:');
-  f.call('workflow.policy.set', { project_id: f.project.id, main_agent_tools: ['draw'] });
   expect(f.draw({}, principal)).toMatchObject({ visual_id: expect.any(String) });
   expect(conductorInstructions(ctx, f.project.id)).toContain('draw:');
   expect(conductorInstructions(ctx, f.project.id)).not.toContain('memory_propose');
   expect(f.control.sessionPrincipal(principal).main_agent_tools).toEqual(['draw']);
+  expect(f.control.workflowPolicy(user, f.project.id).main_agent_tools).toEqual(['draw']);
+  f.call('workflow.policy.set', { project_id: f.project.id, main_agent_tools: [] });
+  expect(() => f.draw({}, principal)).toThrow(
+    expect.objectContaining({ code: 'permission_denied' }),
+  );
+  expect(conductorInstructions(ctx, f.project.id)).not.toContain('draw:');
+  expect(f.control.sessionPrincipal(principal).main_agent_tools).toEqual([]);
 });
 
 it('pins, resizes, unpins and arranges exactly the pinned project set', async () => {

@@ -20,6 +20,7 @@ import {
   sessionTools,
   coordinationTools,
   mainAgentTools,
+  DEFAULT_MAIN_AGENT_TOOLS,
   type CommandType,
   type Command,
   type DeviceStatus,
@@ -315,7 +316,7 @@ export function purposeSessionInstructions(session: Session): string | undefined
 export function mainAgentToolGroups(ctx: ControlContext, session: Session) {
   return session.conductor
     ? (ctx.store.get<WorkflowPolicy>('workflow_policies', session.project_id)?.main_agent_tools ??
-        [])
+        DEFAULT_MAIN_AGENT_TOOLS)
     : [];
 }
 
