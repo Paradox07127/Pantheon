@@ -50,7 +50,7 @@ function ownText(key: ProjectSettingKey, value: ProjectSettingValues[ProjectSett
   return listText(runtimeName(defaults.runtime), defaults.model);
 }
 
-export const ownCount = (count: number) =>
+const ownCount = (count: number) =>
   t(
     {
       id: 'settings.projectList.ownCount',

@@ -180,7 +180,7 @@ export const planContent = (plan: Plan): string =>
     ),
   });
 
-export const turnEnded = (pending: PlanPending, session: Session): boolean =>
+const turnEnded = (pending: PlanPending, session: Session): boolean =>
   session.state !== 'running' && session.turn_count >= pending.turn;
 
 function pendingOver(pending: PlanPending, plan: Plan, session: Session): boolean {

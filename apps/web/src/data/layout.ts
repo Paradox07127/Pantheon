@@ -72,14 +72,6 @@ export function sidebarDrag(width: number, now: SidebarLayout): SidebarLayout {
     : { collapsed: false, width: clampSidebarWidth(width) };
 }
 
-function inspectorMax(main: number): number {
-  return Math.max(INSPECTOR.min, Math.min(INSPECTOR.max, Math.floor(main / 2), main - THREAD_MIN));
-}
-
-export function inspectorWidth(main: number, stored: number): number {
-  return clamp(stored, INSPECTOR.min, inspectorMax(main));
-}
-
 export function inspectorIsSheet(main: number): boolean {
   return main - INSPECTOR.initial < THREAD_MIN;
 }

@@ -6,13 +6,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 const SRC = path.resolve(import.meta.dirname, '../../apps/web/src');
 const LOCALES_DIR = path.join(SRC, 'i18n/locales');
-// Folders whose text is not behind t() yet; a folder leaves the list once it is converted.
-const PENDING: string[] = [];
-const CONVERTED: string[] = [];
 // A language's own name, the same in every catalog.
 const ENDONYMS = ['简体中文'];
-// Han characters in code that judge data rather than show text, as file:line.
-const DATA_HAN: string[] = [];
 
 const SOURCES = (readdirSync(SRC, { recursive: true }) as string[])
   .filter((file) => /\.tsx?$/.test(file) && !file.endsWith('.d.ts'))
@@ -120,16 +115,10 @@ describe('message catalogs', () => {
 });
 
 describe('interface text', () => {
-  it('keeps Chinese out of the code of converted folders', () => {
-    const checked = SOURCES.filter(
-      (file) =>
-        CONVERTED.includes(file) || !PENDING.some((folder) => file.startsWith(`${folder}/`)),
-    );
-    expect(checked).toContain('App.tsx');
-    const hits = checked.flatMap((file) =>
-      hanInCode(readFileSync(path.join(SRC, file), 'utf8'))
-        .filter((hit) => !DATA_HAN.includes(`${file}:${hit.slice(hit.indexOf(': ') + 2)}`))
-        .map((hit) => `${file}:${hit}`),
+  it('keeps Chinese interface text in the catalog', () => {
+    expect(SOURCES).toContain('App.tsx');
+    const hits = SOURCES.flatMap((file) =>
+      hanInCode(readFileSync(path.join(SRC, file), 'utf8')).map((hit) => `${file}:${hit}`),
     );
     expect(hits).toEqual([]);
   });

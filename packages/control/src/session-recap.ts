@@ -2,6 +2,7 @@ import type { Approval, Session, SessionRecap, SessionTurn } from '@pantheon/dom
 import type { SessionRecappedPayload } from '@pantheon/protocol';
 import { readAppSettings } from './app-settings.js';
 import type { ControlContext } from './context.js';
+import { turnReply } from './progress.js';
 import { onDevice } from './remote-workspace.js';
 import { askSummarizer } from './summarizer.js';
 import { projectOverBudget } from './workflow-policy.js';
@@ -40,17 +41,6 @@ function sessionRecapPrompt(input: string, reply: string, facts: string): string
     reply.slice(0, 4000),
     '</agent_reply>',
   ].join('\n');
-}
-
-function lastReply(ctx: ControlContext, sessionId: string, turnId: string): string {
-  const rows = ctx.store.db
-    .prepare(
-      "SELECT kind, payload ->> '$.text' AS text FROM events WHERE aggregate_id=? AND kind IN ('agent.message.delta', 'agent.tool.started') AND payload ->> '$.turn_id'=? ORDER BY sequence",
-    )
-    .all(sessionId, turnId) as { kind: string; text: string | null }[];
-  let reply = '';
-  for (const row of rows) reply = row.kind === 'agent.tool.started' ? '' : reply + (row.text ?? '');
-  return reply.trim();
 }
 
 function waitingFacts(approval: Approval): string {
@@ -115,7 +105,7 @@ export function recapSession(
     moment.kind === 'waiting'
       ? waitingFacts(approval!)
       : `The turn ended: ${moment.status}${moment.error ? ` (${moment.error})` : ''}`;
-  const prompt = sessionRecapPrompt(turn.input, lastReply(ctx, session.id, turn.id), facts);
+  const prompt = sessionRecapPrompt(turn.input, turnReply(ctx, session.id, turn.id), facts);
   const { since } = ctx.store.db
     .prepare('SELECT coalesce(max(sequence), 0) AS since FROM events WHERE aggregate_id=?')
     .get(session.id) as { since: number };

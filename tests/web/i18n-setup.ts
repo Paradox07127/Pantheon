@@ -29,5 +29,5 @@ export const zhf = (id: string, values: Record<string, string | number>): string
   t({ id, defaultMessage: zh(id) }, values);
 
 // The tests were written against the Chinese text.
-setLocaleSync('zh-CN', zhCatalog());
+setLocaleSync('zh-CN', catalog);
 setMenuLocale('zh-CN');

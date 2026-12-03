@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
 import { RecordingFixtureAdapter } from '../fixtures/recording-fixture-adapter.mjs';
-import { startFixtureDaemon } from '../lib/daemon.mjs';
+import { readDaemon, startFixtureDaemon } from '../lib/daemon.mjs';
 import { waitFor } from '../lib/event-client.mjs';
 import { writeEvidence } from '../lib/evidence.mjs';
 
@@ -122,15 +122,7 @@ export async function run({ workspace, evidenceDir }) {
     if (result.status !== 200) throw new Error(`${step} ${type}: ${JSON.stringify(result.data)}`);
     return result.data.receipt;
   };
-  const get = async (method, params) => {
-    const response = await fetch(`${daemon.url}/v1/${method}?${new URLSearchParams(params)}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(`${method}: ${JSON.stringify(data)}`);
-    return data;
-  };
-  const snapshot = () => get('board', { project_id: projectId });
+  const snapshot = () => readDaemon(daemon, 'board', { project_id: projectId });
   const sessionRow = (board, id) => board.sessions.find((row) => row.id === id);
   const workspaceOf = (board, id) =>
     board.workspaces.find((row) => row.id === sessionRow(board, id).workspace_id);
@@ -159,7 +151,7 @@ export async function run({ workspace, evidenceDir }) {
     conductor.sends
       .filter((each) => each.session_id === ids.conductor && each.input.includes('[Pantheon]'))
       .map((each) => each.input);
-  const reviewsOf = (sessionId) => get('session.reviews', { session_id: sessionId });
+  const reviewsOf = (sessionId) => readDaemon(daemon, 'session.reviews', { session_id: sessionId });
   const reviewDone = (count) =>
     waitFor(
       async () => {
@@ -333,7 +325,7 @@ export async function run({ workspace, evidenceDir }) {
     const second = reviews.find((row) => row.id !== first[0].id);
     // The landed worktree is gone; the second review read the fixed head.
     const spawnedHead = second?.range?.to_sha;
-    const gates = await get('session.gates', { session_id: ids.spawned });
+    const gates = await readDaemon(daemon, 'session.gates', { session_id: ids.spawned });
     observations.landed = {
       second_review_state: second?.state ?? null,
       second_blocking_open: second ? blockingOpen(second) : null,
@@ -352,8 +344,8 @@ export async function run({ workspace, evidenceDir }) {
 
     // The conductor proposes a budget; it applies only once the user approves it.
     const budget = async () =>
-      (await get('workflow.policy', { project_id: projectId })).project_budget?.input_tokens ??
-      null;
+      (await readDaemon(daemon, 'workflow.policy', { project_id: projectId })).project_budget
+        ?.input_tokens ?? null;
     const budgetBefore = await budget();
     await call(
       'setting',
@@ -378,9 +370,9 @@ export async function run({ workspace, evidenceDir }) {
     } catch {
       proposalId = undefined;
     }
-    const waiting = (await get('needs_you.list', { project_id: projectId })).items.find(
-      (item) => item.kind === 'setting.proposed' && item.source.id === proposalId,
-    );
+    const waiting = (
+      await readDaemon(daemon, 'needs_you.list', { project_id: projectId })
+    ).items.find((item) => item.kind === 'setting.proposed' && item.source.id === proposalId);
     observations.setting = {
       proposed_ok: proposed.ok && Boolean(proposalId),
       waits_for_user: Boolean(waiting),

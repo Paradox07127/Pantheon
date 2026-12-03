@@ -98,11 +98,7 @@ function checkBriefProse(
   return kept;
 }
 
-export function writeBriefProse(
-  ctx: ControlContext,
-  principal: Principal,
-  projectId: string,
-): boolean {
+function writeBriefProse(ctx: ControlContext, principal: Principal, projectId: string): boolean {
   const summarizer = ctx.turnSummarizer;
   const brief = projectBrief(ctx, principal, projectId);
   if (

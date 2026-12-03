@@ -90,7 +90,7 @@ function liveSync(at: { cursor: number }) {
   return { sync, push: (frame: EventFrame) => push(frame) };
 }
 
-it('reads a stored-state query again after an event that changes the board, not after streamed text', async () => {
+it('refreshes a stored-state query on a board change or stream reconnect', async () => {
   const at = { cursor: 5 };
   const { sync, push } = liveSync(at);
   await vi.advanceTimersByTimeAsync(0);
@@ -119,6 +119,21 @@ it('reads a stored-state query again after an event that changes the board, not 
   h.render();
   await h.flush();
   expect(reads.map((r) => r.method)).toEqual(['workflow.policy', 'workflow.policy']);
+  reads[1]!.answer({ ok: true, value: {} });
+  await h.flush();
+
+  push({ type: 'closed', code: 1006, reason: 'connection lost' });
+  await vi.advanceTimersByTimeAsync(500);
+  h.render();
+  await h.flush();
+  expect(reads).toHaveLength(2);
+
+  push({ type: 'subscribed', cursor: 7 });
+  await vi.advanceTimersByTimeAsync(0);
+  h.render();
+  await h.flush();
+  expect(reads).toHaveLength(3);
+  expect(reads[2]!.method).toBe('workflow.policy');
   sync.stop();
 });
 

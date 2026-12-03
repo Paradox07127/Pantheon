@@ -5,7 +5,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readVersion } from '@pantheon/adapters';
 import { NATIVE_ENV_ALLOWLIST } from '@pantheon/domain';
-import { startNativeDaemon } from '../../acceptance/lib/daemon.mjs';
+import { readDaemon, startNativeDaemon } from '../../acceptance/lib/daemon.mjs';
 import { materialize } from './check.mjs';
 
 const busy = (turn) => ['queued', 'running'].includes(turn.state);
@@ -235,14 +235,6 @@ async function pantheonRun(spec, repo, opener) {
   }
   const fixture = await startNativeDaemon(spec.workspace, spec.adapters, { intervalMs: 50, home });
   const { daemon } = fixture;
-  const get = async (method, params) => {
-    const response = await fetch(`${daemon.url}/v1/${method}?${new URLSearchParams(params)}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(`${method}: ${JSON.stringify(data)}`);
-    return data;
-  };
   const poll = async (check, description) => {
     for (const deadline = Date.now() + spec.settleMs; ; await delay(POLL_MS)) {
       const result = await check();
@@ -255,7 +247,7 @@ async function pantheonRun(spec, repo, opener) {
     ...(spec.effort ? { effort: spec.effort } : {}),
   };
   const row = async (params, id) =>
-    (await get('board', params)).sessions.find((one) => one.id === id);
+    (await readDaemon(daemon, 'board', params)).sessions.find((one) => one.id === id);
   try {
     const project = await fixture.call('project.open', { name: 'Evaluation run', roots: [repo] });
     const params = { project_id: project.id };
@@ -263,7 +255,7 @@ async function pantheonRun(spec, repo, opener) {
     if (opener) {
       await poll(
         async () =>
-          (await get('session.importable', params)).some(
+          (await readDaemon(daemon, 'session.importable', params)).some(
             (row) => row.native_session_id === opener.thread,
           ),
         'the opener to be importable',
@@ -316,7 +308,8 @@ async function pantheonRun(spec, repo, opener) {
       renamed,
       workspaceKind;
     const kind = async () =>
-      (await get('session.list', params)).find((one) => one.id === session.id).workspace_kind;
+      (await readDaemon(daemon, 'session.list', params)).find((one) => one.id === session.id)
+        .workspace_kind;
     // The runtime's error of each failed turn, by turn id.
     const failures = new Map();
     // The runtime names a plain worktree session after the turn ends; closing the daemon earlier cuts that off.
@@ -332,7 +325,8 @@ async function pantheonRun(spec, repo, opener) {
       await delay(POLL_MS);
       for (
         let page;
-        (page = await get('events', { after: String(after), ...params })).events.length;
+        (page = await readDaemon(daemon, 'events', { after: String(after), ...params })).events
+          .length;
       ) {
         after = page.events.at(-1).sequence;
         for (const { kind, payload, aggregate_id } of page.events)
@@ -358,7 +352,7 @@ async function pantheonRun(spec, repo, opener) {
           }
       }
       if (settled) continue;
-      turns = (await get('board', params)).session_turns.filter(
+      turns = (await readDaemon(daemon, 'board', params)).session_turns.filter(
         (turn) => turn.session_id === session.id,
       );
       if (turns.length && !turns.some(busy)) {

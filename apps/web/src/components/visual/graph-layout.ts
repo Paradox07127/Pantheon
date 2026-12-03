@@ -987,19 +987,13 @@ async function flatLayout(
   return drawing;
 }
 
-async function nestedLayout(
+function groupShapes(
   spec: GraphSpec,
-  edges: Omit<LaidEdge, 'points'>[],
   tree: Groups,
-  across: boolean,
-  elk: ELK,
-): Promise<Drawing> {
+  layoutOptions: ElkNode['layoutOptions'],
+): ElkNode {
+  const root: ElkNode = { id: 'root', layoutOptions, children: [] };
   const shapes = new Map<string, ElkNode>();
-  const root: ElkNode = {
-    id: 'root',
-    layoutOptions: { ...OPTIONS, ...NESTED, 'elk.direction': across ? 'RIGHT' : 'DOWN' },
-    children: [],
-  };
   const groupShape = (id: string): ElkNode => {
     const key = `g:${id}`;
     const known = shapes.get(key);
@@ -1020,6 +1014,21 @@ async function nestedLayout(
     const shape: ElkNode = { id: `n:${node.id}`, ...nodeSize(node) };
     (node.group === undefined ? root : groupShape(node.group)).children!.push(shape);
   }
+  return root;
+}
+
+async function nestedLayout(
+  spec: GraphSpec,
+  edges: Omit<LaidEdge, 'points'>[],
+  tree: Groups,
+  across: boolean,
+  elk: ELK,
+): Promise<Drawing> {
+  const root = groupShapes(spec, tree, {
+    ...OPTIONS,
+    ...NESTED,
+    'elk.direction': across ? 'RIGHT' : 'DOWN',
+  });
   const ids = new Set(spec.nodes.map((node) => node.id));
   const end = (id: string) => (ids.has(id) ? `n:${id}` : `g:${id}`);
   root.edges = edges.map((edge) => ({
@@ -1257,32 +1266,10 @@ async function layeredLayout(
 ): Promise<GraphLayout> {
   const tree = groupTree(spec);
   const edges = mergeBack(spec.edges);
-  const shapes = new Map<string, ElkNode>();
-  const root: ElkNode = {
-    id: 'root',
-    layoutOptions: { ...LAYERED, 'elk.direction': direction === 'LR' ? 'RIGHT' : 'DOWN' },
-    children: [],
-  };
-  const groupShape = (id: string): ElkNode => {
-    const key = `g:${id}`;
-    const known = shapes.get(key);
-    if (known) return known;
-    const shape: ElkNode = {
-      id: key,
-      layoutOptions: {
-        'elk.padding': `[top=${GROUP_HEAD},left=${GROUP_SIDE},bottom=${GROUP_SIDE},right=${GROUP_SIDE}]`,
-      },
-      children: [],
-    };
-    shapes.set(key, shape);
-    const parent = tree.parent(id);
-    (parent === null ? root : groupShape(parent)).children!.push(shape);
-    return shape;
-  };
-  for (const node of spec.nodes) {
-    const shape: ElkNode = { id: `n:${node.id}`, ...nodeSize(node) };
-    (node.group === undefined ? root : groupShape(node.group)).children!.push(shape);
-  }
+  const root = groupShapes(spec, tree, {
+    ...LAYERED,
+    'elk.direction': direction === 'LR' ? 'RIGHT' : 'DOWN',
+  });
   const ids = new Set(spec.nodes.map((node) => node.id));
   const end = (id: string) => (ids.has(id) ? `n:${id}` : `g:${id}`);
   root.edges = edges.map((edge) => ({

@@ -5,9 +5,6 @@ import type { ProjectUsageDaily } from '@pantheon/protocol';
 import { mount, nodes, text, unmountAll } from './web-hook-host.js';
 
 const mock = vi.hoisted(() => ({
-  board: {} as any,
-  queries: [] as { method: string; kinds?: ReadonlySet<string> }[],
-  answers: {} as Record<string, { read: unknown; error: string | null }>,
   roles: { read: null, error: null, loading: false } as any,
   daily: { read: null, error: null, loading: false } as any,
 }));
@@ -17,35 +14,9 @@ vi.mock('react', async (actual) =>
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
   (await import('./web-live-stores.js')).liveStores(actual as never),
 );
-vi.mock('@/data/board', async (actual) => ({
-  ...(await actual<object>()),
-  useBoard: Object.assign((selector: any) => selector(mock.board), {
-    getState: () => mock.board,
-  }),
-}));
-vi.mock('@/data/project-read', async (actual) => ({
-  ...(await actual<object>()),
-  useProjectQuery: (
-    method: string,
-    _projectId: string | null,
-    _valid: unknown,
-    _extra: unknown,
-    options?: { kinds?: ReadonlySet<string> },
-  ) => {
-    mock.queries.push({ method, kinds: options?.kinds });
-    const answer = mock.answers[method] ?? { read: null, error: null };
-    return { ...answer, loading: false, unavailable: false, stale: false, reload() {} };
-  },
-}));
 vi.mock('@/data/project-usage', () => ({
   useRoleUsage: () => ({ ...mock.roles, reload() {} }),
   useDailyUsage: () => ({ ...mock.daily, reload() {} }),
-}));
-vi.mock('@/data/project-plan', () => ({
-  useProjectPlan: () => ({ read: null, error: null, loading: false, reload() {} }),
-}));
-vi.mock('@/data/projects-summary', () => ({
-  useProjectsSummary: () => ({ data: [], loading: false, error: null }),
 }));
 import { RoleBars, UsageBody, UsagePanel, USAGE_DAYS } from '@/screens/project/UsagePanel';
 
@@ -75,27 +46,6 @@ const daily = (used: Record<number, RoleUsage[]>): ProjectUsageDaily => ({
 const storage = new Map<string, string>();
 
 beforeEach(() => {
-  mock.board = {
-    board: { cursor: 1, projects: [], sessions: [], workspaces: [], session_turns: [] },
-    events: [],
-    reads: {},
-    status: { state: 'live' },
-    resync: 0,
-  };
-  mock.queries = [];
-  // Read, with no resident: the main agent is the one active last.
-  mock.answers = {
-    'project.resident': {
-      read: {
-        session_id: null,
-        since: null,
-        turns: { pantheon: 0, user: 0 },
-        budget: null,
-        wakes: [],
-      },
-      error: null,
-    },
-  };
   mock.roles = { read: null, error: null, loading: false };
   mock.daily = { read: null, error: null, loading: false };
   storage.clear();

@@ -299,7 +299,7 @@ export function ThreadMark(props: {
 
 const SHOWN_LINES = 12;
 
-export function ToolText(props: { text: string; label: string; input?: boolean }) {
+function ToolText(props: { text: string; label: string; input?: boolean }) {
   const [all, setAll] = useState(false);
   const lines = props.text.split('\n');
   const more = all ? 0 : lines.length - SHOWN_LINES;

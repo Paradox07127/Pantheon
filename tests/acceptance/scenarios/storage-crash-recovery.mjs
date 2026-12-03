@@ -10,7 +10,7 @@ import { FixtureAdapter } from '@pantheon/adapters';
 import { startDaemon } from '@pantheon/daemon';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
 import { FakeAgentAdapter } from '../fixtures/fake-agent-adapter.mjs';
-import { startFixtureDaemon } from '../lib/daemon.mjs';
+import { readDaemon, readEvents, startFixtureDaemon } from '../lib/daemon.mjs';
 import { waitFor } from '../lib/event-client.mjs';
 import { writeEvidence } from '../lib/evidence.mjs';
 import { createWorkspaceRoot } from '../lib/workspace-root.mjs';
@@ -74,29 +74,10 @@ export async function run({ workspace, evidenceDir }) {
     if (result.status !== 200) throw new Error(`${type}: ${JSON.stringify(result.data)}`);
     return result.data.receipt;
   };
-  const get = async (method, params) => {
-    const response = await fetch(`${daemon.url}/v1/${method}?${new URLSearchParams(params)}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(`${method}: ${JSON.stringify(data)}`);
-    return data;
-  };
-  const snapshot = () => get('board', { project_id: projectId });
-  /** Every event the daemon still holds, read through GET /v1/events. */
-  const events = async () => {
-    const all = [];
-    for (let after = 0; ;) {
-      const page = await get('events', { after: String(after) });
-      if (page.snapshot_required) throw new Error('Event log no longer reaches the first event');
-      if (!page.events.length) return all;
-      all.push(...page.events);
-      after = page.events.at(-1).sequence;
-    }
-  };
+  const snapshot = () => readDaemon(daemon, 'board', { project_id: projectId });
   /** Records whether the log read now keeps every earlier event and only grows in sequence. */
   const checkSequence = async (moment) => {
-    const all = await events();
+    const all = await readEvents(daemon);
     const increasing = all.every(
       (event, index) => !index || event.sequence > all[index - 1].sequence,
     );
@@ -277,7 +258,7 @@ export async function run({ workspace, evidenceDir }) {
   const unaccountedOutbox = async () => {
     const rows = daemon.store.db.prepare('SELECT id, kind, state, payload FROM outbox').all();
     const listed = new Set(
-      (await get('needs_you.list', { project_id: projectId })).items
+      (await readDaemon(daemon, 'needs_you.list', { project_id: projectId })).items
         .filter((item) => item.source?.table === 'sessions')
         .map((item) => item.source.id),
     );
@@ -381,16 +362,20 @@ export async function run({ workspace, evidenceDir }) {
       );
     };
     const gateChecks = async () =>
-      (await events()).filter(
+      (await readEvents(daemon)).filter(
         (event) => event.kind === 'session.gate_checked' && event.aggregate_id === gated.id,
       );
     await call('session.gates.run', { session_id: gated.id }, sessionRow().revision);
     await waitFor(async () => (await gateChecks()).length === 1, 'the gate run to record', WAIT_MS);
     board = await settle([gated.id], 'the gated session after its gate run');
-    gate.preflight_after_gate = await get('session.preflight', { session_id: gated.id });
+    gate.preflight_after_gate = await readDaemon(daemon, 'session.preflight', {
+      session_id: gated.id,
+    });
     gate.story_after_gate = await call('change_story.start', { session_id: gated.id });
     board = await commitOnGated('gate.txt', 'second\n');
-    gate.preflight_after_commit = await get('session.preflight', { session_id: gated.id });
+    gate.preflight_after_commit = await readDaemon(daemon, 'session.preflight', {
+      session_id: gated.id,
+    });
     gate.story_after_commit = await call('change_story.start', { session_id: gated.id });
     gate.gate_checked = (await gateChecks()).map((event) => event.payload);
     observations.evidence = {
@@ -485,7 +470,7 @@ export async function run({ workspace, evidenceDir }) {
 
   async function collectEvidence() {
     if (!projectId) return { 'failpoint-receipts.json': rounds };
-    const all = await events();
+    const all = await readEvents(daemon);
     const store = daemon.store;
     return {
       'failpoint-receipts.json': rounds,

@@ -10,6 +10,7 @@ import type { TraceSpan, TraceTimeAllocation } from '@pantheon/domain';
 import { t } from '../i18n';
 import { listedTitle, failureText } from '../lib/daemon-text';
 import { useBoard } from './board';
+import { useStreamConnection } from './stream-connection';
 import { readQuery, useQuery, useRefetchTick } from './workbench-sessions';
 
 const TRACE_PREFIXES = ['session.', 'turn.', 'approval.'];
@@ -253,11 +254,7 @@ export function useSessionTrace(
 
 export function useRunSpans(projectId: string | null, sessionIds: readonly string[]): RunSpans {
   const tick = useTraceTick(projectId);
-  const live = useBoard((s) => s.status.state === 'live');
-  const reconnects = useRef({ live, count: 0 });
-  if (reconnects.current.live !== live)
-    reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
-  const reconnected = reconnects.current.count;
+  const { live, reconnects } = useStreamConnection();
   const ids = sessionIds.join('\n');
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
@@ -341,7 +338,7 @@ export function useRunSpans(projectId: string | null, sessionIds: readonly strin
     return () => {
       if (runs.current.started === run) runs.current.started++;
     };
-  }, [projectId, ids, tick, reconnected, attempt]);
+  }, [projectId, ids, tick, reconnects, attempt]);
 
   const shown = state.projectId === projectId ? state.spans : NO_SPANS;
   return useMemo(() => {

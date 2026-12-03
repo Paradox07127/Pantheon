@@ -8,6 +8,7 @@ import type {
 } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { useBoard } from './board';
+import { useStreamConnection } from './stream-connection';
 import { reasonText } from '../lib/daemon-text';
 import { cachedQuery, forgetQuery, noteResync, readCached, storeQuery } from './query-cache';
 import {
@@ -221,7 +222,7 @@ export function useQuery<T>(
   text: Record<string, string> = {},
   retain = false,
 ): QueryState<T> {
-  const live = useBoard((s) => s.status.state === 'live');
+  const { live, reconnects } = useStreamConnection();
   const resync = useBoard((s) => s.resync);
   noteResync(resync);
   const [attempt, setAttempt] = useState(0);
@@ -237,10 +238,6 @@ export function useQuery<T>(
   const latest = useRef({ method, key, params, accept, text });
   latest.current = { method, key, params, accept, text };
   const runs = useRef({ started: 0, taken: 0 });
-  const reconnects = useRef({ live, count: 0 });
-  if (reconnects.current.live !== live)
-    reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
-  const reconnected = reconnects.current.count;
   const asked = useRef<readonly unknown[] | null>(null);
   const slowRetry = useRef<{ key: string | null; timer?: ReturnType<typeof setTimeout> }>({
     key: null,
@@ -252,14 +249,14 @@ export function useQuery<T>(
     clearTimeout(slowRetry.current.timer);
     const run = ++runs.current.started;
     const order = nextRead();
-    const inputs = [method, key, tick, reconnected, resync, attempt];
+    const inputs = [method, key, tick, reconnects, resync, attempt];
     const before = asked.current;
     const share =
       !before ||
       before[0] !== method ||
       before[1] !== key ||
       inputs.every((input, i) => Object.is(input, before[i]));
-    const ticked = !share && before?.[3] === reconnected && before?.[5] === attempt;
+    const ticked = !share && before?.[3] === reconnects && before?.[5] === attempt;
     asked.current = inputs;
     const hit = cachedQuery(method, key);
     setState((s) =>
@@ -336,7 +333,7 @@ export function useQuery<T>(
     return () => {
       if (retain && runs.current.started === run) runs.current.started++;
     };
-  }, [method, key, tick, reconnected, resync, attempt]);
+  }, [method, key, tick, reconnects, resync, attempt]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   if (!key || state.key !== key) {

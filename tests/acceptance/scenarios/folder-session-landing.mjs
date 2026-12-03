@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { FixtureAdapter } from '@pantheon/adapters';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
-import { startFixtureDaemon } from '../lib/daemon.mjs';
+import { readDaemon, startFixtureDaemon } from '../lib/daemon.mjs';
 import { waitFor } from '../lib/event-client.mjs';
 import { writeEvidence } from '../lib/evidence.mjs';
 
@@ -51,18 +51,12 @@ export async function run({ workspace, evidenceDir }) {
     if (result.status !== 200) throw new Error(`${step} ${type}: ${JSON.stringify(result.data)}`);
     return result.data.receipt;
   };
-  const get = async (method, params) => {
-    const response = await fetch(`${daemon.url}/v1/${method}?${new URLSearchParams(params)}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(`${method}: ${JSON.stringify(data)}`);
-    return data;
-  };
-  const snapshot = () => get('board', { project_id: projectId });
+  const snapshot = () => readDaemon(daemon, 'board', { project_id: projectId });
   const sessionRow = (board, id) => board.sessions.find((row) => row.id === id);
   const listed = async (id) =>
-    (await get('session.list', { project_id: projectId })).find((row) => row.id === id);
+    (await readDaemon(daemon, 'session.list', { project_id: projectId })).find(
+      (row) => row.id === id,
+    );
   const workspaceKind = (board, id) =>
     board.workspaces.find((row) => row.id === sessionRow(board, id).workspace_id)?.kind ?? null;
   const commits = () => Number(git(repo, 'rev-list', '--count', 'main').trim());
@@ -127,7 +121,7 @@ export async function run({ workspace, evidenceDir }) {
     );
     await waitFor(
       async () => {
-        const gates = await get('session.gates', { session_id: ids.first });
+        const gates = await readDaemon(daemon, 'session.gates', { session_id: ids.first });
         return !gates.running && gates.last ? gates : false;
       },
       'the gates of the first session',

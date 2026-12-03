@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BackendSummary } from '@pantheon/protocol';
-import { useBoard } from './board';
+import { useStreamConnection } from './stream-connection';
 import { readQuery } from './workbench-sessions';
 
 const NONE: readonly BackendSummary[] = [];
@@ -46,11 +46,7 @@ function readOnce(): BackendsRead {
 
 export function useBackends(): readonly BackendSummary[] {
   const [settled, setSettled] = useState<readonly BackendSummary[] | null>(null);
-  const live = useBoard((s) => s.status.state === 'live');
-  const reconnects = useRef({ live, count: 0 });
-  if (reconnects.current.live !== live)
-    reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
-  const reconnected = reconnects.current.count;
+  const { reconnects } = useStreamConnection();
 
   useEffect(() => {
     let current = true;
@@ -60,7 +56,7 @@ export function useBackends(): readonly BackendSummary[] {
     return () => {
       current = false;
     };
-  }, [reconnected]);
+  }, [reconnects]);
 
   return settled ?? shared?.list ?? NONE;
 }

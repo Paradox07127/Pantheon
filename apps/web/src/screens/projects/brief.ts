@@ -16,7 +16,7 @@ export interface Availability {
   reason: string | null;
 }
 
-export function lines(text: string): string[] {
+function lines(text: string): string[] {
   return text
     .split(/\r?\n/)
     .map((line) => line.trim())

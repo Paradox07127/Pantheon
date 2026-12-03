@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { MemoryContext, MemoryDirectory, MemoryRecord, MemorySummary } from '@pantheon/domain';
 import type { BridgeResult } from '@pantheon/protocol';
 import { useBoard } from './board';
+import { useStreamConnection } from './stream-connection';
 import { runCommand } from './commands';
 import { useMemoryQuery } from './memory';
 import { failureText } from '../lib/daemon-text';
@@ -54,11 +55,8 @@ export function useMemoryContext(projectId: string) {
       s.events.findLast((e) => e.project_id === projectId && !STREAM_KINDS.has(e.kind))?.sequence ??
       0,
   );
-  const live = useBoard((s) => s.status.state === 'live');
-  const reconnects = useRef({ live, count: 0 });
-  if (reconnects.current.live !== live)
-    reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
-  const tick = useRefetchTick(sequence, false) + useFocusTick() + reconnects.current.count;
+  const { reconnects } = useStreamConnection();
+  const tick = useRefetchTick(sequence, false) + useFocusTick() + reconnects;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
     projectId: string | null;

@@ -26,7 +26,7 @@ function placeApp(places: AppPlaces, session: string, call: string, mode: AppMod
   return { ...places, [session]: { call, mode, ...(docked && { back: 'pip' as const }) } };
 }
 
-export function toggleDock(places: AppPlaces, session: string): AppPlaces {
+function toggleDock(places: AppPlaces, session: string): AppPlaces {
   const now = places[session];
   if (now?.mode !== 'pip') return places;
   return {

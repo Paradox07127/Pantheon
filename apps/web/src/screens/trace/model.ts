@@ -699,7 +699,7 @@ const quantile = (sorted: readonly number[], q: number) => {
   return sorted[low]! + (sorted[Math.min(low + 1, sorted.length - 1)]! - sorted[low]!) * (at - low);
 };
 
-export function levels(values: readonly number[]): (n: number) => HeatCell['level'] {
+function levels(values: readonly number[]): (n: number) => HeatCell['level'] {
   const sorted = values.filter((n) => n > 0).sort((a, b) => a - b);
   const cuts = sorted.length ? [0.25, 0.5, 0.75].map((q) => quantile(sorted, q)) : [];
   return (n) => (n === 0 ? 0 : ((cuts.filter((cut) => n > cut).length + 1) as HeatCell['level']));

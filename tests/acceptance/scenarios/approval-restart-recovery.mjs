@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FixtureAdapter } from '@pantheon/adapters';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
-import { startFixtureDaemon } from '../lib/daemon.mjs';
+import { readDaemon, readEvents, startFixtureDaemon } from '../lib/daemon.mjs';
 import { waitFor } from '../lib/event-client.mjs';
 import { writeEvidence } from '../lib/evidence.mjs';
 import { createWorkspaceRoot } from '../lib/workspace-root.mjs';
@@ -112,26 +112,8 @@ export async function run({ workspace, evidenceDir }) {
     if (result.status !== 200) throw new Error(`${step} ${type}: ${JSON.stringify(result.data)}`);
     return result.data.receipt;
   };
-  const get = async (method, params) => {
-    const response = await fetch(`${daemon.url}/v1/${method}?${new URLSearchParams(params)}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(`${method}: ${JSON.stringify(data)}`);
-    return data;
-  };
-  const snapshot = () => get('board', { project_id: projectId });
-  const needsYou = () => get('needs_you.list', { project_id: projectId });
-  const events = async () => {
-    const all = [];
-    for (let after = 0; ;) {
-      const page = await get('events', { after: String(after), project_id: projectId });
-      if (page.snapshot_required) throw new Error('Event log no longer reaches the first event');
-      if (!page.events.length) return all;
-      all.push(...page.events);
-      after = page.events.at(-1).sequence;
-    }
-  };
+  const snapshot = () => readDaemon(daemon, 'board', { project_id: projectId });
+  const needsYou = () => readDaemon(daemon, 'needs_you.list', { project_id: projectId });
   const sessionRow = (board, id) => board.sessions.find((row) => row.id === id);
   const turnsOf = (board, id) => board.session_turns.filter((turn) => turn.session_id === id);
   const settled = (id, check, description) =>
@@ -233,7 +215,7 @@ export async function run({ workspace, evidenceDir }) {
     const live = await pendingRequest(ids.live_session);
     ids.live_approval = live.source.id;
     const voidedBefore = approvalRow(ids.voided_approval);
-    const cursor = (await events()).at(-1)?.sequence ?? 0;
+    const cursor = (await readEvents(daemon, projectId)).at(-1)?.sequence ?? 0;
     // Each answer names the revision "needs you" showed for its request.
     const voidedAnswer = await submit(
       'answer the void request',
@@ -264,7 +246,7 @@ export async function run({ workspace, evidenceDir }) {
       'the asked turn to end',
     );
     await sleepTicks(IDLE_TICKS);
-    const afterAnswers = await events();
+    const afterAnswers = await readEvents(daemon, projectId);
     const liveRow = approvalRow(ids.live_approval);
     const later = afterAnswers.filter((event) => event.sequence > cursor);
     const eventsOf = (kind, check) => later.filter((event) => event.kind === kind && check(event));
@@ -333,7 +315,7 @@ export async function run({ workspace, evidenceDir }) {
 
   async function collectEvidence() {
     if (!projectId) return { 'approval-ledger.json': { commands: receipts } };
-    const all = await events();
+    const all = await readEvents(daemon, projectId);
     return {
       'approval-ledger.json': {
         ids,

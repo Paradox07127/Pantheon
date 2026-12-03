@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { configDefaults, defineConfig } from 'vitest/config';
+import { defineConfig } from 'vitest/config';
 
 const webVersion = JSON.parse(
   readFileSync(new URL('./apps/web/package.json', import.meta.url), 'utf8'),

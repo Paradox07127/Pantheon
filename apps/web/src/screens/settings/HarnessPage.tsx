@@ -37,7 +37,7 @@ type LoginRuntime = Parameters<DesktopBridge['runtimeLogin']>[0];
 const loginRuntime = (runtime: string): runtime is LoginRuntime =>
   runtime === 'claude' || runtime === 'codex';
 
-export const logIn = (runtime: LoginRuntime): Promise<BridgeResult<void>> =>
+const logIn = (runtime: LoginRuntime): Promise<BridgeResult<void>> =>
   viaBridge((bridge) => bridge.runtimeLogin(runtime));
 
 const useRecheck = create<{ run: (() => void) | null; busy: boolean }>(() => ({
@@ -97,7 +97,7 @@ const KIND_LABEL: Record<SessionKind, string> = {
   },
 };
 
-export function connectionState(s: RuntimeStatus): { s: string; text: string } {
+function connectionState(s: RuntimeStatus): { s: string; text: string } {
   if (s.handshake === false)
     return {
       s: 'bad',

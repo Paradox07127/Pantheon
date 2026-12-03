@@ -9,7 +9,7 @@ import { useShell } from '../../store';
 import { kindIcon, kindText } from '../memory/memory-kind';
 import './memory-used.css';
 
-export function openMemory(memoryId: string | null) {
+function openMemory(memoryId: string | null) {
   const shell = useShell.getState();
   shell.setMemoryTab('entries');
   if (memoryId !== null) useMemoryView.getState().select(memoryId);

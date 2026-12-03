@@ -5,15 +5,17 @@ import type { WorkbenchSession } from '@pantheon/protocol';
 import type { PaletteItem } from '../components/palette';
 import { SessionStateIcon, sessionStateLabel, StateGlyph } from '../components/SessionStateIcon';
 import { useBoard } from '../data/board';
-import { runCommand } from '../data/commands';
-import { failureText } from '../lib/daemon-text';
 import { useNeedsYou } from '../data/needs-you';
 import { visibleProjects } from '../data/projects';
 import { sessionTitle } from '../data/transcript';
 import { t } from '../i18n';
-import { resolveTheme, useShell } from '../store';
-import { runningSince, useProjectSessions, WAITING } from './TrayPopover';
-import { readyAfterPaint } from './window-kind';
+import {
+  runningSince,
+  useProjectSessions,
+  useWindowApprovals,
+  usePopoverWindow,
+  WAITING,
+} from './TrayPopover';
 import './mini-window.css';
 
 const NO_PROJECTS: readonly never[] = [];
@@ -50,16 +52,11 @@ export function useMiniWindowPaletteItems(open: boolean): PaletteItem[] {
 export function MiniWindow() {
   const board = useBoard((s) => s.board);
   const events = useBoard((s) => s.events);
-  const theme = useShell((s) => s.theme);
   const needs = useNeedsYou(null);
   const projects = visibleProjects(board?.projects ?? NO_PROJECTS);
   const listed = useProjectSessions(projects.map((p) => p.id));
-  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const [failures, setFailures] = useState<Readonly<Record<string, string>>>({});
-  const [listedOnce, setListedOnce] = useState(false);
-  if (!listedOnce && (needs.items || needs.error)) setListedOnce(true);
-  useEffect(() => (listedOnce ? readyAfterPaint() : undefined), [listedOnce]);
+  const { answered, busy, failures, answer, setAnswered, setFailures } = useWindowApprovals();
+  usePopoverWindow(Boolean(needs.items || needs.error));
   useEffect(() => {
     if (!needs.items || needs.error !== null) return;
     const ids = new Set(needs.items.map((item) => item.source.id));
@@ -72,43 +69,6 @@ export function MiniWindow() {
         : Object.fromEntries(Object.entries(all).filter(([id]) => ids.has(id))),
     );
   }, [needs.items, needs.error]);
-
-  useEffect(() => {
-    useBoard.getState().start();
-    return () => useBoard.getState().stop();
-  }, []);
-
-  useEffect(() => {
-    const query = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () =>
-      document.documentElement.classList.toggle(
-        'dark',
-        resolveTheme(theme, query.matches) === 'dark',
-      );
-    apply();
-    if (theme !== 'system') return;
-    query.addEventListener('change', apply);
-    return () => query.removeEventListener('change', apply);
-  }, [theme]);
-
-  async function answer(item: NeedsYouItem, decision: 'approve' | 'reject') {
-    const id = item.source.id;
-    if (busy.has(id)) return;
-    setBusy((all) => new Set(all).add(id));
-    setFailures(({ [id]: _, ...rest }) => rest);
-    const result = await runCommand(
-      'approval.respond',
-      { approval_id: id, decision },
-      item.source.revision,
-    );
-    setBusy((all) => {
-      const next = new Set(all);
-      next.delete(id);
-      return next;
-    });
-    if (result.ok) setAnswered((all) => new Set(all).add(id));
-    else setFailures((all) => ({ ...all, [id]: failureText(result.error) }));
-  }
 
   const listedById = new Map(listed.map(({ session }) => [session.id, session]));
   const nameOf = (project_id: string, session_id?: string): string => {

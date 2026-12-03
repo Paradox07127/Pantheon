@@ -7,16 +7,7 @@ import { Tip } from '../../components/Tip';
 import { runCommand } from '../../data/commands';
 import { failureText, reasonText } from '../../lib/daemon-text';
 import { t } from '../../i18n';
-export {
-  AnsweredRequest,
-  CALL_STATE,
-  Items,
-  json,
-  StateMark,
-  ThreadMark,
-  ToolText,
-  TurnWork,
-} from './items';
+export { AnsweredRequest, CALL_STATE, Items, json, StateMark, ThreadMark, TurnWork } from './items';
 export { AttachmentStrip, useAttachments } from './attachments';
 export {
   CompletionPopup,

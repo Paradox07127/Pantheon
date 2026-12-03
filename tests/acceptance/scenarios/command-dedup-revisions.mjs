@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { FixtureAdapter } from '@pantheon/adapters';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
-import { startFixtureDaemon } from '../lib/daemon.mjs';
+import { readDaemon, readEvents, startFixtureDaemon } from '../lib/daemon.mjs';
 import { waitFor } from '../lib/event-client.mjs';
 import { writeEvidence } from '../lib/evidence.mjs';
 import { createWorkspaceRoot } from '../lib/workspace-root.mjs';
@@ -76,25 +76,7 @@ export async function run({ workspace, evidenceDir }) {
       throw new Error(`${step} ${type}: ${result.error} ${result.message}`);
     return result;
   };
-  const get = async (method, params) => {
-    const response = await fetch(`${daemon.url}/v1/${method}?${new URLSearchParams(params)}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(`${method}: ${JSON.stringify(data)}`);
-    return data;
-  };
-  const snapshot = () => get('board', { project_id: projectId });
-  const events = async () => {
-    const all = [];
-    for (let after = 0; ;) {
-      const page = await get('events', { after: String(after), project_id: projectId });
-      if (page.snapshot_required) throw new Error('Event log no longer reaches the first event');
-      if (!page.events.length) return all;
-      all.push(...page.events);
-      after = page.events.at(-1).sequence;
-    }
-  };
+  const snapshot = () => readDaemon(daemon, 'board', { project_id: projectId });
 
   try {
     // One project.
@@ -152,7 +134,9 @@ export async function run({ workspace, evidenceDir }) {
       WAIT_MS,
     );
     const sessions = board.sessions.filter((row) => row.project_id === projectId);
-    const opened = (await events()).filter((event) => event.kind === 'session.opened');
+    const opened = (await readEvents(daemon, projectId)).filter(
+      (event) => event.kind === 'session.opened',
+    );
     observations.sessions = { created: sessions.length };
     observations.commands = {
       different_input_conflict:
@@ -213,7 +197,7 @@ export async function run({ workspace, evidenceDir }) {
               .prepare('SELECT source_key, input_hash FROM inbox WHERE source_key=?')
               .all(`${USER_PRINCIPAL_ID}:key:${sharedKey}`)
           : [],
-        session_opened_events: (await events())
+        session_opened_events: (await readEvents(daemon, projectId))
           .filter((event) => event.kind === 'session.opened')
           .map(({ sequence, aggregate_id, causation_id }) => ({
             sequence,

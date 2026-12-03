@@ -19,7 +19,7 @@ import { t } from '../../../i18n';
 import { EmptyState } from '../../../components/EmptyState';
 import './evidence.css';
 
-export const KIND: Record<StoryKind, string> = {
+const KIND: Record<StoryKind, string> = {
   get added() {
     return t({ id: 'sessions.panel.story.kind.added', defaultMessage: 'Added' });
   },

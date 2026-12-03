@@ -4,6 +4,7 @@ import type { BoardSnapshot, BridgeResult, DesktopBridge, McpStatus } from '@pan
 import { KNOWN_RUNTIMES, runtimeTraits } from '../components/RuntimeGlyph';
 import { t } from '../i18n';
 import { useBoard } from './board';
+import { useStreamConnection } from './stream-connection';
 import { runCommand } from './commands';
 import { ipcFailed, NO_BRIDGE, readQuery } from './workbench-sessions';
 
@@ -302,19 +303,11 @@ export async function readInventory(
   return { ok: true, value: value as ExtensionInventory };
 }
 
-function useReconnects(): number {
-  const live = useBoard((s) => s.status.state === 'live');
-  const reconnects = useRef({ live, count: 0 });
-  if (reconnects.current.live !== live)
-    reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
-  return reconnects.current.count;
-}
-
 const loadingAll = (): Record<Runtime, InventoryState> =>
   Object.fromEntries(RUNTIMES.map((runtime) => [runtime, { state: 'loading' }]));
 
 export function useInventories(project_id: string, refresh = 0) {
-  const reconnected = useReconnects();
+  const { reconnects } = useStreamConnection();
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const [states, setStates] = useState(loadingAll);
@@ -332,7 +325,7 @@ export function useInventories(project_id: string, refresh = 0) {
     return () => {
       current = false;
     };
-  }, [project_id, attempt, refresh, reconnected]);
+  }, [project_id, attempt, refresh, reconnects]);
   return { states, reload };
 }
 
@@ -359,7 +352,7 @@ async function readMcpStatus(
 const NO_SERVERS: ReadonlyMap<string, McpServerState> = new Map();
 
 export function useMcpStatus(project_id: string, runtime: Runtime) {
-  const reconnected = useReconnects();
+  const { reconnects } = useStreamConnection();
   const [servers, setServers] = useState<ReadonlyMap<string, McpServerState>>(NO_SERVERS);
   useEffect(() => {
     let current = true;
@@ -371,12 +364,12 @@ export function useMcpStatus(project_id: string, runtime: Runtime) {
     return () => {
       current = false;
     };
-  }, [project_id, runtime, reconnected]);
+  }, [project_id, runtime, reconnects]);
   return servers;
 }
 
 export function useMcpReconnectable(session_id: string | undefined): boolean {
-  const reconnected = useReconnects();
+  const { reconnects } = useStreamConnection();
   const [read, setRead] = useState<{ session_id: string; available: boolean } | null>(null);
   useEffect(() => {
     if (!session_id) return;
@@ -392,14 +385,14 @@ export function useMcpReconnectable(session_id: string | undefined): boolean {
     return () => {
       current = false;
     };
-  }, [session_id, reconnected]);
+  }, [session_id, reconnects]);
   return session_id !== undefined && read?.session_id === session_id && read.available;
 }
 
 const SERVER_EVENTS = new Set(['agent.session.started', 'agent.extensions.applied']);
 
 export function useSessionMcpServers(session_id: string) {
-  const reconnected = useReconnects();
+  const { reconnects } = useStreamConnection();
   const [servers, setServers] = useState<readonly McpServerState[]>([]);
   const reported = useBoard(
     (s) =>
@@ -416,7 +409,7 @@ export function useSessionMcpServers(session_id: string) {
     return () => {
       current = false;
     };
-  }, [session_id, reported, reconnected]);
+  }, [session_id, reported, reconnects]);
   return servers;
 }
 

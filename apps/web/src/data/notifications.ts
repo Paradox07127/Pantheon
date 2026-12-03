@@ -17,6 +17,7 @@ import { listText } from '../lib/list-text';
 import { useShell } from '../store';
 import { useAppSettings } from './app-settings';
 import { useBoard } from './board';
+import { useStreamConnection } from './stream-connection';
 import { focusRequest } from './focus-request';
 import { becameReady, needsKey, needsSession, turnEndHold } from './notice-tiers';
 import { reasonText } from '../lib/daemon-text';
@@ -567,11 +568,7 @@ function useEverySessionList(): SessionLists {
     false,
   );
   const focus = useFocusTick();
-  const live = useBoard((s) => s.status.state === 'live');
-  const reconnects = useRef({ live, count: 0 });
-  if (reconnects.current.live !== live)
-    reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
-  const reconnected = reconnects.current.count;
+  const { reconnects } = useStreamConnection();
   const [lists, setLists] = useState(NO_LISTS);
   const sent = useRef({
     triggers: null as readonly unknown[] | null,
@@ -583,7 +580,7 @@ function useEverySessionList(): SessionLists {
   useEffect(() => {
     if (!ids.length) return;
     const s = sent.current;
-    const triggers = [key, focus, resync, reconnected];
+    const triggers = [key, focus, resync, reconnects];
     const whole = !s.triggers || triggers.some((each, i) => each !== s.triggers![i]);
     s.triggers = triggers;
     const { events } = useBoard.getState();
@@ -619,7 +616,7 @@ function useEverySessionList(): SessionLists {
         });
       },
     );
-  }, [key, tick, focus, resync, reconnected]);
+  }, [key, tick, focus, resync, reconnects]);
   return lists;
 }
 

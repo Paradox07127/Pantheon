@@ -116,7 +116,7 @@ function callArgs(input: unknown): Record<string, unknown> {
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => text(v) !== null) : [];
 
-export function receiptOf(output: unknown): Record<string, unknown> | null {
+function receiptOf(output: unknown): Record<string, unknown> | null {
   try {
     return record(record(JSON.parse(toolOutputText(output)))?.receipt);
   } catch {

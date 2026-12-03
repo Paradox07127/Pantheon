@@ -29,7 +29,7 @@ export interface Box extends Point {
   height: number;
 }
 
-export const PAD = 16;
+const PAD = 16;
 const LINE = 16;
 
 export const textWidth = (text: string, size: number, narrow: number): number =>

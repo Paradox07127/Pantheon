@@ -3,6 +3,7 @@ import type { Visual } from '@pantheon/domain';
 import type { CommandType } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { useBoard } from './board';
+import { useStreamConnection } from './stream-connection';
 import { runCommand } from './commands';
 import { failureText } from '../lib/daemon-text';
 import type { DaemonEvent } from './sync';
@@ -42,11 +43,7 @@ function useVisualRead<T>(
     return 0;
   });
   const resync = useBoard((s) => s.resync);
-  const live = useBoard((s) => s.status.state === 'live');
-  const reconnects = useRef({ live, count: 0 });
-  if (reconnects.current.live !== live)
-    reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
-  const reconnected = reconnects.current.count;
+  const { reconnects } = useStreamConnection();
   const written = useSyncExternalStore(subscribe, writeCount, writeCount);
   const tick = useRefetchTick(sequence, false);
   const [state, setState] = useState<{ key: string | null } & VisualRead<T>>({
@@ -83,7 +80,7 @@ function useVisualRead<T>(
             : null,
       });
     });
-  }, [type, key, tick, resync, reconnected, written]);
+  }, [type, key, tick, resync, reconnects, written]);
   if (state.key !== key) return { data: null, loading: key !== null, error: null, gone: false };
   return { data: state.data, loading: state.loading, error: state.error, gone: state.gone };
 }

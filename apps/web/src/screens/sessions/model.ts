@@ -3,7 +3,6 @@ export {
   needsAttention,
   readSessionView,
   groupWorkbenchSessions,
-  liveWorktree,
   liveGated,
   sessionMenu,
   worktreeReason,
@@ -13,9 +12,7 @@ export {
   onlyWaiting,
   unfoldEntered,
   keepOrder,
-  changesText,
   sessionRow,
-  sessionType,
   keptByView,
   SESSION_TYPES,
 } from './session-groups';

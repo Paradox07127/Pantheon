@@ -3,6 +3,7 @@ import type { ProjectRead } from '@pantheon/domain';
 import type { BridgeResult, CommandType } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { useBoard } from './board';
+import { useStreamConnection } from './stream-connection';
 import { runCommand } from './commands';
 import { failureText } from '../lib/daemon-text';
 import { cachedQuery, noteResync, readCached, storeQuery } from './query-cache';
@@ -91,7 +92,7 @@ export function useProjectQuery<T>(
     window.addEventListener('focus', focus);
     return () => window.removeEventListener('focus', focus);
   }, [followsFocus]);
-  const live = useBoard((s) => s.status.state === 'live');
+  const { reconnects } = useStreamConnection();
   const resync = useBoard((s) => s.resync);
   noteResync(resync);
   const [attempt, setAttempt] = useState(0);
@@ -115,11 +116,7 @@ export function useProjectQuery<T>(
   const wanted = useRef({ method, project_id, of });
   wanted.current = { method, project_id, of };
   const runs = useRef({ started: 0, taken: 0 });
-  const reconnects = useRef({ live, count: 0 });
-  if (reconnects.current.live !== live)
-    reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
-  const reconnected = reconnects.current.count;
-  const counted = useRef<{ reconnected: number; attempt: number } | null>(null);
+  const counted = useRef<{ reconnects: number; attempt: number } | null>(null);
   const slowRetry = useRef<{ of: string | null; timer?: ReturnType<typeof setTimeout> }>({
     of: null,
   });
@@ -133,8 +130,8 @@ export function useProjectQuery<T>(
     const valid = check.current;
     const trigger = `${changed} ${focused} ${resync}`;
     const before = counted.current;
-    const share = !before || (before.reconnected === reconnected && before.attempt === attempt);
-    counted.current = { reconnected, attempt };
+    const share = !before || (before.reconnects === reconnects && before.attempt === attempt);
+    counted.current = { reconnects, attempt };
     setState((s) => {
       if (s.identity === identity) return s.read === null ? { ...s, loading: true } : s;
       const hit = (cachedQuery(method, cacheKey(project_id))?.data ?? null) as T | null;
@@ -197,7 +194,7 @@ export function useProjectQuery<T>(
             };
       });
     });
-  }, [method, project_id, of, ready, changed, focused, reconnected, resync, attempt]);
+  }, [method, project_id, of, ready, changed, focused, reconnects, resync, attempt]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   if (!project_id)
@@ -230,7 +227,7 @@ export interface Receipt {
   at: number;
 }
 
-export function receiptOf(command: CommandType, value: unknown, at: number): Receipt {
+function receiptOf(command: CommandType, value: unknown, at: number): Receipt {
   const object = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
   return {
     command,

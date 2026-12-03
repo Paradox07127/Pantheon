@@ -71,6 +71,7 @@ import {
   type NodeKind,
   type Point,
 } from './graph-layout';
+import { KIND_ICON, KIND_NAME } from './NativeLegend';
 import { Drawing, useDraw } from './shared';
 import './graph-diagram.css';
 
@@ -92,15 +93,6 @@ const KIND_TONE: Record<NodeKind, string> = {
   queue: 'var(--series-3)',
   external: 'var(--series-5)',
   policy: 'var(--series-6)',
-};
-
-const KIND_ICON: Record<NodeKind, ComponentType<LucideProps>> = {
-  client: Monitor,
-  service: Box,
-  store: Database,
-  queue: ListOrdered,
-  external: Globe,
-  policy: Shield,
 };
 
 const ICON: Record<GraphIcon, ComponentType<LucideProps>> = {
@@ -169,27 +161,6 @@ const toneOf = (node: LaidNode): string | undefined =>
 
 const iconOf = (node: { icon?: GraphIcon; kind?: NodeKind }) =>
   node.icon ? ICON[node.icon] : node.kind && KIND_ICON[node.kind];
-
-const KIND_NAME: Record<NodeKind, string> = {
-  get client() {
-    return t({ id: 'visual.graph.kind.client', defaultMessage: 'Client' });
-  },
-  get service() {
-    return t({ id: 'visual.graph.kind.service', defaultMessage: 'Service' });
-  },
-  get store() {
-    return t({ id: 'visual.graph.kind.store', defaultMessage: 'Store' });
-  },
-  get queue() {
-    return t({ id: 'visual.graph.kind.queue', defaultMessage: 'Queue' });
-  },
-  get external() {
-    return t({ id: 'visual.graph.kind.external', defaultMessage: 'External' });
-  },
-  get policy() {
-    return t({ id: 'visual.graph.kind.policy', defaultMessage: 'Policy' });
-  },
-};
 
 const STYLE_NAME: Record<EdgeStyle, string> = {
   get main() {

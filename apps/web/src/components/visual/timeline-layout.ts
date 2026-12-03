@@ -58,7 +58,7 @@ export interface TimelineLayout {
   range: { from: string; to: string };
 }
 
-export const PAD = 16;
+const PAD = 16;
 const LINE = 16;
 const ROW_GAP = 8;
 const LANE_PAD = 8;

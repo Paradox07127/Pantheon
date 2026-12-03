@@ -40,6 +40,7 @@ import { git } from './source-git.js';
 import type { CommitRange } from './folder-changes.js';
 import { commitOf, mergeBase } from './merge-preview.js';
 import { sessionGoal, sessionRangeAsync, type DiffRange } from './landing-diff.js';
+import { turnReply } from './progress.js';
 import { confirmTermination } from './process.js';
 import type { WrittenState } from './non-writer-audit.js';
 import { closeReconciledSession } from './session.js';
@@ -76,17 +77,6 @@ function reviewTarget(ctx: ControlContext, principal: Principal, command: Comman
   revision(ctx, command);
   userOnly(principal);
   return { input, session, goal: sessionGoal(ctx, session) };
-}
-
-function finalOutput(ctx: ControlContext, sessionId: string, turnId: string): string {
-  const rows = ctx.store.db
-    .prepare(
-      "SELECT kind, payload ->> '$.text' AS text FROM events WHERE aggregate_id=? AND kind IN ('agent.message.delta', 'agent.tool.started') AND payload ->> '$.turn_id'=? ORDER BY sequence",
-    )
-    .all(sessionId, turnId) as { kind: string; text: string | null }[];
-  let reply = '';
-  for (const row of rows) reply = row.kind === 'agent.tool.started' ? '' : reply + (row.text ?? '');
-  return reply.trim();
 }
 
 function admittedReviewer(ctx: ControlContext, name: string): boolean {
@@ -1343,7 +1333,7 @@ function incompleteReason(
     if (
       !reviewerVerdict(review, sessionId, name) &&
       !findings.some((finding) => finding.status !== 'rejected') &&
-      !finalOutput(ctx, sessionId, turn.id)
+      !turnReply(ctx, sessionId, turn.id)
     )
       return [`reviewer ${name} ended its turn with no finding and no reply`];
     return [];

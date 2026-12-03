@@ -14,13 +14,12 @@ import { StateGlyph } from '../components/SessionStateIcon';
 import { useBoard } from '../data/board';
 import { runCommand } from '../data/commands';
 import { failureText } from '../lib/daemon-text';
-import { useNeedsYou } from '../data/needs-you';
+import { deliveryAttentionText, useNeedsYou } from '../data/needs-you';
 import { visibleProjects } from '../data/projects';
 import { useRuntimeStatus } from '../data/runtime-status';
 import type { DaemonEvent } from '../data/sync';
 import { sessionTitle } from '../data/transcript';
 import { readQuery, useFocusTick, useRefetchTick } from '../data/workbench-sessions';
-import { deliveryAttentionText } from '../data/needs-you';
 import { t } from '../i18n';
 import { keyText, shortcutKeys } from '../lib/shortcuts';
 import { runtimeQuotas } from '../lib/usage-quota';
@@ -112,20 +111,37 @@ export function runningSince(
 
 const NO_PROJECTS: readonly never[] = [];
 
-export function TrayPopover() {
-  const board = useBoard((s) => s.board);
-  const events = useBoard((s) => s.events);
-  const theme = useShell((s) => s.theme);
-  const needs = useNeedsYou(null);
-  const { read } = useRuntimeStatus();
-  const now = useNow(30_000);
-  const projects = visibleProjects(board?.projects ?? NO_PROJECTS);
-  const listed = useProjectSessions(projects.map((p) => p.id));
+export function useWindowApprovals() {
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [failures, setFailures] = useState<Readonly<Record<string, string>>>({});
+
+  async function answer(item: NeedsYouItem, decision: 'approve' | 'reject') {
+    const id = item.source.id;
+    if (busy.has(id)) return;
+    setBusy((all) => new Set(all).add(id));
+    setFailures(({ [id]: _, ...rest }) => rest);
+    const result = await runCommand(
+      'approval.respond',
+      { approval_id: id, decision },
+      item.source.revision,
+    );
+    setBusy((all) => {
+      const next = new Set(all);
+      next.delete(id);
+      return next;
+    });
+    if (result.ok) setAnswered((all) => new Set(all).add(id));
+    else setFailures((all) => ({ ...all, [id]: failureText(result.error) }));
+  }
+
+  return { answered, busy, failures, answer, setAnswered, setFailures };
+}
+
+export function usePopoverWindow(ready: boolean) {
+  const theme = useShell((s) => s.theme);
   const [listedOnce, setListedOnce] = useState(false);
-  if (!listedOnce && (needs.items || needs.error)) setListedOnce(true);
+  if (!listedOnce && ready) setListedOnce(true);
   useEffect(() => (listedOnce ? readyAfterPaint() : undefined), [listedOnce]);
 
   useEffect(() => {
@@ -145,6 +161,18 @@ export function TrayPopover() {
     query.addEventListener('change', apply);
     return () => query.removeEventListener('change', apply);
   }, [theme]);
+}
+
+export function TrayPopover() {
+  const board = useBoard((s) => s.board);
+  const events = useBoard((s) => s.events);
+  const needs = useNeedsYou(null);
+  const { read } = useRuntimeStatus();
+  const now = useNow(30_000);
+  const projects = visibleProjects(board?.projects ?? NO_PROJECTS);
+  const listed = useProjectSessions(projects.map((p) => p.id));
+  const { answered, busy, failures, answer } = useWindowApprovals();
+  usePopoverWindow(Boolean(needs.items || needs.error));
 
   const measure = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
@@ -165,25 +193,6 @@ export function TrayPopover() {
       .catch(() => {});
   const reveal = () => void window.pantheon?.revealMain().catch(() => {});
   const newSession = () => void window.pantheon?.revealMain('new-session').catch(() => {});
-
-  async function answer(item: NeedsYouItem, decision: 'approve' | 'reject') {
-    const id = item.source.id;
-    if (busy.has(id)) return;
-    setBusy((all) => new Set(all).add(id));
-    setFailures(({ [id]: _, ...rest }) => rest);
-    const result = await runCommand(
-      'approval.respond',
-      { approval_id: id, decision },
-      item.source.revision,
-    );
-    setBusy((all) => {
-      const next = new Set(all);
-      next.delete(id);
-      return next;
-    });
-    if (result.ok) setAnswered((all) => new Set(all).add(id));
-    else setFailures((all) => ({ ...all, [id]: failureText(result.error) }));
-  }
 
   const shownProjects = new Set(projects.map((p) => p.id));
   const listedById = new Map(listed.map(({ session }) => [session.id, session]));

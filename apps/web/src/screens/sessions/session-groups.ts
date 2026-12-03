@@ -94,7 +94,7 @@ export type SessionType = 'conductor' | 'worker' | 'direct' | 'review';
 
 export const SESSION_TYPES: readonly SessionType[] = ['conductor', 'worker', 'direct', 'review'];
 
-export const sessionType = (s: WorkbenchSession): SessionType =>
+const sessionType = (s: WorkbenchSession): SessionType =>
   s.conductor ? 'conductor' : s.spawned_by ? 'worker' : s.runtime_review ? 'review' : 'direct';
 
 export const conductorLabel = () =>
@@ -788,7 +788,7 @@ export function keepOrder(
   });
 }
 
-export function changesText(changes: WorkbenchSession['changes']): string {
+function changesText(changes: WorkbenchSession['changes']): string {
   return changes && changes.files > 0 ? `+${changes.additions} −${changes.deletions}` : '';
 }
 

@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { useShell } from '../../store';
 import { sessionRow } from '../sessions/session-groups';
 
-export const landingText = () =>
+const landingText = () =>
   t({ id: 'changes.commits.branchLanding', defaultMessage: 'Branch landing' });
 
 export function CommitAttribution({

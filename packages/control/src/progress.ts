@@ -30,6 +30,17 @@ export interface TurnActivity {
   completed: { ok: unknown; call?: Call; sequence?: number }[];
 }
 
+export function turnReply(ctx: ControlContext, sessionId: string, turnId: string): string {
+  const rows = ctx.store.db
+    .prepare(
+      "SELECT kind, payload ->> '$.text' AS text FROM events WHERE aggregate_id=? AND kind IN ('agent.message.delta', 'agent.tool.started') AND payload ->> '$.turn_id'=? ORDER BY sequence",
+    )
+    .all(sessionId, turnId) as { kind: string; text: string | null }[];
+  let reply = '';
+  for (const row of rows) reply = row.kind === 'agent.tool.started' ? '' : reply + (row.text ?? '');
+  return reply.trim();
+}
+
 export function turnActivity(
   ctx: ControlContext,
   sessionId: string,

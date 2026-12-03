@@ -4,10 +4,6 @@ import { sendProjectCommand, type Receipt } from '../../data/project-read';
 import { t } from '../../i18n';
 import type { Availability, Request } from './brief';
 
-export const Chip = ({ text, tone }: { text: string; tone: string }) => (
-  <span className={tone ? `tr-st ${tone}` : 'tr-st'}>{text}</span>
-);
-
 export function useSend() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

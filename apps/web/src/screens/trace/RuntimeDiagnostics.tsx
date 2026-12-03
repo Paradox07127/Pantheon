@@ -11,8 +11,6 @@ import { FINDING_ICONS, FindingDetail, findingReason, runtimeFindingTitle } from
 import { ReviewRecords } from './ReviewRecords';
 import './diagnose.css';
 
-export { runtimeFindingTitle };
-
 type View = 'findings' | 'records';
 
 export function RuntimePanel({

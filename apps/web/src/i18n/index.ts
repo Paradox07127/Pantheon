@@ -61,7 +61,7 @@ const catalogs = import.meta.glob<Record<string, string>>('./locales/*/*.json', 
   import: 'default',
 });
 
-export async function loadLocale(locale: Locale): Promise<void> {
+async function loadLocale(locale: Locale): Promise<void> {
   const files = Object.entries(catalogs).filter(([file]) =>
     file.startsWith(`./locales/${locale}/`),
   );

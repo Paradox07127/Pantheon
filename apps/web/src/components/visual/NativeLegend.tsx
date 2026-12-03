@@ -15,7 +15,7 @@ export const KIND_ICON: Record<NodeKind, ComponentType<LucideProps>> = {
   policy: Shield,
 };
 
-const KIND_NAME: Record<NodeKind, string> = {
+export const KIND_NAME: Record<NodeKind, string> = {
   get client() {
     return t({ id: 'visual.graph.kind.client', defaultMessage: 'Client' });
   },

@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
 import { TokenStreamAdapter } from '../fixtures/token-stream-adapter.mjs';
-import { startFixtureDaemon } from '../lib/daemon.mjs';
+import { readDaemon, readEvents, startFixtureDaemon } from '../lib/daemon.mjs';
 import {
   createEventProjection,
   slowEventSocket,
@@ -55,26 +55,8 @@ export async function run({ workspace, evidenceDir }) {
     if (result.status !== 200) throw new Error(`${type}: ${JSON.stringify(result.data)}`);
     return result.data.receipt;
   };
-  const get = async (method, params) => {
-    const response = await fetch(`${daemon.url}/v1/${method}?${new URLSearchParams(params)}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(`${method}: ${JSON.stringify(data)}`);
-    return data;
-  };
-  const snapshot = () => get('board', { project_id: projectId });
-  const events = async () => {
-    const all = [];
-    for (let after = 0; ;) {
-      const page = await get('events', { after: String(after), project_id: projectId });
-      if (page.snapshot_required) throw new Error('Event log no longer reaches the first event');
-      if (!page.events.length) return all;
-      all.push(...page.events);
-      after = page.events.at(-1).sequence;
-    }
-  };
-  const latest = async () => (await events()).at(-1)?.sequence ?? 0;
+  const snapshot = () => readDaemon(daemon, 'board', { project_id: projectId });
+  const latest = async () => (await readEvents(daemon, projectId)).at(-1)?.sequence ?? 0;
   const settle = (sessionId, description) =>
     waitFor(
       async () => {
@@ -214,7 +196,7 @@ export async function run({ workspace, evidenceDir }) {
     await resumed.connect(slowProjection.cursor);
     await resumed.caughtUp(target, 'the slow client to resume from its cursor');
 
-    const all = await events();
+    const all = await readEvents(daemon, projectId);
     const controls = all.filter((event) => event.kind !== TOKEN_KIND);
     const tokens = all.filter((event) => event.kind === TOKEN_KIND);
     const followed = {
@@ -266,7 +248,7 @@ export async function run({ workspace, evidenceDir }) {
     // The stale client's cursor falls before the retained events: it falls back to the snapshot.
     const horizon = target - 1;
     daemon.store.pruneEvents(horizon);
-    const http = await get('events', {
+    const http = await readDaemon(daemon, 'events', {
       after: String(disconnectedAt.stale),
       project_id: projectId,
     });
@@ -286,7 +268,9 @@ export async function run({ workspace, evidenceDir }) {
       },
       gateSet.revision,
     );
-    const later = (await get('events', { after: String(target), project_id: projectId })).events;
+    const later = (
+      await readDaemon(daemon, 'events', { after: String(target), project_id: projectId })
+    ).events;
     const after = later.at(-1)?.sequence ?? target;
     await clients.stale.caughtUp(after, 'the stale client to follow after its snapshot');
     const staleMissing = missing(

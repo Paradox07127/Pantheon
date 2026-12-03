@@ -3,52 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectResident, WorkbenchSession } from '@pantheon/protocol';
 import { mount, nodes, text, unmountAll } from './web-hook-host.js';
 
-const mock = vi.hoisted(() => ({
-  board: {} as any,
-  queries: [] as {
-    method: string;
-    kinds?: ReadonlySet<string>;
-    valid?: (value: unknown) => boolean;
-  }[],
-  answers: {} as Record<string, { read: unknown; error: string | null }>,
-  reload: () => {},
-}));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
 vi.mock('../../apps/web/node_modules/zustand/esm/index.mjs', async (actual) =>
   (await import('./web-live-stores.js')).liveStores(actual as never),
 );
-vi.mock('@/data/board', async (actual) => ({
-  ...(await actual<object>()),
-  useBoard: Object.assign((selector: any) => selector(mock.board), {
-    getState: () => mock.board,
-  }),
-}));
 vi.mock('@/data/commands', async (actual) => ({
   ...(await actual<object>()),
   runCommand: vi.fn(async () => ({ ok: true, value: {} })),
-}));
-vi.mock('@/data/project-read', async (actual) => ({
-  ...(await actual<object>()),
-  useProjectQuery: (
-    method: string,
-    _projectId: string | null,
-    valid: (value: unknown) => boolean,
-    _extra: unknown,
-    options?: { kinds?: ReadonlySet<string> },
-  ) => {
-    mock.queries.push({ method, kinds: options?.kinds, valid });
-    const answer = mock.answers[method] ?? { read: null, error: null };
-    return { ...answer, loading: false, unavailable: false, stale: false, reload: mock.reload };
-  },
-}));
-vi.mock('@/data/project-plan', () => ({
-  useProjectPlan: () => ({ read: null, error: null, loading: false, reload() {} }),
-}));
-vi.mock('@/data/projects-summary', () => ({
-  useProjectsSummary: () => ({ data: [], loading: false, error: null }),
-}));
-vi.mock('@/data/project-overlap', () => ({
-  useProjectOverlap: () => ({ read: null, error: null, reload() {} }),
 }));
 import { runCommand } from '@/data/commands';
 import { ResidentCard } from '@/screens/project/ResidentCard';
@@ -123,16 +84,6 @@ const button = (tree: unknown, name: string) =>
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
-  mock.board = {
-    board: { cursor: 1, projects: [], sessions: [], workspaces: [], session_turns: [] },
-    events: [],
-    reads: {},
-    status: { state: 'live' },
-    resync: 0,
-  };
-  mock.queries = [];
-  mock.answers = {};
-  mock.reload = () => {};
   useShell.setState({ screen: 'project', sessionId: null });
   vi.mocked(runCommand).mockClear();
 });

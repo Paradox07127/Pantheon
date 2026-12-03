@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, rm, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
-import { startFixtureDaemon } from '../lib/daemon.mjs';
+import { readDaemon, startFixtureDaemon } from '../lib/daemon.mjs';
 import { waitFor } from '../lib/event-client.mjs';
 import { writeEvidence } from '../lib/evidence.mjs';
 import { createWorkspaceRoot } from '../lib/workspace-root.mjs';
@@ -122,16 +122,10 @@ export async function run({ workspace, evidenceDir }) {
     if (result.status !== 200) throw new Error(`${step} ${type}: ${JSON.stringify(result.data)}`);
     return result.data.receipt;
   };
-  const get = async (method, params = {}) => {
-    const response = await fetch(`${daemon.url}/v1/${method}?${new URLSearchParams(params)}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(`${method}: ${JSON.stringify(data)}`);
-    return data;
-  };
   const sessionRow = async (sessionId) =>
-    (await get('board', { project_id: projectId })).sessions.find((row) => row.id === sessionId);
+    (await readDaemon(daemon, 'board', { project_id: projectId })).sessions.find(
+      (row) => row.id === sessionId,
+    );
   /** Polls until the check holds or the wait runs out, and returns its last answer. */
   const eventually = async (check) => {
     const deadline = Date.now() + WAIT_MS;
@@ -223,7 +217,7 @@ export async function run({ workspace, evidenceDir }) {
     // The first-run list, once every native transcript is indexed.
     const found = await waitFor(
       async () => {
-        const result = await get('import.candidates');
+        const result = await readDaemon(daemon, 'import.candidates');
         return result.indexing === null ? result : false;
       },
       'the native transcripts to be indexed',
@@ -251,7 +245,7 @@ export async function run({ workspace, evidenceDir }) {
     projectId = opened.alpha?.id;
     if (!projectId) throw new Error('alpha was not opened as a project');
     const importable = await eventually(async () => {
-      const list = await get('session.importable', { project_id: projectId });
+      const list = await readDaemon(daemon, 'session.importable', { project_id: projectId });
       return list.length ? list : false;
     });
     reads.importable = importable || [];
@@ -286,7 +280,7 @@ export async function run({ workspace, evidenceDir }) {
     );
     const turned = await waitFor(
       async () => {
-        const board = await get('board', { project_id: projectId });
+        const board = await readDaemon(daemon, 'board', { project_id: projectId });
         const row = board.sessions.find((session) => session.id === sessionId);
         const turns = board.session_turns.filter((turn) => turn.session_id === sessionId);
         return row?.state === 'open' && turns.length && turns.every(ended) ? row : false;
@@ -327,7 +321,7 @@ export async function run({ workspace, evidenceDir }) {
       (await sessionRow(sessionId)).revision,
     );
     const lane = await eventually(async () => {
-      const trace = await get('project.trace', { project_id: projectId });
+      const trace = await readDaemon(daemon, 'project.trace', { project_id: projectId });
       reads.trace = trace;
       const row = trace.lanes.find((one) => one.lane.native_id === picked.native_session_id);
       return row?.lane.source === 'external' ? row : false;

@@ -1,5 +1,4 @@
 import type { Project, Session, SessionTurn } from '@pantheon/domain';
-import type { RuntimeModel } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { durationText } from '../lib/time-text';
 import { shortId } from './format';
@@ -79,37 +78,6 @@ export function sessionTitle(session: Session, context: TitleContext = {}): stri
         { id: 'data.transcript.purposeId', defaultMessage: '{purpose} {id}' },
         { purpose: PURPOSE[purpose], id: shortId(session.id) },
       );
-}
-
-export function modelText(
-  session: Pick<Session, 'requested_model' | 'reported_model'>,
-  models: readonly RuntimeModel[] = [],
-): string {
-  const { requested_model: id, reported_model: reported } = session;
-  const listed = models.find((m) => m.id === id || m.resolved === id);
-  const requested = listed?.label ?? id;
-  if (!requested && !reported)
-    return t({ id: 'data.transcript.model.none', defaultMessage: 'Model not given' });
-  if (!reported)
-    return t(
-      {
-        id: 'data.transcript.model.unreported',
-        defaultMessage: 'Requested {requested}, actual not reported',
-      },
-      { requested },
-    );
-  if (!id || id === reported || listed?.resolved === reported)
-    return t(
-      { id: 'data.transcript.model.reported', defaultMessage: 'Model {model}' },
-      { model: reported },
-    );
-  return t(
-    {
-      id: 'data.transcript.model.differs',
-      defaultMessage: 'Requested {requested}, actual {reported}',
-    },
-    { requested, reported },
-  );
 }
 
 export function isSessionEvent(
@@ -673,7 +641,7 @@ export function buildTranscript(
   return transcript;
 }
 
-export const READ_ONLY: Record<SessionPurpose, string | null> = {
+const READ_ONLY: Record<SessionPurpose, string | null> = {
   conversation: null,
   get reviewer() {
     return t({

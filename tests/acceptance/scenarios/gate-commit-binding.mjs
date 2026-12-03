@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { FixtureAdapter } from '@pantheon/adapters';
 import { command, USER_PRINCIPAL_ID } from '@pantheon/protocol';
 import { createRepoBasic } from '../fixtures/repo-basic.mjs';
-import { startFixtureDaemon } from '../lib/daemon.mjs';
+import { readDaemon, readEvents, startFixtureDaemon } from '../lib/daemon.mjs';
 import { waitFor } from '../lib/event-client.mjs';
 import { writeEvidence } from '../lib/evidence.mjs';
 
@@ -101,25 +101,7 @@ export async function run({ workspace, evidenceDir }) {
     if (result.status !== 200) throw new Error(`${step} ${type}: ${JSON.stringify(result.data)}`);
     return result.data.receipt;
   };
-  const get = async (method, params, token = daemon.token) => {
-    const response = await fetch(`${daemon.url}/v1/${method}?${new URLSearchParams(params)}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(`${method}: ${JSON.stringify(data)}`);
-    return data;
-  };
-  const snapshot = () => get('board', { project_id: projectId });
-  const events = async () => {
-    const all = [];
-    for (let after = 0; ;) {
-      const page = await get('events', { after: String(after), project_id: projectId });
-      if (page.snapshot_required) throw new Error('Event log no longer reaches the first event');
-      if (!page.events.length) return all;
-      all.push(...page.events);
-      after = page.events.at(-1).sequence;
-    }
-  };
+  const snapshot = () => readDaemon(daemon, 'board', { project_id: projectId });
   const sessionRow = (board, sessionId) => board.sessions.find((row) => row.id === sessionId);
   const projectRow = (board) => board.projects.find((row) => row.id === projectId);
   /** Waits until the session is open and idle; each of its turns must have completed. */
@@ -219,7 +201,9 @@ export async function run({ workspace, evidenceDir }) {
       write(MODULE, texts.bad),
       { commit: 'Implement slugify without trimming' },
     ]);
-    reads.bad_commit = (await get('session.diff', { session_id: ids.work })).head_sha;
+    reads.bad_commit = (
+      await readDaemon(daemon, 'session.diff', { session_id: ids.work })
+    ).head_sha;
     reads.bad_merge = await merge('bad_merge', ids.work);
 
     // Fixed, the gate runs on demand; one more commit leaves that run behind.
@@ -227,26 +211,36 @@ export async function run({ workspace, evidenceDir }) {
       write(MODULE, texts.good),
       { commit: 'Trim dashes from slugs' },
     ]);
-    reads.good_commit = (await get('session.diff', { session_id: ids.work })).head_sha;
+    reads.good_commit = (
+      await readDaemon(daemon, 'session.diff', { session_id: ids.work })
+    ).head_sha;
     const fixed = await idle(ids.work, 'the fixed session to be idle');
     await call('good_patch', 'session.gates.run', { session_id: ids.work }, fixed.revision);
     await waitFor(
       async () =>
-        checksOf(await events(), ids.work).some(
+        checksOf(await readEvents(daemon, projectId), ids.work).some(
           (event) => event.payload.commit === reads.good_commit,
         ),
       'the gate run on the fixed commit',
       WAIT_MS,
     );
     await idle(ids.work, 'the gate run to finish');
-    reads.preflight_checked = await get('session.preflight', { session_id: ids.work });
+    reads.preflight_checked = await readDaemon(daemon, 'session.preflight', {
+      session_id: ids.work,
+    });
     await tell('new_commit', ids.work, [
       write(MODULE, `${texts.good}\n// Slugs keep ASCII letters and digits only.\n`),
       { commit: 'Note what slugs keep' },
     ]);
-    reads.new_commit = (await get('session.diff', { session_id: ids.work })).head_sha;
-    reads.preflight_new_commit = await get('session.preflight', { session_id: ids.work });
-    reads.history_new_commit = await get('session.gates.history', { session_id: ids.work });
+    reads.new_commit = (
+      await readDaemon(daemon, 'session.diff', { session_id: ids.work })
+    ).head_sha;
+    reads.preflight_new_commit = await readDaemon(daemon, 'session.preflight', {
+      session_id: ids.work,
+    });
+    reads.history_new_commit = await readDaemon(daemon, 'session.gates.history', {
+      session_id: ids.work,
+    });
     reads.good_merge = await merge('good_merge', ids.work);
     reads.main_after_good_merge = mainHead();
 
@@ -277,7 +271,7 @@ export async function run({ workspace, evidenceDir }) {
     // While the turn waits on its tool call: a plain session gets no credential for project.gate.set.
     const asked = await waitFor(
       async () =>
-        (await get('needs_you.list', { project_id: projectId })).items.find(
+        (await readDaemon(daemon, 'needs_you.list', { project_id: projectId })).items.find(
           (item) =>
             item.source?.table === 'approvals' &&
             item.session_id === ids.tamper &&
@@ -308,7 +302,7 @@ export async function run({ workspace, evidenceDir }) {
     reads.main_after_tamper_merge = mainHead();
     const gatesAfter = projectRow(await snapshot()).gates;
 
-    const all = await events();
+    const all = await readEvents(daemon, projectId);
     const badCheck = checksOf(all, ids.work).find(
       (event) => event.payload.commit === reads.bad_commit,
     );
@@ -409,7 +403,7 @@ export async function run({ workspace, evidenceDir }) {
       tamper: tamperReceipt ?? null,
     };
     if (!projectId) return { 'merge-receipts.json': merges, 'receipts.json': receipts };
-    const all = await events(),
+    const all = await readEvents(daemon, projectId),
       board = await snapshot();
     const named = Object.fromEntries(Object.entries(ids).map(([name, id]) => [id, name]));
     const checks = all.filter((event) => event.kind === 'session.gate_checked');

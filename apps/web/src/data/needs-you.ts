@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { reasonText } from '../lib/daemon-text';
 import { MINUTE } from '../lib/time-text';
 import { useBoard } from './board';
+import { useStreamConnection } from './stream-connection';
 import type { DaemonEvent } from './sync';
 import { ipcFailed, NO_BRIDGE } from './workbench-sessions';
 
@@ -110,7 +111,7 @@ export function reloadDeliveryAttention(project: string) {
 }
 export function useNeedsYou(project_id: string | null): NeedsYouState {
   const trigger = useBoard((s) => needsYouTrigger(s.events));
-  const live = useBoard((s) => s.status.state === 'live');
+  const { live, reconnects } = useStreamConnection();
   const resync = useBoard((s) => s.resync);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -131,10 +132,6 @@ export function useNeedsYou(project_id: string | null): NeedsYouState {
   const wanted = useRef(project_id);
   wanted.current = project_id;
   const runs = useRef({ started: 0, taken: 0 });
-  const reconnects = useRef({ live, count: 0 });
-  if (reconnects.current.live !== live)
-    reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
-  const reconnected = reconnects.current.count;
   const [clock, setClock] = useState(0);
   useEffect(() => {
     if (!live) return;
@@ -169,7 +166,7 @@ export function useNeedsYou(project_id: string | null): NeedsYouState {
             };
       });
     });
-  }, [project_id, trigger, reconnected, resync, attempt, clock]);
+  }, [project_id, trigger, reconnects, resync, attempt, clock]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const { of, ...shown } = state;

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BridgeResult, DesktopBridge, ProjectHead, RuntimeModel } from '@pantheon/protocol';
 import { useBoard } from './board';
+import { useStreamConnection } from './stream-connection';
 import {
   completionSkills,
   loadState,
@@ -73,21 +74,13 @@ function readOnce(project_id: string, runtime: string): ModelsRead {
   return read;
 }
 
-function useReconnects(): number {
-  const live = useBoard((s) => s.status.state === 'live');
-  const reconnects = useRef({ live, count: 0 });
-  if (reconnects.current.live !== live)
-    reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
-  return reconnects.current.count;
-}
-
 export function useRuntimeModels(
   project_id: string | null,
   runtimes: readonly string[],
 ): Record<string, ModelsState> {
   const [settled, setSettled] = useState<Readonly<Record<string, ModelsState>>>({});
   const names = runtimes.join('\n');
-  const reconnected = useReconnects();
+  const { reconnects } = useStreamConnection();
 
   useEffect(() => {
     if (!project_id) return;
@@ -99,7 +92,7 @@ export function useRuntimeModels(
     return () => {
       current = false;
     };
-  }, [project_id, names, reconnected]);
+  }, [project_id, names, reconnects]);
 
   return Object.fromEntries(
     runtimes.map((runtime): [string, ModelsState] => {
@@ -164,7 +157,7 @@ export function useSkills(project_id: string, runtime: string): Skill[] {
   const [settled, setSettled] = useState<Readonly<Record<string, ExtensionInventory>>>({});
   const key = readKey(project_id, runtime);
   const project = useBoard((s) => s.board?.projects.find((p) => p.id === project_id));
-  const reconnected = useReconnects();
+  const { reconnects } = useStreamConnection();
 
   useEffect(() => {
     let current = true;
@@ -174,7 +167,7 @@ export function useSkills(project_id: string, runtime: string): Skill[] {
     return () => {
       current = false;
     };
-  }, [key, reconnected]);
+  }, [key, reconnects]);
 
   const inventory = settled[key] ?? inventoryReads.get(key)?.inventory;
   return inventory
@@ -185,7 +178,7 @@ export function useSkills(project_id: string, runtime: string): Skill[] {
 export function useConnectors(project_id: string, runtime: string): Connector[] {
   const [inventory, setInventory] = useState<ExtensionInventory | null>(null);
   const project = useBoard((s) => s.board?.projects.find((p) => p.id === project_id));
-  const reconnected = useReconnects();
+  const { reconnects } = useStreamConnection();
   useEffect(() => {
     let current = true;
     void readInventoryOnce(project_id, runtime).done.then((read) => {
@@ -194,7 +187,7 @@ export function useConnectors(project_id: string, runtime: string): Connector[] 
     return () => {
       current = false;
     };
-  }, [project_id, runtime, reconnected]);
+  }, [project_id, runtime, reconnects]);
   return inventory
     ? loadState(inventory, savedOverrides(project ?? {}, runtime)).connectors.filter(
         (c) => c.loaded,

@@ -3,6 +3,7 @@ import type { BridgeResult, DesktopBridge } from '@pantheon/protocol';
 import { t } from '../i18n';
 import { numberText } from '../lib/number-text';
 import { useBoard } from './board';
+import { useStreamConnection } from './stream-connection';
 import { listedTitle, reasonText } from '../lib/daemon-text';
 import { listText } from '../lib/list-text';
 import type { DaemonEvent } from './sync';
@@ -316,7 +317,7 @@ export function useEventHistory(options: {
   keep?: (event: DaemonEvent) => boolean;
 }): EventHistory {
   const { key, project_id } = options;
-  const live = useBoard((s) => s.status.state === 'live');
+  const { reconnects } = useStreamConnection();
   const resync = useBoard((s) => s.resync);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
@@ -333,10 +334,6 @@ export function useEventHistory(options: {
   const latest = useRef(options);
   latest.current = options;
   const heldUnder = useRef(resync);
-  const reconnects = useRef({ live, count: 0 });
-  if (reconnects.current.live !== live)
-    reconnects.current = { live, count: reconnects.current.count + (live ? 1 : 0) };
-  const reconnected = reconnects.current.count;
 
   useEffect(() => {
     if (key === null) return;
@@ -416,7 +413,7 @@ export function useEventHistory(options: {
     return () => {
       current = false;
     };
-  }, [key, project_id, reconnected, resync, attempt]);
+  }, [key, project_id, reconnects, resync, attempt]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const mine = state.key === key;

@@ -951,7 +951,7 @@ const BLOCKED: Record<string, string> = {
 export const blockedText = (reason: string | undefined): string =>
   reason ? (BLOCKED[reason] ?? reasonText(reason)) : BLOCKED.invalid_state!;
 
-export const GATE = {
+const GATE = {
   running: {
     get word() {
       return t({ id: 'sessions.panel.gate.running', defaultMessage: 'Gates running' });
@@ -1015,7 +1015,7 @@ const LAST_GATE = {
  * The gate state the inspector shows, with the passed commands of the last run out of those
  * configured; while a run goes, the session's live counts of it.
  */
-export function gateCount(
+function gateCount(
   preflight: SessionPreflight | null,
   gates: SessionGates | null,
   listed?: WorkbenchSession['gate'],
