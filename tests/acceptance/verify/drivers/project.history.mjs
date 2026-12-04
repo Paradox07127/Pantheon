@@ -78,7 +78,7 @@ check('前置：第一次计划写入，起的会话回合跑完', worker && (aw
   (await revisions()).length,
 ]);
 
-// Plan two: a third item under a new milestone, naming the session; then the session lands.
+// Plan two: a third item naming the session, in milestone one since later ones stay locked; then the session lands.
 const second = {
   milestones: [
     { id: 'one', title: M.one },
@@ -87,7 +87,7 @@ const second = {
   items: [
     { id: 'first', title: T.first, milestone: 'one' },
     { id: 'second', title: T.second, milestone: 'one' },
-    { id: 'third', title: T.third, milestone: 'two', session_ids: [worker?.id ?? ''] },
+    { id: 'third', title: T.third, milestone: 'one', session_ids: [worker?.id ?? ''] },
   ],
 };
 await call(

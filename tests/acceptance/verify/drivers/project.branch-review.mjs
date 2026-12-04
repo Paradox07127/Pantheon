@@ -117,7 +117,7 @@ check(
   await poll(async () => {
     const shown = await text();
     return (
-      shown.includes(to_sha.slice(0, 8)) &&
+      shown.includes(to_sha.slice(0, 7)) &&
       shown.includes('不通过') &&
       shown.includes('不成立') &&
       shown.includes('answer.txt:1')
@@ -173,17 +173,17 @@ check(
   'The open desktop history receives the CLI result and its new SHA',
   await poll(async () => {
     const shown = await text();
-    return shown.includes(fixSha.slice(0, 8)) && shown.includes('The updated answer is correct');
+    return shown.includes(fixSha.slice(0, 7)) && shown.includes('The updated answer is correct');
   }),
 );
 await page.click({ role: 'combobox', name: '最近的分支审查', exact: true });
-await page.click({ role: 'option', name: to_sha.slice(0, 8), exact: false });
+await page.click({ role: 'option', name: to_sha.slice(0, 7), exact: false });
 check(
   'An engineer can return to the earlier rejection and see that checkout has advanced',
   await poll(async () => {
     const shown = await text();
     return (
-      shown.includes('与已审提交') && shown.includes(fixSha.slice(0, 8)) && shown.includes('不成立')
+      shown.includes('与已审提交') && shown.includes(fixSha.slice(0, 7)) && shown.includes('不成立')
     );
   }),
 );

@@ -47,6 +47,15 @@ const send = async (steps) => {
     return turns.length > before && !['queued', 'running'].includes(last.state) && last;
   }, 30_000);
 };
+// Only confirmed decisions reach a session, and the memory chip shows once memory reached it.
+const draft = await call('memory.propose', {
+  project_id,
+  key: `testing/graph-decision-${stamp}`,
+  kind: 'decision',
+  title: `Graph decision ${stamp}`,
+  text: `Graph decision ${stamp}: keep the answer in src/index.ts.`,
+});
+await call('memory.commit', { memory_id: draft.id }, draft.revision);
 const REF = `Graph source ${stamp}`;
 const BARE = `Graph bare ${stamp}`;
 for (const [key, title, references] of [

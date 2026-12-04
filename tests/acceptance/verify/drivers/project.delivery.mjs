@@ -45,8 +45,9 @@ await call(
 const button = (name) => ({ role: 'button', name, exact: true });
 const option = async (label, value) => {
   await page.click({ role: 'combobox', name: label, exact: true });
-  const current = () =>
-    page.evaluate("document.querySelector('[role=option][data-highlighted]')?.textContent.trim()");
+  const highlighted = `document.getElementById(document.querySelector('[role=combobox][aria-label=' + JSON.stringify(${JSON.stringify(label)}) + ']')?.getAttribute('aria-controls'))?.querySelector('[role=option][data-highlighted]')`;
+  await page.waitFor(`!!${highlighted}`, `${label} list open`);
+  const current = () => page.evaluate(`${highlighted}?.textContent.trim()`);
   for (let index = 0; index < 8; index++) {
     if ((await current()) === value) {
       await page.press('Enter');
@@ -141,7 +142,7 @@ const pageHas = (...chunks) =>
   });
 check(
   'Renderer restart restores the work, reviewed SHA, and next writer',
-  await pageHas(title, first.slice(0, 8), 'fixture-writer', '交付时间线'),
+  await pageHas(title, first.slice(0, 7), 'fixture-writer', '交付时间线'),
 );
 const second = newCommit('Writer fixes the reviewed defect', pass, { 'answer.txt': '42' });
 const required = await until((d) => d.head_sha === second && d.stage === 'review');
@@ -223,9 +224,9 @@ check(
   'The project view shows completion, the landed target SHA, and the previous target',
   (await pageHas(
     title,
-    tip.slice(0, 8),
+    tip.slice(0, 7),
     '交付时间线',
-    '落地前的目标提交 ' + initial.slice(0, 8),
+    '落地前的目标提交 ' + initial.slice(0, 7),
   )) &&
     (await page.evaluate(
       `document.querySelector('article[aria-label=' + JSON.stringify(${JSON.stringify(title)}) + '] code[title=' + JSON.stringify(${JSON.stringify(tip)}) + ']')?.closest('.dv-ref')?.textContent.includes('main')`,
