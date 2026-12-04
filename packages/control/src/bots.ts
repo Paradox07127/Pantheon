@@ -2,15 +2,18 @@ import {
   id,
   requireThat,
   type Bot,
+  type BotAnswerSource,
   type BotCapability,
   type Delivery,
   type Principal,
   type Project,
   type Session,
+  type SessionTurn,
   type Workspace,
 } from '@pantheon/domain';
 import { BOT_TEMPLATES, botTools, type Command, type ProjectBots } from '@pantheon/protocol';
 import { projectAccess, sessionBot, type ControlContext } from './context.js';
+import { current } from './memory-access.js';
 
 export function requireBotCapability(
   ctx: ControlContext,
@@ -302,4 +305,56 @@ export function addResidentBots(ctx: ControlContext): void {
 export function projectBots(ctx: ControlContext, p: Principal, projectId: string): ProjectBots {
   projectAccess(ctx, p, projectId, 'project.read');
   return { bots: ctx.store.must<Project>('projects', projectId).bots ?? [] };
+}
+
+function userWrote(ctx: ControlContext, session: Session, quote: string): boolean {
+  const turns = ctx.store
+    .statement("SELECT data FROM session_turns WHERE data->>'$.session_id'=? ORDER BY rowid")
+    .all(session.id)
+    .map((row) => JSON.parse(String(row.data)) as SessionTurn)
+    .slice(session.spawned_by || session.bot_id ? 1 : 0);
+  if (turns.some((turn) => turn.origin === undefined && turn.input.includes(quote))) return true;
+  return (
+    ctx.store
+      .statement(
+        `SELECT 1 FROM channel_messages WHERE data->>'$.project_id'=?
+         AND data->>'$.author.kind'='user' AND instr(data->>'$.text', ?)>0 LIMIT 1`,
+      )
+      .get(session.project_id, quote) !== undefined
+  );
+}
+
+export function requireAnswerSource(
+  ctx: ControlContext,
+  projectId: string,
+  source: BotAnswerSource | undefined,
+): BotAnswerSource {
+  requireThat(
+    source,
+    'invalid_input',
+    'A bot answers only with a source: a decision the user confirmed, or the words of the user quoted exactly',
+  );
+  if (source.kind === 'decision') {
+    requireThat(
+      current(ctx, projectId).some(
+        (record) =>
+          record.id === source.memory_id &&
+          record.kind === 'decision' &&
+          record.state === 'active' &&
+          record.authority === 'user',
+      ),
+      'invalid_input',
+      'Name a current decision the user confirmed in project memory',
+    );
+    return source;
+  }
+  const session = ctx.store.get<Session>('sessions', source.session_id);
+  requireThat(
+    session?.project_id === projectId &&
+      source.quote.trim().length >= 12 &&
+      userWrote(ctx, session, source.quote),
+    'invalid_input',
+    "Quote at least 12 characters of the user's words exactly from a message of theirs in that session or in the project channel",
+  );
+  return source;
 }

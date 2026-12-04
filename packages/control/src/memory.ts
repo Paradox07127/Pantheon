@@ -312,6 +312,41 @@ function propose(ctx: ControlContext, p: Principal, c: Command, verifiedCommit?:
   return body(ctx, r);
 }
 
+export function recordNote(
+  ctx: ControlContext,
+  note: { project_id: string; key: string; title: string; text: string },
+  sessionId: string,
+  cause: string,
+): MemoryItem {
+  const author = `session:${sessionId}`;
+  const r: MemoryRecord = {
+    id: id(),
+    revision: 1,
+    project_id: note.project_id,
+    key: note.key,
+    title: note.title,
+    kind: 'note',
+    state: 'draft',
+    authority: 'agent_reported',
+    author,
+    author_session_id: sessionId,
+    body_hash: ctx.files.put(Buffer.from(note.text)).hash,
+    dependencies: [],
+    based_on: signature(ctx, note.project_id),
+    created_at: ctx.store.now(),
+  };
+  ctx.store.insert('memory_records', r);
+  indexMemory(ctx, r, note.text);
+  ctx.store.event(
+    'memory.proposed',
+    r,
+    r.project_id,
+    { memory_id: r.id, authority: r.authority, by: author },
+    cause,
+  );
+  return activate(ctx, r, author, cause);
+}
+
 export const memoryHandlers: Handlers = {
   'memory.maintain': (ctx, p, c) => {
     userOnly(p);

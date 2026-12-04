@@ -10,6 +10,7 @@ import { changeStoryHandlers } from './change-story.js';
 import type { Handlers, Preparers } from './context.js';
 import { setProjectResident } from './resident.js';
 import { botHandlers, botPreparers } from './bot-commands.js';
+import './bot-rotation.js';
 import { channelHandlers } from './channel.js';
 import { resolveSignal } from './signals.js';
 import { routineHandlers } from './routines.js';

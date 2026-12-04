@@ -1,11 +1,21 @@
 import { mkdtempSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { id, type Bot, type Principal, type Project, type Session } from '@pantheon/domain';
+import {
+  id,
+  type Bot,
+  type ChannelMessage,
+  type MemoryRecord,
+  type Principal,
+  type Project,
+  type Session,
+  type SessionTurn,
+} from '@pantheon/domain';
 import { command } from '@pantheon/protocol';
 import { requireBotCapability } from '../../packages/control/dist/bots.js';
+import { afterSpawnedTurn } from '../../packages/control/dist/conductor.js';
 import { botToolNames, type ControlContext } from '../../packages/control/dist/context.js';
-import { settle, user } from '../helpers.js';
+import { eventually, settle, user } from '../helpers.js';
 import { botSession, workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
@@ -242,4 +252,144 @@ it('lets only a bot with the answer capability answer requests of the sessions i
   );
   expect(botToolNames(ctxOf(f), row(f, dispatcher.session.id))).not.toContain('conductor.answer');
   expect(botToolNames(ctxOf(f), row(f, answerer.session.id))).toContain('conductor.answer');
+});
+
+const payloads = (f: Fixture, kind: string) =>
+  (
+    f.store.db.prepare('SELECT payload FROM events WHERE kind=? ORDER BY sequence').all(kind) as {
+      payload: string;
+    }[]
+  ).map((row) => JSON.parse(row.payload) as Record<string, unknown>);
+
+function nearContextLimit(f: Fixture, sessionId: string) {
+  const session = row(f, sessionId);
+  f.store.update<Session>(
+    'sessions',
+    {
+      ...session,
+      usage: {
+        input_tokens: 0,
+        output_tokens: 0,
+        context_tokens: 160_000,
+        context_window: 200_000,
+      },
+      auto_compact_at_tokens: 190_000,
+    },
+    session.revision,
+  );
+}
+
+function ownedWriter(f: Fixture, botId: string, spawnerId: string) {
+  const writer = f.store.insert<Session>('sessions', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    runtime: f.adapter.name,
+    title: 'Export writer',
+    state: 'open',
+    turn_count: 1,
+    spawned_by: { session_id: spawnerId },
+    owner_bot_id: botId,
+  });
+  const turn = f.store.insert<SessionTurn>('session_turns', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    session_id: writer.id,
+    state: 'completed',
+    kind: 'send',
+    delivery: 'delivered',
+    input: 'Write the export',
+  });
+  f.store.event('agent.message.delta', writer, f.project.id, {
+    turn_id: turn.id,
+    text: 'The export is written.',
+  });
+  return { writer, turn };
+}
+
+it('moves a bot near its context limit to a new session that starts from its handoff note', async () => {
+  const f = await workbenchFixture();
+  const bot = await createBot(f, { template: 'delivery', name: 'Shipper' });
+  const old = bot.session_id!;
+  nearContextLimit(f, old);
+
+  afterSpawnedTurn(ctxOf(f), old);
+  expect(f.turns(old).at(-1)!.input).toContain('handoff note');
+  await eventually(
+    () => bots(f)[0]!.session_id !== old,
+    () => f.control.tick(),
+  );
+
+  const next = bots(f)[0]!.session_id!;
+  expect(bots(f)).toEqual([{ ...bot, session_id: next }]);
+  expect(row(f, next)).toMatchObject({ conductor: true, bot_id: bot.id });
+  expect(row(f, old)).toMatchObject({
+    bot_id: bot.id,
+    stop_requested: expect.objectContaining({ by: 'user' }),
+  });
+  const note = f.store
+    .list<MemoryRecord>('memory_records')
+    .find((record) => record.key === `bot/${bot.id}/handoff`)!;
+  expect(note).toMatchObject({ kind: 'note', state: 'active', author_session_id: old });
+  expect(f.turns(next)[0]!.input).toContain(`bot/${bot.id}/handoff`);
+  expect(f.turns(next)[0]!.input).toContain('fixture completed');
+  expect(payloads(f, 'bot.rotated')).toEqual([
+    { bot_id: bot.id, from_session_id: old, session_id: next, memory_id: note.id },
+  ]);
+  expect(
+    refusal(() =>
+      f.call(
+        'channel.post',
+        { project_id: f.project.id, text: 'Hello' },
+        null,
+        principalOf(f, old),
+      ),
+    ).code,
+  ).toBe('permission_denied');
+
+  await settle(f, row(f, next));
+  const { writer, turn } = ownedWriter(f, bot.id, old);
+  afterSpawnedTurn(ctxOf(f), writer.id);
+  expect(payloads(f, 'session.spawner_notified')).toContainEqual({
+    turn_id: turn.id,
+    session_id: next,
+  });
+  expect(f.turns(next).at(-1)!.input).toContain('Export writer');
+  expect(row(f, writer.id).owner_bot_id).toBe(bot.id);
+});
+
+it('keeps a bot in its session near the context limit while the project budget is spent', async () => {
+  const f = await workbenchFixture();
+  const bot = await createBot(f, { template: 'delivery', name: 'Shipper' });
+  const old = bot.session_id!;
+  f.call('workflow.policy.set', { project_id: f.project.id, project_budget: { input_tokens: 10 } });
+  const spent = f.store.insert<SessionTurn>('session_turns', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    session_id: old,
+    state: 'completed',
+    kind: 'send',
+    delivery: 'delivered',
+    input: 'Spend the budget',
+    usage: { input_tokens: 10, output_tokens: 0 },
+  });
+  f.store.event('turn.completed', spent, f.project.id, {});
+  nearContextLimit(f, old);
+  const turns = f.turns(old).length;
+
+  afterSpawnedTurn(ctxOf(f), old);
+  afterSpawnedTurn(ctxOf(f), old);
+
+  expect(bots(f)).toEqual([bot]);
+  expect(f.turns(old)).toHaveLength(turns);
+  expect(row(f, old).stop_requested).toBeUndefined();
+  expect(payloads(f, 'bot.rotated')).toEqual([]);
+  expect(f.store.list<ChannelMessage>('channel_messages')).toEqual([
+    expect.objectContaining({
+      author: { kind: 'system' },
+      text: expect.stringContaining('budget is spent'),
+    }),
+  ]);
 });

@@ -277,6 +277,8 @@ export interface Timer extends Entity {
   due_at: number;
   state: 'pending' | 'fired' | 'cancelled';
   fired_at?: number;
+  note?: string;
+  delivery_id?: string;
 }
 
 export type RoutineSchedule = (
@@ -317,6 +319,9 @@ export interface Bot {
   session_id?: string;
   default?: true;
 }
+export type BotAnswerSource =
+  | { kind: 'decision'; memory_id: string }
+  | { kind: 'user_message'; session_id: string; quote: string };
 export type ChannelSkip = 'wake_limit' | 'budget' | 'not_accepting';
 export interface ChannelMessage extends Entity {
   project_id: string;
@@ -333,6 +338,7 @@ export interface ChannelMessage extends Entity {
   woken: string[];
   truncated?: true;
   skipped?: { bot_id: string; reason: ChannelSkip }[];
+  told?: true;
 }
 
 export interface Project extends Entity {
@@ -382,6 +388,7 @@ export interface Approval extends Entity {
   session_wide?: boolean;
   decision_reason?: string;
   conductor_reason?: string;
+  bot_answer?: { bot_id: string; source: BotAnswerSource };
   questions?: ApprovalQuestion[];
   answers?: Record<string, string>;
   delivery_error?: string;

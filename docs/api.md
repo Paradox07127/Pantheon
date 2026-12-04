@@ -234,7 +234,10 @@ All settings writes require the user and use the project revision.
 | type | input | MCP 工具 |
 |---|---|---|
 | `bot.create` | `project_id`: string<br>`template`: "coordinator" \| "delivery" \| "triage" \| "blank"<br>`name`: string<br>`function?`: string<br>`instructions?`: string<br>`capabilities?`: ("read" \| "channel" \| "dispatch" \| "delivery" \| "land" \| "answer" \| "assign")[]<br>`subscriptions?`: ("signals" \| "deliveries" \| "routines")[]<br>`wake?`: object<br>`runtime?`: string<br>`model?`: string |  |
+| `bot.follow_up` | `project_id`: string<br>`after_minutes`: integer<br>`note`: string<br>`delivery_id?`: string | follow_up (bot) |
+| `bot.follow_up.cancel` | `project_id`: string<br>`id`: string | follow_up_cancel (bot) |
 | `bot.remove` | `project_id`: string<br>`bot_id`: string |  |
+| `bot.tell_user` | `project_id`: string<br>`text`: string | tell_user (bot) |
 | `bot.update` | `project_id`: string<br>`bot_id`: string<br>`name?`: string<br>`function?`: string \| null<br>`instructions?`: string \| null<br>`capabilities?`: ("read" \| "channel" \| "dispatch" \| "delivery" \| "land" \| "answer" \| "assign")[]<br>`subscriptions?`: ("signals" \| "deliveries" \| "routines")[]<br>`wake?`: object \| null<br>`runtime?`: string<br>`model?`: string \| null |  |
 
 ### browser
@@ -265,7 +268,7 @@ All settings writes require the user and use the project revision.
 
 | type | input | MCP 工具 |
 |---|---|---|
-| `conductor.answer` | `session_id`: string<br>`approval_id`: string<br>`decision`: "approve" \| "reject"<br>`answers?`: object<br>`reason`: string | answer_request (conductor) |
+| `conductor.answer` | `session_id`: string<br>`approval_id`: string<br>`decision`: "approve" \| "reject"<br>`answers?`: object<br>`reason`: string<br>`source?`: object \| object | answer_request (conductor) |
 | `conductor.message` | `session_id`: string<br>`text`: string<br>`mode?`: "send" \| "steer" | message_session (conductor) |
 | `conductor.needs_you` | — | read_needs_you (conductor) |
 | `conductor.plan_set` | `milestones`: object[]<br>`items`: object[] | write_plan (conductor) |

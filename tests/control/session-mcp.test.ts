@@ -561,6 +561,9 @@ it('mounts the dispatch tools on a bot session only when the bot may dispatch', 
     'read_delivery',
     'session_read',
     ...deliveryTools,
+    'tell_user',
+    'follow_up',
+    'follow_up_cancel',
     'read_manual',
   ];
 

@@ -356,6 +356,9 @@ export const botTools = {
   queue_review: 'delivery.dispatch.queue',
   cancel_review: 'delivery.dispatch.cancel',
   land_delivery: 'project.land',
+  tell_user: 'bot.tell_user',
+  follow_up: 'bot.follow_up',
+  follow_up_cancel: 'bot.follow_up.cancel',
 } as const;
 
 export const BOT_CAPABILITIES = [
@@ -1798,6 +1801,33 @@ export const inputSchemas = {
         "Optional: true updates the bot's progress card in the delivery thread in place instead of posting a new message.",
       ),
   }),
+  'bot.tell_user': z.strictObject({
+    project_id: str,
+    text: z
+      .string()
+      .max(2000)
+      .regex(/\S/, 'Write a message')
+      .describe('What the user needs to know, at most 2000 characters.'),
+  }),
+  'bot.follow_up': z.strictObject({
+    project_id: str,
+    after_minutes: z
+      .number()
+      .int()
+      .min(5)
+      .max(10080)
+      .describe('Minutes from now, 5 to 10080, after which Pantheon wakes you.'),
+    note: z
+      .string()
+      .max(500)
+      .regex(/\S/, 'Write a note')
+      .describe('What to check then, at most 500 characters; it comes back to you.'),
+    delivery_id: str.optional().describe('Wakes you in the thread of this delivery.'),
+  }),
+  'bot.follow_up.cancel': z.strictObject({
+    project_id: str,
+    id: str.describe('The id follow_up returned.'),
+  }),
   'channel.read': z.strictObject({
     project_id: str,
     delivery_id: str.optional().describe('Reads only the thread of this delivery.'),
@@ -2253,6 +2283,28 @@ export const inputSchemas = {
       .max(500)
       .refine((value) => value.trim().length > 0)
       .describe('Why you answer so; the user reads it among the decisions made for them.'),
+    source: z
+      .discriminatedUnion('kind', [
+        z.strictObject({
+          kind: z.literal('decision'),
+          memory_id: str.describe('A current decision the user confirmed, from project memory.'),
+        }),
+        z.strictObject({
+          kind: z.literal('user_message'),
+          session_id: str.describe('The session where the user wrote it.'),
+          quote: z
+            .string()
+            .max(2000)
+            .regex(/\S/, 'Quote the user')
+            .describe(
+              "The user's words copied exactly from a message of theirs in that session or in the project channel.",
+            ),
+        }),
+      ])
+      .optional()
+      .describe(
+        'Required for a bot: the decision of the user or the words of the user your answer rests on.',
+      ),
   }),
   'conductor.propose_setting': z.strictObject({
     command: z

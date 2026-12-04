@@ -280,7 +280,33 @@ it('gives a conductor session exactly its tools with strict inputs', () => {
           reason: 'For the session',
         },
         { approval_id: 'approval', decision: 'reject', reason: 'Not needed' },
+        {
+          session_id: 'spawned',
+          approval_id: 'approval',
+          decision: 'reject',
+          reason: 'Not needed',
+          source: { kind: 'user_message', session_id: 'spawned' },
+        },
+        {
+          session_id: 'spawned',
+          approval_id: 'approval',
+          decision: 'reject',
+          reason: 'Not needed',
+          source: { kind: 'decision', memory_id: 'decision', quote: 'pnpm' },
+        },
       ],
+    ],
+    [
+      'conductor.answer' as CommandType,
+      {
+        session_id: 'spawned',
+        approval_id: 'approval',
+        decision: 'approve',
+        answers: { 'Which package manager?': 'pnpm' },
+        reason: 'The user chose pnpm',
+        source: { kind: 'user_message', session_id: 'user-session', quote: 'use pnpm' },
+      },
+      [],
     ],
     [
       'conductor.plan_set' as CommandType,
@@ -397,6 +423,29 @@ it('gives a conductor session exactly its tools with strict inputs', () => {
       ],
     ],
     ['bot.remove' as CommandType, { project_id: 'project', bot_id: 'bot' }, [{ bot_id: 'bot' }]],
+    [
+      'bot.tell_user' as CommandType,
+      { project_id: 'project', text: 'The gate fails on main' },
+      [
+        { project_id: 'project', text: '  ' },
+        { project_id: 'project', text: 'x'.repeat(2001) },
+      ],
+    ],
+    [
+      'bot.follow_up' as CommandType,
+      { project_id: 'project', after_minutes: 5, note: 'Check the gate', delivery_id: 'delivery' },
+      [
+        { project_id: 'project', after_minutes: 4, note: 'Check the gate' },
+        { project_id: 'project', after_minutes: 5.5, note: 'Check the gate' },
+        { project_id: 'project', after_minutes: 5, note: 'x'.repeat(501) },
+        { project_id: 'project', after_minutes: 5 },
+      ],
+    ],
+    [
+      'bot.follow_up.cancel' as CommandType,
+      { project_id: 'project', id: 'timer' },
+      [{ project_id: 'project' }],
+    ],
     [
       'project.plan.milestone.require' as CommandType,
       { project_id: 'project', milestone_id: 'export', required: true },

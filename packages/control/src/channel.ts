@@ -1,4 +1,5 @@
 import {
+  DomainError,
   id,
   requireThat,
   type Bot,
@@ -7,17 +8,23 @@ import {
   type Entity,
   type Principal,
   type Project,
+  type Timer,
 } from '@pantheon/domain';
-import { inputSchemas, type ProjectChannel } from '@pantheon/protocol';
-import { userOrBot } from './bots.js';
+import { inputSchemas, type Command, type ProjectChannel } from '@pantheon/protocol';
+import { requireBotCapability, userOrBot } from './bots.js';
 import { liveProject, projectAccess, type ControlContext, type Handlers } from './context.js';
 import type { InboxWake } from './delivery-inbox.js';
 import { lastDelivered, postSystem, posted, route } from './session-wake.js';
+import { cancelTimer, scheduleTimer, timerHandlers } from './timers.js';
 
 const MAX_HOPS = 3;
 const READ_LIMIT = 200;
 const WORD = /[\p{L}\p{N}_]/u;
 const STALL_WAKES = 3;
+const HOUR_MS = 3_600_000;
+const TOLD_PER_HOUR = 6;
+const PENDING_FOLLOW_UPS = 10;
+const FOLLOW_UP = 'bot.follow_up';
 
 interface Stall extends Entity {
   project_id: string;
@@ -201,7 +208,124 @@ export function projectChannel(
   return channelMessages(ctx, input.project_id, input.delivery_id, input.after);
 }
 
+function channelBot(ctx: ControlContext, p: Principal, c: Command, projectId: string) {
+  const project = liveProject(ctx, p, projectId, c.type);
+  const bot = requireBotCapability(ctx, p, project.id, 'channel');
+  requireThat(bot, 'permission_denied', 'A bot of this project only');
+  return { project, bot };
+}
+
+function pendingFollowUps(ctx: ControlContext, projectId: string, botId: string): Timer[] {
+  return ctx.store
+    .list<Timer>('timers')
+    .filter(
+      (timer) =>
+        timer.kind === FOLLOW_UP &&
+        timer.project_id === projectId &&
+        timer.subject_id === botId &&
+        timer.state === 'pending',
+    );
+}
+
+timerHandlers.set(FOLLOW_UP, (ctx, timer) => {
+  const project = ctx.store.get<Project>('projects', timer.project_id);
+  const bot = project?.bots?.find((each) => each.id === timer.subject_id);
+  if (!project || !bot || project.removed_at !== undefined) return;
+  postSystem(
+    ctx,
+    project.id,
+    [bot],
+    `${bot.name}, the follow-up ${timer.id} you set is due:\n${timer.note ?? ''}`,
+    `timer:${timer.id}`,
+    timer.delivery_id,
+  );
+});
+
 export const channelHandlers: Handlers = {
+  'bot.tell_user': (ctx, p, c) => {
+    const input = inputSchemas['bot.tell_user'].parse(c.input);
+    const { project, bot } = channelBot(ctx, p, c, input.project_id);
+    const now = ctx.store.now();
+    const told = ctx.store
+      .statement(
+        `SELECT count(*) AS count FROM channel_messages
+         WHERE data->>'$.project_id'=? AND data->>'$.author.bot_id'=?
+           AND data->>'$.told'=1 AND data->>'$.created_at'>?`,
+      )
+      .get(project.id, bot.id, now - HOUR_MS) as { count: number };
+    if (Number(told.count) >= TOLD_PER_HOUR)
+      throw new DomainError(
+        'rate_limited',
+        `A bot tells the user at most ${TOLD_PER_HOUR} things an hour; put the rest in one message later`,
+      );
+    const messageId = id();
+    const message: ChannelMessage = {
+      id: messageId,
+      revision: 1,
+      project_id: project.id,
+      author: { kind: 'bot', bot_id: bot.id },
+      text: input.text,
+      mentions: [],
+      root_id: messageId,
+      hop: 0,
+      created_at: now,
+      delivered_to: [],
+      woken: [],
+      told: true,
+    };
+    ctx.store.insert('channel_messages', message);
+    posted(ctx, message, c.command_id);
+    ctx.store.event(
+      'bot.told',
+      message,
+      project.id,
+      { bot_id: bot.id, session_id: p.session_id, message_id: messageId, text: input.text },
+      c.command_id,
+    );
+    return { message_id: messageId };
+  },
+  'bot.follow_up': (ctx, p, c) => {
+    const input = inputSchemas['bot.follow_up'].parse(c.input);
+    const { project, bot } = channelBot(ctx, p, c, input.project_id);
+    if (input.delivery_id)
+      requireThat(
+        ctx.store.get<Delivery>('deliveries', input.delivery_id)?.project_id === project.id,
+        'not_found',
+        'Delivery not found',
+      );
+    requireThat(
+      pendingFollowUps(ctx, project.id, bot.id).length < PENDING_FOLLOW_UPS,
+      'resource_busy',
+      `At most ${PENDING_FOLLOW_UPS} follow-ups of yours wait at once; cancel one with follow_up_cancel`,
+    );
+    const timer = scheduleTimer(ctx, {
+      id: id(),
+      kind: FOLLOW_UP,
+      project_id: project.id,
+      subject_id: bot.id,
+      due_at: ctx.store.now() + input.after_minutes * 60_000,
+      note: input.note,
+      ...(input.delivery_id && { delivery_id: input.delivery_id }),
+    });
+    return { id: timer.id, due_at: timer.due_at };
+  },
+  'bot.follow_up.cancel': (ctx, p, c) => {
+    const input = inputSchemas['bot.follow_up.cancel'].parse(c.input);
+    const { project, bot } = channelBot(ctx, p, c, input.project_id);
+    const timer = ctx.store.get<Timer>('timers', input.id);
+    requireThat(
+      timer?.kind === FOLLOW_UP && timer.project_id === project.id && timer.subject_id === bot.id,
+      'not_found',
+      'No follow-up of yours has this id',
+    );
+    requireThat(
+      timer.state === 'pending',
+      'invalid_state',
+      'This follow-up already fired or was cancelled',
+    );
+    cancelTimer(ctx, timer.id);
+    return { id: timer.id, state: 'cancelled' };
+  },
   'channel.post': (ctx, p, c) => {
     const input = inputSchemas['channel.post'].parse(c.input);
     const project = liveProject(ctx, p, input.project_id, c.type);

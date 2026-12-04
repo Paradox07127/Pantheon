@@ -47,7 +47,13 @@ function withBaseCapabilities(capabilities: readonly Bot['capabilities'][number]
   return [...new Set([...BOT_TEMPLATES.blank.capabilities, ...capabilities])];
 }
 
-function botSessionInput(input: Input<'bot.create'>) {
+export function botSessionInput(
+  input: Pick<
+    Input<'bot.create'>,
+    'project_id' | 'name' | 'function' | 'instructions' | 'runtime' | 'model'
+  >,
+  handoff?: string,
+) {
   const parsed = inputSchemas['session.create'].safeParse({
     project_id: input.project_id,
     workspace: 'worktree',
@@ -59,6 +65,7 @@ function botSessionInput(input: Input<'bot.create'>) {
       ...(input.instructions?.trim()
         ? [`The user's instructions for you, in their own words:\n\n${input.instructions}`]
         : []),
+      ...(handoff ? [handoff] : []),
     ].join('\n\n'),
   });
   if (!parsed.success) throw new DomainError('invalid_input', prettifyError(parsed.error));

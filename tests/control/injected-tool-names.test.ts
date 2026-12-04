@@ -94,6 +94,10 @@ it('describes each bot tool naming only tools the model is given', async () => {
       'queue_review',
       'cancel_review',
       'land_delivery',
+      'tell_user',
+      'follow_up',
+      'follow_up_cancel',
+      'answer_request',
     ]) {
       const description = listed.get(name);
       expect(description, name).toBeTruthy();

@@ -350,6 +350,9 @@ const CAPABILITY_ACTIONS: Record<string, BotCapability> = {
   'project.delivery_dispatches': 'read',
   'channel.post': 'channel',
   'channel.read': 'channel',
+  'bot.tell_user': 'channel',
+  'bot.follow_up': 'channel',
+  'bot.follow_up.cancel': 'channel',
 };
 
 export function sessionBot(ctx: ControlContext, session: Session): Bot | undefined {

@@ -109,13 +109,19 @@ const descriptions: Record<ToolCommand, string> = {
   'conductor.needs_you':
     "Read this project's permission requests, failed sessions, blocked merges and budget items waiting for the user. Each request you may answer has an approval_id and its questions or command. Tell the user what else is waiting.",
   'conductor.answer':
-    "Answer questions from sessions you spawned and, where the project allows it, allow or decline their commands that run a gate command or a package.json test or run script. Other requests are the user's. Name the session_id and approval_id from read_needs_you. To approve a question, give answers mapping each question to its option labels joined by a comma and space, or your own words where allowed. Approve a command to allow it once. Reject either without answers. Give your reason in at most 500 characters. The user reads your reason. A declined session gets a plain denial. Use message_session to explain it. The user may also answer and the first answer counts. User-only requests, including secret questions, return invalid_state. Invalid option labels return invalid_input, and a settled request returns approval_not_pending.",
+    "Answer questions from sessions you spawned and, where the project allows it, allow or decline their commands that run a gate command or a package.json test or run script. Other requests are the user's. Name the session_id and approval_id from read_needs_you. To approve a question, give answers mapping each question to its option labels joined by a comma and space, or your own words where allowed. Approve a command to allow it once. Reject either without answers. Give your reason in at most 500 characters. The user reads your reason. A declined session gets a plain denial. Use message_session to explain it. The user may also answer and the first answer counts. User-only requests, including secret questions, return invalid_state. Invalid option labels return invalid_input, and a settled request returns approval_not_pending. A bot must give source: a current decision the user confirmed (kind decision, memory_id), or the user's words copied exactly from a message of theirs in a session or the project channel (kind user_message, session_id, quote); without one it is refused invalid_input, and a bot answers questions only, never commands.",
   'conductor.propose_setting':
     "Ask the user to change a project setting. command project.gate.set takes input { root, commands, protected_paths? }: a project root's gate commands and protected paths; workflow.policy.set takes input { project_budget }: { input_tokens } or null, and nothing else; project.sessionDefaults.set takes the session defaults as that command does; project.extensions.set takes input { runtime, overrides }. Leave out project_id. reason says why, in at most 500 characters. The change waits for the user with its value now and after, and runs as the user's own command only when the user approves it; the outcome comes back to you at once as a message starting [setting]. Returns proposal_id. Refused invalid_input with the field when input does not fit the command, and resource_busy while a proposal of the same command (of the same root for the gate) waits, or 5 of this project wait.",
   'channel.post':
     "Post a message in this project's channel, or in a delivery's thread with delivery_id; @name sends it to that bot, and a message without @ reaches no bot.",
   'channel.read':
     "Read this project's channel oldest first, only a delivery's thread with delivery_id, or only what came after a time with after.",
+  'bot.tell_user':
+    'Tell the user something that needs them, in the project channel; it reaches no bot. At most 6 an hour; refused rate_limited beyond that.',
+  'bot.follow_up':
+    'Have Pantheon wake you after after_minutes, at least 5, with your note, in the thread of delivery_id when given; the wake counts toward your wake limits and the project budget. At most 10 of yours wait at once; refused resource_busy beyond that. Returns its id.',
+  'bot.follow_up.cancel':
+    'Cancel a follow-up of yours that has not fired, by the id follow_up returned.',
   'delivery.read':
     'Read one delivery: its contract, stage, next actor, head and target commits, reviews, landings, handoffs and watches, with the revisions the other delivery tools take.',
   'session.read':
@@ -395,7 +401,9 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
           ? ['lead_session_id']
           : type === 'session.merge'
             ? ['session_id']
-            : [];
+            : type === 'conductor.answer' && !identity.allowed_tool_names
+              ? ['source']
+              : [];
       const schema = (unbound as (typeof inputSchemas)['project.read']).omit(
         Object.fromEntries([...boundInputs[name], ...hidden].map((field) => [field, true])) as {
           project_id: true;

@@ -23,7 +23,7 @@ import {
   type MainAgentToolGroup,
   type RuntimeStatus,
 } from '@pantheon/protocol';
-import { directs, requireBotCapability } from './bots.js';
+import { callerBot, directs, requireAnswerSource, requireBotCapability } from './bots.js';
 import { projectChanges } from './changes.js';
 import { globalExcludes } from './checkpoint.js';
 import {
@@ -704,6 +704,13 @@ const conductorAnswer: Handler = (ctx, p, command) => {
       ? 'Command requests of this session now go to the user'
       : 'Only the user answers this request',
   );
+  const bot = callerBot(ctx, p);
+  requireThat(
+    !bot || request.questions,
+    'invalid_state',
+    'Only the user answers a permission request',
+  );
+  const source = bot && requireAnswerSource(ctx, target.project_id, input.source);
   if (request.questions) {
     const asked = new Set(request.questions.map((question) => question.question));
     requireThat(
@@ -734,6 +741,7 @@ const conductorAnswer: Handler = (ctx, p, command) => {
       decision: input.decision,
       ...(input.answers ? { answers: input.answers } : {}),
       conductor_reason: input.reason,
+      ...(bot && source && { bot_answer: { bot_id: bot.id, source } }),
     },
     command.command_id,
   );
@@ -1120,11 +1128,14 @@ function callersOf(ctx: ControlContext, session: Session): string[] {
   );
 }
 
+export const turnEndHandlers: ((ctx: ControlContext, sessionId: string) => void)[] = [];
+
 export function afterSpawnedTurn(ctx: ControlContext, sessionId: string): void {
   const session = ctx.store.get<Session>('sessions', sessionId);
   if (!session || ctx.closing) return;
   for (const callerId of new Set(callersOf(ctx, session))) tellCaller(ctx, callerId);
   tellCaller(ctx, sessionId);
+  for (const handler of turnEndHandlers) handler(ctx, sessionId);
 }
 
 export function afterSpawnedRequest(ctx: ControlContext, sessionId: string): void {

@@ -376,6 +376,7 @@ export async function deliverPermissionAnswer(
           answers,
           delivery_error,
           conductor_reason,
+          bot_answer,
           decision_reason,
           answered_by_rule,
           ...rest
@@ -505,7 +506,8 @@ export function settleApproval(
     reason,
     answers,
     conductor_reason,
-  }: ApprovalAnswer & Pick<Approval, 'conductor_reason'>,
+    bot_answer,
+  }: ApprovalAnswer & Pick<Approval, 'conductor_reason' | 'bot_answer'>,
   cause: string,
   expected?: Command,
 ): Approval | { error: 'revision_conflict'; message: string } {
@@ -555,6 +557,7 @@ export function settleApproval(
       ...(reason ? { decision_reason: reason } : {}),
       ...(answers ? { answers } : {}),
       ...(conductor_reason ? { conductor_reason } : {}),
+      ...(bot_answer ? { bot_answer } : {}),
     },
     approval.revision,
   );

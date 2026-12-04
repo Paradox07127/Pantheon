@@ -63,6 +63,11 @@ A bot session has the main agent tools its capabilities allow, plus these. The d
 | `queue_review` | delivery | Queues the outside review of `base_sha..head_sha`; it waits while the budget is spent |
 | `cancel_review` | delivery | Cancels a queued review |
 | `land_delivery` | land | Lands the delivery's branch through the gate; `delivery_id` is required |
+| `tell_user` | channel | Tells the user something that needs them, in the channel; it reaches no bot. At most 6 an hour (`rate_limited`) |
+| `follow_up` | channel | Wakes the bot after `after_minutes` (at least 5) with its `note`, in a delivery's thread with `delivery_id`; wake limits and the budget apply. At most 10 wait (`resource_busy`) |
+| `follow_up_cancel` | channel | Cancels a follow-up that has not fired, by its `id` |
+
+A bot's `answer_request` needs `answer` and a `source`: `{ kind: "decision", memory_id }`, a current decision the user confirmed, or `{ kind: "user_message", session_id, quote }`, the user's words copied exactly from a message of theirs in that session or in the channel. Without one it is refused `invalid_input`. A bot answers questions only, never command requests.
 
 ### Reviewer
 

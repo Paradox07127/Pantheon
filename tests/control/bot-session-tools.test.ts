@@ -1,14 +1,25 @@
-import { expect, it } from 'vitest';
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { expect, it, vi } from 'vitest';
 import {
   id,
+  type AgentEvent,
+  type Approval,
+  type ChannelMessage,
   type Delivery,
+  type MemoryRecord,
   type Principal,
   type Project,
   type Session,
   type SessionTurn,
+  type Timer,
+  type Workspace,
 } from '@pantheon/domain';
+import { agentEvent } from '../../packages/control/dist/agent.js';
 import { afterSpawnedTurn } from '../../packages/control/dist/conductor.js';
 import type { ControlContext } from '../../packages/control/dist/context.js';
+import { fireDueTimers } from '../../packages/control/dist/timers.js';
+import { awaitWorkspaceReady, eventually } from '../helpers.js';
 import { botSession, git, workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
@@ -174,4 +185,240 @@ it("tells a bot's current session when a writer it owns ends a turn after the bo
     expect.stringContaining('Export writer'),
   ]);
   expect(f.turns(owner.session.id)).toEqual([]);
+});
+
+const QUESTIONS = [
+  {
+    question: 'Which package manager?',
+    header: 'Tooling',
+    options: [
+      { label: 'pnpm', description: 'Workspace default' },
+      { label: 'npm', description: 'Bundled with node' },
+    ],
+    multiSelect: false,
+  },
+];
+
+async function askingSession(f: Fixture, botId: string) {
+  const created = await f.create(`fixture-script\n${JSON.stringify([{ hang: true }])}`);
+  await awaitWorkspaceReady(f.control, created.workspace_id!);
+  await eventually(
+    () => f.turns(created.id).at(-1)?.state === 'running',
+    () => f.control.tick(),
+  );
+  const session = f.store.must<Session>('sessions', created.id);
+  f.store.update<Session>('sessions', { ...session, owner_bot_id: botId }, session.revision);
+  const turn = f.turns(created.id).at(-1)!;
+  let sequence = 100;
+  const ask = (tool: string, detail: unknown, command?: string) => {
+    sequence++;
+    agentEvent(ctxOf(f), created.id, {
+      key: `ask-${sequence}`,
+      provider_sequence: sequence,
+      turn_id: turn.id,
+      kind: 'permission.requested',
+      request_id: `request-${sequence}`,
+      tool,
+      detail,
+      command,
+    } as AgentEvent);
+    return f.store.list<Approval>('approvals').at(-1)!;
+  };
+  const question = () =>
+    ask('AskUserQuestion', { input: { questions: QUESTIONS }, questions: QUESTIONS });
+  return { sessionId: created.id, ask, question };
+}
+
+function decision(f: Fixture, text: string, confirm: boolean) {
+  const draft = f.call<MemoryRecord>('memory.propose', {
+    project_id: f.project.id,
+    kind: 'decision',
+    key: 'tooling/package-manager',
+    text,
+  });
+  return confirm
+    ? f.call<MemoryRecord>('memory.commit', { memory_id: draft.id }, draft.revision)
+    : draft;
+}
+
+it('lets a bot answer a question only with a confirmed decision or the words of the user, and records the source', async () => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.adapter, 'answerPermission').mockResolvedValue({ ok: true });
+  const answerer = botSession(f, ['read', 'channel', 'answer'], 'Coordinator');
+  const own = await askingSession(f, answerer.bot.id);
+  const asked = own.question();
+  const answer = (extra: Record<string, unknown>) =>
+    f.call<Approval>(
+      'conductor.answer',
+      {
+        session_id: own.sessionId,
+        approval_id: asked.id,
+        decision: 'approve',
+        answers: { 'Which package manager?': 'pnpm' },
+        reason: 'The user chose pnpm',
+        ...extra,
+      },
+      null,
+      answerer.principal,
+    );
+  f.call('channel.post', { project_id: f.project.id, text: 'Keep the export in one file.' });
+  const draft = decision(f, 'Use pnpm in every package.', false);
+
+  expect(refusal(() => answer({})).code).toBe('invalid_input');
+  expect(
+    refusal(() =>
+      answer({
+        source: { kind: 'user_message', session_id: own.sessionId, quote: 'Use pnpm everywhere' },
+      }),
+    ).code,
+  ).toBe('invalid_input');
+  expect(
+    refusal(() =>
+      answer({ source: { kind: 'user_message', session_id: own.sessionId, quote: 'e' } }),
+    ).code,
+  ).toBe('invalid_input');
+  expect(refusal(() => answer({ source: { kind: 'decision', memory_id: draft.id } })).code).toBe(
+    'invalid_input',
+  );
+  expect(f.store.must<Approval>('approvals', asked.id).state).toBe('pending');
+  expect(
+    answer({
+      source: { kind: 'user_message', session_id: own.sessionId, quote: 'export in one file' },
+      decision: 'reject',
+      answers: undefined,
+    }),
+  ).toEqual({ approval_id: asked.id, state: 'rejected' });
+
+  const second = own.question();
+  const confirmed = decision(f, 'Use pnpm in every package.', true);
+  expect(
+    f.call(
+      'conductor.answer',
+      {
+        session_id: own.sessionId,
+        approval_id: second.id,
+        decision: 'approve',
+        answers: { 'Which package manager?': 'pnpm' },
+        reason: 'The user chose pnpm',
+        source: { kind: 'decision', memory_id: confirmed.id },
+      },
+      null,
+      answerer.principal,
+    ),
+  ).toEqual({ approval_id: second.id, state: 'approved' });
+  expect(f.store.must<Approval>('approvals', second.id)).toMatchObject({
+    state: 'approved',
+    answers: { 'Which package manager?': 'pnpm' },
+    bot_answer: {
+      bot_id: answerer.bot.id,
+      source: { kind: 'decision', memory_id: confirmed.id },
+    },
+  });
+});
+
+it('leaves a command request to the user when a bot answers, though a plain main agent may allow it', async () => {
+  const f = await workbenchFixture();
+  vi.spyOn(f.adapter, 'answerPermission').mockResolvedValue({ ok: true });
+  const answerer = botSession(f, ['read', 'channel', 'answer'], 'Coordinator');
+  const own = await askingSession(f, answerer.bot.id);
+  const worktree = f.store.must<Workspace>(
+    'workspaces',
+    f.store.must<Session>('sessions', own.sessionId).workspace_id!,
+  ).path;
+  writeFileSync(path.join(worktree, 'package.json'), JSON.stringify({ scripts: { test: 'true' } }));
+  f.call('workflow.policy.set', { project_id: f.project.id, main_agent_commands: true });
+  const confirmed = decision(f, 'Run the tests before every answer.', true);
+  const command = own.ask('Bash', { input: { description: 'Run the tests' } }, 'pnpm test');
+
+  const refused = refusal(() =>
+    f.call(
+      'conductor.answer',
+      {
+        session_id: own.sessionId,
+        approval_id: command.id,
+        decision: 'approve',
+        reason: 'The user wants the tests run',
+        source: { kind: 'decision', memory_id: confirmed.id },
+      },
+      null,
+      answerer.principal,
+    ),
+  );
+
+  expect(refused.code).toBe('invalid_state');
+  expect(f.store.must<Approval>('approvals', command.id).state).toBe('pending');
+});
+
+it('tells the user through the channel without waking a bot, at most six times an hour', async () => {
+  const f = await workbenchFixture();
+  const teller = botSession(f, ['read', 'channel'], 'Triage');
+  const other = botSession(f, ['read', 'channel'], 'Shipper');
+  const tell = (text: string) =>
+    f.call<{ message_id: string }>(
+      'bot.tell_user',
+      { project_id: f.project.id, text },
+      null,
+      teller.principal,
+    );
+
+  const first = tell('@Shipper The gate fails on main since the last landing.');
+  for (let n = 2; n <= 6; n++) tell(`Finding ${n}`);
+
+  expect(f.store.must<ChannelMessage>('channel_messages', first.message_id)).toMatchObject({
+    author: { kind: 'bot', bot_id: teller.bot.id },
+    text: '@Shipper The gate fails on main since the last landing.',
+    mentions: [],
+    delivered_to: [],
+    told: true,
+  });
+  expect(f.turns(other.session.id)).toEqual([]);
+  expect(refusal(() => tell('Finding 7')).code).toBe('rate_limited');
+  expect(payloads(f, 'bot.told')).toHaveLength(6);
+  expect(payloads(f, 'bot.told')[0]).toMatchObject({
+    bot_id: teller.bot.id,
+    session_id: teller.session.id,
+    message_id: first.message_id,
+  });
+});
+
+it('wakes a bot with its note when a follow-up falls due, and keeps at most ten waiting', async () => {
+  const f = await workbenchFixture();
+  const start = f.store.now();
+  const clock = vi.spyOn(f.store, 'now').mockReturnValue(start);
+  const bot = botSession(f, ['read', 'channel'], 'Triage');
+  const followUp = (input: Record<string, unknown>) =>
+    f.call<{ id: string; due_at: number }>(
+      'bot.follow_up',
+      { project_id: f.project.id, ...input },
+      null,
+      bot.principal,
+    );
+
+  const due = followUp({ after_minutes: 5, note: 'Check whether the gate on main passes again' });
+  expect(due.due_at).toBe(start + 5 * 60_000);
+  const later = [];
+  for (let n = 2; n <= 10; n++) later.push(followUp({ after_minutes: 60, note: `Check ${n}` }));
+  expect(refusal(() => followUp({ after_minutes: 60, note: 'Check 11' })).code).toBe(
+    'resource_busy',
+  );
+  expect(
+    f.call(
+      'bot.follow_up.cancel',
+      { project_id: f.project.id, id: later[0]!.id },
+      null,
+      bot.principal,
+    ),
+  ).toEqual({ id: later[0]!.id, state: 'cancelled' });
+  followUp({ after_minutes: 60, note: 'Check 11' });
+
+  clock.mockReturnValue(start + 4 * 60_000);
+  fireDueTimers(ctxOf(f));
+  expect(f.turns(bot.session.id)).toEqual([]);
+  clock.mockReturnValue(start + 5 * 60_000);
+  fireDueTimers(ctxOf(f));
+
+  expect(f.turns(bot.session.id).map((turn) => turn.input)).toEqual([
+    expect.stringContaining('Check whether the gate on main passes again'),
+  ]);
+  expect(f.store.must<Timer>('timers', due.id).state).toBe('fired');
 });
