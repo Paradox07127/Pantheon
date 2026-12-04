@@ -561,6 +561,7 @@ it('mounts the dispatch tools on a bot session only when the bot may dispatch', 
     'read_delivery',
     'session_read',
     ...deliveryTools,
+    'assign_delivery',
     'tell_user',
     'follow_up',
     'follow_up_cancel',
@@ -571,7 +572,10 @@ it('mounts the dispatch tools on a bot session only when the bot may dispatch', 
   expect(blank.names).toEqual(
     conductorTools.filter(
       (name) =>
-        !dispatch.includes(name) && !deliveryTools.includes(name) && name !== 'answer_request',
+        !dispatch.includes(name) &&
+        !deliveryTools.includes(name) &&
+        name !== 'answer_request' &&
+        name !== 'assign_delivery',
     ),
   );
   const coordinator = await tools('coordinator', 'Coordinator');
@@ -589,7 +593,9 @@ it('mounts the dispatch tools on a bot session only when the bot may dispatch', 
     ),
   ).toBe('permission_denied');
   const shipper = await tools('delivery', 'Shipper');
-  expect(shipper.names).toEqual(conductorTools.filter((name) => name !== 'answer_request'));
+  expect(shipper.names).toEqual(
+    conductorTools.filter((name) => name !== 'answer_request' && name !== 'assign_delivery'),
+  );
   const land = await shipper.client.callTool({
     name: 'land_delivery',
     arguments: { root: f.projectRoot, branch: 'work' },

@@ -356,6 +356,7 @@ export const botTools = {
   queue_review: 'delivery.dispatch.queue',
   cancel_review: 'delivery.dispatch.cancel',
   land_delivery: 'project.land',
+  assign_delivery: 'delivery.assign',
   tell_user: 'bot.tell_user',
   follow_up: 'bot.follow_up',
   follow_up_cancel: 'bot.follow_up.cancel',
@@ -1725,6 +1726,7 @@ export const inputSchemas = {
     version: z.number().int().positive(),
   }),
   'delivery.hand_back': z.strictObject({ delivery_id: str }),
+  'delivery.assign': z.strictObject({ delivery_id: str, bot_id: str }),
   'project.remove': z.strictObject({ project_id: str }),
   'project.gate.set': z.strictObject({
     project_id: str,

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import {
@@ -28,6 +28,7 @@ const passes: Gate = {
   argv: [process.execPath, '-e', "process.stdout.write('ok')"],
 };
 const shipper: BotCapability[] = ['read', 'channel', 'dispatch', 'delivery', 'land'];
+const coordinating: BotCapability[] = ['read', 'channel', 'assign', 'answer'];
 const ctxOf = (f: Fixture) => (f.control as unknown as { ctx: ControlContext }).ctx;
 
 function takeOver(f: Fixture, deliveryId: string) {
@@ -239,6 +240,103 @@ it('keeps the owner bot off a delivery the user landed until the user hands it b
     delivery_id: delivery.id,
     bot_id: owner.bot.id,
   });
+});
+
+function assign(f: Fixture, deliveryId: string, botId: string, principal: Principal = user) {
+  return f.call<Delivery>(
+    'delivery.assign',
+    { delivery_id: deliveryId, bot_id: botId },
+    f.store.must<Delivery>('deliveries', deliveryId).revision,
+    principal,
+  );
+}
+
+it('lets the coordinator bot give a delivery to another bot and wakes the new owner in its thread', async () => {
+  const { f, delivery } = await setup();
+  const coordinator = botSession(f, coordinating, 'Coordinator');
+  const builder = botSession(f, shipper, 'Builder');
+
+  expect(assign(f, delivery.id, builder.bot.id, coordinator.principal).owner_bot_id).toBe(
+    builder.bot.id,
+  );
+  expect(f.store.kindEvents(f.project.id, ['delivery.assigned'])).toMatchObject([
+    {
+      payload: { delivery_id: delivery.id, bot_id: builder.bot.id, by_bot_id: coordinator.bot.id },
+    },
+  ]);
+  expect(
+    f.control.projectChannel(user, { project_id: f.project.id, delivery_id: delivery.id }).messages,
+  ).toMatchObject([
+    {
+      author: { kind: 'system' },
+      thread: { delivery_id: delivery.id },
+      delivered_to: [builder.bot.id],
+      woken: [builder.bot.id],
+    },
+  ]);
+});
+
+it('lets the user give a delivery they took over to another bot and hands it back', async () => {
+  const { f, delivery } = await setup();
+  const builder = botSession(f, shipper, 'Builder');
+  takeOver(f, delivery.id);
+
+  const assigned = assign(f, delivery.id, builder.bot.id);
+  expect(assigned).toMatchObject({ owner_bot_id: builder.bot.id });
+  expect(assigned.taken_over_at).toBeUndefined();
+  expect(f.store.kindEvents(f.project.id, ['delivery.assigned'])).toMatchObject([
+    { payload: { delivery_id: delivery.id, bot_id: builder.bot.id } },
+  ]);
+});
+
+it.each<[string, (f: Fixture, other: Project) => { caller: Principal; botId: string }, string]>([
+  [
+    'a bot without the assign capability',
+    (f) => ({
+      caller: botSession(f, shipper, 'Lacks').principal,
+      botId: botSession(f, shipper, 'Builder').bot.id,
+    }),
+    'permission_denied',
+  ],
+  [
+    'a bot of another project',
+    (f, other) => ({
+      caller: botSession({ ...f, project: other }, coordinating, 'Foreign').principal,
+      botId: botSession(f, shipper, 'Builder').bot.id,
+    }),
+    'permission_denied',
+  ],
+  [
+    'a coordinator naming a bot of another project',
+    (f, other) => ({
+      caller: botSession(f, coordinating, 'Coordinator').principal,
+      botId: botSession({ ...f, project: other }, shipper, 'Foreign').bot.id,
+    }),
+    'not_found',
+  ],
+  [
+    'a coordinator after the user took the delivery over',
+    (f) => {
+      const delivery = f.store.list<Delivery>('deliveries')[0]!;
+      takeOver(f, delivery.id);
+      return {
+        caller: botSession(f, coordinating, 'Coordinator').principal,
+        botId: botSession(f, shipper, 'Builder').bot.id,
+      };
+    },
+    'permission_denied',
+  ],
+])('refuses to give a delivery away for %s', async (_name, actors, code) => {
+  const { f, owner, delivery } = await setup();
+  const other = await f.call<Promise<Project>>('project.open', {
+    name: 'Other project',
+    roots: [mkdtempSync(path.join(f.root, 'other-'))],
+  });
+  const { caller, botId } = actors(f, other);
+
+  expect(await refusal(() => assign(f, delivery.id, botId, caller))).toMatchObject({ code });
+  expect(f.store.must<Delivery>('deliveries', delivery.id).owner_bot_id).toBe(owner.bot.id);
+  expect(f.store.kindEvents(f.project.id, ['delivery.assigned'])).toEqual([]);
 });
 
 it('blocks a bot landing that changes the package manifest of a pnpm gate and asks the user', async () => {

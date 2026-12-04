@@ -144,6 +144,8 @@ const descriptions: Record<ToolCommand, string> = {
   'delivery.dispatch.cancel': 'Cancel a queued review of a delivery you own.',
   'project.land':
     'Land the branch of a delivery you own through the gate of root onto the branch checked out there; delivery_id is required, and expected_head and expected_target pin the commits read_delivery shows.',
+  'delivery.assign':
+    "Give a delivery of this project to the bot bot_id, which becomes its owner and is woken in the delivery's thread.",
   'conductor.plan_set':
     "Write the project's plan: at most 8 milestones and 40 items, each with an id that stays the same across writes. Each call replaces the whole plan. Read it with read_state and pass plan.revision as expected_revision, or 0 to create a plan when plan is null. On revision_conflict, current_plan gives the writable contents when they fit. With a known base, pending_edits lists stable ids to put from your attempted write or remove. Reconcile overlaps and preserve other ids when reordering. Read read_state for the latest plan and user acceptance. An item the user accepted must stay; mark it dropped: true to give it up. session_ids name the sessions working on an item, and each must be you, another main agent of this project, or a session a main agent spawned. Milestones run in order: a new session on an item of a locked milestone, one with a milestone before it not done, is refused invalid_state. A milestone may carry checks, at most 8 commands shaped like gate commands; once every item of it lands, Pantheon runs them on the latest commit of the target branch, and the milestone is done only when all pass. When one fails you get a message naming the milestone and the command, and the checks run again when another item of the milestone lands. Refused invalid_input with the id at fault when ids repeat, an item names a session twice, a milestone or depends_on names a missing id, depends_on forms a cycle, a session is not one you may name, or an accepted item is missing. Returns the new revision.",
 };
@@ -240,6 +242,7 @@ const readRevisions: Partial<Record<CommandType, string>> = {
   'delivery.contract.accept': DELIVERY_REVISION,
   'delivery.handoff.offer': DELIVERY_REVISION,
   'delivery.watch.arm': DELIVERY_REVISION,
+  'delivery.assign': DELIVERY_REVISION,
   'delivery.handoff.recall': 'The revision of the handoff in the handoffs of read_delivery.',
   'delivery.watch.cancel': 'The revision of the watch in the watches of read_delivery.',
   'delivery.dispatch.cancel': 'The revision of the dispatch that queue_review returned.',

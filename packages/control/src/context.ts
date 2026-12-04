@@ -337,6 +337,7 @@ const CAPABILITY_ACTIONS: Record<string, BotCapability> = {
   'delivery.watch.cancel': 'delivery',
   'delivery.dispatch.queue': 'delivery',
   'delivery.dispatch.cancel': 'delivery',
+  'delivery.assign': 'assign',
   'review.range': 'delivery',
   'project.land': 'land',
   'session.merge': 'land',

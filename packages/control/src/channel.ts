@@ -12,7 +12,13 @@ import {
 } from '@pantheon/domain';
 import { inputSchemas, type Command, type ProjectChannel } from '@pantheon/protocol';
 import { requireBotCapability, userOrBot } from './bots.js';
-import { liveProject, projectAccess, type ControlContext, type Handlers } from './context.js';
+import {
+  liveProject,
+  projectAccess,
+  revision,
+  type ControlContext,
+  type Handlers,
+} from './context.js';
 import type { InboxWake } from './delivery-inbox.js';
 import { lastDelivered, postSystem, posted, route } from './session-wake.js';
 import { cancelTimer, scheduleTimer, timerHandlers } from './timers.js';
@@ -400,5 +406,55 @@ export const channelHandlers: Handlers = {
     liveProject(ctx, p, input.project_id, c.type);
     userOrBot(ctx, p, input.project_id, 'channel');
     return channelMessages(ctx, input.project_id, input.delivery_id, input.after);
+  },
+  'delivery.assign': (ctx, p, c) => {
+    const input = inputSchemas['delivery.assign'].parse(c.input);
+    const delivery = ctx.store.must<Delivery>('deliveries', input.delivery_id);
+    const project = liveProject(ctx, p, delivery.project_id, c.type);
+    const by = userOrBot(ctx, p, project.id, 'assign');
+    requireThat(
+      !c.from_session_id,
+      'permission_denied',
+      'Assigning work requires a direct user request.',
+    );
+    revision(ctx, c, delivery);
+    requireThat(
+      !by || delivery.taken_over_at === undefined,
+      'permission_denied',
+      'The user took this delivery over; only the user can give it to a bot now',
+    );
+    const target = project.bots?.find((bot) => bot.id === input.bot_id);
+    requireThat(target, 'not_found', 'No bot of this project has this id');
+    requireThat(
+      !ctx.store
+        .statement(
+          "SELECT 1 FROM landings WHERE data->>'$.delivery_id'=? AND data->>'$.state'='landed' LIMIT 1",
+        )
+        .get(delivery.id),
+      'invalid_state',
+      'This delivery has landed',
+    );
+    const { taken_over_at: _takenOver, ...rest } = delivery;
+    const next = ctx.store.update<Delivery>(
+      'deliveries',
+      { ...(by ? delivery : rest), owner_bot_id: target.id },
+      delivery.revision,
+    );
+    ctx.store.event(
+      'delivery.assigned',
+      next,
+      next.project_id,
+      { delivery_id: next.id, bot_id: target.id, ...(by && { by_bot_id: by.id }) },
+      c.command_id,
+    );
+    postSystem(
+      ctx,
+      next.project_id,
+      [target],
+      `${target.name}, ${by ? by.name : 'the user'} gave you delivery ${next.id}: ${next.title}. You own it now; read it with read_delivery and run it.`,
+      c.command_id,
+      next.id,
+    );
+    return next;
   },
 };

@@ -227,7 +227,7 @@ Every bot has "Read" and "Channel". You cannot remove these two.
 | "Delivery" | Create deliveries, which it then owns, and run them: contract, writer handoff, review watches and queues. |
 | "Land"     | Land a delivery that it owns, and call `report_ready` for a session it started.                           |
 | "Answer"   | Answer a question of a session it started, with a source (see below).                                     |
-| "Assign"   | Nothing yet. The "Coordinator" template carries it, and no tool checks it.                                |
+| "Assign"   | Give a delivery to another bot of the project, which then owns it and is woken in its thread.             |
 
 The four templates give the start capabilities:
 

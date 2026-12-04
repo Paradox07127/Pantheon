@@ -283,6 +283,7 @@ All settings writes require the user and use the project revision.
 
 | type | input | MCP 工具 |
 |---|---|---|
+| `delivery.assign` | `delivery_id`: string<br>`bot_id`: string | assign_delivery (bot) |
 | `delivery.attention.read` | `project_id`: string<br>`delivery_id`: string<br>`attention_id`: string |  |
 | `delivery.contract.accept` | `delivery_id`: string<br>`version`: integer | accept_contract (bot) |
 | `delivery.contract.update` | `delivery_id`: string<br>`criteria`: string[]<br>`focus?`: string \| null | update_contract (bot) |
