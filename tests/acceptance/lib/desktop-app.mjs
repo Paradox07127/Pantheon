@@ -82,72 +82,6 @@ function groupMembers(pgid) {
 }
 
 /**
- * A window of `size` centred on the first display that is not the main one, in Electron's
- * top-left coordinates; null with one display. AppKit frames start at the main display's
- * bottom-left corner with y growing upwards.
- */
-function secondDisplayWindow(size) {
-  let screens;
-  try {
-    screens = JSON.parse(
-      execFileSync(
-        'osascript',
-        [
-          '-l',
-          'JavaScript',
-          '-e',
-          'ObjC.import("AppKit"); const s = $.NSScreen.screens; const out = []; for (let i = 0; i < s.count; i++) { const f = s.objectAtIndex(i).visibleFrame; out.push([f.origin.x, f.origin.y, f.size.width, f.size.height]); } JSON.stringify(out)',
-        ],
-        { encoding: 'utf8' },
-      ),
-    );
-  } catch {
-    return null;
-  }
-  const main = screens[0];
-  const other = screens[1];
-  if (!main || !other) return null;
-  const [x, y, width, height] = other;
-  const mainTop = main[1] + main[3];
-  if (width < size.width || height < size.height) return null;
-  return {
-    x: Math.round(x + (width - size.width) / 2),
-    y: Math.round(mainTop - (y + height) + (height - size.height) / 2),
-    ...size,
-    maximized: false,
-  };
-}
-
-/** The process id of the frontmost app; null when lsappinfo cannot say. */
-function frontPid() {
-  try {
-    const asn = execFileSync('lsappinfo', ['front'], { encoding: 'utf8' }).trim();
-    const info = execFileSync('lsappinfo', ['info', '-only', 'pid', asn], { encoding: 'utf8' });
-    return Number(info.match(/(\d+)/)?.[1]) || null;
-  } catch {
-    return null;
-  }
-}
-
-/** Gives the focus back to `previous` once the app's window takes it, for at most 20 s. */
-async function returnFocus(previous, group) {
-  const until = Date.now() + 20_000;
-  while (Date.now() < until) {
-    const front = frontPid();
-    if (front !== null && groupMembers(group).some((m) => m.pid === front)) {
-      execFileSync('osascript', [
-        '-l',
-        'JavaScript',
-        '-e',
-        `ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier(${previous}).activateWithOptions(0)`,
-      ]);
-      return;
-    }
-    await delay(200);
-  }
-}
-
-/**
  * A page expression that is true once the sidebar names the project. A first launch shows the
  * list of projects instead, so the expression opens the project from that list.
  */
@@ -166,6 +100,15 @@ export async function launchDesktopApp({
   size = { width: 1280, height: 800 },
 }) {
   const appDir = path.join(repoRoot, 'apps/desktop');
+  const offscreen = '--pantheon-offscreen-acceptance';
+  const bundle = executable
+    ? path.resolve(path.dirname(executable), '../Resources/app.asar')
+    : path.join(appDir, 'out/main/index.js');
+  const contents = await readFile(bundle).catch(() => null);
+  if (!contents?.includes('Offscreen acceptance requires an isolated fixture data directory'))
+    throw new Error(
+      `Desktop build at ${bundle} does not support offscreen acceptance. Rebuild it.`,
+    );
   const electron = executable ?? createRequire(path.join(appDir, 'package.json'))('electron');
   const port = await freePort();
   // The main process carries the marker; its helpers carry this run's user data directory.
@@ -174,13 +117,10 @@ export async function launchDesktopApp({
   const marked = (command) => command.includes(marker) || command.includes(helperMarker);
   const env = { ...process.env, PANTHEON_DATA_DIR: dataDir, PANTHEON_ALLOW_FIXTURE: '1' };
   delete env.ELECTRON_RENDERER_URL;
-  // Opens the window on a second display, so the laptop screen stays free while a run clicks.
-  const placed = secondDisplayWindow(size);
-  const focused = frontPid();
   await mkdir(path.join(dataDir, 'desktop'), { recursive: true });
   await writeFile(
     path.join(dataDir, 'desktop', 'window.json'),
-    JSON.stringify(placed ?? { ...size, maximized: false }),
+    JSON.stringify({ ...size, maximized: false }),
   );
   // The scenarios find controls by their Simplified Chinese names.
   const settingsFile = path.join(dataDir, 'desktop', 'settings.json');
@@ -191,13 +131,10 @@ export async function launchDesktopApp({
     [
       ...(executable ? ['--no-protocol-registration'] : [appDir]),
       `--remote-debugging-port=${port}`,
-      '--disable-renderer-backgrounding',
-      '--disable-background-timer-throttling',
-      // A window another window covers draws no frames on macOS, so every click waits out its deadline.
-      '--disable-backgrounding-occluded-windows',
+      offscreen,
       marker,
     ],
-    { detached: true, stdio: 'ignore', env },
+    { detached: true, stdio: 'ignore', windowsHide: true, env },
   );
   await new Promise((resolve, reject) => {
     const timer = setTimeout(
@@ -209,8 +146,6 @@ export async function launchDesktopApp({
   });
   const pid = child.pid;
   const exited = () => child.exitCode !== null || child.signalCode !== null;
-  // Clicks and keys arrive over CDP, so the app needs no focus; the user's app keeps it.
-  if (placed && focused !== null) void returnFocus(focused, pid).catch(() => {});
 
   // Polls until the app's main process has exited, for at most `ms`.
   const waitExit = async (ms) => {
@@ -222,7 +157,13 @@ export async function launchDesktopApp({
   // Signals the app's process group only if every member descends from `pid` and carries the marker;
   // otherwise only the main process, which Node has not reaped and so is still this child.
   const signalGroup = (signal) => {
-    const members = groupMembers(pid);
+    let members;
+    try {
+      members = groupMembers(pid);
+    } catch (error) {
+      if (!exited()) child.kill(signal);
+      return `${signal} limited to the spawned child: ${error.message}`;
+    }
     const byPid = new Map(members.map((m) => [m.pid, m]));
     const descends = (member) => {
       for (let at = member; at; at = byPid.get(at.ppid)) if (at.pid === pid) return true;

@@ -394,7 +394,6 @@ export async function gateTemporary(ctx: ControlContext): Promise<string> {
 
 async function cloneCandidate(
   ctx: ControlContext,
-  key: string,
   repository: string,
   source: string,
   commit: string,
@@ -410,7 +409,7 @@ async function cloneCandidate(
     await clone();
   });
   await git(candidate, ['checkout', '--quiet', '--detach', commit], {}, STEP);
-  return (await copyCandidateDependencies(ctx, key, source, candidate, cancelled))
+  return (await copyCandidateDependencies(ctx, source, candidate, cancelled))
     ? candidate
     : undefined;
 }
@@ -468,7 +467,7 @@ export async function checkGates(
     const key = `gate-process:${owner.key}:${workspace.id}`;
     const candidate = inSession
       ? workspace.path
-      : await cloneCandidate(ctx, key, workspace.path, source, commit, temporary, owner.cancelled);
+      : await cloneCandidate(ctx, workspace.path, source, commit, temporary, owner.cancelled);
     if (!candidate) return;
     owner.event('gate_started', {
       workspace_id: workspace.id,

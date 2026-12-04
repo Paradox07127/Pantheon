@@ -210,3 +210,7 @@ const bridge: DesktopBridge = {
   },
 };
 contextBridge.exposeInMainWorld('pantheon', bridge);
+if (process.argv.includes('--pantheon-offscreen-acceptance'))
+  contextBridge.exposeInMainWorld('pantheonAcceptance', {
+    offscreen: () => invokeValue<boolean>('pantheon:acceptanceOffscreen'),
+  });

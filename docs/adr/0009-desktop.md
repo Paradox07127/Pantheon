@@ -91,6 +91,8 @@ These decisions were comments in `apps/desktop` until ADR 0001 removed comments 
 
 ## `src/main/index.ts`
 
+- `--pantheon-offscreen-acceptance` requires fixture mode and a dedicated data directory. Every test window renders offscreen with renderer throttling disabled for CDP input and screenshots. On macOS the app runs as an accessory. Test runs suppress window activation, system notifications, native UI and external app launches. A fixture-only preload method lets CDP verify Electron's visibility, focus and offscreen state before sending input or taking screenshots.
+
 - `--no-protocol-registration` allows a packaged preview to open with its own data directory while leaving the installed app’s deep-link registration in place. The regular packaged launch continues to register the handler.
 
 - `remote-debugging-port`: An unpackaged desktop app sets remote-debugging-port to 0 so Chromium picks a free port and writes it to DevToolsActivePort in userData; the switch must be appended before the app is ready or it has no effect.

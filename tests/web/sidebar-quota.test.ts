@@ -95,4 +95,9 @@ describe('sidebar quota', () => {
     expect(text(rows[0])).toContain('5 小时窗口，3 小时 20 分后重置');
     expect(text(rows[1])).toContain('7 天窗口，1 小时 30 分后重置');
   });
+
+  it.each([false, true])('hides quota when no runtime reports it (rail=%s)', async (rail) => {
+    statuses = [status('claude'), status('codex')];
+    expect(await quota(rail)).toBeNull();
+  });
 });

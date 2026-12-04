@@ -40,11 +40,7 @@ function refTitle(ctx: ControlContext, ref: ProjectBriefRef): string | undefined
   return session ? ctx.store.get<Session>('sessions', session)?.title : undefined;
 }
 
-function briefFacts(
-  ctx: ControlContext,
-  projectId: string,
-  items: ReturnType<typeof proseItems>,
-): BriefFact[] {
+function briefFacts(ctx: ControlContext, items: ReturnType<typeof proseItems>): BriefFact[] {
   return items.map((item) => {
     const title = item.ref.kind === 'landing' ? undefined : refTitle(ctx, item.ref);
     const named = title ? `"${title}"` : undefined;
@@ -115,7 +111,7 @@ function writeBriefProse(ctx: ControlContext, principal: Principal, projectId: s
   asked.set(ctx, started);
   if (started.has(key)) return false;
   started.add(key);
-  const facts = briefFacts(ctx, projectId, proseItems(brief.items));
+  const facts = briefFacts(ctx, proseItems(brief.items));
   const prompt = briefProsePrompt(facts);
   void askSummarizer(summarizer, prompt, PROSE_TIMEOUT_MS)
     .then(({ reply, value }) => {

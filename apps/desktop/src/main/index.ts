@@ -165,6 +165,13 @@ import {
   wslUnavailable,
 } from './wsl.js';
 
+const offscreenAcceptance = process.argv.includes('--pantheon-offscreen-acceptance');
+if (offscreenAcceptance) {
+  if (process.env.PANTHEON_ALLOW_FIXTURE !== '1' || !process.env.PANTHEON_DATA_DIR)
+    throw new Error('Offscreen acceptance requires an isolated fixture data directory');
+  if (process.platform === 'darwin') app.setActivationPolicy('accessory');
+}
+
 if (!app.isPackaged && !app.commandLine.hasSwitch('remote-debugging-port'))
   app.commandLine.appendSwitch('remote-debugging-port', '0');
 
@@ -291,6 +298,7 @@ app.on('before-quit', (event) => {
   const main = mainWindow();
   if (
     quitting ||
+    offscreenAcceptance ||
     !main ||
     main.webContents.isDestroyed() ||
     main.webContents.getOSProcessId() === 0
@@ -335,13 +343,28 @@ const sendLoaded = (target: BrowserWindow, channel: string, value: unknown): voi
 };
 
 const { senderWindow, trusted, forbidden, handleFrom, handle } = createIpc(windows);
+if (offscreenAcceptance)
+  handle('pantheon:acceptanceOffscreen', async () => ({
+    ok: true,
+    value: [...windows.keys()].every(
+      (window) => !window.isVisible() && !window.isFocused() && window.webContents.isOffscreen(),
+    ),
+  }));
+const nativeUiUnavailable: BridgeResult<never> = {
+  ok: false,
+  error: {
+    code: 'native_ui_unavailable',
+    message: 'Native UI is disabled during acceptance tests',
+  },
+};
 const launcher =
   (application: string) =>
   (directory: string): Promise<BridgeResult<null>> =>
     execute({ command: 'open', args: ['-a', application, directory] });
 
-const execute = ({ command, args }: { command: string; args: string[] }) =>
-  new Promise<BridgeResult<null>>((resolve) =>
+const execute = async ({ command, args }: { command: string; args: string[] }) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
+  return new Promise<BridgeResult<null>>((resolve) =>
     execFile(command, args, (error, _stdout, stderr) =>
       resolve(
         error
@@ -350,8 +373,10 @@ const execute = ({ command, args }: { command: string; args: string[] }) =>
       ),
     ),
   );
-const detach = (launchOf: () => Launch) =>
-  new Promise<BridgeResult<null>>((resolve) => {
+};
+const detach = async (launchOf: () => Launch) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
+  return new Promise<BridgeResult<null>>((resolve) => {
     let launch: Launch;
     try {
       launch = launchOf();
@@ -374,6 +399,7 @@ const detach = (launchOf: () => Launch) =>
       resolve({ ok: true, value: null });
     });
   });
+};
 const fileOf = async (ref: FileRef): Promise<BridgeResult<string>> => {
   const roots = await bridge.roots();
   if (!roots.ok) return roots;
@@ -417,6 +443,7 @@ ipcMain.on('pantheon:crashPage', (event) => {
   if (from) crashPages.delete(from);
 });
 handleFrom('pantheon:exportDiagnostics', async (from) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   const result = await dialog.showSaveDialog(from, {
     defaultPath: path.join(app.getPath('downloads'), 'pantheon-diagnostics.log'),
     filters: [{ name: 'Log', extensions: ['log'] }],
@@ -444,6 +471,7 @@ handle('pantheon:query', (method: string, params?: Record<string, string | strin
   bridge.query(method, params),
 );
 handleFrom('pantheon:chooseDirectories', async (from) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   const shown = distro;
   const result = await dialog.showOpenDialog(from, {
     properties: ['openDirectory', 'createDirectory', 'multiSelections'],
@@ -505,6 +533,7 @@ handle('pantheon:browseDirectory', async (input: unknown) => {
   };
 });
 handleFrom('pantheon:chooseFiles', async (from, project_id: string) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   const result = await dialog.showOpenDialog(from, {
     properties: ['openFile', 'multiSelections'],
   });
@@ -549,6 +578,7 @@ const otherWindows = async (thumbnailSize: Size) => {
 };
 let listedWindows = new Set<string>();
 handle('pantheon:listWindowSnapshots', async () => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   const shown = (await otherWindows({ width: 320, height: 200 })).filter(
     (source) => !source.thumbnail.isEmpty(),
   );
@@ -738,7 +768,8 @@ handleFrom('pantheon:chooseBrowser', async (_from, id: unknown) => {
   saveChoice(settingsFile, 'browser', id ?? undefined);
   return { ok: true, value: null };
 });
-const openWebLink = (link: string): Promise<BridgeResult<null>> => {
+const openWebLink = async (link: string): Promise<BridgeResult<null>> => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   if (process.platform === 'darwin') {
     const saved = readSettings(settingsFile).browser;
     const browser = scanBrowsers(browserRoots()).find((browser) => browser.id === saved);
@@ -780,6 +811,7 @@ handle('pantheon:openFile', async (ref: FileRef, editorId?: string) => {
   return openIn(editor, file.value, ref);
 });
 handleFrom('pantheon:fileMenu', async (from, ref: FileRef) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   const file = await fileOf(ref);
   if (!file.ok) return file;
   Menu.buildFromTemplate([
@@ -812,6 +844,7 @@ const revealable = async (target: string): Promise<boolean> => {
   return stale.ok && (stale.value as StaleWorkspaces).worktree_root === target;
 };
 handle('pantheon:revealPath', async (target: unknown) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   if (typeof target !== 'string')
     return { ok: false, error: { code: 'invalid_input', message: 'path must be a string' } };
   if (target !== path.dirname(logFile) && !(await revealable(target)))
@@ -833,10 +866,7 @@ const showTarget = (target: NotificationTarget | undefined): void => {
       ([, context]) => context.kind === 'session' && context.session_id === target.session_id,
     )?.[0];
   if (open) {
-    if (!firstContent.has(open)) {
-      open.show();
-      open.focus();
-    }
+    if (!firstContent.has(open)) showAndFocus(open);
     return;
   }
   const main = reveal();
@@ -861,6 +891,7 @@ handle('pantheon:notify', async (input: unknown) => {
           'title and body must be strings, silent a boolean and target a project and session id',
       },
     };
+  if (offscreenAcceptance) return { ok: true, value: null };
   const notification = new Notification({
     title,
     body,
@@ -906,7 +937,7 @@ handleFrom('pantheon:badge', async (from, count: number, waiting: unknown = []) 
         message: 'waiting must list at most 5 sessions, each with project_id, session_id and title',
       },
     };
-  if (windows.get(from)!.kind !== 'main') return { ok: true, value: null };
+  if (offscreenAcceptance || windows.get(from)!.kind !== 'main') return { ok: true, value: null };
   if (count > badgeCount && focusedWindow() === undefined) {
     if (process.platform === 'darwin') app.dock?.bounce('informational');
     else from.flashFrame(true);
@@ -1099,7 +1130,14 @@ function createWindow(context: WindowContext): BrowserWindow {
           fullscreenable: false,
         }
       : {}),
-    show: main,
+    show: main && !offscreenAcceptance,
+    ...(offscreenAcceptance && {
+      focusable: false,
+      skipTaskbar: true,
+      width: saved.width,
+      height: saved.height,
+      useContentSize: true,
+    }),
     backgroundColor: windowBackground(),
     ...(process.platform === 'darwin' ? {} : { icon: iconImage('window', prefs.app_icon) }),
     webPreferences: {
@@ -1108,6 +1146,11 @@ function createWindow(context: WindowContext): BrowserWindow {
       sandbox: true,
       nodeIntegration: false,
       zoomFactor: readZoom(zoomFile),
+      ...(offscreenAcceptance && {
+        offscreen: true,
+        backgroundThrottling: false,
+        additionalArguments: ['--pantheon-offscreen-acceptance'],
+      }),
     },
   });
   windows.set(window, context);
@@ -1167,6 +1210,7 @@ function createWindow(context: WindowContext): BrowserWindow {
     closeBrowser(window);
   });
   contents.on('context-menu', (_event, params) => {
+    if (offscreenAcceptance) return;
     const text = menuText();
     const { editFlags, dictionarySuggestions } = params;
     const items: MenuItemConstructorOptions[] = params.isEditable
@@ -1192,11 +1236,11 @@ function createWindow(context: WindowContext): BrowserWindow {
       });
     if (items.length > 0) Menu.buildFromTemplate(items).popup({ window });
   });
-  if (main && saved.maximized) window.maximize();
+  if (main && saved.maximized && !offscreenAcceptance) window.maximize();
   if (!main) {
     firstContent.set(
       window,
-      isPopover
+      isPopover || offscreenAcceptance
         ? () => {}
         : isMini
           ? () => window.showInactive()
@@ -1229,7 +1273,7 @@ function createWindow(context: WindowContext): BrowserWindow {
         cancelVoice();
         contents.send('pantheon:voice', { type: 'final', text: '' } satisfies VoiceEvent);
       }
-      if (runningCount > 0 && !backgroundNoticeShown) {
+      if (!offscreenAcceptance && runningCount > 0 && !backgroundNoticeShown) {
         const text = menuText();
         const notification = new Notification({
           title: text.backgroundTitle,
@@ -1299,6 +1343,12 @@ function createWindow(context: WindowContext): BrowserWindow {
   return window;
 }
 
+const showAndFocus = (window: BrowserWindow): void => {
+  if (offscreenAcceptance) return;
+  window.show();
+  window.focus();
+};
+
 const openWindow = (request: WindowRequest): BrowserWindow => {
   const open = [...windows].find(([, context]) =>
     request.kind === 'session'
@@ -1307,15 +1357,13 @@ const openWindow = (request: WindowRequest): BrowserWindow => {
   )?.[0];
   if (!open) return createWindow({ ...request });
   if (firstContent.has(open)) return open;
-  open.show();
-  open.focus();
+  showAndFocus(open);
   return open;
 };
 
 const reveal = (): BrowserWindow => {
   const main = mainWindow() ?? createWindow({ kind: 'main' });
-  main.show();
-  main.focus();
+  showAndFocus(main);
   return main;
 };
 
@@ -1364,7 +1412,7 @@ const sendMenuAction = (action: MenuAction): void => {
     return;
   }
   const target = focused ?? mainWindow() ?? createWindow({ kind: 'main' });
-  target.show();
+  if (!offscreenAcceptance) target.show();
   sendLoaded(target, 'pantheon:menu', action);
 };
 
@@ -1420,6 +1468,7 @@ handleFrom('pantheon:confirmQuit', async (from) => {
 });
 handleFrom('pantheon:askQuit', async (from, question: unknown) => {
   if (windows.get(from)!.kind !== 'main') return forbidden;
+  if (offscreenAcceptance) return nativeUiUnavailable;
   clearTimeout(quitFallback);
   const { message, detail, quit, cancel } = (question ?? {}) as Record<string, unknown>;
   if (
@@ -1514,6 +1563,7 @@ const placePopover = (shown: BrowserWindow, icon: Rectangle): void => {
   );
 };
 const applyTray = (): void => {
+  if (offscreenAcceptance) return;
   if (!prefs.show_tray_icon) {
     popover?.destroy();
     tray?.destroy();
@@ -1554,6 +1604,7 @@ function trayImage() {
   return image;
 }
 function applyAppIcon(): void {
+  if (offscreenAcceptance) return;
   if (process.platform === 'darwin') app.dock?.setIcon(iconImage('dock', prefs.app_icon));
   else for (const window of windows.keys()) window.setIcon(iconImage('window', prefs.app_icon));
 }
@@ -1622,7 +1673,7 @@ handle('pantheon:addRecentProject', async (root: unknown) => {
       ok: false,
       error: { code: 'path_refused', message: `${root} is not a project root` },
     };
-  if (process.platform !== 'linux') app.addRecentDocument(local(root));
+  if (!offscreenAcceptance && process.platform !== 'linux') app.addRecentDocument(local(root));
   return { ok: true, value: null };
 });
 handle('pantheon:openAtLogin', async () => ({
@@ -1630,6 +1681,7 @@ handle('pantheon:openAtLogin', async () => ({
   value: process.platform === 'linux' ? null : app.getLoginItemSettings().openAtLogin,
 }));
 handle('pantheon:setOpenAtLogin', async (on: unknown) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   if (typeof on !== 'boolean')
     return { ok: false, error: { code: 'invalid_input', message: 'on must be a boolean' } };
   if (process.platform === 'linux')
@@ -1672,7 +1724,7 @@ ipcMain.on('pantheon:voiceStart', async (event, locale: unknown) => {
   };
   const engineLocale = readVoiceLocale(locale);
   const engine = voiceEngine();
-  if (!prefs.voice_input || engine === undefined || engineLocale === null) {
+  if (offscreenAcceptance || !prefs.voice_input || engine === undefined || engineLocale === null) {
     send({ type: 'error', code: 'unavailable', message: 'Voice input is off or has no engine' });
     return;
   }
@@ -1711,6 +1763,7 @@ const PRIVACY_PANES: Record<string, string> = {
   screen: 'Privacy_ScreenCapture',
 };
 handle('pantheon:openPrivacySettings', async (pane: unknown) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   if (process.platform !== 'darwin')
     return {
       ok: false,
@@ -1729,6 +1782,7 @@ handle('pantheon:openPrivacySettings', async (pane: unknown) => {
     );
 });
 handleFrom('pantheon:chooseVoiceEngine', async (from) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   const result = await dialog.showOpenDialog(from, { properties: ['openFile'] });
   if (result.canceled) return { ok: true, value: null };
   const next = { ...prefs, voice_engine: result.filePaths[0]! };
@@ -1768,6 +1822,7 @@ const installCliFromMenu = async (): Promise<void> => {
 let menuAccelerators: Partial<Record<MenuAction, string>> = {};
 const applyMenu = (): void => {
   setMenuLocale(localeState().resolved);
+  if (offscreenAcceptance) return;
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(
       appMenuTemplate({
@@ -1806,6 +1861,7 @@ handle('pantheon:setMenuShortcuts', async (keys: unknown) => {
   return { ok: true, value: null };
 });
 handleFrom('pantheon:popupAppMenu', async (from, x: unknown, y: unknown) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y))
     return {
       ok: false,
@@ -1820,6 +1876,7 @@ handleFrom('pantheon:popupAppMenu', async (from, x: unknown, y: unknown) => {
   return { ok: true, value: null };
 });
 handleFrom('pantheon:popupMenu', async (from, items: unknown) => {
+  if (offscreenAcceptance) return nativeUiUnavailable;
   const read = readPopupItems(items);
   if (!read)
     return {
@@ -1867,7 +1924,11 @@ void app.whenReady().then(() => {
   powerMonitor.on('shutdown', () => {
     quitting = true;
   });
-  if (app.isPackaged && !process.argv.includes('--no-protocol-registration'))
+  if (
+    app.isPackaged &&
+    !offscreenAcceptance &&
+    !process.argv.includes('--no-protocol-registration')
+  )
     app.setAsDefaultProtocolClient('pantheon');
   applyMenu();
   applyAboutPanel();

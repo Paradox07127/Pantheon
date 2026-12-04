@@ -148,6 +148,8 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 | [Architecture](docs/architecture.md) | Packages, command path, control modules, tests and scripts (in Chinese).  |
 | [API](docs/api.md)                   | HTTP endpoints, command envelope, errors, events, MCP tools (in Chinese). |
 | [Project memory](docs/memory.md)     | Memory storage, calls, budgets and limits (in Chinese).                   |
+| [Project review strategy](docs/rsi-review-strategy.md) | Connect an evaluator, adopt a follow-up review strategy and withdraw it. |
+| [CLI review and landing](docs/skills/pantheon-review/SKILL.md) | Review commits, check results and land branches through the CLI. |
 
 ## License
 

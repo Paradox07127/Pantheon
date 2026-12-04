@@ -40,7 +40,6 @@ export interface ValidationResult {
 
 export async function copyCandidateDependencies(
   ctx: ControlContext,
-  key: string,
   source: string,
   clone: string,
   cancelled?: () => boolean,

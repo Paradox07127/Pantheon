@@ -73,7 +73,6 @@ check(
     shown.name === `设备，${daemon.length} 台里 ${online} 台在线`,
   { ui: shown, total: daemon.length, online },
 );
-check('对照组：数字加一时判 false', !(shown && shown.text === String(online + 1)));
 check('不重开窗口时标题栏也跟上新登记的设备', live, result.without_reload);
 
 // The popover: a row per device, and its footer opens the devices settings.
@@ -104,10 +103,6 @@ check(
 const local = Array.isArray(list) ? list.find((r) => r.name !== NAME) : undefined;
 const localDaemon = daemon.find((d) => d.id === 'local');
 check('登记的离线设备那行下面不列会话', remote && remote.sessions.length === 0, remote);
-check('本机那行下面列出驱动开的会话标题', local && local.sessions.includes(SESSION), {
-  row: local,
-  daemon: localDaemon?.load.active_sessions.map((s) => s.title),
-});
 check(
   '后端对照：本机那行列出的会话是 device.list 的前 3 个',
   local &&

@@ -115,6 +115,9 @@ function fakeElectron(root: string) {
     isVisible() {
       return this.visible;
     }
+    isFocused() {
+      return focusedWindow === this;
+    }
     setBackgroundColor(colour: string) {
       this.background = colour;
     }
@@ -269,6 +272,7 @@ function fakeElectron(root: string) {
       app.protocolClients.push(scheme);
       return true;
     },
+    setActivationPolicy: vi.fn(),
     recentDocuments: [] as string[],
     addRecentDocument(file: string) {
       app.recentDocuments.push(file);
@@ -611,6 +615,54 @@ describe('window registry', () => {
 });
 
 describe('session and project windows', () => {
+  it('runs acceptance windows offscreen and blocks native UI actions', async () => {
+    vi.stubEnv('PANTHEON_ALLOW_FIXTURE', '1');
+    const argv = process.argv;
+    process.argv = [...argv, '--pantheon-offscreen-acceptance'];
+    cleanups.push(() => {
+      process.argv = argv;
+    });
+    const electron = await startMain('darwin');
+    const { main, call, send, windows, module } = electron;
+    expect(module.app.setActivationPolicy).toHaveBeenCalledWith('accessory');
+    await call(main, 'pantheon:openWindow', sessionRequest);
+    send(windows[1]!, 'pantheon:ready');
+    await call(main, 'pantheon:openWindow', sessionRequest);
+    await call(main, 'pantheon:revealMain');
+    expect(windows).toHaveLength(2);
+    for (const window of windows) {
+      Object.assign(window.webContents, { isOffscreen: () => true });
+      expect(window.options).toMatchObject({
+        show: false,
+        focusable: false,
+        webPreferences: { offscreen: true, backgroundThrottling: false },
+      });
+      expect([window.shown, window.focused]).toEqual([0, 0]);
+    }
+    expect(await call(main, 'pantheon:acceptanceOffscreen')).toEqual({ ok: true, value: true });
+    electron.focus(windows[1]!);
+    expect(await call(main, 'pantheon:acceptanceOffscreen')).toEqual({ ok: true, value: false });
+    electron.focus(null);
+    windows[1]!.visible = true;
+    expect(await call(main, 'pantheon:acceptanceOffscreen')).toEqual({ ok: true, value: false });
+    windows[1]!.visible = false;
+    expect(electron.trays).toHaveLength(0);
+    await call(main, 'pantheon:notify', { title: 'Test', body: 'Test notification' });
+    expect(electron.notices).toHaveLength(0);
+    for (const [channel, arg] of [
+      ['pantheon:chooseDirectories'],
+      ['pantheon:openLink', 'https://example.com'],
+      ['pantheon:openPrivacySettings', 'microphone'],
+      ['pantheon:revealPath', '/tmp'],
+    ])
+      expect(await call(main, channel!, arg)).toMatchObject({
+        ok: false,
+        error: { code: 'native_ui_unavailable' },
+      });
+    expect(module.dialog.showOpenDialog).not.toHaveBeenCalled();
+    expect(module.shell.showItemInFolder).not.toHaveBeenCalled();
+  });
+
   it('opens one window per session and per project and focuses it when asked again', async () => {
     const electron = await startMain('darwin');
     const { main, call } = electron;

@@ -179,28 +179,28 @@ node scripts/acceptance.mjs --case A001 --driver tests/acceptance/driver.mjs --o
 
 ## 端到端驱动
 
-`tests/acceptance/verify/` 放端到端驱动。它们启动隔离的 fixture daemon 和桌面 app,经 CDP 按功能清单点击，并核对 daemon 状态。
+`tests/acceptance/verify/` 放端到端驱动。它们启动隔离的 fixture daemon 和离屏 Electron，经 CDP 点击、输入和截图，并核对 daemon 状态。自动桌面测试不打开可见窗口或浏览器标签页，也不抢焦点。启动器会在启动前拒绝不支持离屏的旧产物。
 
 ```sh
 pnpm build && pnpm --filter @pantheon/desktop bundle
 node tests/acceptance/verify/run.mjs --boot [--out <目录>] [--size WxH] [条目 id...]
 ```
 
-- `--boot` 启动 `boot.mjs`,跑驱动(不给条目 id 就跑 `drivers/` 下的全部),再关掉 app。退出码 0 表示全部通过,1 表示有驱动失败或抛异常,2 表示 app 没启动起来。
+- `--boot` 启动 `boot.mjs`，运行驱动（省略条目 id 时运行 `drivers/` 下的全部驱动），再关闭测试实例。CDP 在交互和截图前读取 Electron 的真实窗口状态。所有驱动必须正常退出且断言通过，测试实例也必须确认清理完成，才返回 0。退出码 1 表示运行失败，2 表示启动失败。
 - 每轮写 `results.json`,并给每个驱动在运行目录的 `history.jsonl` 追加一行。
 - 跑单个驱动：先启动 `node tests/acceptance/verify/boot.mjs`,等输出 `READY <目录>`,再跑 `node tests/acceptance/verify/drivers/<条目 id>.mjs <目录>` 或 `node tests/acceptance/verify/run.mjs <目录> <条目 id>`。
 - 驱动要能在同一个 app 里重复跑，也不依赖驱动的先后顺序：开头用 daemon 命令设好前置状态，标题用 `Date.now()` 取唯一值，改仓库用 `newProject()`。
 
 ## 评测
 
-`scripts/eval.mjs` 量合并的结果里有多少通不过隐藏检查。冻结任务取自本仓库的提交历史。
+`scripts/eval.mjs` 统计产生工作区变更的运行中，有多少没有通过隐藏检查。冻结任务取自本仓库的提交历史。
 
 | 命令                                                    | 作用                                           |
 | ------------------------------------------------------- | ---------------------------------------------- |
 | `node scripts/eval.mjs check [任务名...]`               | 核对每个隐藏检查在起点上失败、在原提交上通过。 |
 | `node scripts/eval.mjs run --runtime fixture`           | 不用模型自检评测运行器。                       |
 | `node scripts/eval.mjs run --runtime reference`         | 用写出原提交内容的 fixture 跑冻结任务。        |
-| `node scripts/eval.mjs run --runtime codex` 或 `claude` | 用真实模型跑冻结任务。                         |
+| `node scripts/eval.mjs run --runtime codex`             | 用真实模型跑冻结任务。                         |
 | `node scripts/eval.mjs report <运行目录>`               | 按运行目录重出报告。                           |
 
 冻结任务引用的提交不在本仓库的公开历史里。
@@ -208,7 +208,7 @@ node tests/acceptance/verify/run.mjs --boot [--out <目录>] [--size WxH] [条�
 设上 `PANTHEON_EVAL_HISTORY=<目录>` 后,`check` 和 `run` 从这个仓库读冻结提交。
 
 `run` 还接受 `--task <名字>`(可多次)、`--repetitions <n>`、`--workspace <目录>` 和 `--out <目录>`。
-`codex` 或 `claude` 的运行用真实 home 和真实模型。工作区默认在 `~/.pantheon-eval/`,`--workspace` 必须在本检出目录之外。
+`codex` 使用真实主目录和模型。默认比较 Pantheon 新建会话（`plain`）、导入会话（`adopted`）和原生 CLI（`bare`）。可重复传 `--condition` 选择比较组。工作区默认在 `~/.pantheon-eval/`,`--workspace` 必须在本检出目录之外。
 
 ## 探测
 

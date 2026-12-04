@@ -6,7 +6,10 @@ const list = () => query('session.list', { project_id: run.project_id });
 const buttons = async (part) =>
   (await names(part)).filter((c) => c.role === 'button').map((c) => c.name);
 const alerts = () =>
-  page.evaluate(`[...document.querySelectorAll('[role=alert]')].map((a) => a.textContent)`);
+  page.evaluate(`Array.from(
+    document.querySelectorAll('[role="group"][aria-label="权限请求 AskUserQuestion"] [role="alert"]'),
+    (alert) => alert.textContent
+  )`);
 
 /** A fixture session waiting on one permission request, selected in the sidebar. */
 async function waitingOn(title, ask) {
@@ -92,7 +95,8 @@ check(
   askDone,
   askDone && { waiting: askDone.waiting, turn: askDone.last_turn.state },
 );
-check('拒绝后没有报错 alert', (await alerts()).length === 0, await alerts());
+const requestErrors = await alerts();
+check('拒绝后权限卡没有报错', requestErrors.length === 0, requestErrors);
 const row = await poll(async () => {
   const label = (await buttons(`${askTitle}，fixture`))[0];
   return label && !label.includes('待批准') && label;

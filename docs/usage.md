@@ -201,6 +201,13 @@ Two more tool groups have a switch per project under "Settings" > "Gates" > "Spa
 
 The session can only message, interrupt and close the sessions that it started.
 
+### Milestones
+
+The main agent groups the items of its plan into milestones, in order. A milestone is locked until every milestone before it is done; `spawn_session` refuses an item of a locked milestone. A milestone is done when all its items that are not dropped have landed. The plan on the project page shows each milestone with its state: "Locked", in progress, "Checking", "Checks failed", "Waiting for your acceptance" or done ("Accepted automatically" or "Accepted by you").
+
+- A milestone can carry up to 8 check commands. When its items have landed, Pantheon runs them in a temporary worktree at the newest commit of the target branch. The milestone shows "Checks {passed} / {total}". When a command fails, the milestone shows the command, "View log" and "Rerun", and the main agent gets a message. A new landing in the milestone runs the checks again.
+- Turn on "Ask me to accept" on a milestone that is not done. When its items have landed and its checks pass, it waits in needs-you; click "Accept" there to finish it and unlock the next one.
+
 ## Trace
 
 "Trace" shows what the sessions of a project did. It has five tabs: "Timeline", "Runs", "Activity", "Diagnose" and "Decided for you".

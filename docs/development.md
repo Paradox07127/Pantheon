@@ -179,28 +179,28 @@ node scripts/acceptance.mjs --case A001 --driver tests/acceptance/driver.mjs --o
 
 ## End-to-end drivers
 
-`tests/acceptance/verify/` holds end-to-end drivers. They start an isolated fixture daemon and the desktop app, click through the feature list over CDP, and check the daemon state.
+`tests/acceptance/verify/` holds end-to-end drivers. They run an isolated fixture daemon and offscreen Electron, use CDP for input and screenshots, and check the daemon state. Automated desktop tests leave the user's windows, browser tabs and focus alone. The launcher rejects older builds that lack offscreen support.
 
 ```sh
 pnpm build && pnpm --filter @pantheon/desktop bundle
 node tests/acceptance/verify/run.mjs --boot [--out <dir>] [--size WxH] [entry ids...]
 ```
 
-- `--boot` starts `boot.mjs`, runs the drivers (all of `drivers/` when no ids are given) and stops the app. Exit code 0 means every driver passed, 1 means a driver failed or threw, 2 means the app did not start.
+- `--boot` starts `boot.mjs`, runs the drivers (all of `drivers/` when no ids are given) and stops the app. CDP checks the actual Electron window state before interaction and screenshots. Exit code 0 requires each driver to exit successfully with passing assertions and the fixture to confirm cleanup. Exit codes 1 and 2 indicate a failed run and a failed startup, respectively.
 - Each run writes `results.json` and appends one line per driver to `history.jsonl` in the run directory.
 - To run a single driver, start `node tests/acceptance/verify/boot.mjs`, wait for `READY <dir>`, then run `node tests/acceptance/verify/drivers/<entry id>.mjs <dir>` or `node tests/acceptance/verify/run.mjs <dir> <entry id>`.
 - A driver must run again in the same app and must not depend on the order of drivers. Set its starting state with daemon commands at the top, take titles from `Date.now()`, and use `newProject()` to change a repository.
 
 ## Eval
 
-`scripts/eval.mjs` measures how many merged results fail hidden checks. The frozen tasks come from the history of this repository.
+`scripts/eval.mjs` measures how often runs that change the workspace fail hidden checks. The frozen tasks come from the history of this repository.
 
 | Command                                                 | Effect                                                                                  |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `node scripts/eval.mjs check [task...]`                 | Checks that each hidden check fails at the start point and passes at the source commit. |
 | `node scripts/eval.mjs run --runtime fixture`           | Tests the eval runner without a model.                                                  |
 | `node scripts/eval.mjs run --runtime reference`         | Runs the frozen tasks with a fixture that writes the source commit.                     |
-| `node scripts/eval.mjs run --runtime codex` or `claude` | Runs the frozen tasks with a real model.                                                |
+| `node scripts/eval.mjs run --runtime codex`             | Runs the frozen tasks with a real model.                                                |
 | `node scripts/eval.mjs report <run dir>`                | Writes the report again from a run directory.                                           |
 
 The commits the frozen tasks name are not in the public history of this repository.
@@ -208,7 +208,7 @@ The commits the frozen tasks name are not in the public history of this reposito
 Set `PANTHEON_EVAL_HISTORY=<dir>` and `check` and `run` read the frozen commits from that repository.
 
 `run` also accepts `--task <name>` (more than once), `--repetitions <n>`, `--workspace <dir>` and `--out <dir>`.
-A `codex` or `claude` run uses the real home folder and a real model. Its workspace is `~/.pantheon-eval/` by default, and `--workspace` must be outside this checkout.
+A `codex` run uses the real home folder and a real model. By default it compares a new Pantheon session (`plain`), a session imported into Pantheon (`adopted`) and the native CLI (`bare`). Repeat `--condition` to select the comparisons. Its workspace is `~/.pantheon-eval/` by default, and `--workspace` must be outside this checkout.
 
 ## Probes
 

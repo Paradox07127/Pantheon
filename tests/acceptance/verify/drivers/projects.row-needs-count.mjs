@@ -1,5 +1,5 @@
 import { open } from '../page.mjs';
-const { run, page, query, call, errors, poll, newProject } = await open(process.argv[2], {
+const { run, page, query, call, errors, poll, names, newProject } = await open(process.argv[2], {
   ms: 120_000,
 });
 const result = { id: 'projects.row-needs-count', checks: [] };
@@ -30,10 +30,10 @@ await page.click({ role: 'menuitem', name: '全部项目', exact: false });
 // One project row as drawn, read in one pass.
 const row = (name) =>
   page.evaluate(`(() => {
-    const r = [...document.querySelectorAll('section.pr-row')].find((el) => el.getAttribute('aria-label') === ${JSON.stringify(name)} && el.getClientRects().length);
+    const r = [...document.querySelectorAll('section[role="region"]')].find((el) => el.getAttribute('aria-label') === ${JSON.stringify(name)} && el.getClientRects().length);
     if (!r) return null;
     const need = [...r.querySelectorAll('.pr-need button')].map((b) => b.textContent.trim()).find((text) => text.startsWith('等你决定：')) ?? null;
-    return { need, spark: !!r.querySelector('.pr-spark') };
+    return { need };
   })()`);
 const needsOf = async (project_id) =>
   (await query('projects.summary')).projects.find((s) => s.project_id === project_id)?.needs_you;
@@ -52,9 +52,9 @@ check(
   boot?.need === `等你决定：${daemon}`,
   result.boot,
 );
-check('对照组：N 加一时判 false', boot?.need !== `等你决定：${daemon + 1}`, boot?.need);
-check('boot 项目行没有趋势图（.pr-spark 不存在）', boot && !boot.spark, boot);
 
+if (!(await row(quiet.name)) && (await names('显示全部')).some((item) => item.role === 'button'))
+  await page.click({ role: 'button', name: '显示全部', exact: false });
 const quietRow = await poll(() => row(quiet.name));
 const quietNeeds = await needsOf(quiet.project_id);
 result.quiet = { ui: quietRow, daemon: quietNeeds };

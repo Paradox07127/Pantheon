@@ -66,54 +66,82 @@ writer.report.capabilities.read_isolation = {
 const adapters = process.argv.includes('--with-delivery-writer')
   ? [new FixtureAdapter(), writer]
   : undefined;
-const fixture = await startNativeDaemon(workspace, adapters, {
-  intervalMs: 200,
-  home: path.join(workspace, 'home'),
-});
-const project_id = (await fixture.call('project.open', { name: PROJECT_NAME, roots: [repo] })).id;
-
-const deadline = Date.now() + 90_000;
-const app = await launchDesktopApp({
-  repoRoot,
-  dataDir: path.join(workspace, 'state'),
-  deadline,
-  size: { width, height },
-});
-const page = await connect(app.port, deadline, { evidenceDir: runDir });
-await page.waitFor(projectShown(PROJECT_NAME), 'the sidebar to show the project');
-await page.screenshot('boot');
-page.close();
-
-await writeFile(
-  path.join(runDir, 'run.json'),
-  JSON.stringify(
-    {
-      pid: process.pid,
-      port: app.port,
-      daemon_url: fixture.daemon.url,
-      token: fixture.daemon.token,
-      project_id,
-      project_name: PROJECT_NAME,
-      repo,
-      workspace,
-      size: { width, height },
+let starting;
+let launching;
+let stopping;
+const stop = () =>
+  (stopping ??= (async () => {
+    const fixture = await starting?.catch(() => undefined);
+    const app = await launching?.catch(() => undefined);
+    try {
+      const result = await app?.stop();
+      if (result && !result.stopped) throw new Error(`Desktop cleanup failed: ${result.how}`);
+      return result?.how ?? 'not started';
+    } finally {
+      await fixture?.close();
+      await rm(workspace, { recursive: true, force: true });
+    }
+  })());
+const onSignal = () => {
+  void stop().then(
+    (how) => {
+      console.log(`STOPPED app ${how}`);
+      process.exit(0);
     },
-    null,
-    2,
-  ),
-);
-console.log(`READY ${runDir}`);
-
-let stopping = false;
-const stop = async () => {
-  if (stopping) return;
-  stopping = true;
-  const result = await app.stop();
-  await fixture.close();
-  await rm(workspace, { recursive: true, force: true });
-  console.log(`STOPPED app ${result.how}`);
-  process.exit(0);
+    (error) => {
+      console.error(error);
+      process.exit(1);
+    },
+  );
 };
-process.on('SIGTERM', stop);
-process.on('SIGINT', stop);
-setInterval(() => {}, 1 << 30);
+process.on('SIGTERM', onSignal);
+process.on('SIGINT', onSignal);
+
+try {
+  starting = startNativeDaemon(workspace, adapters, {
+    intervalMs: 200,
+    home: path.join(workspace, 'home'),
+  });
+  const fixture = await starting;
+  const project_id = (await fixture.call('project.open', { name: PROJECT_NAME, roots: [repo] })).id;
+  const deadline = Date.now() + 90_000;
+  if (stopping) throw new Error('Desktop fixture startup was cancelled');
+  launching = launchDesktopApp({
+    repoRoot,
+    dataDir: path.join(workspace, 'state'),
+    deadline,
+    size: { width, height },
+  });
+  const app = await launching;
+  const page = await connect(app.port, deadline, { evidenceDir: runDir });
+  try {
+    await page.waitFor(projectShown(PROJECT_NAME), 'the sidebar to show the project');
+    await page.screenshot('boot');
+  } finally {
+    page.close();
+  }
+
+  await writeFile(
+    path.join(runDir, 'run.json'),
+    JSON.stringify(
+      {
+        pid: process.pid,
+        port: app.port,
+        daemon_url: fixture.daemon.url,
+        token: fixture.daemon.token,
+        project_id,
+        project_name: PROJECT_NAME,
+        repo,
+        workspace,
+        size: { width, height },
+      },
+      null,
+      2,
+    ),
+  );
+  console.log(`READY ${runDir}`);
+  setInterval(() => {}, 1 << 30);
+} catch (error) {
+  await stop();
+  throw error;
+}

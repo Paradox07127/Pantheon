@@ -68,7 +68,12 @@ try {
 
   // Settings > Projects > this project, whose page holds its gates.
   await page.click({ role: 'button', name: '设置', exact: true });
-  await page.click({ role: 'button', name: '项目', exact: true });
+  await page.click({
+    role: 'button',
+    name: '项目',
+    exact: true,
+    within: { name: '设置分区', exact: true },
+  });
   await page.click({ role: 'button', name: `verify-environment-${stamp}`, exact: false });
   // The section renders its button before the board snapshot that carries the gate commands set above.
   const first =

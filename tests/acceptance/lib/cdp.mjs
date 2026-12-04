@@ -198,8 +198,8 @@ function installLocator() {
       ? `<${el.localName}${el.className && typeof el.className === 'string' ? ` class="${el.className}"` : ''}> ${JSON.stringify(short(nameOf(el)))}`
       : 'nothing';
   // Scrolls the element into view and resolves its centre once it can take a click: its box held
-  // still for two frames, no animation moves it or an ancestor, and nothing covers it. Until the
-  // deadline every check is retried, finding it included, since a slide-in can start after a pause.
+  // still across layout samples, no animation moves it or an ancestor, and nothing covers it.
+  // Timers let this check make progress even when offscreen Chromium stops scheduling frames.
   const clickPoint = (locator, timeoutMs) =>
     new Promise((resolve, reject) => {
       const until = performance.now() + timeoutMs;
@@ -212,7 +212,7 @@ function installLocator() {
         last = null;
         lastChain = null;
         if (performance.now() > until) reject(new Error(blocked));
-        else requestAnimationFrame(tick);
+        else setTimeout(tick, 16);
       };
       const boxKey = (node) => {
         const b = node.getBoundingClientRect();
@@ -266,7 +266,7 @@ function installLocator() {
             const where = moving();
             if (moved) blocked = `${describe(locator)} kept moving (${from} -> ${key}${where})`;
             if (performance.now() > until) throw new Error(blocked);
-            requestAnimationFrame(tick);
+            setTimeout(tick, 16);
             return;
           }
           const animated = document
@@ -519,6 +519,13 @@ export async function connect(port, deadline, { evidenceDir } = {}) {
   }
 
   let shots = 0;
+  async function requireOffscreen(until = deadline) {
+    if ((await evaluate('window.pantheonAcceptance?.offscreen()', until)) !== true)
+      throw new Error(
+        'Acceptance requires an offscreen Electron window. Start a fresh fixture run.',
+      );
+  }
+
   async function screenshot(name, until = deadline) {
     if (!evidenceDir) throw new Error('connect() was given no evidenceDir for screenshots');
     // Let enter and exit transitions settle, so the shot shows the resting frame; loops never end.
@@ -534,10 +541,13 @@ export async function connect(port, deadline, { evidenceDir } = {}) {
       ]).then(() => true)`,
       until,
     );
+    await requireOffscreen(until);
     const { data } = await send('Page.captureScreenshot', { format: 'png' }, until);
+    const bytes = Buffer.from(data, 'base64');
+    if (bytes.length < 24 || bytes.toString('hex', 0, 8) !== '89504e470d0a1a0a')
+      throw new Error('Electron did not return a PNG screenshot');
     shots += 1;
     const file = `screens/${String(shots).padStart(2, '0')}-${name}.png`;
-    const bytes = Buffer.from(data, 'base64');
     await mkdir(path.join(evidenceDir, 'screens'), { recursive: true });
     await writeFile(path.join(evidenceDir, file), bytes);
     return { file, sha256: createHash('sha256').update(bytes).digest('hex') };
@@ -551,6 +561,8 @@ export async function connect(port, deadline, { evidenceDir } = {}) {
       "document.readyState === 'complete' && typeof window.pantheon === 'object'",
       'the renderer and its preload to load',
     );
+    await requireOffscreen();
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await evaluate(`(${installLocator.toString()})()`);
     watchNavigation = true;
   } catch (error) {
