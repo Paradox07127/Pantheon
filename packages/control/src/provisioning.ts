@@ -277,7 +277,9 @@ export function startWorkspaceProvisioning(ctx: ControlContext, workspaceId: str
               ...(onWslAutomount(source)
                 ? ['--lock', '--reason', 'Pantheon session worktree']
                 : []),
-              '--detach',
+              ...(workspace.provisioning!.branch
+                ? ['-b', workspace.provisioning!.branch]
+                : ['--detach']),
               workspace.path,
               commit,
             ],

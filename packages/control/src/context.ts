@@ -4,6 +4,8 @@ import { constants, lstatSync, readdirSync, realpathSync, statSync } from 'node:
 import {
   credentialRole,
   requireThat,
+  type Bot,
+  type BotCapability,
   type Principal,
   type RuntimeModel,
   type Entity,
@@ -320,21 +322,53 @@ export function mainAgentToolGroups(ctx: ControlContext, session: Session) {
     : [];
 }
 
-export function sessionAction(ctx: ControlContext, principal: Principal, action: string): void {
-  const session = sessionPrincipal(ctx, principal);
-  const tools = {
-    ...sessionTools[principal.role as keyof typeof sessionTools],
+const CAPABILITY_ACTIONS: Record<string, BotCapability> = {
+  'conductor.spawn': 'dispatch',
+  'conductor.message': 'dispatch',
+  'conductor.stop': 'dispatch',
+  'conductor.review': 'dispatch',
+};
+
+export function sessionBot(ctx: ControlContext, session: Session): Bot | undefined {
+  return session.bot_id
+    ? ctx.store
+        .get<Project>('projects', session.project_id)
+        ?.bots?.find((bot) => bot.id === session.bot_id)
+    : undefined;
+}
+
+function botPermits(ctx: ControlContext, session: Session, action: string): boolean {
+  const capability = CAPABILITY_ACTIONS[action];
+  if (!session.bot_id || !capability) return true;
+  return !!sessionBot(ctx, session)?.capabilities.includes(capability);
+}
+
+function sessionToolActions(ctx: ControlContext, session: Session, role: Role): string[] {
+  return Object.values({
+    ...sessionTools[role as keyof typeof sessionTools],
     ...Object.assign(
       {},
       ...mainAgentToolGroups(ctx, session).map((group) => mainAgentTools[group]),
     ),
-  };
+  });
+}
+
+export function botToolNames(ctx: ControlContext, session: Session): string[] | undefined {
+  if (!session.bot_id) return;
+  return sessionToolActions(ctx, session, 'conductor').filter((action) =>
+    botPermits(ctx, session, action),
+  );
+}
+
+export function sessionAction(ctx: ControlContext, principal: Principal, action: string): void {
+  const session = sessionPrincipal(ctx, principal);
+  const tools = sessionToolActions(ctx, session, principal.role);
   const purposeTools = purposeSessionTools(session);
-  const permitted = purposeTools ? { ...tools, ...coordinationTools } : tools;
+  const permitted = purposeTools ? [...tools, ...Object.values(coordinationTools)] : tools;
   requireThat(
-    permitted &&
-      (Object.values(permitted) as string[]).includes(action) &&
-      (!purposeTools || purposeTools.includes(action)),
+    permitted.includes(action) &&
+      (!purposeTools || purposeTools.includes(action)) &&
+      botPermits(ctx, session, action),
     'permission_denied',
     'Action outside session role',
   );

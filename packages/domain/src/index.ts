@@ -295,9 +295,32 @@ export type Routine = RoutineSchedule & {
   woken_at?: number;
 };
 
+export type BotCapability =
+  'read' | 'channel' | 'dispatch' | 'delivery' | 'land' | 'answer' | 'assign';
+export type BotSubscription = 'signals' | 'deliveries' | 'routines';
+export interface Bot {
+  id: string;
+  name: string;
+  function?: string;
+  instructions?: string;
+  capabilities: BotCapability[];
+  subscriptions: BotSubscription[];
+  wake?: {
+    max_turns_per_day: number;
+    min_interval_seconds: number;
+    quiet_start_utc?: number;
+    quiet_end_utc?: number;
+  };
+  runtime: string;
+  model?: string;
+  session_id?: string;
+  default?: true;
+}
+
 export interface Project extends Entity {
   name: string;
   resident?: { session_id: string; since: number; instructions?: string };
+  bots?: Bot[];
   routines?: Routine[];
   roots: string[];
   permission_rules?: { rule: string; session_id: string; added_at: number }[];
@@ -656,6 +679,7 @@ export interface Workspace extends Entity {
   provisioning?: {
     state: 'queued' | 'running' | 'ready' | 'failed' | 'cancelled' | 'reconciling';
     base_ref: string;
+    branch?: string;
     checkpoint?: string;
     directory_identity?: { dev: number; ino: number };
     phase?: string;
@@ -729,6 +753,8 @@ export interface Session extends Entity {
   conductor?: true;
   ready?: { turn_id: string; command_id: string };
   spawned_by?: { session_id: string };
+  bot_id?: string;
+  owner_bot_id?: string;
   main_agent_command_decisions?: { total: number; consecutive_declines: number };
   contract?: { acceptance?: string[]; owns?: string[]; group?: string };
   native_fork?: { session_id: string; after: string };

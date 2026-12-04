@@ -1,5 +1,6 @@
 import { requireThat, type Principal, type Project, type Session } from '@pantheon/domain';
 import { sessionRole, type inputSchemas, type ProjectResident } from '@pantheon/protocol';
+import { residentBot } from './bots.js';
 import { projectAccess, userOnly, type ControlContext, type Handler } from './context.js';
 import { projectBudgetUse } from './workflow-policy.js';
 
@@ -10,8 +11,12 @@ export function assignResident(
   cause: string,
 ) {
   if ((project.resident?.session_id ?? null) === session_id) return project;
+  const current =
+    session_id === null
+      ? project
+      : residentBot(ctx, project, ctx.store.must<Session>('sessions', session_id), cause);
   const resident = session_id === null ? undefined : { session_id, since: ctx.store.now() };
-  const next = ctx.store.update('projects', { ...project, resident }, project.revision);
+  const next = ctx.store.update('projects', { ...current, resident }, current.revision);
   ctx.store.event('project.resident_set', next, project.id, { session_id }, cause);
   return next;
 }
@@ -74,6 +79,11 @@ export const setProjectResident: Handler = (ctx, p, c) => {
       session.state !== 'closed' && session.outcome !== 'discarded',
       'invalid_input',
       'A closed or discarded session cannot be the resident main agent',
+    );
+    requireThat(
+      !session.bot_id || project.bots?.find((bot) => bot.default)?.id === session.bot_id,
+      'invalid_input',
+      'That main agent session carries another bot',
     );
   }
   assignResident(ctx, project, session_id, c.command_id);

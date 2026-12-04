@@ -62,6 +62,7 @@ import {
   sessionPrincipal,
   sessionAction,
   purposeSessionTools,
+  botToolNames,
   mainAgentToolGroups,
   userOnly,
   revision,
@@ -103,6 +104,7 @@ import { changesRead } from './changes.js';
 import { projectLandingsRead, projectLandingsCompare } from './project-landings.js';
 import { projectPlanHistory, projectPlanView } from './project-plan.js';
 import { projectResident } from './resident.js';
+import { projectBots } from './bots.js';
 import { listSignals, recordDaemonError } from './signals.js';
 import { projectRoutines } from './routines.js';
 import { projectSettingProposals } from './setting-proposal.js';
@@ -945,7 +947,7 @@ export class Control extends EventEmitter {
       review_id: session.review_id,
       baseline_id: session.baseline?.baseline_id,
       story_id: session.change_story?.story_id,
-      allowed_tool_names: purposeSessionTools(session),
+      allowed_tool_names: purposeSessionTools(session) ?? botToolNames(this.ctx, session),
       main_agent_tools: mainAgentToolGroups(this.ctx, session),
     };
   }
@@ -986,6 +988,9 @@ export class Control extends EventEmitter {
   }
   projectResident(principal: Principal, projectId: string) {
     return projectResident(this.ctx, principal, projectId);
+  }
+  projectBots(principal: Principal, projectId: string) {
+    return projectBots(this.ctx, principal, projectId);
   }
   projectSignals(principal: Principal, projectId: string) {
     projectAccess(this.ctx, principal, projectId, 'project.read');

@@ -9,6 +9,7 @@ import {
 } from '@pantheon/domain';
 import { sessionRole } from '@pantheon/protocol';
 import { rollbackTransaction, type ControlContext } from './context.js';
+import { addResidentBots } from './bots.js';
 import { loseSessionApprovals, recoverApprovals } from './approvals.js';
 import { settleReview } from './review.js';
 import { recoverReviewDirectories } from './review-removal.js';
@@ -158,6 +159,7 @@ export async function recover(ctx: ControlContext): Promise<void> {
     retireLegacyRows(ctx);
     recoverDeliveryHandoffs(ctx);
     recoverCoordinatorBatches(ctx);
+    addResidentBots(ctx);
     for (const session of ctx.store
       .list<Session>('sessions')
       .filter(

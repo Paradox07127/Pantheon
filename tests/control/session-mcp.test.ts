@@ -493,6 +493,7 @@ it('mounts only the conductor tools and their instructions on a conductor worktr
           'model',
           'effort',
           'permission_mode',
+          'branch',
           'reason',
         ],
       ],
@@ -511,6 +512,46 @@ it('mounts only the conductor tools and their instructions on a conductor worktr
       refusalCode(() => f.call(type, input)),
       type,
     ).toBe('permission_denied');
+});
+
+it('mounts the dispatch tools on a bot session only when the bot may dispatch', async () => {
+  const f = await sessionFixture('planner');
+  const tools = async (template: string, name: string) => {
+    const bot = await f.call<Promise<{ session_id: string }>>('bot.create', {
+      project_id: f.project.id,
+      template,
+      name,
+      runtime: f.adapter.name,
+    });
+    await eventually(
+      () => f.starts.mock.calls.some(([spec]) => spec.platform_session_id === bot.session_id),
+      () => f.control.tick(),
+    );
+    const spec = f.starts.mock.calls.find(
+      ([spec]) => spec.platform_session_id === bot.session_id,
+    )![0];
+    const client = await connect(spec);
+    return {
+      names: (await client.listTools()).tools.map((tool) => tool.name),
+      principal: f.auth.authenticate(`Bearer ${sessionToken(spec)}`)!,
+    };
+  };
+  const dispatch = ['request_review', 'spawn_session', 'message_session', 'stop_session'];
+  const conductorTools = [...conductorCalls.map(([name]) => name), ...conductorReadTools, 'draw'];
+
+  const coordinator = await tools('coordinator', 'Coordinator');
+  expect(coordinator.names).toEqual(conductorTools.filter((name) => !dispatch.includes(name)));
+  expect(
+    refusalCode(() =>
+      f.call(
+        'conductor.spawn',
+        { runtime: f.adapter.name, input: 'Write the docs' },
+        null,
+        coordinator.principal,
+      ),
+    ),
+  ).toBe('permission_denied');
+  expect((await tools('delivery', 'Shipper')).names).toEqual(conductorTools);
 });
 
 it('exposes draw without credential fields and returns field errors and redraw receipts', async () => {

@@ -2,15 +2,17 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { FixtureAdapter } from '@pantheon/adapters';
-import type {
-  AgentEvent,
-  AgentEventSink,
-  Principal,
-  Review,
-  Session,
-  SessionHandle,
-  SessionSpec,
-  UserTurn,
+import {
+  id,
+  type AgentEvent,
+  type AgentEventSink,
+  type Principal,
+  type Review,
+  type Session,
+  type SessionHandle,
+  type SessionSpec,
+  type SessionTurn,
+  type UserTurn,
 } from '@pantheon/domain';
 import { awaitWorkspaceReady, eventually, settle } from '../helpers.js';
 import { git, workbenchFixture } from './workbench-fixture.js';
@@ -212,7 +214,7 @@ it('returns a blocking finding to the conductor once, as a message without a pla
   expect(planRows()).toBe(0);
 });
 
-it("refuses a session the conductor did not spawn, uncommitted changes and the writer's runtime", async () => {
+it("refuses a session the conductor did not spawn, uncommitted changes, the writer's runtime and a spent budget", async () => {
   const { f, writer, conductor, refusal, committedSession } = await conductorFixture();
   const { session } = await committedSession();
   expect((await refusal({ session_id: session.id })).code).toBe('permission_denied');
@@ -228,5 +230,19 @@ it("refuses a session the conductor did not spawn, uncommitted changes and the w
   expect(empty.code).toBe('invalid_state');
   expect(empty.message).toContain('commit');
   expect((await refusal({ runtimes: [writer.name] })).code).toBe('invalid_input');
+  f.call('workflow.policy.set', { project_id: f.project.id, project_budget: { input_tokens: 10 } });
+  const spent = f.store.insert<SessionTurn>('session_turns', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    session_id: bare.id,
+    state: 'completed',
+    kind: 'send',
+    delivery: 'delivered',
+    input: 'Spend the budget',
+    usage: { input_tokens: 10, output_tokens: 0 },
+  });
+  f.store.event('turn.completed', spent, f.project.id, {});
+  expect((await refusal()).code).toBe('budget_exceeded');
   expect(f.store.list<Review>('reviews')).toHaveLength(0);
 });

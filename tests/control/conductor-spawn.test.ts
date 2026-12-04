@@ -1,7 +1,14 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import type { Principal, ProjectPlan, Session, SessionTurn, Workspace } from '@pantheon/domain';
+import type {
+  Bot,
+  Principal,
+  ProjectPlan,
+  Session,
+  SessionTurn,
+  Workspace,
+} from '@pantheon/domain';
 import { NOTICE_HOLD_MS } from '../../packages/control/dist/conductor.js';
 import { usesPantheonTools, type ControlContext } from '../../packages/control/dist/context.js';
 import { releaseIdleConversations } from '../../packages/control/dist/session.js';
@@ -218,4 +225,71 @@ it('refuses the user, a planner and a writer, and tells no one about a session t
   expect(
     f.store.list<SessionTurn>('session_turns').filter((turn) => turn.origin === 'notice'),
   ).toEqual([]);
+});
+
+it('refuses a bot without dispatch and lets a delivery bot direct the sessions it spawned', async () => {
+  const f = await workbenchFixture();
+  const createBot = async (template: string, name: string) => {
+    const bot = await f.call<Promise<Bot>>('bot.create', {
+      project_id: f.project.id,
+      template,
+      name,
+      runtime: f.adapter.name,
+    });
+    await settle(f, row(f, bot.session_id!));
+    return bot;
+  };
+  const coordinator = await createBot('coordinator', 'Coordinator');
+  const shipper = await createBot('delivery', 'Shipper');
+
+  expect(refusal(() => spawn(f, coordinator.session_id!, 'Port the parser')).code).toBe(
+    'permission_denied',
+  );
+  const { session_id } = await spawn(f, shipper.session_id!, 'Port the parser');
+  expect(row(f, session_id)).toMatchObject({
+    spawned_by: { session_id: shipper.session_id },
+    owner_bot_id: shipper.id,
+  });
+  await settle(f, row(f, session_id));
+
+  const spawned = row(f, session_id);
+  f.store.update<Session>(
+    'sessions',
+    { ...spawned, spawned_by: { session_id: 'an-earlier-bot-session' } },
+    spawned.revision,
+  );
+  const message = (callerId: string) =>
+    f.call<{ turn_id: string }>(
+      'conductor.message',
+      { session_id, text: 'Add the tests' },
+      null,
+      principalOf(f, callerId, 'conductor'),
+    );
+  expect(refusal(() => message(coordinator.session_id!)).code).toBe('permission_denied');
+  expect(message(shipper.session_id!).turn_id).toEqual(expect.any(String));
+});
+
+it('checks out a new branch for a spawned session and refuses a branch that exists', async () => {
+  const f = await workbenchFixture();
+  const conductor = await openConductor(f);
+  const folder = f.store.must<Workspace>('workspaces', conductor.workspace_id!).path;
+  const spawnOn = (branch: string, more: Record<string, unknown> = {}) =>
+    f.call<Promise<{ session_id: string }>>(
+      'conductor.spawn',
+      { runtime: f.adapter.name, input: 'Port the parser', branch, ...more },
+      null,
+      principalOf(f, conductor.id, 'conductor'),
+    );
+
+  const { session_id } = await spawnOn('parser-port');
+  const workspace = await awaitWorkspaceReady(f.control, row(f, session_id).workspace_id!);
+
+  expect(git(workspace.path, 'symbolic-ref', 'HEAD')).toBe('refs/heads/parser-port');
+  expect(git(workspace.path, 'rev-parse', 'HEAD')).toBe(git(folder, 'rev-parse', 'HEAD'));
+  await expect(spawnOn('parser-port')).rejects.toMatchObject({ code: 'branch_exists' });
+  await expect(spawnOn('main')).rejects.toMatchObject({ code: 'branch_exists' });
+  expect(
+    refusal(() => spawnOn('parser-pair', { runtime: undefined, runtimes: ['first', 'second'] }))
+      .code,
+  ).toBe('invalid_input');
 });

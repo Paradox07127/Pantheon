@@ -17,6 +17,9 @@ import type {
   McpServerStatus,
   MilestoneCheckRun,
   Approval,
+  Bot,
+  BotCapability,
+  BotSubscription,
   Delivery,
   DeliveryHandoff,
   DeliveryWatch,
@@ -53,6 +56,9 @@ export type {
   GraphIcon,
   GraphStatus,
   ApprovalQuestion,
+  Bot,
+  BotCapability,
+  BotSubscription,
   EffortLevel,
   Principal,
   PermissionMode,
@@ -332,6 +338,39 @@ export const coordinationTools = {
   project_intro_submit: 'project.intro.submit',
   change_story_submit: 'change_story.submit',
 } as const;
+
+export const BOT_CAPABILITIES = [
+  'read',
+  'channel',
+  'dispatch',
+  'delivery',
+  'land',
+  'answer',
+  'assign',
+] as const satisfies readonly BotCapability[];
+true satisfies [BotCapability] extends [(typeof BOT_CAPABILITIES)[number]] ? true : false;
+export const BOT_SUBSCRIPTIONS = [
+  'signals',
+  'deliveries',
+  'routines',
+] as const satisfies readonly BotSubscription[];
+true satisfies [BotSubscription] extends [(typeof BOT_SUBSCRIPTIONS)[number]] ? true : false;
+export const BOT_TEMPLATES = {
+  coordinator: {
+    capabilities: ['read', 'channel', 'assign', 'answer'],
+    subscriptions: [],
+  },
+  delivery: {
+    capabilities: ['read', 'channel', 'dispatch', 'delivery', 'land'],
+    subscriptions: ['deliveries'],
+  },
+  triage: { capabilities: ['read', 'channel', 'delivery'], subscriptions: ['signals'] },
+  blank: { capabilities: ['read', 'channel'], subscriptions: [] },
+} as const satisfies Record<
+  string,
+  { capabilities: readonly BotCapability[]; subscriptions: readonly BotSubscription[] }
+>;
+export type BotTemplate = keyof typeof BOT_TEMPLATES;
 
 export type {
   BoardSnapshot,
@@ -737,6 +776,21 @@ const storedAttentionDelivery = z.partialRecord(
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const quietHours = z.strictObject({ from: clockTime, to: clockTime });
 const residentInstructions = z.string().max(4000);
+const botFields = {
+  name: z.string().trim().min(1).max(60),
+  function: z.string().trim().max(200),
+  instructions: residentInstructions,
+  capabilities: z.array(z.enum(BOT_CAPABILITIES)).max(BOT_CAPABILITIES.length),
+  subscriptions: z.array(z.enum(BOT_SUBSCRIPTIONS)).max(BOT_SUBSCRIPTIONS.length),
+  wake: z.strictObject({
+    max_turns_per_day: z.number().int().min(1).max(12),
+    min_interval_seconds: z.number().int().min(5).max(3600),
+    quiet_start_utc: z.number().int().min(0).max(1439).optional(),
+    quiet_end_utc: z.number().int().min(0).max(1439).optional(),
+  }),
+  runtime: str,
+  model: str,
+};
 const routineFields = {
   id: str.optional(),
   name: z.string().regex(/\S/),
@@ -1683,6 +1737,31 @@ export const inputSchemas = {
   /** The user only; stops a queued or running landing, which ends blocked with the reason `cancelled`, and returns the Landing. */
   'project.landing.cancel': z.strictObject({ landing_id: str }),
   'project.resident.set': z.strictObject({ project_id: str, session_id: str.nullable() }),
+  'bot.create': z.strictObject({
+    project_id: str,
+    template: z.enum(Object.keys(BOT_TEMPLATES) as [BotTemplate, ...BotTemplate[]]),
+    name: botFields.name,
+    function: botFields.function.optional(),
+    instructions: botFields.instructions.optional(),
+    capabilities: botFields.capabilities.optional(),
+    subscriptions: botFields.subscriptions.optional(),
+    wake: botFields.wake.optional(),
+    runtime: botFields.runtime.optional(),
+    model: botFields.model.optional(),
+  }),
+  'bot.update': z.strictObject({
+    project_id: str,
+    bot_id: str,
+    name: botFields.name.optional(),
+    function: botFields.function.nullable().optional(),
+    instructions: botFields.instructions.nullable().optional(),
+    capabilities: botFields.capabilities.optional(),
+    subscriptions: botFields.subscriptions.optional(),
+    wake: botFields.wake.nullable().optional(),
+    runtime: botFields.runtime.optional(),
+    model: botFields.model.nullable().optional(),
+  }),
+  'bot.remove': z.strictObject({ project_id: str, bot_id: str }),
   'project.routine.save': z.strictObject({ project_id: str, routine: routineInput }),
   'project.routine.remove': routineRef,
   'project.routine.run': routineRef,
@@ -2077,6 +2156,12 @@ export const inputSchemas = {
       .describe(
         'ask (default): the user approves the requests of the new session; auto_edit: its file edits need no approval.',
       ),
+    branch: repoRef
+      .max(255)
+      .optional()
+      .describe(
+        'A new branch the session checks out, cut from your current commit; absent leaves it on no branch. Refused branch_exists when the branch exists. Not with runtimes.',
+      ),
     reason: actionReason,
   }),
   'conductor.state': z.strictObject({}),
@@ -2368,6 +2453,7 @@ export const querySchemas = {
     count: z.coerce.number().int().positive(),
   }),
   'project.resident': z.strictObject({ project_id: str }),
+  'project.bots': z.strictObject({ project_id: str }),
   'project.routines': z.strictObject({ project_id: str }),
   'project.signals': z.strictObject({ project_id: str }),
   'app.signals': z.strictObject({}),
@@ -2788,6 +2874,9 @@ export interface ProjectResident {
     | { at: number; kind: 'woken'; cause: string; turn_id: string; preview?: string }
     | { at: number; kind: 'skipped'; cause: string; reason: 'budget' | 'not_accepting' }
   )[];
+}
+export interface ProjectBots {
+  bots: Bot[];
 }
 export interface RoutineRun {
   at: number;

@@ -9,6 +9,7 @@ import { conductorPreparers } from './conductor.js';
 import { changeStoryHandlers } from './change-story.js';
 import type { Handlers, Preparers } from './context.js';
 import { setProjectResident } from './resident.js';
+import { botHandlers, botPreparers } from './bot-commands.js';
 import { resolveSignal } from './signals.js';
 import { routineHandlers } from './routines.js';
 import { projectFactHandlers } from './project-facts.js';
@@ -52,6 +53,7 @@ export const handlers: Handlers = {
   ...memoryHandlers,
   ...projectHandlers,
   'project.resident.set': setProjectResident,
+  ...botHandlers,
   ...routineHandlers,
   ...deliveryDispatchHandlers,
   'project.signal.resolve': resolveSignal,
@@ -81,6 +83,7 @@ export const preparers: Preparers = {
   ...projectIntroPreparers,
   ...branchLandingPreparers,
   ...conductorPreparers,
+  ...botPreparers,
   ...settingProposalPreparers,
   ...deliveryPreparers,
   ...deliveryDispatchPreparers,

@@ -3,6 +3,7 @@ import {
   id,
   requireThat,
   type Approval,
+  type BotCapability,
   type NeedsYouItem,
   type Principal,
   type Project,
@@ -22,6 +23,7 @@ import {
   type MainAgentToolGroup,
   type RuntimeStatus,
 } from '@pantheon/protocol';
+import { directs, requireBotCapability } from './bots.js';
 import { projectChanges } from './changes.js';
 import { globalExcludes } from './checkpoint.js';
 import {
@@ -105,12 +107,14 @@ function prepareConductorReview(
   const target = () => {
     const session = ctx.store.get<Session>('sessions', input.session_id ?? p.session_id!);
     requireThat(
-      session && (session.id === p.session_id || session.spawned_by?.session_id === p.session_id),
+      session && (session.id === p.session_id || directs(ctx, p, session)),
       'permission_denied',
       'Review your own session or a session you spawned',
     );
     projectAccess(ctx, p, session.project_id, command.type);
+    requireBotCapability(ctx, p, session.project_id, 'dispatch');
     revision(ctx, command);
+    requireBudgetLeft(ctx, session.project_id);
     return session;
   };
   const session = target();
@@ -169,7 +173,7 @@ function prepareConductorReady(
     target = ctx.store.must<Session>('sessions', input.session_id ?? p.session_id!);
   projectAccess(ctx, p, target.project_id, command.type);
   requireThat(
-    target.id === p.session_id || target.spawned_by?.session_id === p.session_id,
+    target.id === p.session_id || directs(ctx, p, target),
     'permission_denied',
     'Name a session you spawned',
   );
@@ -406,8 +410,11 @@ function prepareConductorSpawn(
     model,
     effort,
     permission_mode,
+    branch,
     reason,
   } = command.input as ReturnType<(typeof inputSchemas)['conductor.spawn']['parse']>;
+  requireBotCapability(ctx, p, p.project_id!, 'dispatch');
+  requireThat(!branch || !runtimes, 'invalid_input', 'Give branch only without runtimes');
   requireThat(
     !kind || !(runtime || runtimes || model || effort),
     'invalid_input',
@@ -478,8 +485,10 @@ function prepareConductorSpawn(
   if (!kind) checkedInputs([]);
   return readSessionOpening(ctx, base).then(async (opening) => {
     const statuses = kind ? await runtimeStatus(ctx, false) : [];
+    if (branch) await requireNewBranch(ctx, caller.project_id, branch);
     return () => {
       projectAccess(ctx, p, caller.project_id, command.type);
+      const bot = requireBotCapability(ctx, p, caller.project_id, 'dispatch');
       const { inputs, route } = checkedInputs(statuses);
       const contract = {
         ...(acceptance && { acceptance }),
@@ -493,10 +502,19 @@ function prepareConductorSpawn(
           {
             ...session,
             spawned_by: { session_id: caller.id },
+            ...(bot && { owner_bot_id: bot.id }),
             ...(Object.keys(contract).length ? { contract } : {}),
           },
           session.revision,
         );
+        if (branch) {
+          const workspace = ctx.store.must<Workspace>('workspaces', session.workspace_id!);
+          ctx.store.update<Workspace>(
+            'workspaces',
+            { ...workspace, provisioning: { ...workspace.provisioning!, branch } },
+            workspace.revision,
+          );
+        }
         mainAgentDecided(ctx, p, session.id, 'spawn', reason, command.command_id, {
           runtime: session.runtime,
           model: session.requested_model,
@@ -524,23 +542,35 @@ function spawnedTarget(
   p: Principal,
   command: Command,
   sessionId: string,
+  capability?: BotCapability,
 ): Session {
   requireThat(p.role === 'conductor', 'permission_denied', 'A conductor session only');
   projectAccess(ctx, p, p.project_id!, command.type);
+  if (capability) requireBotCapability(ctx, p, p.project_id!, capability);
   const target = ctx.store.get<Session>('sessions', sessionId);
-  requireThat(
-    target && p.session_id && target.spawned_by?.session_id === p.session_id,
-    'permission_denied',
-    'Name a session you spawned',
-  );
+  requireThat(target && directs(ctx, p, target), 'permission_denied', 'Name a session you spawned');
   return target;
+}
+
+async function requireNewBranch(
+  ctx: ControlContext,
+  projectId: string,
+  branch: string,
+): Promise<void> {
+  const root = ctx.store.must<Project>('projects', projectId).roots[0]!;
+  const [valid, existing] = await Promise.all([
+    runGit(root, ['check-ref-format', '--branch', branch], undefined, true),
+    runGit(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], undefined, true),
+  ]);
+  requireThat(valid.exit_code === 0, 'invalid_input', `Not a valid branch name: ${branch}`);
+  requireThat(existing.exit_code !== 0, 'branch_exists', `Branch ${branch} already exists`);
 }
 
 const MESSAGES_PER_MINUTE = 2;
 
 const conductorMessage: Handler = (ctx, p, command) => {
   const input = inputSchemas['conductor.message'].parse(command.input);
-  const target = spawnedTarget(ctx, p, command, input.session_id);
+  const target = spawnedTarget(ctx, p, command, input.session_id, 'dispatch');
   const caller = ctx.store.must<Session>('sessions', p.session_id!);
   const now = ctx.store.now();
   const recent = ctx.store
@@ -594,7 +624,7 @@ const conductorMessage: Handler = (ctx, p, command) => {
 
 const conductorStop: Handler = (ctx, p, command) => {
   const input = inputSchemas['conductor.stop'].parse(command.input);
-  const target = spawnedTarget(ctx, p, command, input.session_id);
+  const target = spawnedTarget(ctx, p, command, input.session_id, 'dispatch');
   if (!input.close) {
     interruptSession(ctx, target, command.command_id);
     mainAgentDecided(ctx, p, target.id, 'interrupt', input.reason, command.command_id);
@@ -750,7 +780,7 @@ function prepareConductorNeedsYou(ctx: ControlContext, p: Principal, command: Co
     const spawned = new Map(
       ctx.store
         .list<Session>('sessions')
-        .filter((session) => session.spawned_by?.session_id === p.session_id)
+        .filter((session) => directs(ctx, p, session))
         .map((session) => [session.id, session] as const),
     );
     return {
@@ -800,7 +830,7 @@ function spawnedSessions(
     .list<Session>('sessions')
     .filter(
       (session) =>
-        session.spawned_by?.session_id === callerId &&
+        directs(ctx, { session_id: callerId }, session) &&
         !(session.outcome === 'discarded' && (discarded.get(session.id) ?? now) < now - DAY_MS),
     )
     .map((session) => {
@@ -851,7 +881,7 @@ async function ownedSessionChanges(
     .list<Session>('sessions')
     .filter(
       (session) =>
-        session.spawned_by?.session_id === callerId &&
+        directs(ctx, { session_id: callerId }, session) &&
         session.contract?.owns &&
         session.workspace_id &&
         !session.outcome,
@@ -1035,7 +1065,7 @@ function tellCaller(ctx: ControlContext, callerId: string): void {
   if (!caller || caller.state === 'closed') return;
   const news = ctx.store
     .list<Session>('sessions')
-    .filter((session) => session.spawned_by?.session_id === callerId)
+    .filter((session) => directs(ctx, { session_id: callerId }, session))
     .flatMap((session) => untoldNews(ctx, session) ?? [])
     .sort((a, b) => a.since - b.since);
   if (!news.length) return;
