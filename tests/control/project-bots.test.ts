@@ -80,7 +80,11 @@ it('creates a bot on its own main agent session from a template, edits it and re
     runtime: f.adapter.name,
   });
   expect(triage).not.toHaveProperty('default');
-  expect(row(f, triage.session_id!)).toMatchObject({ conductor: true, bot_id: triage.id });
+  expect(row(f, triage.session_id!)).toMatchObject({
+    conductor: true,
+    bot_id: triage.id,
+    title: 'Triage',
+  });
   expect(f.control.projectBots(user, f.project.id).bots).toEqual([triage]);
   expect(
     refusal(() =>
@@ -323,7 +327,7 @@ it('moves a bot near its context limit to a new session that starts from its han
 
   const next = bots(f)[0]!.session_id!;
   expect(bots(f)).toEqual([{ ...bot, session_id: next }]);
-  expect(row(f, next)).toMatchObject({ conductor: true, bot_id: bot.id });
+  expect(row(f, next)).toMatchObject({ conductor: true, bot_id: bot.id, title: bot.name });
   expect(row(f, old)).toMatchObject({
     bot_id: bot.id,
     stop_requested: expect.objectContaining({ by: 'user' }),

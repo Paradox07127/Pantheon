@@ -98,7 +98,7 @@ function prepareBotCreate(ctx: ControlContext, p: Principal, c: Command): Promis
       ...(session.requested_model !== undefined && { model: session.requested_model }),
       session_id: session.id,
     };
-    bindBotSession(ctx, session.id, bot.id);
+    bindBotSession(ctx, session.id, bot.id, bot.name);
     const project = ctx.store.must<Project>('projects', input.project_id);
     saveBots(ctx, project, [...(project.bots ?? []), bot], 'bot.created', bot.id, c.command_id);
     return bot;

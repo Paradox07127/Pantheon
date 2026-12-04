@@ -18,6 +18,7 @@ import { SCREEN_NAMES } from '../../screens';
 import { DELIVERIES_OPEN_KEY, useShell } from '../../store';
 import { IntroView } from '../memory/IntroView';
 import { BranchReview, branchReviewTitle } from './BranchReview';
+import { Channel, ChannelDrawer, channelTitle } from './Channel';
 import { Deliveries, DeliveriesDrawer, deliveriesTitle } from './Deliveries';
 import { AgentList } from './AgentList';
 import { ConductorComposer } from './ConductorComposer';
@@ -102,10 +103,13 @@ export function ProjectScreen({
   }));
   if (deliveryPanel.projectId !== projectId)
     setDeliveryPanel({ projectId, open: readStorage(deliveryKey) === '1' });
+  const [channelPanel, setChannelPanel] = useState({ projectId, open: false });
+  const channelOpen = channelPanel.projectId === projectId && channelPanel.open;
   useEffect(() => {
     if (!jump) return;
     setRequested(jump);
     setDeliveryPanel({ projectId, open: true });
+    setChannelPanel({ projectId, open: false });
     setReviewProject(null);
     if (useShell.getState().deliveryJump === jump) useShell.setState({ deliveryJump: null });
   }, [jump, projectId]);
@@ -115,10 +119,16 @@ export function ProjectScreen({
     setDeliveryPanel({ projectId, open });
     writeStorage(deliveryKey, open ? '1' : null);
     if (open) setReviewProject(null);
+    if (open) setChannelPanel({ projectId, open: false });
+  };
+  const openChannel = (open: boolean) => {
+    if (open) openDeliveries(false);
+    setChannelPanel({ projectId, open });
   };
   const reviewing = !!projectId && reviewProject === projectId;
   const page = useRef<HTMLDivElement>(null);
   const deliveryButton = useRef<HTMLButtonElement>(null);
+  const channelButton = useRef<HTMLButtonElement>(null);
   const plan = useProjectPlan(projectId);
   const overlap = useProjectOverlap(projectId);
   const shared = overlap.error ? null : overlap.read;
@@ -177,6 +187,15 @@ export function ProjectScreen({
               onClick={() => openDeliveries(!deliveryPanel.open)}
             >
               {deliveriesTitle()}
+            </button>
+            <button
+              ref={channelButton}
+              type="button"
+              className="btn sm"
+              aria-expanded={channelOpen}
+              onClick={() => openChannel(!channelOpen)}
+            >
+              {channelTitle()}
             </button>
             <button
               type="button"
@@ -349,6 +368,16 @@ export function ProjectScreen({
             wantExperiment={wanted('experiment')}
           />
         </DeliveriesDrawer>
+      )}
+      {projectId && (
+        <ChannelDrawer
+          open={channelOpen}
+          onOpenChange={openChannel}
+          container={page}
+          finalFocus={channelButton}
+        >
+          <Channel key={projectId} projectId={projectId} sessions={sessions} />
+        </ChannelDrawer>
       )}
     </div>
   );

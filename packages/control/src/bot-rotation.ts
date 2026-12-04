@@ -145,7 +145,7 @@ async function rotate(
       cause,
     );
     const next = openWorktreeSession(ctx, input, cause, opening);
-    bindBotSession(ctx, next.id, current.id);
+    bindBotSession(ctx, next.id, current.id, current.name);
     const project = ctx.store.must<Project>('projects', session.project_id);
     const saved = ctx.store.update<Project>(
       'projects',

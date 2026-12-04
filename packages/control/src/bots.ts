@@ -246,9 +246,14 @@ export function bindBotSession(
   ctx: ControlContext,
   sessionId: string,
   botId: string | undefined,
+  title?: string,
 ): void {
   const session = ctx.store.must<Session>('sessions', sessionId);
-  ctx.store.update<Session>('sessions', { ...session, bot_id: botId }, session.revision);
+  ctx.store.update<Session>(
+    'sessions',
+    { ...session, bot_id: botId, ...(title && { title, title_source: 'user' as const }) },
+    session.revision,
+  );
 }
 
 export function freeBotName(project: Project, name: string, botId?: string): boolean {
