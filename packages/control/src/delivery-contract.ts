@@ -5,7 +5,8 @@ import {
   type Principal,
 } from '@pantheon/domain';
 import { inputSchemas, type Command } from '@pantheon/protocol';
-import { liveProject, revision, userOnly, type ControlContext, type Handlers } from './context.js';
+import { liveProject, revision, type ControlContext, type Handlers } from './context.js';
+import { takeOverDelivery, userOrBot } from './bots.js';
 
 export function deliveryContractVersion(delivery: Delivery): number {
   return delivery.contract?.version ?? 0;
@@ -37,8 +38,8 @@ export function deliveryContractView(ctx: ControlContext, delivery: Delivery) {
 }
 
 function editable(ctx: ControlContext, p: Principal, command: Command, id: string) {
-  userOnly(p);
   const delivery = ctx.store.must<Delivery>('deliveries', id);
+  userOrBot(ctx, p, delivery.project_id, 'delivery', delivery);
   const project = liveProject(ctx, p, delivery.project_id, command.type);
   requireThat(
     project.roots.includes(delivery.root),
@@ -113,11 +114,13 @@ export const deliveryContractHandlers: Handlers = {
       'Refresh the delivery and accept its current contract version.',
     );
     if (contract.accepted) return delivery;
-    return save(
+    const saved = save(
       ctx,
       { ...delivery, contract: { ...contract, accepted: { by: p.id, at: ctx.store.now() } } },
       cmd,
       'delivery.contract.accepted',
     );
+    takeOverDelivery(ctx, p, saved.id, cmd.command_id);
+    return ctx.store.must<Delivery>('deliveries', saved.id);
   },
 };

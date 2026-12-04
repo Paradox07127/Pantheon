@@ -47,6 +47,7 @@ import { closeReconciledSession } from './session.js';
 import { assertManagedLocation } from './protection.js';
 import { notifySession } from './session-wake.js';
 import { deliveryAttempts, deliveryFor } from './delivery.js';
+import { callerBot, userOrBot } from './bots.js';
 import { requireDeliveryContract } from './delivery-contract.js';
 import { reviewExperimentContext } from './review-experiment.js';
 import {
@@ -372,11 +373,29 @@ export function projectAtRoot(
 }
 
 function rangeTarget(ctx: ControlContext, principal: Principal, command: Command) {
-  userOnly(principal);
   const input = inputSchemas['review.range'].parse(command.input);
+  if (callerBot(ctx, principal))
+    requireThat(
+      input.delivery_id && input.dispatch_id,
+      'permission_denied',
+      'A bot reviews only its delivery, through a review it queued',
+    );
+  else userOnly(principal);
   const { root, project } = projectAtRoot(ctx, principal, input.root, command.type);
   revision(ctx, command);
   return { input, root, project };
+}
+
+function rangeDelivery(
+  ctx: ControlContext,
+  principal: Principal,
+  deliveryId: string,
+  projectId: string,
+  root: string,
+) {
+  const delivery = deliveryFor(ctx, principal, deliveryId, projectId, root);
+  userOrBot(ctx, principal, projectId, 'delivery', delivery);
+  return delivery;
 }
 
 export function prepareRangeReview(
@@ -386,7 +405,7 @@ export function prepareRangeReview(
 ): Promise<Handler> {
   const { input, root, project } = rangeTarget(ctx, principal, command);
   const delivery = input.delivery_id
-    ? deliveryFor(ctx, principal, input.delivery_id, project.id, root)
+    ? rangeDelivery(ctx, principal, input.delivery_id, project.id, root)
     : undefined;
   const contractVersion = delivery ? requireDeliveryContract(delivery) : 0;
   const dispatch = requireReviewDispatch(ctx, command, delivery, input.dispatch_id);
@@ -516,7 +535,7 @@ export function prepareRangeReview(
     const pathSet = (named?: string[]) => [...new Set(named)].sort().join('\0');
     return (ctx: ControlContext, principal: Principal, command: Command) => {
       const { input, project } = rangeTarget(ctx, principal, command);
-      const current = delivery && deliveryFor(ctx, principal, delivery.id, project.id, root);
+      const current = delivery && rangeDelivery(ctx, principal, delivery.id, project.id, root);
       if (current)
         requireThat(
           requireDeliveryContract(current) === contractVersion,

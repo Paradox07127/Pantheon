@@ -283,6 +283,7 @@ All settings writes require the user and use the project revision.
 | `delivery.create` | `project_id`: string<br>`root`: string<br>`branch`: string<br>`target_branch`: string<br>`title`: string<br>`writer`: string<br>`reviewer`: string<br>`focus?`: string<br>`criteria?`: string[] |  |
 | `delivery.dispatch.cancel` | `dispatch_id`: string |  |
 | `delivery.dispatch.queue` | `delivery_id`: string<br>`base_sha`: string<br>`head_sha`: string<br>`contract_version`: integer |  |
+| `delivery.hand_back` | `delivery_id`: string |  |
 | `delivery.handoff.offer` | `decision_id?`: string<br>`decision_revision?`: integer<br>`delivery_id`: string<br>`session_id`: string<br>`contract_version`: integer<br>`expected_head`: string<br>`expected_target`: string<br>`review_id?`: string |  |
 | `delivery.handoff.recall` | `handoff_id`: string |  |
 | `delivery.inbox.done` | `project_id`: string<br>`decision_id`: string |  |

@@ -19,6 +19,7 @@ import {
   type Preparers,
 } from './context.js';
 import { deliveryAttempts, deliveryFor, deliveryReviewFor } from './delivery.js';
+import { callerBot, takeOverDelivery, userOrBot } from './bots.js';
 import { requireDeliveryContract } from './delivery-contract.js';
 import { passingReviewers } from './review-verdict.js';
 import { gitFailure, runGit } from './git.js';
@@ -43,8 +44,14 @@ import { userGit } from './source-git.js';
 import { registerWorkspace } from './workspace.js';
 
 function landTarget(ctx: ControlContext, principal: Principal, command: Command) {
-  userOnly(principal);
   const input = inputSchemas['project.land'].parse(command.input);
+  if (callerBot(ctx, principal))
+    requireThat(
+      input.delivery_id && !input.allow_gate_change,
+      'permission_denied',
+      'A bot lands only its delivery, and only the user allows a gate change',
+    );
+  else userOnly(principal);
   const { root, project } = projectAtRoot(ctx, principal, input.root, command.type);
   revision(ctx, command);
   if (!projectGateCommands(project, root)?.length)
@@ -56,6 +63,18 @@ function landTarget(ctx: ControlContext, principal: Principal, command: Command)
   return { input, root, project };
 }
 
+function landDelivery(
+  ctx: ControlContext,
+  principal: Principal,
+  deliveryId: string,
+  projectId: string,
+  root: string,
+) {
+  const delivery = deliveryFor(ctx, principal, deliveryId, projectId, root);
+  userOrBot(ctx, principal, projectId, 'land', delivery);
+  return delivery;
+}
+
 async function prepareBranchLanding(
   ctx: ControlContext,
   principal: Principal,
@@ -63,7 +82,7 @@ async function prepareBranchLanding(
 ): Promise<Handler> {
   const { input, root, project } = landTarget(ctx, principal, command);
   const delivery = input.delivery_id
-    ? deliveryFor(ctx, principal, input.delivery_id, project.id, root)
+    ? landDelivery(ctx, principal, input.delivery_id, project.id, root)
     : undefined;
   const contractVersion = delivery ? requireDeliveryContract(delivery) : 0;
   if (delivery)
@@ -104,9 +123,10 @@ async function prepareBranchLanding(
   }
   return (ctx: ControlContext, principal: Principal, command: Command) => {
     const { input, root, project } = landTarget(ctx, principal, command);
+    const bot = callerBot(ctx, principal);
     const reviewId = (() => {
       if (!delivery) return;
-      const current = deliveryFor(ctx, principal, delivery.id, project.id, root);
+      const current = landDelivery(ctx, principal, delivery.id, project.id, root);
       requireThat(
         requireDeliveryContract(current) === contractVersion,
         'revision_conflict',
@@ -183,9 +203,11 @@ async function prepareBranchLanding(
         : {}),
       ...(input.message === undefined ? {} : { message: input.message, squashed_sha: tip }),
       ...(input.allow_gate_change ? { allow_gate_change: true } : {}),
+      ...(bot && { bot_id: bot.id }),
       state: 'queued',
     });
     ctx.store.enqueue('landing.run', { landing_id: row.id });
+    if (delivery) takeOverDelivery(ctx, principal, delivery.id, command.command_id);
     return row;
   };
 }
@@ -442,6 +464,7 @@ async function landBranch(
         projectId: row.project_id,
         cancelled,
         allowGateChange: row.allow_gate_change,
+        byBot: row.bot_id !== undefined,
         squashedTip,
         ...(row.delivery_id && row.delivery_target_sha && row.source_head_sha
           ? {

@@ -17,6 +17,7 @@ import {
   type DeliveryView,
 } from '@pantheon/protocol';
 import { liveProject, userOnly, revision, type Handlers, type ControlContext } from './context.js';
+import { userOrBot } from './bots.js';
 import { buildDeliveryView } from './delivery.js';
 import { latestDeliveryAttention } from './delivery-attention.js';
 import { passingReviewers, type ReviewResult } from './review-verdict.js';
@@ -73,13 +74,21 @@ type Snapshot = Partial<
     started_at?: number;
     armed_at?: number;
   };
-function owned(ctx: ControlContext, p: Principal, projectId: string, action: string, c?: Command) {
-  userOnly(p);
+function owned(
+  ctx: ControlContext,
+  p: Principal,
+  projectId: string,
+  action: string,
+  c?: Command,
+  bots = false,
+) {
+  const bot = bots ? userOrBot(ctx, p, projectId, 'read') : undefined;
+  if (!bots) userOnly(p);
   requireThat(!c?.from_session_id, 'permission_denied', 'A direct user is required.');
   const project = liveProject(ctx, p, projectId, action);
   const coordinator = ctx.store.get<DeliveryCoordinator>('delivery_coordinators', projectId);
   requireThat(
-    !coordinator || coordinator.owner_principal_id === p.id,
+    !coordinator || bot || coordinator.owner_principal_id === p.id,
     'permission_denied',
     'This coordinator belongs to another user.',
   );
@@ -400,7 +409,7 @@ function currentItem(
   projectId: string,
   decisionId: string,
 ) {
-  const { coordinator } = owned(ctx, p, projectId, c.type, c);
+  const { coordinator } = owned(ctx, p, projectId, c.type, c, true);
   const row = ctx.store.must<Decision>('delivery_inbox_decisions', decisionId);
   requireThat(
     coordinator && row.project_id === projectId && includes(coordinator, row.delivery_id),

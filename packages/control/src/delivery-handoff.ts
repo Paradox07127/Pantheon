@@ -6,6 +6,7 @@ import {
   id,
   requireThat,
   credentialRole,
+  type BotCapability,
   type Delivery,
   type DeliveryHandoff,
   type Principal,
@@ -16,10 +17,10 @@ import {
   type Workspace,
 } from '@pantheon/domain';
 import { inputSchemas, type DeliveryHandoffCandidate } from '@pantheon/protocol';
+import { takeOverDelivery, userOrBot } from './bots.js';
 import {
   projectAccess,
   revision,
-  userOnly,
   type ControlContext,
   type Preparers,
   type Handlers,
@@ -42,9 +43,14 @@ import {
 } from './delivery-handoff-state.js';
 
 type OfferInput = ReturnType<(typeof inputSchemas)['delivery.handoff.offer']['parse']>;
-function contract(ctx: ControlContext, p: Principal, deliveryId: string) {
-  userOnly(p);
+function contract(
+  ctx: ControlContext,
+  p: Principal,
+  deliveryId: string,
+  capability: BotCapability = 'read',
+) {
   const d = ctx.store.must<Delivery>('deliveries', deliveryId);
+  userOrBot(ctx, p, d.project_id, capability, capability === 'read' ? undefined : d);
   projectAccess(ctx, p, d.project_id, 'delivery.handoff.candidates');
   const project = ctx.store.must<Project>('projects', d.project_id);
   requireThat(
@@ -185,7 +191,7 @@ export async function deliveryHandoffCandidates(ctx: ControlContext, p: Principa
 }
 
 function ensureWork(ctx: ControlContext, p: Principal, input: OfferInput) {
-  const d = contract(ctx, p, input.delivery_id);
+  const d = contract(ctx, p, input.delivery_id, 'delivery');
   requireThat(
     requireDeliveryContract(d) === input.contract_version && input.contract_version > 0,
     'revision_conflict',
@@ -301,7 +307,6 @@ export async function readAcceptedWriterCheckout(
 
 export const deliveryHandoffPreparers: Preparers = {
   'delivery.handoff.offer': async (ctx, p, cmd) => {
-    userOnly(p);
     requireThat(
       !cmd.from_session_id,
       'permission_denied',
@@ -333,6 +338,7 @@ export const deliveryHandoffPreparers: Preparers = {
         binding: checked.binding,
       };
       const current = matches(ctx, h, checked);
+      userOrBot(ctx, p, d.project_id, 'delivery', current.d);
       revision(ctx, cmd, current.d);
       requireThat(
         canOfferHandoff(
@@ -349,6 +355,7 @@ export const deliveryHandoffPreparers: Preparers = {
       ctx.store.insert('delivery_handoffs', h);
       const receipt = publicHandoff(h);
       ctx.store.event('delivery.handoff.queued', h, d.project_id, receipt, cmd.command_id);
+      takeOverDelivery(ctx, p, d.id, cmd.command_id);
       return receipt;
     };
   },
@@ -388,7 +395,6 @@ function cancelPendingTurn(ctx: ControlContext, h: StoredHandoff, cause: string)
 
 export const deliveryHandoffHandlers: Handlers = {
   'delivery.handoff.recall': (ctx, p, cmd) => {
-    userOnly(p);
     requireThat(
       !cmd.from_session_id,
       'permission_denied',
@@ -396,6 +402,13 @@ export const deliveryHandoffHandlers: Handlers = {
     );
     const { handoff_id } = inputSchemas['delivery.handoff.recall'].parse(cmd.input);
     const h = ctx.store.must<StoredHandoff>('delivery_handoffs', handoff_id);
+    userOrBot(
+      ctx,
+      p,
+      h.project_id,
+      'delivery',
+      ctx.store.must<Delivery>('deliveries', h.delivery_id),
+    );
     projectAccess(ctx, p, h.project_id, cmd.type);
     revision(ctx, cmd, h);
     if (h.state === 'recalled') return publicHandoff(h);
@@ -405,6 +418,7 @@ export const deliveryHandoffHandlers: Handlers = {
       'Handoff already ended.',
     );
     cancelPendingTurn(ctx, h, cmd.command_id);
+    takeOverDelivery(ctx, p, h.delivery_id, cmd.command_id);
     return publicHandoff(
       changeHandoff(
         ctx,

@@ -8,9 +8,9 @@ import {
   type Project,
 } from '@pantheon/domain';
 import { inputSchemas, type Command } from '@pantheon/protocol';
+import { userOrBot } from './bots.js';
 import {
   revision,
-  userOnly,
   projectAccess,
   type ControlContext,
   type Handlers,
@@ -26,8 +26,8 @@ import { runGit } from './git.js';
 
 const week = 7 * 24 * 60 * 60 * 1000;
 const bounds = { timeout_ms: 5000, max_buffer: 8192 };
-function direct(p: Principal, c: Command) {
-  userOnly(p);
+function direct(ctx: ControlContext, p: Principal, c: Command, d: Delivery) {
+  userOrBot(ctx, p, d.project_id, 'delivery', d);
   requireThat(
     !c.from_session_id,
     'permission_denied',
@@ -134,9 +134,9 @@ function change(ctx: ControlContext, w: StoredWatch, fields: Partial<StoredWatch
 
 export const deliveryWatchPreparers: Preparers = {
   'delivery.watch.arm': async (ctx, p, c) => {
-    direct(p, c);
     const input = inputSchemas['delivery.watch.arm'].parse(c.input);
     const d = ctx.store.must<Delivery>('deliveries', input.delivery_id);
+    direct(ctx, p, c, d);
     projectAccess(ctx, p, d.project_id, c.type);
     revision(ctx, c, d);
     const h = ctx.store.must<StoredHandoff>('delivery_handoffs', input.handoff_id);
@@ -189,8 +189,8 @@ export const deliveryWatchPreparers: Preparers = {
       'Authorize a current accepted writer handoff.',
     );
     return (ctx, p, c) => {
-      direct(p, c);
       const { d: current } = watchContract(ctx, watch);
+      direct(ctx, p, c, current);
       revision(ctx, c, current);
       requireThat(
         ctx.store.now() < watch.expires_at,
@@ -218,9 +218,9 @@ export const deliveryWatchPreparers: Preparers = {
 
 export const deliveryWatchHandlers: Handlers = {
   'delivery.watch.cancel': (ctx, p, c) => {
-    direct(p, c);
     const { watch_id } = inputSchemas['delivery.watch.cancel'].parse(c.input);
     const watch = ctx.store.must<StoredWatch>('delivery_watches', watch_id);
+    direct(ctx, p, c, ctx.store.must<Delivery>('deliveries', watch.delivery_id));
     projectAccess(ctx, p, watch.project_id, c.type);
     revision(ctx, c, watch);
     if (watch.state === 'cancelled') return publicWatch(watch);

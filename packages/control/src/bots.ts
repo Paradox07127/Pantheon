@@ -3,9 +3,11 @@ import {
   requireThat,
   type Bot,
   type BotCapability,
+  type Delivery,
   type Principal,
   type Project,
   type Session,
+  type Workspace,
 } from '@pantheon/domain';
 import { BOT_TEMPLATES, type ProjectBots } from '@pantheon/protocol';
 import { projectAccess, sessionBot, type ControlContext } from './context.js';
@@ -30,6 +32,91 @@ export function requireBotCapability(
     `This bot lacks the ${capability} capability`,
   );
   return bot;
+}
+
+export function callerBot(ctx: ControlContext, p: Principal): Bot | undefined {
+  const session = p.session_id ? ctx.store.get<Session>('sessions', p.session_id) : undefined;
+  return session && sessionBot(ctx, session);
+}
+
+export function userOrBot(
+  ctx: ControlContext,
+  p: Principal,
+  projectId: string,
+  capability: BotCapability,
+  delivery?: Delivery,
+): Bot | undefined {
+  if (p.role === 'user' && !p.session_id) return;
+  const bot = requireBotCapability(ctx, p, projectId, capability);
+  requireThat(bot, 'permission_denied', 'Authenticated user required');
+  if (delivery) requireDeliveryOwner(delivery, bot);
+  return bot;
+}
+
+function requireDeliveryOwner(delivery: Delivery, bot: Bot): void {
+  requireThat(
+    delivery.owner_bot_id === bot.id,
+    'permission_denied',
+    'Only the bot that owns this delivery may act on it',
+  );
+  requireThat(
+    delivery.taken_over_at === undefined,
+    'permission_denied',
+    'The user has taken over this delivery; wait until they hand it back',
+  );
+}
+
+export function takeOverDelivery(
+  ctx: ControlContext,
+  p: Principal,
+  deliveryId: string,
+  cause: string,
+): void {
+  if (p.role !== 'user' || p.session_id) return;
+  const delivery = ctx.store.get<Delivery>('deliveries', deliveryId);
+  if (!delivery?.owner_bot_id || delivery.taken_over_at !== undefined) return;
+  const next = ctx.store.update<Delivery>(
+    'deliveries',
+    { ...delivery, taken_over_at: ctx.store.now() },
+    delivery.revision,
+  );
+  ctx.store.event(
+    'delivery.taken_over',
+    next,
+    next.project_id,
+    { delivery_id: next.id, bot_id: next.owner_bot_id },
+    cause,
+  );
+}
+
+export function takeOverSessionDeliveries(
+  ctx: ControlContext,
+  p: Principal,
+  session: Session,
+  cause: string,
+): void {
+  if (!session.owner_bot_id) return;
+  const branch = session.workspace_id
+    ? ctx.store.get<Workspace>('workspaces', session.workspace_id)?.provisioning?.branch
+    : undefined;
+  const handedOff = new Set(
+    ctx.store
+      .statement(
+        "SELECT data->>'$.delivery_id' AS id FROM delivery_handoffs WHERE data->>'$.session_id'=?",
+      )
+      .all(session.id)
+      .map((row) => String(row.id)),
+  );
+  for (const row of ctx.store
+    .statement("SELECT data FROM deliveries WHERE data->>'$.owner_bot_id'=?")
+    .all(session.owner_bot_id)) {
+    const delivery = JSON.parse(String(row.data)) as Delivery;
+    if (
+      delivery.project_id === session.project_id &&
+      (handedOff.has(delivery.id) || (branch !== undefined && delivery.branch === branch))
+    )
+      takeOverDelivery(ctx, p, delivery.id, cause);
+  }
 }
 
 export function directs(

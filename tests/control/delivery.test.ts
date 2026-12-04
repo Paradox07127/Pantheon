@@ -6,7 +6,7 @@ import { command } from '@pantheon/protocol';
 import { Store } from '@pantheon/store';
 import { requireDeliveryContract } from '../../packages/control/src/delivery-contract.js';
 import { user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { botSession, git, workbenchFixture } from './workbench-fixture.js';
 
 async function setup() {
   const f = await workbenchFixture();
@@ -203,6 +203,14 @@ it('signs the displayed draft once, rejects stale edits and restores signed hist
       project_id: draft.project_id,
     }),
   ).toThrow();
+  expect(() =>
+    f.call(
+      'delivery.contract.accept',
+      { delivery_id: draft.id, version: 2 },
+      revised.revision,
+      botSession(f, ['read', 'channel', 'delivery']).principal,
+    ),
+  ).toThrow('Only the bot that owns this delivery');
   const noFocus = revise(revised.revision, { focus: null });
   expect(noFocus.focus).toBeUndefined();
   const unchanged = revise(noFocus.revision);

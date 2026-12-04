@@ -5,7 +5,16 @@ import path from 'node:path';
 import { afterAll, afterEach, vi } from 'vitest';
 import { FixtureAdapter } from '@pantheon/adapters';
 import { Control, TraceIndex } from '@pantheon/control';
-import type { Principal, ProcessIdentity, Project, Session, SessionTurn } from '@pantheon/domain';
+import {
+  id,
+  type Bot,
+  type BotCapability,
+  type Principal,
+  type ProcessIdentity,
+  type Project,
+  type Session,
+  type SessionTurn,
+} from '@pantheon/domain';
 import { command, type CommandType } from '@pantheon/protocol';
 import { ArtifactFiles, Store } from '@pantheon/store';
 import { awaitWorkspaceReady, eventually, user } from '../helpers.js';
@@ -242,4 +251,43 @@ export async function idleSession(f: Awaited<ReturnType<typeof workbenchFixture>
     () => f.control.tick(),
   );
   return { session: f.store.must<Session>('sessions', created.id), workspace };
+}
+
+export function botSession(
+  f: Awaited<ReturnType<typeof workbenchFixture>>,
+  capabilities: BotCapability[],
+  name = 'Shipper',
+) {
+  const session = f.store.insert<Session>('sessions', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    runtime: f.adapter.name,
+    state: 'open',
+    turn_count: 0,
+    conductor: true,
+  });
+  const bot: Bot = {
+    id: id(),
+    name,
+    capabilities,
+    subscriptions: [],
+    runtime: f.adapter.name,
+    session_id: session.id,
+  };
+  const project = f.store.must<Project>('projects', f.project.id);
+  f.store.update<Project>(
+    'projects',
+    { ...project, bots: [...(project.bots ?? []), bot] },
+    project.revision,
+  );
+  f.store.update<Session>('sessions', { ...session, bot_id: bot.id }, session.revision);
+  const principal: Principal = {
+    id: `session:${session.id}`,
+    role: 'conductor',
+    project_id: f.project.id,
+    session_id: session.id,
+    expires_at: f.store.now() + 3600000,
+  };
+  return { bot, session, principal };
 }

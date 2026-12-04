@@ -11,7 +11,8 @@ import {
   type Review,
 } from '@pantheon/domain';
 import { inputSchemas } from '@pantheon/protocol';
-import { liveProject, revision, userOnly, type ControlContext, type Handlers } from './context.js';
+import { liveProject, revision, type ControlContext, type Handlers } from './context.js';
+import { userOrBot } from './bots.js';
 import { type NeedsYouScope } from './needs-you-item.js';
 import { passingReviewers } from './review-verdict.js';
 
@@ -189,13 +190,13 @@ export function deliveryAttentionItems(ctx: ControlContext, scope: NeedsYouScope
 
 export const deliveryAttentionHandlers: Handlers = {
   'delivery.attention.read': (ctx, p, c) => {
-    userOnly(p);
     requireThat(
       !c.from_session_id,
       'permission_denied',
       'A direct user must read delivery attention',
     );
     const input = inputSchemas['delivery.attention.read'].parse(c.input);
+    userOrBot(ctx, p, input.project_id, 'read');
     const project = liveProject(ctx, p, input.project_id, c.type);
     const d = ctx.store.must<Delivery>('deliveries', input.delivery_id);
     requireThat(

@@ -6,7 +6,7 @@ import * as landingRecords from '../../packages/control/dist/project-landings.js
 import { startWorkspaceProvisioning } from '../../packages/control/dist/provisioning.js';
 import * as validation from '../../packages/control/dist/validation-executor.js';
 import { eventually, insideSandbox, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { botSession, git, workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 type Gate = { name: string; argv: string[] };
@@ -311,7 +311,16 @@ it.each<[string, (f: Fixture) => Promise<unknown>, string]>([
     (f) => land(f, { branch: `--output=${path.join(f.root, 'leaked')}` }),
     'invalid_input',
   ],
-  ['a principal other than the user', (f) => land(f, {}, writer), 'permission_denied'],
+  [
+    'a principal that is neither the user nor a bot',
+    (f) => land(f, {}, writer),
+    'permission_denied',
+  ],
+  [
+    'a bot landing a branch outside a delivery',
+    (f) => land(f, {}, botSession(f, ['read', 'channel', 'delivery', 'land']).principal),
+    'permission_denied',
+  ],
 ])('refuses %s and queues no other landing', async (_name, run, code) => {
   const f = await landFixture();
   branch(f, 'feature', [['feature.txt', 'feature\n']]);

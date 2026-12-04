@@ -55,6 +55,7 @@ export interface LandingOwner {
   progress?: { saved?: LandingProgress; save(progress: LandingProgress): void };
   beforeLand?(): boolean;
   allowGateChange?: boolean;
+  byBot?: boolean;
   allowedGateFiles?: Record<string, string>;
   squashedTip?: string;
   expectedTarget?: string;
@@ -233,6 +234,46 @@ export function gitOperationInProgress(gitDir: string) {
 }
 
 const AGENT_CONFIGURATION = ['.claude', '.codex', '.mcp.json'];
+
+export const agentConfiguration = (changed: string[]): string[] =>
+  changed.filter((file) => AGENT_CONFIGURATION.some((entry) => within(file, entry)));
+
+const MANIFESTS: Record<string, string[]> = {
+  pnpm: ['package.json'],
+  npm: ['package.json'],
+  yarn: ['package.json'],
+  bun: ['package.json'],
+  make: ['Makefile', 'makefile', 'GNUmakefile'],
+  just: ['justfile', 'Justfile', '.justfile'],
+};
+
+const testFile = (file: string) =>
+  segments(file).includes('tests') || /\.(test|spec)\./.test(path.posix.basename(file));
+
+export async function botGateFiles(
+  cwd: string,
+  range: string,
+  changed: string[],
+  commands: GateCommands | undefined,
+): Promise<string[]> {
+  const manifests = new Set(
+    (commands ?? []).flatMap(
+      (command) => MANIFESTS[path.basename(command.argv[0]?.trim().split(/\s+/)[0] ?? '')] ?? [],
+    ),
+  );
+  const deleted = nulList(
+    await git(
+      cwd,
+      ['diff', '--name-only', '-z', '--no-renames', '--diff-filter=D', range, '--'],
+      {},
+      STEP,
+    ),
+  );
+  return [
+    ...changed.filter((file) => manifests.has(path.posix.basename(file))),
+    ...deleted.filter(testFile),
+  ];
+}
 
 async function changedPaths(cwd: string, parent: string, candidate: string): Promise<string[]> {
   const fields = (
@@ -721,22 +762,24 @@ export async function landWorkspace(
       if (landsOn !== sourceHead) await fetchBase(landsOn);
       const landsFrom = onto && owner.squashedTip ? owner.squashedTip : landsOn;
       const changed = await changedPaths(workspace.path, landsFrom, target);
-      const agentConfiguration = changed.filter((file) =>
-        AGENT_CONFIGURATION.some((entry) => within(file, entry)),
-      );
-      if (agentConfiguration.length)
-        return Object.assign(
-          { ...item, reason: 'protected_paths' },
-          { conflicts: agentConfiguration },
-        );
-      const guarded = await changedGateFiles(
-        ctx.store.must<Project>('projects', owner.projectId),
-        item.source,
-        workspace.path,
-        [landsFrom, target],
-        changed,
-        commands,
-      );
+      const configuration = agentConfiguration(changed);
+      if (configuration.length)
+        return Object.assign({ ...item, reason: 'protected_paths' }, { conflicts: configuration });
+      const guarded = [
+        ...new Set([
+          ...(await changedGateFiles(
+            ctx.store.must<Project>('projects', owner.projectId),
+            item.source,
+            workspace.path,
+            [landsFrom, target],
+            changed,
+            commands,
+          )),
+          ...(owner.byBot
+            ? await botGateFiles(workspace.path, `${landsFrom}...${target}`, changed, commands)
+            : []),
+        ]),
+      ];
       const guardedBlobs = guarded.length
         ? await blobIds(workspace.path, target, guarded)
         : undefined;

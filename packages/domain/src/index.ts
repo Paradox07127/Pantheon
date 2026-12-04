@@ -549,6 +549,8 @@ export interface Delivery extends Entity {
   contract?: DeliveryContract;
   focus?: string;
   created_at: number;
+  owner_bot_id?: string;
+  taken_over_at?: number;
 }
 export interface DeliveryDispatch extends Entity {
   watch_id?: string;
@@ -643,6 +645,7 @@ export interface Landing extends Entity {
   message?: string;
   squashed_sha?: string;
   allow_gate_change?: boolean;
+  bot_id?: string;
   cancel_requested?: boolean;
   state: 'queued' | 'running' | 'landed' | 'no_changes' | 'blocked';
   reason?: string;
@@ -820,6 +823,7 @@ export interface Session extends Entity {
     failure_class?: GateFailureClass;
     allow_out_of_scope?: boolean;
     allow_gate_change?: boolean;
+    bot_id?: string;
     landing?: {
       stage: 'gated' | 'fast_forwarded';
       candidate: string;

@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   id,
   requireThat,
+  type BotCapability,
   type Delivery,
   type Landing,
   type Principal,
@@ -22,8 +23,10 @@ import {
   revision,
   userOnly,
   type ControlContext,
+  type Handlers,
   type Preparers,
 } from './context.js';
+import { userOrBot } from './bots.js';
 import { runGit } from './git.js';
 import { deliveryContractVersion, deliveryContractView } from './delivery-contract.js';
 import { canOfferHandoff, deliveryHandoffs } from './delivery-handoff-state.js';
@@ -32,8 +35,13 @@ import { recordDeliveryHead } from './delivery-attention.js';
 import { commitOf, mergeBase } from './merge-preview.js';
 import { blockingUnresolved, failingVerdict, passingReviewers } from './review-verdict.js';
 
-function projectFor(ctx: ControlContext, p: Principal, projectId: string) {
-  userOnly(p);
+function projectFor(
+  ctx: ControlContext,
+  p: Principal,
+  projectId: string,
+  capability: BotCapability = 'read',
+) {
+  userOrBot(ctx, p, projectId, capability);
   return liveProject(ctx, p, projectId, 'project.deliveries');
 }
 
@@ -85,7 +93,7 @@ async function validBranch(root: string, branch: string) {
 export const deliveryPreparers: Preparers = {
   'delivery.create': async (ctx, p, command) => {
     const { criteria, ...input } = inputSchemas['delivery.create'].parse(command.input);
-    const project = projectFor(ctx, p, input.project_id);
+    const project = projectFor(ctx, p, input.project_id, 'delivery');
     revision(ctx, command);
     const root = projectRoot(project, input.root);
     requireThat(await gitFolderAsync(root), 'invalid_input', 'Choose the root of a Git checkout');
@@ -114,7 +122,8 @@ export const deliveryPreparers: Preparers = {
       'The branches have no common history',
     );
     return (ctx, p, command) => {
-      projectRoot(projectFor(ctx, p, input.project_id), root);
+      projectRoot(projectFor(ctx, p, input.project_id, 'delivery'), root);
+      const bot = userOrBot(ctx, p, input.project_id, 'delivery');
       const created_at = ctx.store.now();
       return insert<Delivery>(
         ctx,
@@ -125,6 +134,7 @@ export const deliveryPreparers: Preparers = {
           id: id(),
           revision: 1,
           created_at,
+          ...(bot && { owner_bot_id: bot.id }),
           ...(criteria && {
             contract: {
               version: 1,
@@ -139,6 +149,32 @@ export const deliveryPreparers: Preparers = {
         command.command_id,
       );
     };
+  },
+};
+
+export const deliveryHandlers: Handlers = {
+  'delivery.hand_back': (ctx, p, command) => {
+    userOnly(p);
+    requireThat(
+      !command.from_session_id,
+      'permission_denied',
+      'Handing work back requires a direct user request.',
+    );
+    const { delivery_id } = inputSchemas['delivery.hand_back'].parse(command.input);
+    const delivery = ctx.store.must<Delivery>('deliveries', delivery_id);
+    liveProject(ctx, p, delivery.project_id, command.type);
+    revision(ctx, command, delivery);
+    if (delivery.taken_over_at === undefined) return delivery;
+    const { taken_over_at: _takenOver, ...rest } = delivery;
+    const next = ctx.store.update<Delivery>('deliveries', rest, delivery.revision);
+    ctx.store.event(
+      'delivery.handed_back',
+      next,
+      next.project_id,
+      { delivery_id: next.id, bot_id: next.owner_bot_id },
+      command.command_id,
+    );
+    return next;
   },
 };
 
@@ -482,7 +518,6 @@ export async function readProjectDeliveries(ctx: ControlContext, project: Projec
 }
 
 export function deliveryRead(ctx: ControlContext, p: Principal, id: string) {
-  userOnly(p);
   const delivery = ctx.store.must<Delivery>('deliveries', id);
   return buildDeliveryView(ctx, projectFor(ctx, p, delivery.project_id), delivery);
 }

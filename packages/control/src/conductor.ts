@@ -172,6 +172,7 @@ function prepareConductorReady(
   const input = inputSchemas['conductor.ready'].parse(command.input),
     target = ctx.store.must<Session>('sessions', input.session_id ?? p.session_id!);
   projectAccess(ctx, p, target.project_id, command.type);
+  const bot = requireBotCapability(ctx, p, target.project_id, 'land');
   requireThat(
     target.id === p.session_id || directs(ctx, p, target),
     'permission_denied',
@@ -193,6 +194,7 @@ function prepareConductorReady(
       ctx,
       { ...command, expected_revision: target.revision },
       target.id,
+      bot?.id,
     ).then((admit) => (ctx) => {
       admit(ctx);
       mainAgentDecided(ctx, p, target.id, 'ready', input.reason, command.command_id);

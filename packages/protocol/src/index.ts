@@ -1701,6 +1701,7 @@ export const inputSchemas = {
     delivery_id: str,
     version: z.number().int().positive(),
   }),
+  'delivery.hand_back': z.strictObject({ delivery_id: str }),
   'project.remove': z.strictObject({ project_id: str }),
   'project.gate.set': z.strictObject({
     project_id: str,

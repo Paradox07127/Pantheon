@@ -327,6 +327,25 @@ const CAPABILITY_ACTIONS: Record<string, BotCapability> = {
   'conductor.message': 'dispatch',
   'conductor.stop': 'dispatch',
   'conductor.review': 'dispatch',
+  'delivery.create': 'delivery',
+  'delivery.contract.update': 'delivery',
+  'delivery.contract.accept': 'delivery',
+  'delivery.handoff.offer': 'delivery',
+  'delivery.handoff.recall': 'delivery',
+  'delivery.watch.arm': 'delivery',
+  'delivery.watch.cancel': 'delivery',
+  'delivery.dispatch.queue': 'delivery',
+  'delivery.dispatch.cancel': 'delivery',
+  'review.range': 'delivery',
+  'project.land': 'land',
+  'session.merge': 'land',
+  'delivery.inbox.done': 'read',
+  'delivery.inbox.read': 'read',
+  'delivery.attention.read': 'read',
+  'delivery.read': 'read',
+  'delivery.handoff.candidates': 'read',
+  'project.deliveries': 'read',
+  'project.delivery_dispatches': 'read',
 };
 
 export function sessionBot(ctx: ControlContext, session: Session): Bot | undefined {
@@ -344,13 +363,14 @@ function botPermits(ctx: ControlContext, session: Session, action: string): bool
 }
 
 function sessionToolActions(ctx: ControlContext, session: Session, role: Role): string[] {
-  return Object.values({
+  const actions: string[] = Object.values({
     ...sessionTools[role as keyof typeof sessionTools],
     ...Object.assign(
       {},
       ...mainAgentToolGroups(ctx, session).map((group) => mainAgentTools[group]),
     ),
   });
+  return session.bot_id ? [...new Set([...actions, ...Object.keys(CAPABILITY_ACTIONS)])] : actions;
 }
 
 export function botToolNames(ctx: ControlContext, session: Session): string[] | undefined {

@@ -32,6 +32,7 @@ import {
   type Principal,
 } from '@pantheon/domain';
 import { inputSchemas, sessionTools, type Command } from '@pantheon/protocol';
+import { takeOverSessionDeliveries } from './bots.js';
 import { checkRuntimeConnection, updateRuntimeQuota } from './runtime-status.js';
 import { isRuntimeHeld } from './runtime-hold.js';
 import { realTarget } from '@pantheon/adapters';
@@ -520,6 +521,7 @@ export const queueInput = (
   }
   revision(ctx, c, session);
   acceptInput(ctx, session, kind);
+  if (!origin && !c.from_session_id) takeOverSessionDeliveries(ctx, p, session, cause);
   return persistInput(
     ctx,
     session,

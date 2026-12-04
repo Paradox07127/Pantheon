@@ -20,7 +20,7 @@ import { approvalHandlers } from './approvals.js';
 import { prepareRangeReview, prepareReviewRequest, reviewHandlers } from './review.js';
 import { settingProposalPreparers } from './setting-proposal.js';
 import { deliveryDispatchHandlers, deliveryDispatchPreparers } from './delivery-dispatch.js';
-import { deliveryPreparers } from './delivery.js';
+import { deliveryHandlers, deliveryPreparers } from './delivery.js';
 import { deliveryContractHandlers } from './delivery-contract.js';
 import { deliveryHandoffHandlers, deliveryHandoffPreparers } from './delivery-handoff.js';
 import { deliveryCoordinatorHandlers } from './delivery-coordinator.js';
@@ -41,6 +41,7 @@ import { reviewStrategyEvidenceHandlers } from './review-strategy-evidence.js';
 import { reviewStrategyAdoptionHandlers } from './review-strategy-adoption.js';
 
 export const handlers: Handlers = {
+  ...deliveryHandlers,
   ...deliveryContractHandlers,
   ...deliveryHandoffHandlers,
   ...deliveryCoordinatorHandlers,

@@ -11,7 +11,7 @@ import {
 } from '@pantheon/domain';
 import { command } from '@pantheon/protocol';
 import { eventually, user } from '../helpers.js';
-import { git, workbenchFixture } from './workbench-fixture.js';
+import { botSession, git, workbenchFixture } from './workbench-fixture.js';
 
 async function setup() {
   const f = await workbenchFixture({ delay: 100 });
@@ -51,8 +51,8 @@ async function setup() {
   return { f, delivery, input, queue, job, tick };
 }
 
-it('rejects stale ranges, versions and session-originated user authorizations', async () => {
-  const { f, input } = await setup();
+it('rejects stale ranges, versions, session-originated user authorizations and bots other than the owner', async () => {
+  const { f, input, delivery } = await setup();
   for (const changed of [{ head_sha: input.base_sha }, { contract_version: 0 }]) {
     await expect(
       f.call('delivery.dispatch.queue', { ...input, ...changed }),
@@ -64,7 +64,20 @@ it('rejects stale ranges, versions and session-originated user authorizations', 
       command(user.id, 'delivery.dispatch.queue', input, null, id(), 'session-id'),
     ),
   ).rejects.toHaveProperty('code', 'permission_denied');
+  const owner = botSession(f, ['read', 'channel', 'delivery']);
+  const stranger = botSession(f, ['read', 'channel', 'delivery'], 'Stranger');
+  f.store.update<Delivery>(
+    'deliveries',
+    { ...delivery, owner_bot_id: owner.bot.id },
+    delivery.revision,
+  );
+  await expect(
+    f.call('delivery.dispatch.queue', input, null, stranger.principal),
+  ).rejects.toHaveProperty('code', 'permission_denied');
   expect(f.store.list('delivery_dispatches')).toEqual([]);
+  await expect(
+    f.call('delivery.dispatch.queue', input, null, owner.principal),
+  ).resolves.toMatchObject({ requested_by: owner.principal.id, state: 'queued' });
 });
 
 it('resumes a queued authorization after restart, waits for native runtime and slot, records ACK and completes one review', async () => {

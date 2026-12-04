@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { Project, Session, Workspace } from '@pantheon/domain';
@@ -105,6 +105,26 @@ it('runs the gates of a new folder session and lands it on the current branch on
   expect((await f.control.repoBlame(user, file)).chunks).toMatchObject([firstCommit, tip]);
   expect((await f.control.repoFileHistory(user, file)).changes).toMatchObject([tip, firstCommit]);
   expect(git(f.source, 'branch', '--show-current').trim()).toBe('main');
+});
+
+it('blocks landing a folder session that changes agent configuration', async () => {
+  const f = await workbenchFixture();
+  const session = await folderSession(f);
+  mkdirSync(path.join(f.source, '.claude'));
+  writeFileSync(path.join(f.source, '.claude/settings.json'), '{}\n');
+  git(f.source, 'add', '-f', '.claude/settings.json');
+  git(f.source, 'commit', '-qm', 'Configure the agent');
+  const merged = await f.call<Promise<Session>>(
+    'session.merge',
+    { session_id: session.id, allow_gate_change: true },
+    current(f, session.id).revision,
+  );
+  expect(merged.merge).toMatchObject({
+    state: 'blocked',
+    reason: 'protected_paths',
+    conflicts: ['.claude/settings.json'],
+  });
+  expect(current(f, session.id).outcome).toBeUndefined();
 });
 
 it('discards a new folder session without touching its files', async () => {

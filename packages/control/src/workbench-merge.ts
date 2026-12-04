@@ -25,10 +25,13 @@ import {
 } from '@pantheon/domain';
 import { inputSchemas, PROTOCOL_VERSION, type Command } from '@pantheon/protocol';
 import { projectAccess, revision, type ControlContext, type Handler } from './context.js';
+import { callerBot, directs, userOrBot } from './bots.js';
 import { git, numstatFiles, PATCH_BOUND, TIME_BOUND, userGit } from './source-git.js';
 import { nulList, runGit, type GitResult } from './git.js';
 import {
   afterSourceLandings,
+  agentConfiguration,
+  botGateFiles,
   changedGateFiles,
   checkGates,
   droppedTests,
@@ -192,6 +195,7 @@ async function completeMerge(ctx: ControlContext, sessionId: string, jobId: stri
           {
             ...owner,
             allowGateChange: session.merge.allow_gate_change,
+            byBot: session.merge.bot_id !== undefined,
             allowedGateFiles: session.allowed_gate_files,
             // A gate changed meanwhile does not decide this merge; the session's next turn merges on it.
             cancelled: () => owner.cancelled() || gateArgv(gateNow()) !== gateArgv(commands),
@@ -691,6 +695,7 @@ function admitMerge(
   reason: string | undefined,
   reads: MergeReads,
   allowGateChange?: boolean,
+  botId?: string,
 ): Session {
   requireMergeReady(ctx, session, reads);
   // Only prepareRequestedMerge commits first, so any other merge of uncommitted files would leave them behind.
@@ -709,6 +714,7 @@ function admitMerge(
       merge: {
         state: 'running' as const,
         ...(allowGateChange ? { allow_gate_change: true } : {}),
+        ...(botId ? { bot_id: botId } : {}),
       },
     },
     session.revision,
@@ -935,19 +941,30 @@ function retryMergeAfterGates(
 }
 
 /** The session a session.merge queues, checked without git, and the admission that queues it. */
-type MergeRequest = { session: Session; admit: (reads: MergeReads) => Session };
+type MergeRequest = {
+  session: Session;
+  botId?: string;
+  admit: (reads: MergeReads) => Session;
+};
 
 export function mergeRequest(ctx: ControlContext, p: Principal, c: Command): MergeRequest {
   const input = c.input as ReturnType<(typeof inputSchemas)['session.merge']['parse']>;
+  const bot = callerBot(ctx, p);
   requireThat(
-    p.role === 'user' && (!input.allow_shared_paths || !p.session_id),
+    bot
+      ? !input.allow_gate_change && !input.allow_shared_paths
+      : p.role === 'user' && (!input.allow_shared_paths || !p.session_id),
     'permission_denied',
-    'Only user can merge a session',
+    bot ? 'Only user can allow a gate change or shared paths' : 'Only user can merge a session',
   );
   requireThat(input.session_id, 'invalid_request', 'Name the session to merge');
   const cause = c.command_id,
     session = ctx.store.must<Session>('sessions', input.session_id);
   projectAccess(ctx, p, session.project_id, c.type);
+  if (bot) {
+    userOrBot(ctx, p, session.project_id, 'land');
+    requireThat(directs(ctx, p, session), 'permission_denied', 'Merge only a session you own');
+  }
   requireThat(
     session.workspace_id && !session.outcome,
     'invalid_state',
@@ -957,7 +974,9 @@ export function mergeRequest(ctx: ControlContext, p: Principal, c: Command): Mer
   revision(ctx, c, session);
   return {
     session,
-    admit: (reads) => admitMerge(ctx, session, cause, undefined, reads, input.allow_gate_change),
+    botId: bot?.id,
+    admit: (reads) =>
+      admitMerge(ctx, session, cause, undefined, reads, input.allow_gate_change, bot?.id),
   };
 }
 
@@ -969,6 +988,7 @@ export function prepareReadyMerge(
   ctx: ControlContext,
   c: Command,
   sessionId: string,
+  botId?: string,
 ): Promise<(ctx: ControlContext) => Session> {
   return prepareRequestedMerge(ctx, c, (ctx) => {
     const session = ctx.store.must<Session>('sessions', sessionId);
@@ -982,7 +1002,8 @@ export function prepareReadyMerge(
     requireNoBlockingReview(ctx, session.id);
     return {
       session,
-      admit: (reads) => admitMerge(ctx, session, c.command_id, undefined, reads),
+      botId,
+      admit: (reads) => admitMerge(ctx, session, c.command_id, undefined, reads, undefined, botId),
     };
   });
 }
@@ -1097,6 +1118,7 @@ async function prepareLand(
       ? (c.input as ReturnType<(typeof inputSchemas)['session.merge']['parse']>)
       : undefined;
   const allowShared = input?.allow_shared_paths;
+  const byBot = request(ctx).botId !== undefined;
   await observeFolder(ctx, session, 'read');
   let reads = await readMergeStates(ctx, session, workspace);
   const check = () => {
@@ -1150,29 +1172,41 @@ async function prepareLand(
   // The gate runs on the actual checkout, including changes to gate files made outside these turns.
   const allowed = input?.allow_gate_change;
   const gateBase = session.in_place!.base_sha!;
-  const changed = allowed
-    ? undefined
-    : await runGit(
-        workspace.path,
-        ['diff', '--name-only', '-z', '--no-renames', gateBase, worktree.head],
-        undefined,
-        true,
-      );
+  const changed = await runGit(
+    workspace.path,
+    ['diff', '--name-only', '-z', '--no-renames', gateBase, worktree.head],
+    undefined,
+    true,
+  );
   const unread =
-    changed && changed.exit_code !== 0
+    changed.exit_code !== 0
       ? `git_failed: ${changed.stderr.toString().trim().split('\n')[0] || 'git diff failed'}`
       : undefined;
+  const changedFiles = unread ? [] : nulList(changed.stdout);
+  const configuration = agentConfiguration(changedFiles);
   const guarded =
-    !changed || unread
+    allowed || unread
       ? []
-      : await changedGateFiles(
-          project,
-          workspace.source!,
-          workspace.path,
-          [gateBase, worktree.head],
-          nulList(changed.stdout),
-          commands,
-        );
+      : [
+          ...new Set([
+            ...(await changedGateFiles(
+              project,
+              workspace.source!,
+              workspace.path,
+              [gateBase, worktree.head],
+              changedFiles,
+              commands,
+            )),
+            ...(byBot
+              ? await botGateFiles(
+                  workspace.path,
+                  `${gateBase}..${worktree.head}`,
+                  changedFiles,
+                  commands,
+                )
+              : []),
+          ]),
+        ];
   return (ctx) => {
     const { session } = request(ctx);
     // A gate the user removed or turned off since that run no longer holds the landing.
@@ -1188,16 +1222,18 @@ async function prepareLand(
           reads.source(workspace)?.branch,
           results,
         );
-    if (leftover || gateRequired || unread || guarded.length || dropped) {
+    if (leftover || gateRequired || unread || configuration.length || guarded.length || dropped) {
       const merge = leftover
         ? { state: 'blocked' as const, reason: UNCOMMITTED.code }
         : gateRequired
           ? { state: 'blocked' as const, reason: 'gate_required' }
           : unread
             ? { state: 'blocked' as const, reason: unread }
-            : guarded.length
-              ? { state: 'blocked' as const, reason: 'gate_files_changed', conflicts: guarded }
-              : { state: 'blocked' as const, reason: dropped! };
+            : configuration.length
+              ? { state: 'blocked' as const, reason: 'protected_paths', conflicts: configuration }
+              : guarded.length
+                ? { state: 'blocked' as const, reason: 'gate_files_changed', conflicts: guarded }
+                : { state: 'blocked' as const, reason: dropped! };
       const next = ctx.store.update('sessions', { ...session, merge }, session.revision);
       recordSessionLanding(ctx, next, 'blocked', merge.reason);
       ctx.store.event('session.merge_blocked', next, next.project_id, next.merge, c.command_id);
@@ -1320,7 +1356,7 @@ function mergeReadyAfterTurn(
     input: {},
   };
   const work: Promise<void> = Promise.resolve()
-    .then(() => prepareReadyMerge(ctx, c, sessionId))
+    .then(() => prepareReadyMerge(ctx, c, sessionId, session.bot_id))
     .then((admit) => {
       if (!ctx.closing) ctx.store.transaction(() => admit(ctx));
     })

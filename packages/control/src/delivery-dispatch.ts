@@ -2,6 +2,7 @@ import {
   DomainError,
   id,
   requireThat,
+  type BotCapability,
   type Delivery,
   type DeliveryDispatch,
   type Principal,
@@ -10,11 +11,11 @@ import {
   type SessionTurn,
 } from '@pantheon/domain';
 import { command, inputSchemas, type Command } from '@pantheon/protocol';
+import { userOrBot } from './bots.js';
 import {
   liveProject,
   insert,
   revision,
-  userOnly,
   type ControlContext,
   type Handlers,
   type Preparers,
@@ -26,8 +27,14 @@ import { deliveryRead } from './delivery.js';
 import { isRuntimeHeld } from './runtime-hold.js';
 import { projectBudgetBlock, workflowPolicy } from './workflow-policy.js';
 
-function authorize(ctx: ControlContext, p: Principal, projectId: string) {
-  userOnly(p);
+function authorize(
+  ctx: ControlContext,
+  p: Principal,
+  projectId: string,
+  capability: BotCapability = 'read',
+  delivery?: Delivery,
+) {
+  userOrBot(ctx, p, projectId, capability, delivery);
   liveProject(ctx, p, projectId, 'project.delivery_dispatches');
 }
 
@@ -72,14 +79,13 @@ function guardRequest(
   deliveryId: string,
   version: number,
 ) {
-  userOnly(principal);
   requireThat(
     !cmd.from_session_id,
     'permission_denied',
     'Queueing a review requires a direct user request',
   );
   const d = ctx.store.must<Delivery>('deliveries', deliveryId);
-  authorize(ctx, principal, d.project_id);
+  authorize(ctx, principal, d.project_id, 'delivery', d);
   revision(ctx, cmd);
   requireThat(
     requireDeliveryContract(d) === version,
@@ -184,7 +190,6 @@ export const deliveryDispatchPreparers: Preparers = {
 
 export const deliveryDispatchHandlers: Handlers = {
   'delivery.dispatch.cancel': (ctx, p, cmd) => {
-    userOnly(p);
     requireThat(
       !cmd.from_session_id,
       'permission_denied',
@@ -192,7 +197,13 @@ export const deliveryDispatchHandlers: Handlers = {
     );
     const { dispatch_id } = inputSchemas['delivery.dispatch.cancel'].parse(cmd.input);
     const job = ctx.store.must<DeliveryDispatch>('delivery_dispatches', dispatch_id);
-    authorize(ctx, p, job.project_id);
+    authorize(
+      ctx,
+      p,
+      job.project_id,
+      'delivery',
+      ctx.store.must<Delivery>('deliveries', job.delivery_id),
+    );
     revision(ctx, cmd, job);
     requireThat(
       job.state === 'queued',
