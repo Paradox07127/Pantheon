@@ -507,8 +507,6 @@
   color: var(--mu);
 }
 .pj-cmp {
-  position: sticky;
-  bottom: 0;
   padding-top: var(--sp-2);
   background: var(--sf);
 }

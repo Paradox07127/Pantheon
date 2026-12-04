@@ -625,6 +625,7 @@ export function RunsView({
                   responding={responding}
                   keys={{ next: 'trace-next', previous: 'trace-previous' }}
                   tableRef={tableRef}
+                  keepOnClick={over}
                 />
               )
             )}

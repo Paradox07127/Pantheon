@@ -65,7 +65,7 @@ import { runCommand } from '@/data/commands';
 import { listText } from '@/lib/list-text';
 import { ItemInspector } from '@/screens/project/ItemInspector';
 import { PlanCanvas, PlanLegend } from '@/screens/project/PlanCanvas';
-import { canvasLayout, type CanvasLayout } from '@/screens/project/plan-canvas-layout';
+import { canvasLayout, fitViewport, type CanvasLayout } from '@/screens/project/plan-canvas-layout';
 import { PlanList } from '@/screens/project/PlanList';
 import { GateResults } from '@/screens/sessions/GateResults';
 import { ProjectScreen } from '@/screens/project/ProjectScreen';
@@ -195,6 +195,20 @@ describe('the plan as a graph', () => {
   ] as const)('%s', (_name, items, read, expected) => {
     const p = plan([...items]);
     expect(read(canvasLayout(p, 960), p)).toEqual(expected);
+  });
+
+  it.each([
+    ['keeps a graph that fits at full size and centres it', [400, 200], [960, 440], [1, 280, 24]],
+    ['shrinks a wide graph to the width', [1520, 200], [960, 440], [0.6, 24, 24]],
+    ['shrinks a tall graph to the height', [600, 784], [960, 440], [0.5, 330, 24]],
+    ['stops at half size and starts at the corner', [4000, 2000], [960, 440], [0.5, 24, 24]],
+  ] as const)('fits the whole graph into the box: %s', (_name, graph, box, [zoom, x, y]) => {
+    const fit = fitViewport(
+      { width: graph[0], height: graph[1] },
+      { width: box[0], height: box[1] },
+      24,
+    );
+    expect([fit.zoom, fit.x, fit.y]).toEqual([zoom, x, y]);
   });
 });
 

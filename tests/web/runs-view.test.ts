@@ -110,6 +110,7 @@ import { runForest, type RunCall } from '@/screens/runtime/run-tree';
 import { liveFigures } from '@/screens/runtime/run-stats';
 import { RunsView } from '@/screens/runtime/RuntimeScreen';
 import { CallDetail } from '@/screens/runtime/CallDetail';
+import { CallTable } from '@/screens/runtime/CallTable';
 
 type Span = SessionTrace['spans'][number];
 type Lane = ProjectTrace['lanes'][number];
@@ -322,6 +323,7 @@ beforeEach(() => {
 afterEach(() => {
   unmountAll();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 const table = (tree: unknown) => named(tree as any, 'CallTable');
@@ -430,6 +432,27 @@ describe('runs now', () => {
     );
     close.props.onClick();
     closed('c:worker-1/w-read');
+  });
+
+  it('opens the detail over a narrow table when the highlighted row is clicked', () => {
+    const h = now();
+    find(h.value, (n) => n.props.className === 'rpg').props.ref({
+      clientWidth: 720,
+      clientHeight: 600,
+    });
+    h.render();
+    const detail = () =>
+      nodes(h.value).find((n) => typeof n.type === 'function' && n.type.name === 'CallDetail');
+    const lit = table(h.value).props.selected;
+    expect(lit).not.toBeNull();
+    expect(detail()).toBeUndefined();
+
+    vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} });
+    const grid = mount(() => CallTable(table(h.value).props));
+    find(grid.value, (n) => n.props['data-key'] === lit).props.onClick();
+    h.render();
+    expect(table(h.value).props.selected).toBe(lit);
+    expect(detail()!.props.over).toBe(true);
   });
 });
 

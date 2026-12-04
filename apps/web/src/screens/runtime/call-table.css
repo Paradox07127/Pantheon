@@ -54,6 +54,8 @@
 .ct-ticks {
   display: flex;
   justify-content: space-between;
+  gap: var(--sp-1);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .ct-name {
@@ -186,6 +188,9 @@
   .ct-ring-fg {
     stroke-dashoffset: 100;
   }
+}
+.ct-row:has(.ct-acts) {
+  grid-template-columns: minmax(0, 1fr) 64px 20px max-content max-content;
 }
 .ct-acts {
   display: flex;

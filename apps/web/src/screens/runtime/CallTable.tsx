@@ -141,6 +141,7 @@ export function CallTable({
   responding,
   keys,
   tableRef,
+  keepOnClick = false,
 }: {
   forest: RunForest;
   facts: ReadonlyMap<string, SessionFacts>;
@@ -157,6 +158,7 @@ export function CallTable({
   responding?: ReadonlySet<string>;
   keys?: { next: ShortcutId; previous: ShortcutId };
   tableRef?: RefObject<HTMLDivElement | null>;
+  keepOnClick?: boolean;
 }) {
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
@@ -459,7 +461,7 @@ export function CallTable({
               aria-selected={on}
               aria-expanded={foldable ? row.open : undefined}
               style={{ '--ct-k': Math.min(i, 6) } as CSSProperties}
-              onClick={() => onSelect(on ? null : row)}
+              onClick={() => onSelect(on && !keepOnClick ? null : row)}
             >
               <span role="gridcell" className="ct-name" style={{ paddingLeft: indent(row.depth) }}>
                 {nameCell(row)}

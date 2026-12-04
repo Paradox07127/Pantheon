@@ -13,7 +13,7 @@ const MIN_GAP = 48;
 const MAX_GAP = 160;
 const ROW_GAP = 16;
 const LANE_PADDING = 16;
-const MIN_ZOOM = 11 / 12;
+const MIN_ZOOM = 0.5;
 export const MIN_USER_ZOOM = 0.05;
 export const MAX_USER_ZOOM = 1.5;
 export const COMPACT_ZOOM = 0.6;
@@ -60,8 +60,26 @@ function edgeState(from: ShownPlanItem): EdgeState {
   return 'pending';
 }
 
-export function flowZoom(box: number, graph: number): number {
-  return graph ? Math.max(MIN_ZOOM, Math.min(box / graph, 1)) : 1;
+interface Size {
+  width: number;
+  height: number;
+}
+
+export function fitViewport(graph: Size, box: Size, pad: number) {
+  const zoom =
+    graph.width && graph.height
+      ? Math.max(
+          MIN_ZOOM,
+          Math.min((box.width - 2 * pad) / graph.width, (box.height - 2 * pad) / graph.height, 1),
+        )
+      : 1;
+  const height = Math.min(box.height, Math.ceil(graph.height * zoom + 2 * pad));
+  return {
+    zoom,
+    x: Math.max(pad, (box.width - graph.width * zoom) / 2),
+    y: Math.max(pad, (height - graph.height * zoom) / 2),
+    height,
+  };
 }
 
 export function canvasLayout(

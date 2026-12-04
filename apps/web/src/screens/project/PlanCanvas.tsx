@@ -53,7 +53,7 @@ import {
   NODE_HEIGHT,
   NODE_WIDTH,
   canvasLayout,
-  flowZoom,
+  fitViewport,
   nodeItem,
   type CanvasLayout,
   type EdgeState,
@@ -847,17 +847,16 @@ export function PlanCanvas({
     () => canvasLayout(plan, width - 2 * EDGE, heights),
     [plan, width, heights],
   );
-  const zoom = flowZoom(width - 2 * EDGE, layout.width);
-  const height = Math.min(FLOW_HEIGHT, Math.round(layout.height * zoom + 2 * EDGE));
+  const { height, ...start } = fitViewport(layout, { width, height: FLOW_HEIGHT }, EDGE);
   const fit = JSON.stringify([
     width,
-    zoom,
+    start,
     layout.lanes.map((lane) => [lane.id, lane.items]),
     layout.edges.map((e) => [e.from, e.to]),
   ]);
-  const [view, setView] = useState({ fit, viewport: { x: EDGE, y: EDGE, zoom } });
-  if (view.fit !== fit) setView({ fit, viewport: { x: EDGE, y: EDGE, zoom } });
-  const viewport = view.fit === fit ? view.viewport : { x: EDGE, y: EDGE, zoom };
+  const [view, setView] = useState({ fit, viewport: start, moved: false });
+  if (!view.moved && view.fit !== fit) setView({ fit, viewport: start, moved: false });
+  const viewport = view.moved || view.fit === fit ? view.viewport : start;
   const tier = tierOf(viewport.zoom);
   const items = useMemo(
     () =>
@@ -1010,7 +1009,7 @@ export function PlanCanvas({
                 nodeTypes={NODE_TYPES}
                 edgeTypes={EDGE_TYPES}
                 viewport={viewport}
-                onViewportChange={(next) => setView({ fit, viewport: next })}
+                onViewportChange={(next) => setView({ fit, viewport: next, moved: true })}
                 onNodesChange={(changes) =>
                   changes.some((c) => c.type === 'dimensions') &&
                   flushSync(() => setHeights((before) => measured(before, changes)))
