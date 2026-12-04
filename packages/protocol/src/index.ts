@@ -282,20 +282,20 @@ true satisfies [PermissionMode] extends [(typeof PERMISSION_MODES)[number]] ? tr
 export const LOGIN_RUNTIMES = ['claude', 'codex'] as const;
 export type LoginRuntime = (typeof LOGIN_RUNTIMES)[number];
 
-const memoryTools = {
+const memoryReadTools = {
   memory_context: 'memory.context',
   memory_search: 'memory.search',
   memory_related: 'memory.related',
   memory_get: 'memory.get',
-  memory_propose: 'memory.propose',
 } as const;
+const memoryTools = { ...memoryReadTools, memory_propose: 'memory.propose' } as const;
 const browserTools = {
   browser_open: 'browser.open',
   browser_read: 'browser.read',
   browser_screenshot: 'browser.screenshot',
 } as const;
 export const sessionTools = {
-  reviewer: { ...memoryTools, review_finding: 'review.finding', ...reviewerTools },
+  reviewer: { ...memoryReadTools, review_finding: 'review.finding', ...reviewerTools },
   planner: {
     ...memoryTools,
     project_read: 'project.read',

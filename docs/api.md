@@ -314,7 +314,7 @@ All settings writes require the user and use the project revision.
 | `memory.get` | `memory_id`: string | memory_get (reviewer), memory_get (planner) |
 | `memory.history` | `project_id`: string<br>`key?`: string<br>`limit?`: integer<br>`ids?`: string[] |  |
 | `memory.maintain` | `project_id`: string |  |
-| `memory.propose` | `project_id`: string<br>`key`: string<br>`kind`: "decision" \| "report" \| "note"<br>`title?`: string<br>`summary?`: string<br>`tags?`: string[]<br>`references?`: object[]<br>`text`: string<br>`dependencies?`: string[]<br>`expires_at?`: integer<br>`based_on?`: string | memory_propose (reviewer), memory_propose (planner) |
+| `memory.propose` | `project_id`: string<br>`key`: string<br>`kind`: "decision" \| "report" \| "note"<br>`title?`: string<br>`summary?`: string<br>`tags?`: string[]<br>`references?`: object[]<br>`text`: string<br>`dependencies?`: string[]<br>`expires_at?`: integer<br>`based_on?`: string | memory_propose (planner) |
 | `memory.related` | `project_id`: string<br>`memory_id`: string<br>`state?`: "active" \| "draft" \| "archived" \| "all"<br>`kind?`: "decision" \| "report" \| "note"<br>`tag?`: string \| string[]<br>`q?`: string<br>`relation?`: "all" \| "dependency" \| "dependent" \| "version" \| "tag"<br>`depth?`: integer<br>`limit?`: integer | memory_related (reviewer), memory_related (planner) |
 | `memory.restore` | `memory_id`: string |  |
 | `memory.search` | `project_id`: string<br>`state?`: "active" \| "draft" \| "archived" \| "all"<br>`kind?`: "decision" \| "report" \| "note"<br>`tag?`: string \| string[]<br>`q?`: string<br>`limit?`: integer | memory_search (reviewer), memory_search (planner) |

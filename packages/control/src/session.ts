@@ -1,5 +1,6 @@
 import { observeFolder } from './folder-changes.js';
 import {
+  hasDecisions,
   prepareMemoryDelivery,
   finishMemoryDelivery,
   MEMORY_INSTRUCTIONS,
@@ -30,7 +31,7 @@ import {
   type ProcessIdentity,
   type Principal,
 } from '@pantheon/domain';
-import { inputSchemas, type Command } from '@pantheon/protocol';
+import { inputSchemas, sessionTools, type Command } from '@pantheon/protocol';
 import { checkRuntimeConnection, updateRuntimeQuota } from './runtime-status.js';
 import { isRuntimeHeld } from './runtime-hold.js';
 import { realTarget } from '@pantheon/adapters';
@@ -1711,11 +1712,15 @@ export async function startTurn(ctx: ControlContext, key: string): Promise<void>
                   : STORY_WALL_TIME_MS,
           },
         });
-    const tools = purposeSessionTools(session);
+    const tools =
+      purposeSessionTools(session) ??
+      Object.values<string>(
+        sessionTools[credentialRole(session) as keyof typeof sessionTools] ?? {},
+      );
     const memoryText =
-      session.conductor || !usesPantheonTools(ctx, session)
+      session.conductor || !usesPantheonTools(ctx, session) || !hasDecisions(ctx, session)
         ? undefined
-        : !tools || tools.includes('memory.propose')
+        : tools.includes('memory.propose')
           ? MEMORY_INSTRUCTIONS
           : tools.includes('memory.context')
             ? MEMORY_READ_INSTRUCTIONS

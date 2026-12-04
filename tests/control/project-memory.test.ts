@@ -1,9 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
+import type { MemoryRecord } from '@pantheon/domain';
 import { workbenchFixture } from './workbench-fixture.js';
 import { eventually } from '../helpers.js';
-import { MEMORY_INSTRUCTIONS } from '../../packages/control/src/memory.js';
+import {
+  MEMORY_INSTRUCTIONS,
+  MEMORY_READ_INSTRUCTIONS,
+} from '../../packages/control/src/memory.js';
 
 /** A project setup session, whose planner tools include memory and which project memory is delivered to. */
 const withTools = (f: Awaited<ReturnType<typeof workbenchFixture>>) =>
@@ -55,6 +59,13 @@ it('delivers current scoped memory to the actual adapter on every send', async (
     text: 'Use precise terminology',
   });
   f.call('memory.commit', { memory_id: draft.id }, draft.revision);
+  const note = f.call<any>('memory.propose', {
+    project_id: f.project.id,
+    key: 'style',
+    kind: 'note',
+    text: 'Prefer short names',
+  });
+  f.call('memory.commit', { memory_id: note.id }, note.revision);
   const session = await withTools(f);
   await f.control.tick();
   await eventually(
@@ -67,6 +78,7 @@ it('delivers current scoped memory to the actual adapter on every send', async (
     packet = JSON.parse(input.slice(input.indexOf(marker) + marker.length).split('\n\n')[0]!);
   // The system prompt carries the memory instructions; the packet only the entries.
   expect(packet).not.toHaveProperty('instructions');
+  expect(packet.items.map((item: any) => item.text)).toEqual(['Use precise terminology']);
   expect(input).not.toContain(MEMORY_INSTRUCTIONS);
   const system = f.start.mock.calls.find(([spec]) => spec.platform_session_id === session.id)![0]
     .control_instructions!;
@@ -74,6 +86,109 @@ it('delivers current scoped memory to the actual adapter on every send', async (
   await eventually(
     () => !!f.store.must<any>('sessions', session.id).memory_delivery?.delivered_signature,
   );
+});
+
+it('adds neither memory nor memory instructions to a session of a project without decisions', async () => {
+  const f = await workbenchFixture({ delay: 10 });
+  const send = vi.spyOn(f.adapter, 'send');
+  const note = f.call<any>('memory.propose', {
+    project_id: f.project.id,
+    key: 'style',
+    kind: 'note',
+    text: 'Prefer short names',
+  });
+  f.call('memory.commit', { memory_id: note.id }, note.revision);
+  const session = await withTools(f);
+  await eventually(
+    () => send.mock.calls.length > 0,
+    () => f.control.tick(),
+  );
+  expect(JSON.stringify(send.mock.calls)).not.toContain('[Pantheon current project memory]');
+  const system = f.start.mock.calls.find(([spec]) => spec.platform_session_id === session.id)![0]
+    .control_instructions;
+  expect(system ?? '').not.toContain(MEMORY_READ_INSTRUCTIONS);
+  expect(f.store.kindEvents(f.project.id, ['memory.delivered'])).toEqual([]);
+});
+
+it('resends decisions only when they change, and says once when none are left', async () => {
+  const f = await workbenchFixture({ delay: 10 });
+  const send = vi.spyOn(f.adapter, 'send');
+  const draft = f.call<any>('memory.propose', {
+    project_id: f.project.id,
+    key: 'language',
+    kind: 'decision',
+    text: 'Use precise terminology',
+  });
+  const decision = f.call<any>('memory.commit', { memory_id: draft.id }, draft.revision);
+  const session = await withTools(f);
+  const marker = '[Pantheon current project memory]\n';
+  const turn = async (message: string) => {
+    await eventually(
+      () => f.store.must<any>('sessions', session.id).state === 'open',
+      () => f.control.tick(),
+    );
+    const before = send.mock.calls.length;
+    await f.call(
+      'session.send',
+      { session_id: session.id, input: message },
+      f.store.must<any>('sessions', session.id).revision,
+    );
+    await eventually(
+      () => send.mock.calls.length > before,
+      () => f.control.tick(),
+    );
+    const input = send.mock.calls.at(-1)![1].input as string;
+    return input.includes(marker)
+      ? JSON.parse(input.slice(input.indexOf(marker) + marker.length).split('\n\n')[0]!)
+      : undefined;
+  };
+  await eventually(
+    () => send.mock.calls.length > 0,
+    () => f.control.tick(),
+  );
+  const note = f.call<any>('memory.propose', {
+    project_id: f.project.id,
+    key: 'style',
+    kind: 'note',
+    text: 'Prefer short names',
+  });
+  f.call('memory.commit', { memory_id: note.id }, note.revision);
+  expect(await turn('Second message')).toBeUndefined();
+  f.call(
+    'memory.archive',
+    { memory_id: decision.id },
+    f.store.must<any>('memory_records', decision.id).revision,
+  );
+  expect((await turn('Third message'))?.items).toEqual([]);
+  expect(await turn('Fourth message')).toBeUndefined();
+});
+
+it('archives entries copied from instruction files and copies none from the project root', async () => {
+  const f = await workbenchFixture();
+  const text = '# Project rules\n';
+  for (const name of ['CLAUDE.md', 'AGENTS.md']) writeFileSync(path.join(f.source, name), text);
+  const copied = {
+    id: 'copied-instructions',
+    revision: 1,
+    project_id: f.project.id,
+    key: 'import:root0/CLAUDE.md',
+    title: 'CLAUDE.md',
+    tags: ['imported', 'instructions'],
+    kind: 'note',
+    state: 'active',
+    authority: 'user',
+    author: 'pantheon:import',
+    body_hash: f.control['ctx'].files.put(Buffer.from(text)).hash,
+    dependencies: [],
+    based_on: '',
+    created_at: f.store.now(),
+    committed_at: f.store.now(),
+  } satisfies MemoryRecord;
+  f.store.insert('memory_records', copied);
+  await f.control.tick();
+  expect(f.store.list<MemoryRecord>('memory_records')).toEqual([
+    expect.objectContaining({ id: copied.id, state: 'archived', reason: 'retracted' }),
+  ]);
 });
 
 it('rejects stale proposals and concurrent commits without overwriting the current choice', async () => {

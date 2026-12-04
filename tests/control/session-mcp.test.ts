@@ -269,7 +269,6 @@ it.each([
       'memory_search',
       'memory_related',
       'memory_get',
-      'memory_propose',
       'review_finding',
       'review_verdict',
     ],

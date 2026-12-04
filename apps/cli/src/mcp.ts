@@ -61,7 +61,7 @@ const descriptions: Record<ToolCommand, string> = {
   'trace.report':
     'Save one proposed experiment, targeted measurement, or no-action conclusion for this analysis. Cite finding IDs from trace_evidence. An experiment includes change, matched baseline, metric and rollback. This records a report only.',
   'memory.context':
-    "Read the current project memory: the user's decisions, notes and reports. Pantheon already adds this packet to your turn when it changes, so call it only when you need it again, for example when the packet said entries were omitted. Returns signature (pass it as based_on to memory_propose), the entries and the omitted count. max_bytes caps the entry payload (default 12000 bytes).",
+    "Read the current project memory: the user's decisions, notes and reports. Pantheon adds only the confirmed decisions to your turn, so call it when you need the notes and reports too. Returns signature (pass it as based_on to memory_propose), the entries and the omitted count. max_bytes caps the entry payload (default 12000 bytes).",
   'memory.related':
     'Show what is connected to one current memory entry: what it depends on, what depends on it, its earlier versions, or entries sharing a tag. Use it before you replace or contradict an entry, to see what else rests on it. depth is 1 or 2, limit at most 30. A shared tag only means a shared topic, not a dependency. Read full entries with memory_get.',
   'memory.search':

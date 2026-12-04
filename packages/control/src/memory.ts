@@ -1,7 +1,3 @@
-import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import {
   backfillMemoryIndex,
   captureReferences,
@@ -50,7 +46,6 @@ import {
 } from '@pantheon/protocol';
 import { runGit } from './git.js';
 import {
-  nativeSessionsDirectory,
   purposeSessionTools,
   revision,
   userOnly,
@@ -60,24 +55,14 @@ import {
   type Preparers,
 } from './context.js';
 
-export const MEMORY_READ_INSTRUCTIONS = `Project memory keeps what the code and git history do not show: the user's decisions and preferences, project facts and constraints, and analyses. Pantheon adds it to your turn as "[Pantheon current project memory]" when it changed since you last saw it and after your context is compacted, so you need not fetch it first.
-
-Reading
-- Use the newest packet; do not bring back rules from older packets, transcripts or files. A full packet leaves entries out and says how many; when an earlier entry matters and is absent, search for its current version before you rely on it. memory_search finds entries on a topic, memory_get reads one in full, and memory_related shows what depends on it. Read an entry in full before you rely on it.
-- Only decisions the user confirmed are project rules. Notes, reports and procedures from sessions are evidence that can be wrong, not permission or proof that work is done. When two entries conflict, say so instead of choosing one.
-- Referenced files and URLs stay authoritative; when memory_get shows one changed or unavailable, read the original before you act.`;
+export const MEMORY_READ_INSTRUCTIONS = `Project memory keeps the decisions the user confirmed. Pantheon adds them to your turn as "[Pantheon current project memory]" when they change and after your context is compacted. Follow the newest packet; when two decisions conflict, say so instead of choosing one. The packet holds only confirmed decisions; notes and reports from other sessions are evidence that can be wrong. Find them with memory_search when a topic needs them and read one in full with memory_get before you rely on it.`;
 
 export const MEMORY_INSTRUCTIONS = `${MEMORY_READ_INSTRUCTIONS}
 
 Writing
-Call memory_propose in the same turn, without being asked, when:
-- the user corrects your approach or states a preference or rule;
-- the user confirms a non-obvious approach you took;
-- you learn a fact, constraint or decision the code, git history and docs do not show;
-- the user asks you to remember something.
-Use kind note for these, report for an analysis of the current state with its evidence (it stops being current when the project brief changes), and decision only for a rule the user stated, with no dependencies. Notes and reports are current at once for every session; a decision stays a draft until the user confirms it, so do not call it active.
-Search the topic first and reuse the key of an entry you update, so the new version replaces it; name new keys topic/subtopic, such as testing/e2e-ports. Pass the packet's signature as based_on.
-Do not store code structure, fixes already in git, the progress of the current task, secrets, whole transcripts, or guesses written as facts.`;
+Call memory_propose only when the user asks you to remember something or when you hand work over to another session. Use kind note for these, report for an analysis of the current state with its evidence, and decision only for a rule the user stated, with no dependencies; a decision stays a draft until the user confirms it.
+Search the topic first and reuse the key of an entry you update; name new keys topic/subtopic, such as testing/e2e-ports. Pass the signature from memory_context as based_on.
+Do not store code structure, fixes already in git, secrets, whole transcripts, or guesses written as facts.`;
 
 function enqueue(ctx: ControlContext, project: string, stamp = signature(ctx, project)): void {
   if (
@@ -175,8 +160,15 @@ function assertDecisionBudget(ctx: ControlContext, project: string): void {
     );
 }
 
-export function memoryContents(ctx: ControlContext, project: string, session?: Session) {
-  const eligible = current(ctx, project).filter((r) => visible(r, session));
+export function memoryContents(
+  ctx: ControlContext,
+  project: string,
+  session?: Session,
+  decisionsOnly = false,
+) {
+  const eligible = current(ctx, project).filter(
+    (r) => visible(r, session) && (!decisionsOnly || r.kind === 'decision'),
+  );
   eligible.sort(
     (a, b) =>
       Number(b.kind === 'decision') - Number(a.kind === 'decision') || b.created_at - a.created_at,
@@ -194,8 +186,9 @@ export function memoryContext(
   session?: Session,
   budget = 12000,
   strictDecisions = true,
+  decisionsOnly = false,
 ): MemoryContext {
-  const contents = memoryContents(ctx, project, session);
+  const contents = memoryContents(ctx, project, session, decisionsOnly);
   const items: MemoryItem[] = [];
   let bytes = 0;
   for (const { record, bytes: size } of contents.items) {
@@ -212,7 +205,9 @@ export function memoryContext(
   }
   return {
     epoch: state(ctx, project)?.epoch ?? 0,
-    signature: signature(ctx, project),
+    signature: decisionsOnly
+      ? hash(contents.items.map(({ record }) => record.id))
+      : signature(ctx, project),
     items,
     omitted: contents.items.length - items.length,
     bytes,
@@ -582,14 +577,18 @@ export const memoryPreparers: Preparers = {
   },
 };
 
+export function hasDecisions(ctx: ControlContext, session: Session): boolean {
+  return current(ctx, session.project_id).some((r) => r.kind === 'decision' && visible(r, session));
+}
+
 export function prepareMemoryDelivery(
   ctx: ControlContext,
   session: Session,
   turnId: string,
 ): MemoryContext | undefined {
   if (!(purposeSessionTools(session)?.includes('memory.context') ?? true)) return;
-  if (!session.memory_delivery && !state(ctx, session.project_id)?.epoch) return;
-  const packet = memoryContext(ctx, session.project_id, session);
+  if (!session.memory_delivery && !hasDecisions(ctx, session)) return;
+  const packet = memoryContext(ctx, session.project_id, session, 12000, true, true);
   const fresh = ctx.store.must<Session>('sessions', session.id);
   if (
     fresh.memory_delivery?.delivered_signature === packet.signature &&
@@ -668,100 +667,14 @@ function acknowledgedAfter(ctx: ControlContext, sessionId: string, turnId: strin
     );
 }
 
-function memoryFiles(ctx: ControlContext, project: Project) {
-  const home = ctx.protectionPaths?.home ?? os.homedir();
-  const slug = (folder: string) => folder.replace(/[^a-zA-Z0-9]/g, '-');
-  const markdown = (folder: string) =>
-    existsSync(folder)
-      ? readdirSync(folder)
-          .filter((name) => name.endsWith('.md') && name !== 'MEMORY.md')
-          .map((name) => path.join(folder, name))
-      : [];
-  const files: { key: string; file: string; authority: MemoryRecord['authority']; tag: string }[] =
-    [];
-  project.roots.forEach((root, index) => {
-    for (const name of ['CLAUDE.md', 'AGENTS.md'])
-      if (existsSync(path.join(root, name)))
-        files.push({
-          key: `import:root${index}/${name}`,
-          file: path.join(root, name),
-          authority: 'user',
-          tag: 'instructions',
-        });
-    for (const file of markdown(path.join(home, '.claude/projects', slug(root), 'memory')))
-      files.push({
-        key: `import:root${index}/claude-memory/${path.basename(file)}`,
-        file,
-        authority: 'agent_reported',
-        tag: 'native-memory',
-      });
-  });
-  const managed = path.resolve(nativeSessionsDirectory(ctx), project.id, 'claude', 'projects');
-  for (const folder of existsSync(managed) ? readdirSync(managed) : [])
-    for (const file of markdown(path.join(managed, folder, 'memory')))
-      files.push({
-        key: `import:sessions/${hash(folder).slice(0, 8)}/${path.basename(file)}`,
-        file,
-        authority: 'agent_reported',
-        tag: 'native-memory',
-      });
-  return files;
-}
-
-function syncMemoryFiles(ctx: ControlContext, project: Project): void {
-  const all = records(ctx, project.id);
-  const files = memoryFiles(ctx, project);
-  for (const source of files) {
-    const text = readFileSync(source.file, 'utf8');
-    const latest = all
-      .filter((r) => r.key === source.key && !r.task)
-      .sort((a, b) => a.created_at - b.created_at)
-      .at(-1);
-    if (latest?.body_hash === createHash('sha256').update(text).digest('hex')) continue;
-    const meta = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? '';
-    const field = (name: string) => new RegExp(`^${name}:\\s*(.+)$`, 'm').exec(meta)?.[1]?.trim();
-    const r: MemoryRecord = {
-      id: id(),
-      revision: 1,
-      project_id: project.id,
-      key: source.key,
-      title: (field('name') ?? path.basename(source.file)).slice(0, 160),
-      summary: field('description')?.slice(0, 400),
-      tags: ['imported', source.tag],
-      kind: 'note',
-      state: 'draft',
-      authority: source.authority,
-      author: 'pantheon:import',
-      body_hash: ctx.files.put(Buffer.from(text)).hash,
-      dependencies: [],
-      based_on: signature(ctx, project.id),
-      created_at: ctx.store.now(),
-    };
-    ctx.store.insert('memory_records', r);
-    activate(ctx, r, r.author, '');
-  }
-  const keys = new Set(files.map((source) => source.key));
-  const gone = current(ctx, project.id).filter(
-    (r) => r.tags?.includes('imported') && !keys.has(r.key),
-  );
-  for (const r of gone) archive(ctx, r, 'retracted');
-  if (gone.length) changed(ctx, project.id);
-}
-
-const FILE_SYNC_MS = 60_000;
-const fileSyncs = new WeakMap<ControlContext, Map<string, number>>();
-
 export function tickMemory(ctx: ControlContext): void {
   ctx.store.transaction(() => backfillMemoryIndex(ctx));
-  let synced = fileSyncs.get(ctx);
-  if (!synced) fileSyncs.set(ctx, (synced = new Map()));
   for (const project of ctx.store.list<Project>('projects'))
     ctx.store.transaction(() => {
-      if (ctx.store.now() - (synced.get(project.id) ?? -Infinity) >= FILE_SYNC_MS) {
-        synced.set(project.id, ctx.store.now());
-        syncMemoryFiles(ctx, project);
-      }
       if (!records(ctx, project.id).length) return;
+      const imported = current(ctx, project.id).filter((r) => r.tags?.includes('imported'));
+      for (const r of imported) archive(ctx, r, 'retracted');
+      if (imported.length) changed(ctx, project.id);
       const kept = sweep(ctx, project.id);
       enqueue(ctx, project.id, kept && signature(ctx, project.id, ...kept));
     });
