@@ -104,7 +104,7 @@ import { changesRead } from './changes.js';
 import { projectLandingsRead, projectLandingsCompare } from './project-landings.js';
 import { projectPlanHistory, projectPlanView } from './project-plan.js';
 import { projectResident } from './resident.js';
-import { projectBots } from './bots.js';
+import { projectBots, recordBotCall } from './bots.js';
 import { projectChannel, wakeInboxBots } from './channel.js';
 import { listSignals, recordDaemonError } from './signals.js';
 import { projectRoutines } from './routines.js';
@@ -506,7 +506,10 @@ export class Control extends EventEmitter {
             this.store.remember(commandKey, digest, receipt);
           }
           failure = receiptError(receipt);
-          if (!failure) recordAsUser();
+          if (!failure) {
+            recordAsUser();
+            recordBotCall(this.ctx, principal, command, receipt);
+          }
           this.failpoint('before_transaction_commit');
           return receipt;
         });

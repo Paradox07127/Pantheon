@@ -9,7 +9,7 @@ import {
   type Session,
   type Workspace,
 } from '@pantheon/domain';
-import { BOT_TEMPLATES, type ProjectBots } from '@pantheon/protocol';
+import { BOT_TEMPLATES, botTools, type Command, type ProjectBots } from '@pantheon/protocol';
 import { projectAccess, sessionBot, type ControlContext } from './context.js';
 
 export function requireBotCapability(
@@ -38,6 +38,49 @@ export function requireBotCapability(
 export function callerBot(ctx: ControlContext, p: Principal): Bot | undefined {
   const session = p.session_id ? ctx.store.get<Session>('sessions', p.session_id) : undefined;
   return session && sessionBot(ctx, session);
+}
+
+const BOT_READS = new Set<string>([
+  'conductor.state',
+  'conductor.needs_you',
+  'channel.read',
+  'delivery.read',
+  'session.read',
+]);
+const BOT_TOOL_COMMANDS = new Set<string>(Object.values(botTools));
+
+export function recordBotCall(
+  ctx: ControlContext,
+  p: Principal,
+  command: Command,
+  receipt: unknown,
+): void {
+  if (
+    BOT_READS.has(command.type) ||
+    !(command.type.startsWith('conductor.') || BOT_TOOL_COMMANDS.has(command.type))
+  )
+    return;
+  const bot = callerBot(ctx, p);
+  if (!bot) return;
+  const session = ctx.store.must<Session>('sessions', p.session_id!);
+  const input = command.input as Record<string, unknown>;
+  const result = (receipt ?? {}) as Record<string, unknown>;
+  const target = [
+    input.delivery_id,
+    input.session_id,
+    result.delivery_id,
+    result.session_id,
+    result.session_ids,
+    command.type === 'delivery.create' ? result.id : undefined,
+  ].find((each) => typeof each === 'string' || Array.isArray(each)) as
+    string | string[] | undefined;
+  ctx.store.event(
+    'bot.called',
+    session,
+    session.project_id,
+    { bot_id: bot.id, session_id: session.id, type: command.type, ...(target && { target }) },
+    command.command_id,
+  );
 }
 
 export function userOrBot(

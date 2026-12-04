@@ -281,22 +281,23 @@ All settings writes require the user and use the project revision.
 | type | input | MCP 工具 |
 |---|---|---|
 | `delivery.attention.read` | `project_id`: string<br>`delivery_id`: string<br>`attention_id`: string |  |
-| `delivery.contract.accept` | `delivery_id`: string<br>`version`: integer |  |
-| `delivery.contract.update` | `delivery_id`: string<br>`criteria`: string[]<br>`focus?`: string \| null |  |
+| `delivery.contract.accept` | `delivery_id`: string<br>`version`: integer | accept_contract (bot) |
+| `delivery.contract.update` | `delivery_id`: string<br>`criteria`: string[]<br>`focus?`: string \| null | update_contract (bot) |
 | `delivery.coordinator.batch.cancel` | `project_id`: string<br>`batch_id`: string |  |
 | `delivery.coordinator.bind` | `project_id`: string<br>`runtime`: string |  |
 | `delivery.coordinator.policy` | `project_id`: string<br>`settings`: object \| null |  |
 | `delivery.coordinator.set` | `project_id`: string<br>`name`: string<br>`delivery_ids?`: string[] \| null |  |
-| `delivery.create` | `project_id`: string<br>`root`: string<br>`branch`: string<br>`target_branch`: string<br>`title`: string<br>`writer`: string<br>`reviewer`: string<br>`focus?`: string<br>`criteria?`: string[] |  |
-| `delivery.dispatch.cancel` | `dispatch_id`: string |  |
-| `delivery.dispatch.queue` | `delivery_id`: string<br>`base_sha`: string<br>`head_sha`: string<br>`contract_version`: integer |  |
+| `delivery.create` | `project_id`: string<br>`root`: string<br>`branch`: string<br>`target_branch`: string<br>`title`: string<br>`writer`: string<br>`reviewer`: string<br>`focus?`: string<br>`criteria?`: string[] | create_delivery (bot) |
+| `delivery.dispatch.cancel` | `dispatch_id`: string | cancel_review (bot) |
+| `delivery.dispatch.queue` | `delivery_id`: string<br>`base_sha`: string<br>`head_sha`: string<br>`contract_version`: integer | queue_review (bot) |
 | `delivery.hand_back` | `delivery_id`: string |  |
-| `delivery.handoff.offer` | `decision_id?`: string<br>`decision_revision?`: integer<br>`delivery_id`: string<br>`session_id`: string<br>`contract_version`: integer<br>`expected_head`: string<br>`expected_target`: string<br>`review_id?`: string |  |
-| `delivery.handoff.recall` | `handoff_id`: string |  |
+| `delivery.handoff.offer` | `decision_id?`: string<br>`decision_revision?`: integer<br>`delivery_id`: string<br>`session_id`: string<br>`contract_version`: integer<br>`expected_head`: string<br>`expected_target`: string<br>`review_id?`: string | offer_handoff (bot) |
+| `delivery.handoff.recall` | `handoff_id`: string | recall_handoff (bot) |
 | `delivery.inbox.done` | `project_id`: string<br>`decision_id`: string |  |
 | `delivery.inbox.read` | `project_id`: string<br>`decision_id`: string |  |
-| `delivery.watch.arm` | `decision_id?`: string<br>`decision_revision?`: integer<br>`delivery_id`: string<br>`handoff_id`: string<br>`contract_version`: integer<br>`expected_head`: string<br>`expected_target`: string<br>`expires_at`: integer |  |
-| `delivery.watch.cancel` | `watch_id`: string |  |
+| `delivery.read` | `delivery_id`: string | read_delivery (bot) |
+| `delivery.watch.arm` | `decision_id?`: string<br>`decision_revision?`: integer<br>`delivery_id`: string<br>`handoff_id`: string<br>`contract_version`: integer<br>`expected_head`: string<br>`expected_target`: string<br>`expires_at`: integer | watch_delivery (bot) |
+| `delivery.watch.cancel` | `watch_id`: string | unwatch_delivery (bot) |
 
 ### device
 
@@ -407,7 +408,7 @@ All settings writes require the user and use the project revision.
 
 | type | input | MCP 工具 |
 |---|---|---|
-| `project.land` | `expected_contract_version?`: integer<br>`delivery_id?`: string<br>`expected_head?`: string<br>`expected_target?`: string<br>`root`: string<br>`branch`: string<br>`message?`: string<br>`allow_gate_change?`: boolean |  |
+| `project.land` | `expected_contract_version?`: integer<br>`delivery_id?`: string<br>`expected_head?`: string<br>`expected_target?`: string<br>`root`: string<br>`branch`: string<br>`message?`: string<br>`allow_gate_change?`: boolean | land_delivery (bot) |
 
 ### project.landing
 
@@ -552,6 +553,7 @@ All settings writes require the user and use the project revision.
 | `session.merge` | `session_id?`: string<br>`project_id?`: string<br>`allow_shared_paths?`: string[]<br>`allow_gate_change?`: boolean |  |
 | `session.merge.cancel` | `session_id`: string |  |
 | `session.pin` | `session_id`: string<br>`pinned`: boolean |  |
+| `session.read` | `project_id`: string<br>`session_id`: string | session_read (bot) |
 | `session.reconnect` | `session_id`: string |  |
 | `session.rename` | `session_id`: string<br>`title`: string |  |
 | `session.resolve` | `session_id`: string<br>`choice`: "resume_session" \| "close" |  |

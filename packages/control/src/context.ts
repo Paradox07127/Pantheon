@@ -344,6 +344,7 @@ const CAPABILITY_ACTIONS: Record<string, BotCapability> = {
   'delivery.inbox.read': 'read',
   'delivery.attention.read': 'read',
   'delivery.read': 'read',
+  'session.read': 'read',
   'delivery.handoff.candidates': 'read',
   'project.deliveries': 'read',
   'project.delivery_dispatches': 'read',

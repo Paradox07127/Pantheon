@@ -1109,10 +1109,21 @@ function tellCaller(ctx: ControlContext, callerId: string): void {
   });
 }
 
+function callersOf(ctx: ControlContext, session: Session): string[] {
+  const ownerSession = session.owner_bot_id
+    ? ctx.store
+        .get<Project>('projects', session.project_id)
+        ?.bots?.find((bot) => bot.id === session.owner_bot_id)?.session_id
+    : undefined;
+  return [session.spawned_by?.session_id, ownerSession].filter(
+    (callerId): callerId is string => callerId !== undefined,
+  );
+}
+
 export function afterSpawnedTurn(ctx: ControlContext, sessionId: string): void {
   const session = ctx.store.get<Session>('sessions', sessionId);
   if (!session || ctx.closing) return;
-  if (session.spawned_by) tellCaller(ctx, session.spawned_by.session_id);
+  for (const callerId of new Set(callersOf(ctx, session))) tellCaller(ctx, callerId);
   tellCaller(ctx, sessionId);
 }
 
@@ -1157,7 +1168,7 @@ export function retrySpawnerNotices(ctx: ControlContext): void {
 
 export function tellSpawners(ctx: ControlContext): void {
   const callers = new Set(
-    ctx.store.list<Session>('sessions').flatMap((session) => session.spawned_by?.session_id ?? []),
+    ctx.store.list<Session>('sessions').flatMap((session) => callersOf(ctx, session)),
   );
   for (const callerId of callers) tellCaller(ctx, callerId);
   const answered = new Set(

@@ -91,6 +91,11 @@ async function validBranch(root: string, branch: string) {
 }
 
 export const deliveryPreparers: Preparers = {
+  'delivery.read': async (ctx, p, command) => {
+    const { delivery_id } = inputSchemas['delivery.read'].parse(command.input);
+    const view = await deliveryRead(ctx, p, delivery_id);
+    return () => view;
+  },
   'delivery.create': async (ctx, p, command) => {
     const { criteria, ...input } = inputSchemas['delivery.create'].parse(command.input);
     const project = projectFor(ctx, p, input.project_id, 'delivery');

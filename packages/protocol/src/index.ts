@@ -344,6 +344,18 @@ export const coordinationTools = {
 export const botTools = {
   channel_post: 'channel.post',
   channel_read: 'channel.read',
+  read_delivery: 'delivery.read',
+  session_read: 'session.read',
+  create_delivery: 'delivery.create',
+  update_contract: 'delivery.contract.update',
+  accept_contract: 'delivery.contract.accept',
+  offer_handoff: 'delivery.handoff.offer',
+  recall_handoff: 'delivery.handoff.recall',
+  watch_delivery: 'delivery.watch.arm',
+  unwatch_delivery: 'delivery.watch.cancel',
+  queue_review: 'delivery.dispatch.queue',
+  cancel_review: 'delivery.dispatch.cancel',
+  land_delivery: 'project.land',
 } as const;
 
 export const BOT_CAPABILITIES = [
@@ -1795,6 +1807,8 @@ export const inputSchemas = {
       .optional()
       .describe('Reads only messages posted after this time, Unix milliseconds.'),
   }),
+  'delivery.read': z.strictObject({ delivery_id: str }),
+  'session.read': z.strictObject({ project_id: str, session_id: str }),
   'project.routine.save': z.strictObject({ project_id: str, routine: routineInput }),
   'project.routine.remove': routineRef,
   'project.routine.run': routineRef,

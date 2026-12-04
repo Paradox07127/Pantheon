@@ -534,22 +534,47 @@ it('mounts the dispatch tools on a bot session only when the bot may dispatch', 
     )![0];
     const client = await connect(spec);
     return {
+      client,
       names: (await client.listTools()).tools.map((tool) => tool.name),
       principal: f.auth.authenticate(`Bearer ${sessionToken(spec)}`)!,
     };
   };
   const dispatch = ['request_review', 'spawn_session', 'message_session', 'stop_session'];
+  const deliveryTools = [
+    'create_delivery',
+    'update_contract',
+    'accept_contract',
+    'offer_handoff',
+    'recall_handoff',
+    'watch_delivery',
+    'unwatch_delivery',
+    'queue_review',
+    'cancel_review',
+    'land_delivery',
+  ];
   const conductorTools = [
     ...conductorCalls.map(([name]) => name),
     ...conductorReadTools,
     'draw',
     'channel_post',
     'channel_read',
+    'read_delivery',
+    'session_read',
+    ...deliveryTools,
     'read_manual',
   ];
 
+  const blank = await tools('blank', 'Helper');
+  expect(blank.names).toEqual(
+    conductorTools.filter(
+      (name) =>
+        !dispatch.includes(name) && !deliveryTools.includes(name) && name !== 'answer_request',
+    ),
+  );
   const coordinator = await tools('coordinator', 'Coordinator');
-  expect(coordinator.names).toEqual(conductorTools.filter((name) => !dispatch.includes(name)));
+  expect(coordinator.names).toEqual(
+    conductorTools.filter((name) => !dispatch.includes(name) && !deliveryTools.includes(name)),
+  );
   expect(
     refusalCode(() =>
       f.call(
@@ -560,9 +585,15 @@ it('mounts the dispatch tools on a bot session only when the bot may dispatch', 
       ),
     ),
   ).toBe('permission_denied');
-  expect((await tools('delivery', 'Shipper')).names).toEqual(
-    conductorTools.filter((name) => name !== 'answer_request'),
-  );
+  const shipper = await tools('delivery', 'Shipper');
+  expect(shipper.names).toEqual(conductorTools.filter((name) => name !== 'answer_request'));
+  const land = await shipper.client.callTool({
+    name: 'land_delivery',
+    arguments: { root: f.projectRoot, branch: 'work' },
+  });
+  expect(land.isError).toBe(true);
+  expect(receipt(land)).toMatchObject({ error: 'invalid_request' });
+  expect(receipt(land).message).toContain('delivery_id');
 });
 
 it('exposes draw without credential fields and returns field errors and redraw receipts', async () => {
