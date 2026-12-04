@@ -208,6 +208,115 @@ The main agent groups the items of its plan into milestones, in order. A milesto
 - A milestone can carry up to 8 check commands. When its items have landed, Pantheon runs them in a temporary worktree at the newest commit of the target branch. The milestone shows "Checks {passed} / {total}". When a command fails, the milestone shows the command, "View log" and "Rerun", and the main agent gets a message. A new landing in the milestone runs the checks again.
 - Turn on "Ask me to accept" on a milestone that is not done. When its items have landed and its checks pass, it waits in needs-you; click "Accept" there to finish it and unlock the next one.
 
+## Project bots and the channel
+
+A project bot is a standing helper of one project. You write to it in the project's channel. A bot has:
+
+- its own native session, a main agent session in a worktree with the name of the bot as its title;
+- a name; no two bots of a project have the same name, whatever the case;
+- a function, a line of up to 200 characters that says what the bot is for;
+- capabilities, which decide the tools the bot may use.
+
+Every bot has "Read" and "Channel". You cannot remove these two.
+
+| Capability | The bot may                                                                                               |
+| ---------- | --------------------------------------------------------------------------------------------------------- |
+| "Read"     | Read a delivery and a session of the project.                                                             |
+| "Channel"  | Post and read in the channel, tell you something (at most 6 an hour) and set follow-ups for itself.       |
+| "Dispatch" | Start sessions, message and stop the sessions it started, and ask for a review of them.                   |
+| "Delivery" | Create deliveries, which it then owns, and run them: contract, writer handoff, review watches and queues. |
+| "Land"     | Land a delivery that it owns, and call `report_ready` for a session it started.                           |
+| "Answer"   | Answer a question of a session it started, with a source (see below).                                     |
+| "Assign"   | Nothing yet. The "Coordinator" template carries it, and no tool checks it.                                |
+
+The four templates give the start capabilities:
+
+| Template      | Capabilities                                      |
+| ------------- | ------------------------------------------------- |
+| "Coordinator" | "Read", "Channel", "Assign", "Answer"             |
+| "Delivery"    | "Read", "Channel", "Dispatch", "Delivery", "Land" |
+| "Triage"      | "Read", "Channel", "Delivery"                     |
+| "Blank"       | "Read", "Channel"                                 |
+
+A "Triage" bot subscribes to gate signals. When a gate signal opens, escalates or resolves, Pantheon wakes the bots that subscribe. When no bot subscribes, it wakes the default bot.
+
+### Open the channel
+
+1. Open a project.
+2. Click "Channel" in the top bar, beside "Deliveries" and "Review branch". The channel opens as a drawer. Opening it closes the "Deliveries" drawer.
+3. Click "Close channel" to close it.
+
+The drawer lists the bots, then the messages, then a box for your message. Each bot row shows the state of its session, its name, "Default" for the default bot, "Paused" while it waits for you (see below), its function and its capabilities.
+
+- "New bot" opens a form with "Template", "Runtime", "Name" and "Function". Click "Create".
+- "Actions for {name}" > "Edit" changes the name and the function. It also shows "Instructions" (your standing words to the bot) and the capabilities. Click "Save".
+- "Actions for {name}" > "Delete" removes the bot and stops its session. The default bot has no "Delete".
+
+The default bot is the resident main agent of the project. When you make a main agent session resident ("Make {title} resident" on the project page), Pantheon adds it as the default bot "Coordinator" with the "Coordinator" capabilities. If the project already has a default bot, that bot moves to the session instead. A project with no default bot has nobody to take a message without a name.
+
+### Who gets a message
+
+Type `@` in the box to pick a bot by name. Pantheon ignores the case and does not count an `@` inside a word, such as an e-mail address.
+
+- A message of yours with `@name` goes to that bot, and to each other bot you name. `@everyone` goes to all bots.
+- A message of yours with no name goes only to the default bot. A name that no bot has counts as no name.
+- A message of a bot with `@name` goes to that bot, never to the bot itself. `@everyone` goes to all other bots.
+- A message of a bot with no `@` reaches no other bot.
+- Pantheon writes "System" messages itself: gate signals, new decisions of a delivery, due follow-ups, routine prompts and notices. A "System" message goes to the bots it names, and a notice that a bot has stopped goes to nobody.
+
+A chain of replies has a limit. Your message is hop 0, and each message that a bot writes after it got one counts one hop more. The 4th hop is not delivered: it stays in the channel with the mark "Not delivered" and the tooltip "Not delivered: too many bot replies in a row". Write again to start a new chain.
+
+A message can fail to wake the bot it is for. It then has the mark "Not woken", and its tooltip gives the reason:
+
+- The bot reached its wake limit. This limit applies to messages of bots and of Pantheon, never to yours. By default a bot is woken at most 12 times a day (UTC day) and 60 seconds apart. A bot can also have quiet hours. The app does not show or set these limits; the `wake` field of `bot.create` and `bot.update` does.
+- The budget of the project is used up.
+- The bot is not taking messages, for example because its session is closed.
+
+A message that reaches a bot within 30 seconds of the last message it got does not count as a new wake.
+
+### Delivery threads
+
+A message can belong to the thread of one delivery. Its chip shows the title of the delivery. Click the chip to show only that thread, and write in the box to reply there: its hint reads "Reply in {title}". Click the chip again to go back to the whole channel.
+
+A bot keeps one progress card for each delivery it works on. The card is a short line that the bot updates in place. It reaches no other bot.
+
+Pantheon wakes the bot that owns a delivery when the delivery gets a new decision, such as a review result. A delivery with no owner bot wakes the default bot. When you have taken the delivery over (see below), nobody is woken.
+
+### A bot that stops
+
+A bot that new decisions of one delivery wake 3 times, while the stage, the head commit and the revision of the delivery stay the same, stops. Pantheon writes a "System" message in the thread: "{bot} stopped on this delivery: it was woken 3 times and the delivery stayed in stage {stage} at {commit}. It waits for you; write in this thread to have it go on." The message gives the first 7 characters of the head commit when the delivery has one. The bot row shows "Paused". Pantheon does not wake the bot again while the delivery stays in that state.
+
+To make it go on, write in the thread of the delivery and name the bot with `@`. Any message of yours in that thread ends the pause and counts the wakes from 0, but only a bot you name, or the default bot, reads the message. The next new decision of a delivery that has changed its stage, its head commit or its revision also wakes the bot again.
+
+### What a bot may land
+
+A bot with "Land" lands only a delivery it owns, through the project gate like you. It can never use "Land anyway".
+
+Some changes wait for you. The landing is held with the reason `gate_files_changed` and the files, and "Land anyway" is yours. For a bot, the held changes are:
+
+- a file that a gate command names, and a path of the project's `protected_paths`; these hold your landing too;
+- a package manifest of the gate commands: `package.json` for `pnpm`, `npm`, `yarn` and `bun`, `Makefile` for `make`, `justfile` for `just`; a lock file is not a manifest;
+- a deleted test file: a file under a `tests` folder, or with `.test.` or `.spec.` in its name.
+
+A gate that passes fewer tests or skips more holds the landing with the reason `tests_dropped`, for a bot as for you. A change under `.claude`, `.codex` or `.mcp.json` blocks every landing, yours too, with the reason `protected_paths`.
+
+### When you take over
+
+When you act on a delivery that a bot owns, the bot loses control of it. You act when you sign its contract, offer or recall a writer handoff, land it, or send a message to a session that the bot started and that works on it. From then on the bot's tools for that delivery are refused with "The user has taken over this delivery; wait until they hand it back", a landing that the bot queued is blocked with `delivery_taken_over`, and the channel does not wake it for the delivery. The app has no button to hand a delivery back. Send the `delivery.hand_back` command.
+
+### How a bot answers for you
+
+A bot with "Answer" answers only a question of a session it started, never a permission request. It must give a source:
+
+- a decision that you confirmed in the project memory and that is still current; or
+- at least 12 characters of your own words, quoted exactly from a message of yours in that session or in the channel.
+
+Only what you typed counts. A message that Pantheon or another session wrote does not.
+
+### When a bot moves to a new session
+
+When a turn of a bot ends and its conversation has reached 80% of its context limit (the automatic compaction point, else the context window), Pantheon asks the bot for a handoff note. It saves the note in the project memory as "Handoff of {name}", opens a new session with the same name, function, instructions, runtime and model, starts it from the note, and stops the old session. The deliveries stay with the bot. When the budget of the project is used up, no new session opens, and Pantheon writes one message in the channel for that session.
+
 ## Trace
 
 "Trace" shows what the sessions of a project did. It has six tabs: "Timeline", "Runs", "Activity", "Diagnose", "Decided for you" and "Workflow".
@@ -276,20 +385,20 @@ You can replay a turn and see the file changes of one step.
 
 In a checkout, run the CLI with `pnpm cli`. In the packaged app (macOS and Linux), "Install Command Line Tool…" in the app menu writes `~/.local/bin/pantheon`; then `pantheon` takes the same commands in any directory. The CLI reads `daemon.json` and the token from the data directory.
 
-| Command                                                             | Result                                                                      |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `pnpm cli health`                                                   | Service name, protocol version, version.                                    |
-| `pnpm cli capabilities`                                             | Capability report of each adapter.                                          |
-| `pnpm cli board --project PROJECT_ID`                               | State snapshot of the project.                                              |
-| `pnpm cli events --after 0 --project PROJECT_ID`                    | Stored events after a cursor.                                               |
-| `pnpm cli command --file /absolute/path/command.json`               | Runs one command envelope.                                                  |
-| `pnpm cli mcp`                                                      | MCP tool server for a native session.                                       |
-| `pnpm cli mcp --personal`                                           | MCP tool server for your own agent.                                         |
+| Command                                                             | Result                                                                                                      |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pnpm cli health`                                                   | Service name, protocol version, version.                                                                    |
+| `pnpm cli capabilities`                                             | Capability report of each adapter.                                                                          |
+| `pnpm cli board --project PROJECT_ID`                               | State snapshot of the project.                                                                              |
+| `pnpm cli events --after 0 --project PROJECT_ID`                    | Stored events after a cursor.                                                                               |
+| `pnpm cli command --file /absolute/path/command.json`               | Runs one command envelope.                                                                                  |
+| `pnpm cli mcp`                                                      | MCP tool server for a native session.                                                                       |
+| `pnpm cli mcp --personal`                                           | MCP tool server for your own agent.                                                                         |
 | `pnpm cli review --base REF [HEAD]` or `pnpm cli review BASE..HEAD` | Reviews the committed diff from the merge base to the head ref. Omit both refs to use the current checkout. |
-| `pnpm cli review --delivery ID`                                     | Reviews the branch of one delivery.                                         |
-| `pnpm cli review resolve REVIEW_ID FINDING_ID OUTCOME`              | Records the outcome of one finding.                                         |
-| `pnpm cli land [BRANCH]`                                            | Lands a branch through the project gate.                                    |
-| `pnpm cli land --delivery ID`                                       | Lands the branch of one delivery.                                           |
+| `pnpm cli review --delivery ID`                                     | Reviews the branch of one delivery.                                                                         |
+| `pnpm cli review resolve REVIEW_ID FINDING_ID OUTCOME`              | Records the outcome of one finding.                                                                         |
+| `pnpm cli land [BRANCH]`                                            | Lands a branch through the project gate.                                                                    |
+| `pnpm cli land --delivery ID`                                       | Lands the branch of one delivery.                                                                           |
 
 From a project checkout, run `pantheon review` to review its committed changes. In a linked worktree the default base is the branch checked out in the main project directory, the same target used for landing. In the main checkout the CLI uses the default branch recorded locally for the sole configured Git remote. It reads local Git metadata without fetching. If the target is unknown or there are multiple remotes in the main checkout, choose it with `pantheon review --base REF`. The CLI prints the requested commit range before starting a reviewer. If all changes are uncommitted, commit the changes you want reviewed and retry.
 

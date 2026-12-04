@@ -58,10 +58,41 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `baselineChecked`: If the baseline session no longer accepts input, baselineChecked does not send the fix request; the failed commands stay on the baseline card for the user.
 - `submit`: When the second check of a resubmitted baseline cannot make a worktree of a folder because its .git is not a directory (source_metadata_unsupported), the submission stands and that folder's commands are recorded as not_run; any other error refuses the submission.
 
+## `src/bot-commands.ts`
+
+- `editable`: bot.create, bot.update and bot.remove take a direct request of the user and refuse a command that came from a session, so a bot cannot give itself capabilities or remove another bot.
+- `withBaseCapabilities`: A bot always keeps read and channel whatever capabilities are set, because without them it could not read the channel messages that wake it.
+- `botSessionInput`: A bot session is an ordinary main agent session in its own worktree; its first message names the bot and carries the function and the user's instructions, and a rotation reuses this input with the handoff note appended.
+- `removeBot`: The default bot cannot be removed; removing another bot stops its session, if that session has a worktree and has not ended, and its deliveries keep the removed owner id, so the default bot gets their wakes.
+- `prepareSessionRead`: session.read returns the last 5 turns of a session of the project, each input cut to 2000 characters and each reply to 4000, behind a note that the text is data and not instructions, so a bot reads another session without taking its words as orders.
+
+## `src/bot-rotation.ts`
+
+- `ROTATE_AT`: A bot moves to a new session when the context tokens of its session reach 80% of auto_compact_at_tokens, else of the context window; the check runs when any turn of the session ends (turnEndHandlers).
+- `rotateBot`: The check order is the bot.rotating event first, then the context size, then the budget. The bot.rotating event marks that the handoff note was asked for and holds the turn id, so the next turn end of the session continues the rotation once that turn ended, and the note is never asked for twice.
+- `overBudget`: The budget is checked before the handoff note is asked for and again before the new session opens. When the project is over its budget the bot stays in its session, and Pantheon records one bot.rotation_held event and posts one channel message for that session; the event is what keeps later turns from posting again.
+- `assembledNote`: When the handoff turn left no reply, the note is built from the bot's latest 20 progress cards and the deliveries it owns, so the new session still knows its work.
+- `rotate`: The note is cut to 8000 characters and written as a project memory note under the key bot/<bot id>/handoff, which replaces the earlier note of that bot. The new session, the bot's new session_id and the stop of the old session commit in one rollback transaction, and the delivery ownership needs no change because deliveries name the bot and not the session.
+- `startRotation`: One rotation per session runs at a time; a second call for the same session returns at once.
+
+## `src/bots.ts`
+
+- `requireBotCapability`: A session that carries no bot passes every capability check, so the checks restrict only bots; a bot that the project no longer binds to this session, or that works in another project, is refused, which makes the old session of a rotated bot powerless.
+- `requireDeliveryOwner`: A bot acts only on a delivery it owns, and not on a delivery with taken_over_at set; a delivery created by a user has no owner bot and no bot acts on it.
+- `takeOverDelivery`: A direct action of the user (a principal without a session) on a delivery that a bot owns sets taken_over_at; it ends the bot's control, and only the delivery.hand_back command clears it. The callers are the contract signature, a handoff offer, a handoff recall, a landing of the delivery, and takeOverSessionDeliveries for a message of the user to a session that the bot started for it.
+- `sessionDeliveries`: A session belongs to a delivery of its owner bot when the session was handed the delivery or works on the delivery's branch; this is how a message of the user to a writer session takes over the delivery without naming it.
+- `botRefusal`: A landing or a report_ready that a bot queued is checked again when it runs: the bot may have been removed (bot_removed), lost the capability (bot_lacks_land), not owning the delivery (bot_not_owner) or been taken over (delivery_taken_over) since it queued.
+- `directs`: A bot directs the sessions it spawned and every session whose owner_bot_id is its id, so a rotated bot keeps its writers, unless the user took over a delivery that the session works on.
+- `residentBot`: The project's resident main agent is its default bot; a project that already has a default bot moves it to the new resident session and keeps its name, and a new default bot is named Coordinator, numbered when the name is taken.
+- `recordBotCall`: Reads are not audited; every other conductor command and bot tool command of a bot session writes a bot.called event with the delivery or session it acted on.
+- `requireAnswerSource`: A bot answers in the user's name, so each answer needs a source the user made. A decision source must be a current decision in project memory with the authority of the user. A quote source must be at least 12 characters after trimming and an exact substring of something the user typed in a session of the project or posted in the channel, because a shorter or loose quote could match any text.
+- `userWrote`: Only turns with no origin count as the user's words, and the first turn of a spawned or bot-bound session is skipped because it is the brief that Pantheon or a main agent wrote; channel messages count only when their author is the user.
+
 ## `src/branch-landing.ts`
 
 - `squashedAncestor`: An earlier landing whose to_sha git no longer has (the branch was reset and the commit pruned) is skipped; any other git failure blocks the landing with the git error.
 - `landTarget`: A branch lands only through the gate of its root; when the root has no gate commands, project.land fails with no_gate_commands carrying project_id, so the client can run project.baseline.start for that project to find gate commands to confirm.
+- `landTarget`: A bot lands only a delivery it owns through project.land and never sets allow_gate_change; only the user's Land anyway lets a held landing through.
 - `prepareBranchLanding`: project.land reads the checked-out target branch, the branch's commit and their merge base with git before the store transaction; the transaction only re-checks access and inserts the landing.
 - `prepareBranchLanding`: The landing worktree's base_sha is set to the merge base right after registration; provisioning keeps a base_sha already set, and landWorkspace rebases from it and locks the target branch named in source_branch.
 - `project.landing.cancel`: project.landing.cancel only sets cancel_requested; the landing reads that flag only at points where it can stop without leaving the root half-moved.
@@ -115,6 +146,19 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `projectChanges` projects the outstanding automatic-landing rejection with the original review ID, reviewer, summary and verdict time. A ready session leaves the ready list until a subsequent passing review clears it. The current review remains identifiable during concurrent requests. A completed landing keeps its merged status.
 - `changesRead`: project.changes returns the same change rows read_state lists, to any principal project.read admits.
 - `changesRead`: As in read_state, once project.read access is checked, changesRead runs the shared reads as the user role, so a session principal sees the same rows the user does.
+
+## `src/channel.ts`
+
+- `channel.post targets`: A message of the user with no known @name goes only to the default bot, and a name no bot has counts as no name; @everyone goes to every bot. A message of a bot goes only to the bots it names, never to itself, and a message without @ reaches nobody, so bots do not answer each other by accident. A progress card reaches nobody.
+- `mentioned`: An @ counts only when it does not follow a letter, digit or underscore, so an e-mail address names nobody, and the name must end before a letter, digit or underscore; the longest name wins when one bot name starts another.
+- `MAX_HOPS`: A message of the user has hop 0, a message of Pantheon has hop 0, and a message of a bot has the hop of the newest message delivered to that bot plus 1. A message above hop 3 that has targets is stored with truncated and delivered to nobody, so the 4th message of a chain reaches nobody. The newest delivered message stands for the one the bot answers, because a bot has one session and the channel keeps no reply links.
+- `channel.post progress`: A bot has at most one progress card for each delivery thread, and a progress post updates that card in place with an updated_at time instead of adding a message; only a bot posts one, and only in a thread.
+- `wakeDeliveryBot`: A new decision of a delivery wakes the bot that owns it, the default bot when it has no owner bot, and nobody when the user took the delivery over.
+- `wakeDeliveryBot`: A bot stops after STALL_WAKES (3) wakes for one delivery while its state, the JSON of stage, head commit and delivery revision, stays the same. The stop is a channel message in the thread plus paused_at on the stall row, and a paused bot is not woken again for the same state. A wake counts only when the message reached the bot (delivered_to is not empty). A changed state wakes the bot and restarts the count at 1; for a paused bot it also records channel.bot_resumed with the reason progress.
+- `resumeThread`: Any message of the user in a delivery thread clears the pause of every bot of that delivery and restarts its count at 0, even when the message names another bot; the pause row keeps its place in seen_cursors under channel-stall:<bot id>:<delivery id>.
+- `wakeInboxBots`: The delivery inbox leaves its new decisions in seen_cursors rows named channel-inbox:<delivery id>, and the scheduler tick turns each row into one wake, so decisions that arrive between two ticks reach the bot as one message and count as one wake.
+- `bot.tell_user`: A bot may tell the user at most TOLD_PER_HOUR (6) things in the last hour, counted from its told messages; a told message has no target and wakes no bot.
+- `bot.follow_up`: A follow-up is a timer of kind bot.follow_up owned by the bot. It fires as a system message to that bot, so the wake limits and the budget apply, and it does nothing for a bot or a project that was removed. At most PENDING_FOLLOW_UPS (10) of one bot wait.
 
 ## `src/checkpoint.ts`
 
@@ -199,6 +243,9 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `tellSpawners`: On daemon start, tellSpawners sends every spawner notice and settings-proposal answer that had not gone out before the daemon stopped.
 - `atLandedCommit`: In git status porcelain v2 with --branch, header records start with '# ' and every other record is a change, so a clean worktree has only header records.
 - `prepareConductorState`: conductor.state checks the conductor's project access first, then runs the shared needsYou and projectChanges reads as a user principal.
+- `conductorAnswer` (bot): A bot answers only questions, never command requests, and needs a valid source (requireAnswerSource); the settled approval keeps it as bot_answer with the bot id, so the source of the answer stays on record.
+- `callersOf`: A spawned session reports to the session that spawned it and to the current session of its owner bot, so the news reaches a bot that rotated to a new session after it spawned the session.
+- `turnEndHandlers`: Handlers run after every turn end of every session, not only of spawned ones; each handler decides for itself whether the session concerns it. bot-rotation.ts imports conductor.ts, so conductor.ts reaches its handler through this list.
 
 ## `src/context.ts`
 
@@ -219,6 +266,9 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `usesPantheonTools`: Only conductor, project setup, reviewer and purpose-bound sessions get the Pantheon tools and memory; a session the user opened or imported runs as the bare runtime.
 - `folderIdentity`: The cached is-git-folder answer is keyed by the device, inode and file type of the root's real path and of its .git entry, so replacing either invalidates the cache.
 - `gitFolderAsync`: gitFolderAsync is true only when the root itself is the top level of a git checkout; a subdirectory inside a checkout is not a git folder.
+- `sessionBot`: A session is a bot only while the project's bot record names this session as its session_id; after a rotation or a removal the old session has no bot authority, though its bot_id stays on it.
+- `CAPABILITY_ACTIONS`: A command that a bot session may send needs the capability listed for it; a command missing from the table needs none (read_state and write_plan, for example), and a session that carries no bot ignores the table.
+- `botToolNames`: A bot's tool list is the main agent tools plus every command in CAPABILITY_ACTIONS, then cut to the commands its capabilities permit, so a tool outside its capabilities is not offered and a call is refused as outside the session role.
 
 ## `src/decisions-for-user.ts`
 
@@ -472,6 +522,7 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `landWorkspace`: The dropped-tests check of a landing resumed after a restart compares the gate results its earlier run saved, since this run did not gate again.
 - `landWorkspace`: After a fast-forward the source HEAD is the candidate itself, so a rerun of the same landing on the same branch keeps the saved from_sha as the landing's parent instead of reading HEAD.
 - `landWorkspace`: A crash can leave git ahead of the saved landing receipt: if the source HEAD already contains the candidate, the landing is reported as landed rather than retried.
+- `botGateFiles`: A landing or merge that a bot started also holds, as gate_files_changed, the changed package manifest of the package manager or build tool that the first word of a gate command names (package.json for pnpm, npm, yarn and bun; Makefile for make; justfile for just) and every test file the range deletes (a path with a tests segment, or .test. or .spec. in its name). gateFiles cannot see these because a gate command names pnpm test and not package.json, and a bot could weaken the gate through them. Lock files are not listed.
 
 ## `src/local-command.ts`
 
@@ -883,6 +934,8 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 ## `src/resident.ts`
 
 - `assignResident`: project.resident.since marks where the resident's turn counts start; assigning the session that is already resident returns early and keeps the existing since mark.
+- `assignResident`: Making a session resident first registers it as the default bot (residentBot), so the resident and the default bot are always one session; stopping the resident leaves the default bot and its session in place.
+- `setProjectResident`: A main agent session that carries a bot other than the default bot cannot become the resident.
 
 ## `src/review-removal.ts`
 
@@ -931,6 +984,7 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `runRoutine`: A precheck whose spawn rejects (for example an unusable argv) before any child exists is logged as a diagnostic and treated as exit code null, so the routine is skipped as a failed precheck.
 - `runRoutine`: When deciding whether a routine changed while its precheck ran, woken_at is ignored, because a wake by another run moves only woken_at and is not a change of the routine.
 - `timerHandlers`: A removed project keeps its routines so they work again if it is reopened, but its routine timers run none of them; they only reschedule.
+- `runRoutine`: A routine with a bot_id wakes only that bot, through a system message in the channel so that the wake limits apply; it never falls back to the resident when the bot has no live session, and a routine without bot_id wakes the resident as before.
 - `projectRoutines`: The latest-run query relies on SQLite's bare-column rule: with max(sequence) in a GROUP BY, the other selected columns come from the row holding the maximum sequence.
 
 ## `src/run-state.ts`
@@ -1034,6 +1088,10 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 - `queueTurn`: queueTurn starts the turn immediately on an idle session by enqueueing it in the outbox; on a running session it does not enqueue anything and the turn waits outside the outbox until the running turn ends.
 - `queueTurn`: When queueTurn wakes a session whose merge is blocked, it keeps the blocked merge state, because a blocked merge waits for the user and the notice about the block is itself what starts this turn; other merge states are cleared.
 - `openSideSession`: openSideSession inserts the session and turn rows directly and emits session.opened and turn.queued itself, because those events must carry the side-session purpose, which the generic insert() helper cannot add.
+- `deliver`: A channel message wakes a bot in this order: its session must carry the bot (not_accepting, also when the session refuses a notice), the project must be within budget (budget), a message within BATCH_MS (30 s) of the last one delivered to the bot joins it without a new wake, and only a message of a bot or of Pantheon meets the wake limit (wake_limit); a message of the user never does.
+- `overWakeLimit`: The wake limit counts the non-user messages that woke the bot since 00:00 UTC and the time of the newest one; a bot without a wake setting gets 12 a day and 60 seconds apart, and quiet hours are minutes of the UTC day that wrap past midnight when the start is later than the end.
+- `route`: A target that is skipped keeps its reason on the message (skipped) and stays out of delivered_to, which is what the hop count and the 30 s window read.
+- `postSystem`: A system message is checked against the wake limit like a message of a bot, so signals, delivery decisions, routines and follow-ups cannot wake a bot faster than its limit.
 
 ## `src/session.ts`
 
@@ -1106,9 +1164,8 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 ## `src/signals.ts`
 
 - `gateSources`: gate_repeat and gate_flaky signal issues are listed only once opened_at is set; a repeated gate failure below its opening threshold is still counted but not listed.
-- `routeNotices`: routeNotices with no notice argument is the scheduler-tick flush of the held notice batch; with a notice, it delivers or holds that notice.
-- `routeNotices`: Signal notices are delivered only to the project's resident session: held notices wait for the next resident, while a new notice arriving when the project has no resident is dropped.
-- `routeNotices`: A tick flush that the resident session would refuse returns silently instead of calling notifySession, because notifySession records a resident.wake_skipped event on every refusal and that would write a skip on every tick.
+- `routeNotices`: A gate signal notice is posted to the project's channel as a system message to the bots that subscribe to signals, else to the default bot; a project with neither gets no notice, and a removed project none.
+- `routeNotices`: The wake limits and the budget apply to a signal notice as to any system message, so a flaky gate cannot wake a bot faster than its limit.
 - `recordGateSignals`: recordGateSignals runs inside the transaction of the owning landing, which records its completed gate run together with the signals.
 
 ## `src/source-git.ts`
@@ -1262,6 +1319,10 @@ These decisions were comments in `packages/control` until ADR 0001 removed comme
 
 - `runValidationCommand`: After a validation run is stopped (timeout or cancel), its stdout/stderr pipes are force-destroyed after one second, because a descendant that started its own session survives the process-group kill and can hold the pipes open, and the run only settles when the pipes close.
 - `runValidationCommand`: When a validation command's process closes, the process group is stopped even if the leader exited successfully, so ordinary background children that closed their stdio are reaped; processes that deliberately detached into their own group are not reached and are reported as descendants 'unconfirmed'.
+
+## `src/workbench-merge.ts`
+
+- `mergeRequest`: A bot merges only a session it directs and may set neither allow_gate_change nor allow_shared_paths, so the checks that hold a bot's merge for the user stay in force.
 
 ## `src/workflow-policy.ts`
 
