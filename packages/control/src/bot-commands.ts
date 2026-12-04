@@ -22,6 +22,7 @@ import {
   openWorktreeSession,
   readSessionOpening,
 } from './workbench-session-create.js';
+import { stopWorktreeSession } from './workbench-session-stop.js';
 
 type Input<T extends keyof typeof inputSchemas> = ReturnType<(typeof inputSchemas)[T]['parse']>;
 
@@ -131,7 +132,8 @@ const removeBot: Handler = (ctx, p, c) => {
   const bot = namedBot(project, bot_id);
   requireThat(!bot.default, 'invalid_state', 'The default bot cannot be removed');
   const session = bot.session_id ? ctx.store.get<Session>('sessions', bot.session_id) : undefined;
-  if (session?.bot_id === bot.id) bindBotSession(ctx, session.id, undefined);
+  if (session?.workspace_id && !session.outcome && !session.stop_requested)
+    stopWorktreeSession(ctx, session, { reason: 'Its bot was removed', by: 'user' }, c.command_id);
   saveBots(
     ctx,
     project,

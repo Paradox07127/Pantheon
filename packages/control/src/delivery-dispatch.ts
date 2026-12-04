@@ -11,7 +11,7 @@ import {
   type SessionTurn,
 } from '@pantheon/domain';
 import { command, inputSchemas, type Command } from '@pantheon/protocol';
-import { userOrBot } from './bots.js';
+import { requesterRefusal, userOrBot } from './bots.js';
 import {
   liveProject,
   insert,
@@ -381,6 +381,25 @@ export async function advanceDeliveryDispatches(
       continue;
     }
     if (job.state !== 'queued') continue;
+    const refused = requesterRefusal(
+      ctx,
+      job.requested_by,
+      ctx.store.must<Delivery>('deliveries', job.delivery_id),
+      'delivery',
+    );
+    if (refused) {
+      ctx.store.transaction(() => {
+        const current = ctx.store.must<DeliveryDispatch>('delivery_dispatches', job.id);
+        if (current.state === 'queued')
+          update(
+            ctx,
+            current,
+            { state: 'cancelled', reason: refused, finished_at: ctx.store.now() },
+            job.id,
+          );
+      });
+      continue;
+    }
     try {
       const principal: Principal = { id: job.requested_by, role: 'user' };
       authorize(ctx, principal, job.project_id);

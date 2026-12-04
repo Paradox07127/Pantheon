@@ -17,7 +17,7 @@ import {
   type Workspace,
 } from '@pantheon/domain';
 import { inputSchemas, type DeliveryHandoffCandidate } from '@pantheon/protocol';
-import { takeOverDelivery, userOrBot } from './bots.js';
+import { requesterRefusal, takeOverDelivery, userOrBot } from './bots.js';
 import {
   projectAccess,
   revision,
@@ -496,6 +496,20 @@ export async function advanceDeliveryHandoffs(
     if (ctx.closing) return;
     let h = ctx.store.must<StoredHandoff>('delivery_handoffs', String(row.id));
     if (h.state !== 'queued') continue;
+    const refused = requesterRefusal(
+      ctx,
+      h.requested_by,
+      ctx.store.must<Delivery>('deliveries', h.delivery_id),
+      'delivery',
+    );
+    if (refused) {
+      ctx.store.transaction(() => {
+        const current = ctx.store.must<StoredHandoff>('delivery_handoffs', h.id);
+        if (current.state === 'queued')
+          changeHandoff(ctx, current, { state: 'failed', reason: refused });
+      });
+      continue;
+    }
     try {
       const pause = waiting(ctx, h);
       if (pause) {

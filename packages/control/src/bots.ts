@@ -21,8 +21,9 @@ export function requireBotCapability(
   const session = p.session_id ? ctx.store.get<Session>('sessions', p.session_id) : undefined;
   if (!session?.bot_id) return;
   const bot = sessionBot(ctx, session);
+  requireThat(bot, 'permission_denied', 'This session no longer runs a bot of this project');
   requireThat(
-    bot && session.project_id === projectId && p.project_id === projectId,
+    session.project_id === projectId && p.project_id === projectId,
     'permission_denied',
     'A bot acts only in its own project',
   );
@@ -89,13 +90,7 @@ export function takeOverDelivery(
   );
 }
 
-export function takeOverSessionDeliveries(
-  ctx: ControlContext,
-  p: Principal,
-  session: Session,
-  cause: string,
-): void {
-  if (!session.owner_bot_id) return;
+function sessionDeliveries(ctx: ControlContext, session: Session, botId: string): Delivery[] {
   const branch = session.workspace_id
     ? ctx.store.get<Workspace>('workspaces', session.workspace_id)?.provisioning?.branch
     : undefined;
@@ -107,16 +102,69 @@ export function takeOverSessionDeliveries(
       .all(session.id)
       .map((row) => String(row.id)),
   );
-  for (const row of ctx.store
+  return ctx.store
     .statement("SELECT data FROM deliveries WHERE data->>'$.owner_bot_id'=?")
-    .all(session.owner_bot_id)) {
-    const delivery = JSON.parse(String(row.data)) as Delivery;
-    if (
-      delivery.project_id === session.project_id &&
-      (handedOff.has(delivery.id) || (branch !== undefined && delivery.branch === branch))
-    )
-      takeOverDelivery(ctx, p, delivery.id, cause);
-  }
+    .all(botId)
+    .map((row) => JSON.parse(String(row.data)) as Delivery)
+    .filter(
+      (delivery) =>
+        delivery.project_id === session.project_id &&
+        (handedOff.has(delivery.id) || (branch !== undefined && delivery.branch === branch)),
+    );
+}
+
+export function takeOverSessionDeliveries(
+  ctx: ControlContext,
+  p: Principal,
+  session: Session,
+  cause: string,
+): void {
+  if (!session.owner_bot_id) return;
+  for (const delivery of sessionDeliveries(ctx, session, session.owner_bot_id))
+    takeOverDelivery(ctx, p, delivery.id, cause);
+}
+
+export function botRefusal(
+  ctx: ControlContext,
+  projectId: string,
+  botId: string | undefined,
+  capability: BotCapability,
+  deliveries: Delivery[],
+): string | undefined {
+  const bot = ctx.store
+    .get<Project>('projects', projectId)
+    ?.bots?.find((each) => botId !== undefined && each.id === botId);
+  if (!bot) return 'bot_removed';
+  if (!bot.capabilities.includes(capability)) return `bot_lacks_${capability}`;
+  if (deliveries.some((delivery) => delivery.owner_bot_id !== bot.id)) return 'bot_not_owner';
+  if (deliveries.some((delivery) => delivery.taken_over_at !== undefined))
+    return 'delivery_taken_over';
+}
+
+export function sessionBotRefusal(
+  ctx: ControlContext,
+  session: Session,
+  botId: string,
+  capability: BotCapability,
+): string | undefined {
+  return botRefusal(
+    ctx,
+    session.project_id,
+    botId,
+    capability,
+    sessionDeliveries(ctx, session, botId),
+  );
+}
+
+export function requesterRefusal(
+  ctx: ControlContext,
+  requestedBy: string,
+  delivery: Delivery,
+  capability: BotCapability,
+): string | undefined {
+  if (!requestedBy.startsWith('session:')) return;
+  const session = ctx.store.get<Session>('sessions', requestedBy.slice('session:'.length));
+  return botRefusal(ctx, delivery.project_id, session?.bot_id, capability, [delivery]);
 }
 
 export function directs(
@@ -125,11 +173,14 @@ export function directs(
   target: Session,
 ): boolean {
   if (!p.session_id) return false;
-  if (target.spawned_by?.session_id === p.session_id) return true;
-  if (!target.owner_bot_id) return false;
   const caller = ctx.store.get<Session>('sessions', p.session_id);
   const bot = caller && sessionBot(ctx, caller);
-  return !!bot && caller.project_id === target.project_id && target.owner_bot_id === bot.id;
+  if (!bot) return !caller?.bot_id && target.spawned_by?.session_id === p.session_id;
+  return (
+    (target.spawned_by?.session_id === p.session_id ||
+      (caller.project_id === target.project_id && target.owner_bot_id === bot.id)) &&
+    !sessionDeliveries(ctx, target, bot.id).some((delivery) => delivery.taken_over_at !== undefined)
+  );
 }
 
 export function saveBots(
@@ -170,10 +221,6 @@ export function residentBot(
   const bots = project.bots ?? [];
   const current = bots.find((bot) => bot.default);
   if (current?.session_id === session.id && session.bot_id === current.id) return project;
-  if (current?.session_id && current.session_id !== session.id) {
-    const previous = ctx.store.get<Session>('sessions', current.session_id);
-    if (previous?.bot_id === current.id) bindBotSession(ctx, previous.id, undefined);
-  }
   let name = 'Coordinator';
   for (let n = 2; !freeBotName(project, name, current?.id); n++) name = `Coordinator ${n}`;
   const bot: Bot = current

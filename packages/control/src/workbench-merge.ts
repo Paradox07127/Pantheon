@@ -25,7 +25,7 @@ import {
 } from '@pantheon/domain';
 import { inputSchemas, PROTOCOL_VERSION, type Command } from '@pantheon/protocol';
 import { projectAccess, revision, type ControlContext, type Handler } from './context.js';
-import { callerBot, directs, userOrBot } from './bots.js';
+import { callerBot, directs, sessionBotRefusal, userOrBot } from './bots.js';
 import { git, numstatFiles, PATCH_BOUND, TIME_BOUND, userGit } from './source-git.js';
 import { nulList, runGit, type GitResult } from './git.js';
 import {
@@ -1356,9 +1356,24 @@ function mergeReadyAfterTurn(
     input: {},
   };
   const work: Promise<void> = Promise.resolve()
-    .then(() => prepareReadyMerge(ctx, c, sessionId, session.bot_id))
+    .then(() => {
+      const refused = ready.bot_id && sessionBotRefusal(ctx, session, ready.bot_id, 'land');
+      if (!refused) return prepareReadyMerge(ctx, c, sessionId, ready.bot_id);
+      ctx.store.transaction(() => {
+        const current = ctx.store.must<Session>('sessions', sessionId);
+        const next = ctx.store.update(
+          'sessions',
+          { ...current, merge: { state: 'blocked' as const, reason: refused } },
+          current.revision,
+        );
+        recordSessionLanding(ctx, next, 'blocked', refused);
+        ctx.store.event('session.merge_blocked', next, next.project_id, next.merge, c.command_id);
+        unsnooze(ctx, sessionId, 'merge_blocked', c.command_id);
+        notifyMergeWatcher(ctx, next, `did not land: ${refused}`, c.command_id);
+      });
+    })
     .then((admit) => {
-      if (!ctx.closing) ctx.store.transaction(() => admit(ctx));
+      if (admit && !ctx.closing) ctx.store.transaction(() => admit(ctx));
     })
     .catch((error: unknown) => {
       if (!(error instanceof DomainError)) return ctx.diagnostic(error);

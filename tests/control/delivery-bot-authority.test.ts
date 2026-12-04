@@ -6,13 +6,18 @@ import {
   type BotCapability,
   type Delivery,
   type DeliveryDispatch,
+  type DeliveryHandoff,
   type Landing,
   type Principal,
   type Project,
   type Review,
+  type Session,
   type SessionTurn,
+  type Workspace,
 } from '@pantheon/domain';
-import { eventually, user } from '../helpers.js';
+import { directs } from '../../packages/control/dist/bots.js';
+import type { ControlContext } from '../../packages/control/dist/context.js';
+import { eventually, settle, user } from '../helpers.js';
 import { botSession, git, workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
@@ -23,6 +28,16 @@ const passes: Gate = {
   argv: [process.execPath, '-e', "process.stdout.write('ok')"],
 };
 const shipper: BotCapability[] = ['read', 'channel', 'dispatch', 'delivery', 'land'];
+const ctxOf = (f: Fixture) => (f.control as unknown as { ctx: ControlContext }).ctx;
+
+function takeOver(f: Fixture, deliveryId: string) {
+  const delivery = f.store.must<Delivery>('deliveries', deliveryId);
+  f.store.update<Delivery>(
+    'deliveries',
+    { ...delivery, taken_over_at: f.store.now() },
+    delivery.revision,
+  );
+}
 
 function commit(f: Fixture, files: [string, string | null][]) {
   for (const [file, contents] of files) {
@@ -296,4 +311,164 @@ it('refuses a bot range review that no queued dispatch authorized while the budg
       owner.principal,
     ),
   ).toMatchObject({ state: 'queued', reason: 'project_budget_exhausted' });
+});
+
+it('refuses a bot a second open delivery on a branch and leaves the user free to make one', async () => {
+  const { f, owner } = await setup();
+  const create = (principal: Principal) =>
+    f.call<Promise<Delivery>>(
+      'delivery.create',
+      {
+        project_id: f.project.id,
+        root: f.source,
+        branch: 'work',
+        target_branch: 'main',
+        writer: f.adapter.name,
+        reviewer: 'second-runtime',
+        title: 'Ship the export again',
+      },
+      null,
+      principal,
+    );
+  for (const principal of [owner.principal, botSession(f, shipper, 'Other').principal])
+    expect(await refusal(() => create(principal))).toMatchObject({
+      code: 'invalid_state',
+      message: expect.stringContaining('work'),
+    });
+  expect(await create(user)).toMatchObject({ branch: 'work' });
+  expect(f.store.list('deliveries')).toHaveLength(2);
+});
+
+it('stops the owner bot directing a session on the branch of a delivery the user took over', async () => {
+  const { f, owner, delivery } = await setup();
+  const workspace = f.store.insert<Workspace>('workspaces', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    path: f.source,
+    kind: 'linked_worktree',
+    source: f.source,
+    owner: 'none',
+    ownership_epoch: 1,
+    provisioning: { state: 'ready', base_ref: 'main', branch: 'work' },
+  });
+  const owned = f.store.insert<Session>('sessions', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    runtime: f.adapter.name,
+    state: 'open',
+    turn_count: 0,
+    owner_bot_id: owner.bot.id,
+    workspace_id: workspace.id,
+  });
+  expect(directs(ctxOf(f), owner.principal, owned)).toBe(true);
+
+  takeOver(f, delivery.id);
+
+  expect(directs(ctxOf(f), owner.principal, owned)).toBe(false);
+  expect(
+    await refusal(() =>
+      f.call(
+        'conductor.message',
+        { session_id: owned.id, text: 'Add the tests' },
+        null,
+        owner.principal,
+      ),
+    ),
+  ).toMatchObject({ code: 'permission_denied' });
+});
+
+it.each<[string, (f: Fixture, botId: string, deliveryId: string) => void, string]>([
+  [
+    'the user takes over the delivery',
+    (f, _botId, deliveryId) => takeOver(f, deliveryId),
+    'delivery_taken_over',
+  ],
+  [
+    'the bot loses the delivery capability',
+    (f, botId) =>
+      f.call('bot.update', { project_id: f.project.id, bot_id: botId, capabilities: ['land'] }),
+    'bot_lacks_delivery',
+  ],
+  [
+    'the bot is removed',
+    (f, botId) => f.call('bot.remove', { project_id: f.project.id, bot_id: botId }),
+    'bot_removed',
+  ],
+])('cancels a queued bot review when %s', async (_name, change, reason) => {
+  const { f, owner, delivery, base, head } = await reviewed();
+  const job = await f.call<Promise<DeliveryDispatch>>(
+    'delivery.dispatch.queue',
+    { delivery_id: delivery.id, contract_version: 0, base_sha: base, head_sha: head },
+    null,
+    owner.principal,
+  );
+  change(f, owner.bot.id, delivery.id);
+  await f.control.tick();
+  expect(f.store.must<DeliveryDispatch>('delivery_dispatches', job.id)).toMatchObject({
+    state: 'cancelled',
+    reason,
+  });
+  expect(f.store.list('reviews')).toHaveLength(1);
+});
+
+it('blocks a queued bot landing once the bot loses the land capability', async () => {
+  const { f, owner, land } = await reviewed();
+  const queued = await land(owner.principal);
+  f.call('bot.update', {
+    project_id: f.project.id,
+    bot_id: owner.bot.id,
+    capabilities: ['delivery'],
+  });
+  expect(await ended(f, queued.id)).toMatchObject({ state: 'blocked', reason: 'bot_lacks_land' });
+  expect(git(f.source, 'rev-parse', 'main')).toBe(queued.delivery_target_sha);
+});
+
+it('fails a queued bot handoff once the user takes over the delivery', async () => {
+  const { f, owner } = await setup();
+  const writer = await f.create('Write the export');
+  await settle(f, writer);
+  const branch = 'export';
+  git(f.store.must<Workspace>('workspaces', writer.workspace_id!).path, 'switch', '-qc', branch);
+  const delivery = await f.call<Promise<Delivery>>(
+    'delivery.create',
+    {
+      project_id: f.project.id,
+      root: f.source,
+      branch,
+      target_branch: 'main',
+      writer: f.adapter.name,
+      reviewer: 'second-runtime',
+      title: 'Write the export',
+      criteria: ['The export exists'],
+    },
+    null,
+    owner.principal,
+  );
+  const signed = f.call<Delivery>(
+    'delivery.contract.accept',
+    { delivery_id: delivery.id, version: 1 },
+    delivery.revision,
+    owner.principal,
+  );
+  const view = await f.control.deliveryRead(user, delivery.id);
+  const offer = await f.call<Promise<DeliveryHandoff>>(
+    'delivery.handoff.offer',
+    {
+      delivery_id: delivery.id,
+      session_id: writer.id,
+      contract_version: 1,
+      expected_head: view.head_sha,
+      expected_target: view.target_sha,
+    },
+    signed.revision,
+    owner.principal,
+  );
+  takeOver(f, delivery.id);
+  await f.control.tick();
+  expect(f.store.must<DeliveryHandoff>('delivery_handoffs', offer.id)).toMatchObject({
+    state: 'failed',
+    reason: 'delivery_taken_over',
+  });
 });

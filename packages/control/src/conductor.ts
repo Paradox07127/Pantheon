@@ -214,7 +214,14 @@ function prepareConductorReady(
     const session = ctx.store.must<Session>('sessions', target.id);
     ctx.store.update(
       'sessions',
-      { ...session, ready: { turn_id: turn.id, command_id: command.command_id } },
+      {
+        ...session,
+        ready: {
+          turn_id: turn.id,
+          command_id: command.command_id,
+          ...(bot && { bot_id: bot.id }),
+        },
+      },
       session.revision,
     );
     mainAgentDecided(ctx, p, session.id, 'ready', input.reason, command.command_id);
@@ -681,7 +688,7 @@ function answerableRequest(ctx: ControlContext, target: Session, approval: Appro
 
 const conductorAnswer: Handler = (ctx, p, command) => {
   const input = inputSchemas['conductor.answer'].parse(command.input);
-  const target = spawnedTarget(ctx, p, command, input.session_id);
+  const target = spawnedTarget(ctx, p, command, input.session_id, 'answer');
   const approval = ctx.store.get<Approval>('approvals', input.approval_id);
   requireThat(
     approval?.session_id === target.id,

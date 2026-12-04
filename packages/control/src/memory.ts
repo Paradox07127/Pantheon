@@ -672,7 +672,7 @@ export function tickMemory(ctx: ControlContext): void {
   for (const project of ctx.store.list<Project>('projects'))
     ctx.store.transaction(() => {
       if (!records(ctx, project.id).length) return;
-      const imported = current(ctx, project.id).filter((r) => r.tags?.includes('imported'));
+      const imported = current(ctx, project.id).filter((r) => r.author === 'pantheon:import');
       for (const r of imported) archive(ctx, r, 'retracted');
       if (imported.length) changed(ctx, project.id);
       const kept = sweep(ctx, project.id);

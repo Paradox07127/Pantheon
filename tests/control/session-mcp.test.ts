@@ -560,7 +560,9 @@ it('mounts the dispatch tools on a bot session only when the bot may dispatch', 
       ),
     ),
   ).toBe('permission_denied');
-  expect((await tools('delivery', 'Shipper')).names).toEqual(conductorTools);
+  expect((await tools('delivery', 'Shipper')).names).toEqual(
+    conductorTools.filter((name) => name !== 'answer_request'),
+  );
 });
 
 it('exposes draw without credential fields and returns field errors and redraw receipts', async () => {

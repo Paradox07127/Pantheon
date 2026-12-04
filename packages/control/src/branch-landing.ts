@@ -2,6 +2,7 @@ import {
   DomainError,
   id,
   requireThat,
+  type Delivery,
   type Landing,
   type LandingItem,
   type Principal,
@@ -19,7 +20,7 @@ import {
   type Preparers,
 } from './context.js';
 import { deliveryAttempts, deliveryFor, deliveryReviewFor } from './delivery.js';
-import { callerBot, takeOverDelivery, userOrBot } from './bots.js';
+import { botRefusal, callerBot, takeOverDelivery, userOrBot } from './bots.js';
 import { requireDeliveryContract } from './delivery-contract.js';
 import { passingReviewers } from './review-verdict.js';
 import { gitFailure, runGit } from './git.js';
@@ -440,6 +441,16 @@ async function landBranch(
         squashedTip ?? row.landing?.from_sha ?? `refs/heads/${row.target_branch}`,
       );
       if (cancelled()) return block('cancelled');
+      const refused =
+        row.bot_id &&
+        botRefusal(
+          ctx,
+          row.project_id,
+          row.bot_id,
+          'land',
+          row.delivery_id ? [ctx.store.must<Delivery>('deliveries', row.delivery_id)] : [],
+        );
+      if (refused) return block(refused);
       const project = ctx.store.must<Project>('projects', row.project_id);
       const commands = projectGateCommands(project, row.root);
       if (!commands?.length) return block('no_gate_commands');

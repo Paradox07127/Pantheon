@@ -4,9 +4,9 @@ import { expect, it } from 'vitest';
 import { id, type Bot, type Principal, type Project, type Session } from '@pantheon/domain';
 import { command } from '@pantheon/protocol';
 import { requireBotCapability } from '../../packages/control/dist/bots.js';
-import type { ControlContext } from '../../packages/control/dist/context.js';
+import { botToolNames, type ControlContext } from '../../packages/control/dist/context.js';
 import { settle, user } from '../helpers.js';
-import { workbenchFixture } from './workbench-fixture.js';
+import { botSession, workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
@@ -107,8 +107,15 @@ it('creates a bot on its own main agent session from a template, edits it and re
 
   expect(f.call('bot.remove', { project_id: f.project.id, bot_id: triage.id })).toEqual({});
   expect(bots(f).map((bot) => bot.id)).toEqual([shipper.id]);
-  expect(row(f, triage.session_id!)).not.toHaveProperty('bot_id');
-  expect(row(f, triage.session_id!).conductor).toBe(true);
+  expect(row(f, triage.session_id!)).toMatchObject({
+    bot_id: triage.id,
+    stop_requested: expect.objectContaining({ by: 'user' }),
+  });
+  expect(
+    refusal(() =>
+      requireBotCapability(ctxOf(f), principalOf(f, triage.session_id!), f.project.id, 'read'),
+    ).code,
+  ).toBe('permission_denied');
 });
 
 it('takes bot commands only from the direct user', async () => {
@@ -152,7 +159,13 @@ it('keeps one default coordinator bot on the resident session and refuses to rem
   setResident(second.id);
   expect(bots(f)).toEqual([{ ...coordinator, session_id: second.id }]);
   expect(row(f, second.id).bot_id).toBe(coordinator!.id);
-  expect(row(f, first.id)).not.toHaveProperty('bot_id');
+  expect(row(f, first.id).bot_id).toBe(coordinator!.id);
+  expect(
+    refusal(() => requireBotCapability(ctxOf(f), principalOf(f, first.id), f.project.id, 'read'))
+      .code,
+  ).toBe('permission_denied');
+  expect(botToolNames(ctxOf(f), row(f, first.id))).not.toContain('conductor.answer');
+  expect(botToolNames(ctxOf(f), row(f, second.id))).toContain('conductor.answer');
 
   expect(
     refusal(() => f.call('bot.remove', { project_id: f.project.id, bot_id: coordinator!.id })).code,
@@ -207,4 +220,26 @@ it('refuses a bot in a project that is not its own, even on a session that names
     ).code,
   ).toBe('permission_denied');
   expect(requireBotCapability(ctxOf(f), caller, f.project.id, 'dispatch')).toEqual(bot);
+});
+
+it('lets only a bot with the answer capability answer requests of the sessions it owns', async () => {
+  const f = await workbenchFixture();
+  const dispatcher = botSession(f, ['read', 'channel', 'dispatch']);
+  const answerer = botSession(f, ['read', 'channel', 'dispatch', 'answer'], 'Answerer');
+  const owned = f.store.insert<Session>('sessions', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    runtime: f.adapter.name,
+    state: 'open',
+    turn_count: 0,
+    owner_bot_id: dispatcher.bot.id,
+  });
+  const answer = { session_id: owned.id, approval_id: 'missing', decision: 'reject', reason: 'No' };
+
+  expect(refusal(() => f.call('conductor.answer', answer, null, dispatcher.principal)).code).toBe(
+    'permission_denied',
+  );
+  expect(botToolNames(ctxOf(f), row(f, dispatcher.session.id))).not.toContain('conductor.answer');
+  expect(botToolNames(ctxOf(f), row(f, answerer.session.id))).toContain('conductor.answer');
 });

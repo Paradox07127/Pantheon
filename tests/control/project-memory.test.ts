@@ -189,6 +189,14 @@ it('archives entries copied from instruction files and copies none from the proj
   expect(f.store.list<MemoryRecord>('memory_records')).toEqual([
     expect.objectContaining({ id: copied.id, state: 'archived', reason: 'retracted' }),
   ]);
+  const restored = f.call<any>(
+    'memory.restore',
+    { memory_id: copied.id },
+    f.store.must<MemoryRecord>('memory_records', copied.id).revision,
+  );
+  const kept = f.call<any>('memory.commit', { memory_id: restored.id }, restored.revision);
+  await f.control.tick();
+  expect(f.store.must<MemoryRecord>('memory_records', kept.id).state).toBe('active');
 });
 
 it('rejects stale proposals and concurrent commits without overwriting the current choice', async () => {

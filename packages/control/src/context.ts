@@ -327,6 +327,7 @@ const CAPABILITY_ACTIONS: Record<string, BotCapability> = {
   'conductor.message': 'dispatch',
   'conductor.stop': 'dispatch',
   'conductor.review': 'dispatch',
+  'conductor.answer': 'answer',
   'delivery.create': 'delivery',
   'delivery.contract.update': 'delivery',
   'delivery.contract.accept': 'delivery',
@@ -354,7 +355,7 @@ export function sessionBot(ctx: ControlContext, session: Session): Bot | undefin
   return session.bot_id
     ? ctx.store
         .get<Project>('projects', session.project_id)
-        ?.bots?.find((bot) => bot.id === session.bot_id)
+        ?.bots?.find((bot) => bot.id === session.bot_id && bot.session_id === session.id)
     : undefined;
 }
 

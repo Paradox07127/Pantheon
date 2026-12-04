@@ -769,7 +769,7 @@ export interface Session extends Entity {
   forked_from?: { session_id: string; before_turn_id?: string; before_span_id?: string };
   project_setup?: true;
   conductor?: true;
-  ready?: { turn_id: string; command_id: string };
+  ready?: { turn_id: string; command_id: string; bot_id?: string };
   spawned_by?: { session_id: string };
   bot_id?: string;
   owner_bot_id?: string;

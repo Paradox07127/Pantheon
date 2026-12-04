@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type {
+  Bot,
   DeliveryReceipt,
   Principal,
   Project,
@@ -217,6 +218,47 @@ it.skipIf(insideSandbox)(
     expect(messages(f, session.id)).toEqual([expect.stringContaining(`landed on main at ${head}`)]);
     expect(current(f, session.id)).not.toHaveProperty('ready');
     expect(current(f, session.id).outcome).toBeUndefined();
+  },
+);
+
+it.skipIf(insideSandbox)(
+  'blocks the work a bot declared ready once the bot loses the land capability before the turn ends',
+  async () => {
+    const f = await readyFixture();
+    const { session, workspace } = await openConductor(f);
+    const bot: Bot = {
+      id: 'shipper-bot',
+      name: 'Shipper',
+      capabilities: ['read', 'channel', 'land'],
+      subscriptions: [],
+      runtime: f.adapter.name,
+      session_id: session.id,
+    };
+    const setBots = (bots: Bot[]) => {
+      const project = f.store.must<Project>('projects', f.project.id);
+      f.store.update<Project>('projects', { ...project, bots }, project.revision);
+    };
+    setBots([bot]);
+    f.store.update<Session>('sessions', { ...session, bot_id: bot.id }, session.revision);
+    const sourceHead = git(f.source, 'rev-parse', 'main');
+    commit(workspace.path, 'answer.txt', 'ready\n');
+    const seen = duringNextTurn(f, async () => {
+      const declared = await ready(f, session.id);
+      setBots([{ ...bot, capabilities: ['read', 'channel'] }]);
+      return declared;
+    });
+    send(f, session.id);
+    await eventually(
+      () => messages(f, session.id).length > 0,
+      () => f.control.tick(),
+      10000,
+    );
+    expect(seen).toEqual([expect.objectContaining({ declared: true })]);
+    expect(git(f.source, 'rev-parse', 'main')).toBe(sourceHead);
+    expect(payloads(f, session.id, 'session.merge_blocked')).toEqual([
+      expect.objectContaining({ state: 'blocked', reason: 'bot_lacks_land' }),
+    ]);
+    expect(messages(f, session.id)).toEqual([expect.stringContaining('bot_lacks_land')]);
   },
 );
 

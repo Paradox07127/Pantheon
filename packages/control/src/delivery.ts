@@ -124,6 +124,17 @@ export const deliveryPreparers: Preparers = {
     return (ctx, p, command) => {
       projectRoot(projectFor(ctx, p, input.project_id, 'delivery'), root);
       const bot = userOrBot(ctx, p, input.project_id, 'delivery');
+      if (bot)
+        requireThat(
+          !ctx.store
+            .statement(
+              `SELECT d.id FROM deliveries d WHERE d.data->>'$.project_id'=? AND d.data->>'$.root'=? AND d.data->>'$.branch'=?
+               AND NOT EXISTS (SELECT 1 FROM landings l WHERE l.data->>'$.delivery_id'=d.id AND l.data->>'$.state'='landed') LIMIT 1`,
+            )
+            .get(input.project_id, root, input.branch),
+          'invalid_state',
+          `Branch ${input.branch} already has a delivery that has not landed`,
+        );
       const created_at = ctx.store.now();
       return insert<Delivery>(
         ctx,
