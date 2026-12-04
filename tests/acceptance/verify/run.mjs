@@ -29,7 +29,12 @@ if (args[0] === '--boot') {
   if (
     !asked.length ||
     asked.some((id) =>
-      ['project.delivery', 'project.delivery-automation', 'project.delivery-handoff'].includes(id),
+      [
+        'project.delivery',
+        'project.delivery-automation',
+        'project.delivery-handoff',
+        'project.bot-delivery',
+      ].includes(id),
     )
   )
     bootArgs.push('--with-delivery-writer');
