@@ -2981,6 +2981,7 @@ export interface ProjectResident {
 }
 export interface ProjectBots {
   bots: Bot[];
+  paused: { bot_id: string; delivery_id: string }[];
 }
 export interface ProjectChannel {
   messages: ChannelMessage[];

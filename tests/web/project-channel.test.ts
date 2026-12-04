@@ -4,7 +4,6 @@ import { Dialog } from '../../apps/web/node_modules/@base-ui/react/dialog';
 import { find, mount, nodes, text, unmountAll } from './web-hook-host.js';
 import { zh, zhf } from './i18n-setup.js';
 import { Menu, MenuItem } from '@/components/Menu';
-import { pausedBots } from '@/data/project-channel';
 import { clockDayText } from '@/lib/time-text';
 import { Select } from '@/components/Select';
 import {
@@ -20,6 +19,7 @@ const mock = vi.hoisted(() => ({
   reload: vi.fn(),
   messages: [] as ChannelMessage[],
   bots: [] as Bot[],
+  paused: [] as { bot_id: string; delivery_id: string }[],
   deliveries: [] as DeliveryView[],
   events: [] as unknown[],
 }));
@@ -50,7 +50,7 @@ vi.mock('@/data/project-read', async (actual) => ({
               : mock.messages,
           }
         : method === 'project.bots'
-          ? { bots: mock.bots }
+          ? { bots: mock.bots, paused: mock.paused }
           : mock.deliveries,
     stale: false,
     error: null,
@@ -100,6 +100,7 @@ beforeEach(() => {
     bot('ship', 'Delivery'),
     bot('art', 'Designer'),
   ];
+  mock.paused = [];
   mock.deliveries = [];
   mock.events = [];
 });
@@ -265,21 +266,10 @@ it('offers no delete on the default bot and marks it and a paused bot', () => {
   );
 });
 
-it('counts a bot paused until a resume for the same delivery arrives', () => {
-  const event = (kind: string, bot_id: string, delivery_id: string) => ({
-    kind,
-    project_id: 'p',
-    payload: { bot_id, delivery_id },
-  });
-  const events = [
-    event('channel.bot_paused', 'ship', 'd1'),
-    event('channel.bot_paused', 'ship', 'd2'),
-    event('channel.bot_paused', 'art', 'd1'),
-    event('channel.bot_resumed', 'ship', 'd1'),
-    event('channel.bot_resumed', 'art', 'd1'),
-  ];
-  expect(pausedBots(events as never, 'p')).toBe('ship');
-  expect(pausedBots(events as never, 'other')).toBe('');
+it('marks the bots the bot list read reports paused, with no pause events loaded', () => {
+  mock.paused = [{ bot_id: 'ship', delivery_id: 'd1' }];
+  const h = mount(() => Channel({ projectId: 'p' }));
+  expect(find(h.value, (n) => n.type === BotList).props.paused).toEqual(new Set(['ship']));
 });
 
 it('creates a bot on the runtime picked in the form, the first available one by default', async () => {

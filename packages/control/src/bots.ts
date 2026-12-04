@@ -309,7 +309,17 @@ export function addResidentBots(ctx: ControlContext): void {
 
 export function projectBots(ctx: ControlContext, p: Principal, projectId: string): ProjectBots {
   projectAccess(ctx, p, projectId, 'project.read');
-  return { bots: ctx.store.must<Project>('projects', projectId).bots ?? [] };
+  const paused = ctx.store
+    .statement(
+      `SELECT data->>'$.bot_id' AS bot_id, data->>'$.delivery_id' AS delivery_id
+       FROM seen_cursors WHERE id GLOB 'channel-stall:*'
+       AND data->>'$.project_id'=? AND data->>'$.paused_at' IS NOT NULL ORDER BY rowid`,
+    )
+    .all(projectId) as { bot_id: string; delivery_id: string }[];
+  return {
+    bots: ctx.store.must<Project>('projects', projectId).bots ?? [],
+    paused,
+  };
 }
 
 function userWrote(ctx: ControlContext, session: Session, quote: string): boolean {

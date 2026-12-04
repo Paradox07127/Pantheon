@@ -5,6 +5,7 @@ import {
   id,
   type Bot,
   type ChannelMessage,
+  type Delivery,
   type MemoryRecord,
   type Principal,
   type Project,
@@ -13,6 +14,7 @@ import {
 } from '@pantheon/domain';
 import { command } from '@pantheon/protocol';
 import { requireBotCapability } from '../../packages/control/dist/bots.js';
+import { wakeInboxBots } from '../../packages/control/dist/channel.js';
 import { afterSpawnedTurn } from '../../packages/control/dist/conductor.js';
 import { botToolNames, type ControlContext } from '../../packages/control/dist/context.js';
 import { eventually, settle, user } from '../helpers.js';
@@ -396,4 +398,59 @@ it('keeps a bot in its session near the context limit while the project budget i
       text: expect.stringContaining('budget is spent'),
     }),
   ]);
+});
+
+it('lists a bot stopped on a delivery without progress as paused until the user writes in the thread', async () => {
+  const f = await workbenchFixture();
+  const { bot } = botSession(f, ['read', 'channel', 'delivery']);
+  const project = f.store.must<Project>('projects', f.project.id);
+  f.store.update<Project>(
+    'projects',
+    {
+      ...project,
+      bots: project.bots!.map((each) =>
+        each.id === bot.id
+          ? { ...each, wake: { max_turns_per_day: 12, min_interval_seconds: 5 } }
+          : each,
+      ),
+    },
+    project.revision,
+  );
+  const delivery = f.store.insert<Delivery>('deliveries', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    root: f.source,
+    branch: 'work',
+    target_branch: 'main',
+    title: 'Ship the export',
+    writer: f.adapter.name,
+    reviewer: f.adapter.name,
+    created_at: f.store.now(),
+    owner_bot_id: bot.id,
+  });
+  const wake = () => {
+    f.store.insert('seen_cursors', {
+      id: `channel-inbox:${delivery.id}`,
+      revision: 1,
+      delivery_id: delivery.id,
+      progress: { stage: 'review', head_sha: null, revision: 1 },
+      lines: ['review_failed'],
+    });
+    wakeInboxBots(ctxOf(f));
+  };
+
+  for (let n = 0; n < 3; n++) wake();
+  expect(f.control.projectBots(user, f.project.id).paused).toEqual([]);
+  wake();
+  expect(f.control.projectBots(user, f.project.id).paused).toEqual([
+    { bot_id: bot.id, delivery_id: delivery.id },
+  ]);
+
+  f.call('channel.post', {
+    project_id: f.project.id,
+    delivery_id: delivery.id,
+    text: 'Try a smaller export first',
+  });
+  expect(f.control.projectBots(user, f.project.id).paused).toEqual([]);
 });

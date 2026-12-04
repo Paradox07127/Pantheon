@@ -281,6 +281,18 @@ function messageNotice(
   };
 }
 
+function toldNotice(event: DaemonEvent, board: BoardSnapshot, p: NotificationPrefs): Notice | null {
+  const told = (event.payload ?? {}) as { bot_id?: string };
+  const bot = board.projects
+    .find((project) => project.id === event.project_id)
+    ?.bots?.find((each) => each.id === told.bot_id);
+  return messageNotice(
+    { ...event, payload: { ...(event.payload as object), agent_name: bot?.name } },
+    board,
+    p,
+  );
+}
+
 export function eventNotice(
   event: DaemonEvent,
   board: BoardSnapshot,
@@ -289,6 +301,7 @@ export function eventNotice(
   r: DeliveryRules | null = getDeliveryRules(),
 ): Notice | null {
   if (event.kind === 'agent_message.created') return messageNotice(event, board, p);
+  if (event.kind === 'bot.told') return toldNotice(event, board, p);
   const kind = EVENT_KINDS[event.kind];
   if (!kind) return null;
   const body = eventBody(event);

@@ -108,6 +108,33 @@ describe('event notices', () => {
       target: login,
     });
   });
+
+  it('tells the user what a bot told them, under the project and bot name, opening the bot session', () => {
+    const withBots = {
+      ...board,
+      projects: [{ id: 'beta', name: 'Beta app', bots: [{ id: 'ship', name: 'Shipper' }] }],
+    } as unknown as BoardSnapshot;
+    const told = (bot_id: string) =>
+      event('bot.told', 'message', {
+        bot_id,
+        session_id: 'bot-session',
+        message_id: 'message',
+        text: 'The export is merged',
+      });
+    const target = { project_id: 'beta', session_id: 'bot-session' };
+    expect(eventNotice(told('ship'), withBots)).toEqual({
+      title: 'Beta app, Shipper',
+      body: 'The export is merged',
+      target,
+      silent: true,
+    });
+    expect(eventNotice(told('gone'), withBots)).toEqual({
+      title: 'Beta app',
+      body: 'The export is merged',
+      target,
+      silent: true,
+    });
+  });
 });
 
 describe('live notices', () => {
