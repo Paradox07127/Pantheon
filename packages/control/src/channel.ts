@@ -3,23 +3,32 @@ import {
   requireThat,
   type Bot,
   type ChannelMessage,
-  type ChannelSkip,
   type Delivery,
+  type Entity,
   type Principal,
-  type Session,
+  type Project,
 } from '@pantheon/domain';
 import { inputSchemas, type ProjectChannel } from '@pantheon/protocol';
 import { userOrBot } from './bots.js';
 import { liveProject, projectAccess, type ControlContext, type Handlers } from './context.js';
-import { notifySession } from './session-wake.js';
-import { projectOverBudget } from './workflow-policy.js';
+import type { InboxWake } from './delivery-inbox.js';
+import { lastDelivered, postSystem, posted, route } from './session-wake.js';
 
 const MAX_HOPS = 3;
-const BATCH_MS = 30_000;
-const DAY_MS = 86_400_000;
 const READ_LIMIT = 200;
-const DEFAULT_WAKE: NonNullable<Bot['wake']> = { max_turns_per_day: 12, min_interval_seconds: 60 };
 const WORD = /[\p{L}\p{N}_]/u;
+const STALL_WAKES = 3;
+
+interface Stall extends Entity {
+  project_id: string;
+  bot_id: string;
+  delivery_id: string;
+  state: string;
+  wakes: number;
+  paused_at?: number;
+}
+
+type DeliveryProgress = InboxWake['progress'];
 
 function mentioned(text: string, bots: Bot[]): string[] {
   const lower = text.toLowerCase();
@@ -38,63 +47,130 @@ function mentioned(text: string, bots: Bot[]): string[] {
   return [...found];
 }
 
-function lastDelivered(
+function saveStall(ctx: ControlContext, current: Stall | undefined, next: Stall): Stall {
+  return current
+    ? ctx.store.update('seen_cursors', next, current.revision)
+    : ctx.store.insert('seen_cursors', next);
+}
+
+function resumed(ctx: ControlContext, stall: Stall, reason: 'user' | 'progress', cause: string) {
+  ctx.store.event(
+    'channel.bot_resumed',
+    stall,
+    stall.project_id,
+    { bot_id: stall.bot_id, delivery_id: stall.delivery_id, reason },
+    cause,
+  );
+}
+
+function resumeThread(ctx: ControlContext, deliveryId: string, cause: string) {
+  const rows = ctx.store
+    .statement(
+      `SELECT data FROM seen_cursors WHERE id GLOB 'channel-stall:*'
+       AND data->>'$.delivery_id'=? AND data->>'$.paused_at' IS NOT NULL`,
+    )
+    .all(deliveryId) as { data: string }[];
+  for (const row of rows) {
+    const { paused_at, ...stall } = JSON.parse(row.data) as Stall;
+    resumed(
+      ctx,
+      ctx.store.update('seen_cursors', { ...stall, wakes: 0 }, stall.revision),
+      'user',
+      cause,
+    );
+  }
+}
+
+function wakeDeliveryBot(
+  ctx: ControlContext,
+  delivery: Delivery,
+  progress: DeliveryProgress,
+  text: string,
+  cause: string,
+): ChannelMessage | undefined {
+  const bots = ctx.store.must<Project>('projects', delivery.project_id).bots ?? [];
+  const owner = bots.find((bot) => bot.id === delivery.owner_bot_id);
+  if (owner && delivery.taken_over_at !== undefined) return;
+  const target = owner ?? bots.find((bot) => bot.default);
+  if (!target) return;
+  const key = `channel-stall:${target.id}:${delivery.id}`;
+  const stall = ctx.store.get<Stall>('seen_cursors', key);
+  const state = JSON.stringify([progress.stage, progress.head_sha, progress.revision]);
+  const same = stall?.state === state;
+  if (same && stall.paused_at !== undefined) return;
+  if (same && stall.wakes >= STALL_WAKES) {
+    const head = progress.head_sha ? ` at ${progress.head_sha.slice(0, 7)}` : '';
+    const message = postSystem(
+      ctx,
+      delivery.project_id,
+      [],
+      `${target.name} stopped on this delivery: it was woken ${STALL_WAKES} times and the delivery stayed in stage ${progress.stage}${head}. It waits for you; write in this thread to have it go on.`,
+      cause,
+      delivery.id,
+    );
+    const paused = ctx.store.update<Stall>(
+      'seen_cursors',
+      { ...stall, paused_at: message.created_at },
+      stall.revision,
+    );
+    ctx.store.event(
+      'channel.bot_paused',
+      paused,
+      delivery.project_id,
+      { bot_id: target.id, delivery_id: delivery.id, message_id: message.id },
+      cause,
+    );
+    return message;
+  }
+  const message = postSystem(ctx, delivery.project_id, [target], text, cause, delivery.id);
+  if (message.delivered_to.length === 0) return message;
+  const next = saveStall(ctx, stall, {
+    id: key,
+    revision: 1,
+    project_id: delivery.project_id,
+    bot_id: target.id,
+    delivery_id: delivery.id,
+    state,
+    wakes: same ? stall.wakes + 1 : 1,
+  });
+  if (stall?.paused_at !== undefined) resumed(ctx, next, 'progress', cause);
+  return message;
+}
+
+export function wakeInboxBots(ctx: ControlContext) {
+  const rows = ctx.store
+    .statement("SELECT data FROM seen_cursors WHERE id GLOB 'channel-inbox:*'")
+    .all() as { data: string }[];
+  for (const row of rows) {
+    const pending = JSON.parse(row.data) as InboxWake;
+    ctx.store.remove('seen_cursors', pending.id, pending.revision);
+    const delivery = ctx.store.get<Delivery>('deliveries', pending.delivery_id);
+    if (delivery)
+      wakeDeliveryBot(
+        ctx,
+        delivery,
+        pending.progress,
+        pending.lines.join('\n'),
+        `delivery-inbox:${delivery.id}`,
+      );
+  }
+}
+
+function progressCard(
   ctx: ControlContext,
   projectId: string,
   botId: string,
+  deliveryId: string,
 ): ChannelMessage | undefined {
   const row = ctx.store
     .statement(
-      `SELECT m.data FROM channel_messages m, json_each(m.data,'$.delivered_to') d
-       WHERE m.data->>'$.project_id'=? AND d.value=?
-       ORDER BY m.data->>'$.created_at' DESC, m.rowid DESC LIMIT 1`,
+      `SELECT data FROM channel_messages
+       WHERE data->>'$.project_id'=? AND data->>'$.thread.delivery_id'=?
+         AND data->>'$.author.bot_id'=? AND data->>'$.progress'=1
+       LIMIT 1`,
     )
-    .get(projectId, botId) as { data: string } | undefined;
+    .get(projectId, deliveryId, botId) as { data: string } | undefined;
   return row && (JSON.parse(row.data) as ChannelMessage);
-}
-
-function overWakeLimit(ctx: ControlContext, projectId: string, bot: Bot, now: number): boolean {
-  const wake = bot.wake ?? DEFAULT_WAKE;
-  const minute = Math.floor((now % DAY_MS) / 60_000);
-  const start = wake.quiet_start_utc,
-    end = wake.quiet_end_utc;
-  if (
-    start !== undefined &&
-    end !== undefined &&
-    (start < end ? minute >= start && minute < end : minute >= start || minute < end)
-  )
-    return true;
-  const woken = ctx.store
-    .statement(
-      `SELECT count(*) FILTER (WHERE m.data->>'$.created_at'>=?) AS daily,
-              max(m.data->>'$.created_at') AS latest
-       FROM channel_messages m, json_each(m.data,'$.woken') w
-       WHERE m.data->>'$.project_id'=? AND m.data->>'$.author.kind'='bot' AND w.value=?`,
-    )
-    .get(Math.floor(now / DAY_MS) * DAY_MS, projectId, bot.id);
-  if (Number(woken?.daily ?? 0) >= wake.max_turns_per_day) return true;
-  return woken?.latest != null && now - Number(woken.latest) < wake.min_interval_seconds * 1000;
-}
-
-function deliver(
-  ctx: ControlContext,
-  projectId: string,
-  target: Bot,
-  text: string,
-  fromBot: boolean,
-  now: number,
-  cause: string,
-): 'joined' | 'woken' | ChannelSkip {
-  const session = target.session_id
-    ? ctx.store.get<Session>('sessions', target.session_id)
-    : undefined;
-  if (session?.bot_id !== target.id) return 'not_accepting';
-  if (projectOverBudget(ctx, projectId)) return 'budget';
-  const last = lastDelivered(ctx, projectId, target.id);
-  const joined = last !== undefined && now - last.created_at < BATCH_MS;
-  if (fromBot && !joined && overWakeLimit(ctx, projectId, target, now)) return 'wake_limit';
-  if (!notifySession(ctx, session.id, text, cause)) return 'not_accepting';
-  return joined ? 'joined' : 'woken';
 }
 
 function channelMessages(
@@ -106,7 +182,7 @@ function channelMessages(
   const rows = ctx.store
     .statement(
       `SELECT data FROM channel_messages
-       WHERE data->>'$.project_id'=? AND data->>'$.created_at'>?
+       WHERE data->>'$.project_id'=? AND coalesce(data->>'$.updated_at',data->>'$.created_at')>?
          AND (? IS NULL OR data->>'$.thread.delivery_id'=?)
        ORDER BY data->>'$.created_at' DESC, rowid DESC LIMIT ?`,
     )
@@ -141,29 +217,42 @@ export const channelHandlers: Handlers = {
         'not_found',
         'Delivery not found',
       );
+    requireThat(
+      !input.progress || (author && input.delivery_id),
+      'invalid_input',
+      'Only a bot posts a progress card, in the thread of a delivery',
+    );
     const bots = project.bots ?? [];
-    const messageId = id();
     const now = ctx.store.now();
     const mentions = mentioned(input.text, bots);
+    if (!author && input.delivery_id) resumeThread(ctx, input.delivery_id, c.command_id);
+    const card =
+      input.progress && author && input.delivery_id
+        ? progressCard(ctx, project.id, author.id, input.delivery_id)
+        : undefined;
+    if (card)
+      return posted(
+        ctx,
+        ctx.store.update<ChannelMessage>(
+          'channel_messages',
+          { ...card, text: input.text, mentions, updated_at: now },
+          card.revision,
+        ),
+        c.command_id,
+      );
+    const messageId = id();
     const everyone = mentions.includes('everyone');
-    const targets = author
-      ? bots.filter((bot) => bot.id !== author.id && (everyone || mentions.includes(bot.id)))
-      : bots.filter(
-          (bot) => everyone || (mentions.length ? mentions.includes(bot.id) : bot.default),
-        );
+    const targets = input.progress
+      ? []
+      : author
+        ? bots.filter((bot) => bot.id !== author.id && (everyone || mentions.includes(bot.id)))
+        : bots.filter(
+            (bot) => everyone || (mentions.length ? mentions.includes(bot.id) : bot.default),
+          );
     const trigger = author && lastDelivered(ctx, project.id, author.id);
     const hop = author ? (trigger ? trigger.hop + 1 : 1) : 0;
     const truncated = hop > MAX_HOPS && targets.length > 0;
     const text = `[Pantheon] Channel message ${messageId} from ${author ? author.name : 'the user'}${input.delivery_id ? ` in the thread of delivery ${input.delivery_id}` : ''}:\n${input.text}`;
-    const delivered_to: string[] = [],
-      woken: string[] = [],
-      skipped: NonNullable<ChannelMessage['skipped']> = [];
-    for (const target of truncated ? [] : targets) {
-      const outcome = deliver(ctx, project.id, target, text, !!author, now, c.command_id);
-      if (outcome === 'joined' || outcome === 'woken') delivered_to.push(target.id);
-      if (outcome === 'woken') woken.push(target.id);
-      else if (outcome !== 'joined') skipped.push({ bot_id: target.id, reason: outcome });
-    }
     const message: ChannelMessage = {
       id: messageId,
       revision: 1,
@@ -171,31 +260,16 @@ export const channelHandlers: Handlers = {
       author: author ? { kind: 'bot', bot_id: author.id } : { kind: 'user' },
       text: input.text,
       ...(input.delivery_id && { thread: { delivery_id: input.delivery_id } }),
+      ...(input.progress && { progress: true as const }),
       mentions,
       root_id: trigger ? trigger.root_id : messageId,
       hop,
       created_at: now,
-      delivered_to,
-      woken,
+      ...route(ctx, project.id, truncated ? [] : targets, text, !!author, now, c.command_id),
       ...(truncated && { truncated: true as const }),
-      ...(skipped.length > 0 && { skipped }),
     };
     ctx.store.insert('channel_messages', message);
-    ctx.store.event(
-      'channel.posted',
-      message,
-      project.id,
-      {
-        message_id: message.id,
-        author: message.author,
-        delivered_to,
-        hop,
-        truncated,
-        ...(skipped.length > 0 && { skipped }),
-      },
-      c.command_id,
-    );
-    return message;
+    return posted(ctx, message, c.command_id);
   },
   'channel.read': (ctx, p, c) => {
     const input = inputSchemas['channel.read'].parse(c.input);

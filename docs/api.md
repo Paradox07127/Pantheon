@@ -258,7 +258,7 @@ All settings writes require the user and use the project revision.
 
 | type | input | MCP 工具 |
 |---|---|---|
-| `channel.post` | `project_id`: string<br>`text`: string<br>`delivery_id?`: string | channel_post (bot) |
+| `channel.post` | `project_id`: string<br>`text`: string<br>`delivery_id?`: string<br>`progress?`: boolean | channel_post (bot) |
 | `channel.read` | `project_id`: string<br>`delivery_id?`: string<br>`after?`: integer | channel_read (bot) |
 
 ### conductor

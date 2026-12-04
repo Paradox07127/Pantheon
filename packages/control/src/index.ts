@@ -105,7 +105,7 @@ import { projectLandingsRead, projectLandingsCompare } from './project-landings.
 import { projectPlanHistory, projectPlanView } from './project-plan.js';
 import { projectResident } from './resident.js';
 import { projectBots } from './bots.js';
-import { projectChannel } from './channel.js';
+import { projectChannel, wakeInboxBots } from './channel.js';
 import { listSignals, recordDaemonError } from './signals.js';
 import { projectRoutines } from './routines.js';
 import { projectSettingProposals } from './setting-proposal.js';
@@ -1235,6 +1235,7 @@ export class Control extends EventEmitter {
       if (!this.ctx.closing)
         await advanceDeliveryDispatches(this.ctx, (p, c) => this.execute(p, c));
       if (!this.ctx.closing) await advanceDeliveryInbox(this.ctx);
+      if (!this.ctx.closing) this.ctx.store.transaction(() => wakeInboxBots(this.ctx));
       if (!this.ctx.closing)
         advanceDeliveryCoordinator(this.ctx, (session, input, batchId) =>
           queueCoordinatorTurn(this.ctx, session, input, batchId),

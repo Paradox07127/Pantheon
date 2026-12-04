@@ -1,16 +1,20 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   id,
   type Approval,
+  type Bot,
   type ChannelMessage,
+  type Delivery,
   type Principal,
   type Project,
+  type Review,
   type Session,
 } from '@pantheon/domain';
+import { recordGateSignals } from '../../packages/control/dist/signals.js';
 import { user } from '../helpers.js';
-import { botSession, workbenchFixture } from './workbench-fixture.js';
+import { botSession, git, workbenchFixture } from './workbench-fixture.js';
 
 function refusal(fn: () => unknown): { code?: string } {
   try {
@@ -185,4 +189,272 @@ it('refuses a bot that posts in a project that is not its own', async () => {
     ).code,
   ).toBe('permission_denied');
   expect(f.store.list('channel_messages')).toEqual([]);
+});
+
+type ChannelFixture = Awaited<ReturnType<typeof channelFixture>>;
+
+function editBot(f: ChannelFixture['f'], botId: string, change: Partial<Bot>) {
+  const project = f.store.must<Project>('projects', f.project.id);
+  f.store.update<Project>(
+    'projects',
+    {
+      ...project,
+      bots: project.bots!.map((bot) => (bot.id === botId ? { ...bot, ...change } : bot)),
+    },
+    project.revision,
+  );
+}
+
+function failGate(f: ChannelFixture['f'], name: string) {
+  const result = {
+    state: 'failed' as const,
+    name,
+    argv: ['check'],
+    exit_code: 1,
+    duration_ms: 1,
+    timed_out: false,
+    output: `Error: ${name} is broken`,
+  };
+  for (const source of ['landing-a', 'landing-b'])
+    recordGateSignals(f.control['ctx'], f.project.id, source, undefined, [result]);
+}
+
+it('wakes the bots that subscribe to signals with a system message when a gate failure opens a signal', async () => {
+  const { f, coordinator, triage, received } = await channelFixture();
+  editBot(f, triage.bot.id, { subscriptions: ['signals'] });
+
+  failGate(f, 'Compile');
+
+  expect(received(triage.session)).toEqual([expect.stringContaining('Compile is broken')]);
+  expect(received(coordinator.session)).toEqual([]);
+  expect(f.control.projectChannel(user, { project_id: f.project.id }).messages).toMatchObject([
+    { author: { kind: 'system' }, delivered_to: [triage.bot.id], woken: [triage.bot.id] },
+  ]);
+});
+
+it('wakes the coordinator bot when no bot subscribes to signals', async () => {
+  const { f, coordinator, triage, received } = await channelFixture();
+
+  failGate(f, 'Compile');
+
+  expect(received(coordinator.session)).toEqual([expect.stringContaining('Signal opened')]);
+  expect(received(triage.session)).toEqual([]);
+});
+
+it('does not wake a subscribed bot past its daily wake limit and records the skip', async () => {
+  const { f, triage, received } = await channelFixture();
+  const noon = Date.UTC(2026, 3, 1, 12);
+  const clock = vi.spyOn(f.store, 'now').mockReturnValue(noon);
+  editBot(f, triage.bot.id, {
+    subscriptions: ['signals'],
+    wake: { max_turns_per_day: 1, min_interval_seconds: 5 },
+  });
+
+  failGate(f, 'Compile');
+  clock.mockReturnValue(noon + 120_000);
+  failGate(f, 'Lint');
+
+  expect(received(triage.session)).toHaveLength(1);
+  expect(
+    f.control.projectChannel(user, { project_id: f.project.id }).messages.at(-1),
+  ).toMatchObject({
+    author: { kind: 'system' },
+    delivered_to: [],
+    woken: [],
+    skipped: [{ bot_id: triage.bot.id, reason: 'wake_limit' }],
+  });
+});
+
+it('wakes the bot a routine names instead of the resident', async () => {
+  const { f, coordinator, triage, received } = await channelFixture();
+  const save = (bot_id: string) =>
+    f.call<{ routine_id: string }>('project.routine.save', {
+      project_id: f.project.id,
+      routine: {
+        name: 'Flaky tests',
+        prompt: 'Look for flaky tests',
+        enabled: true,
+        every_minutes: 30,
+        bot_id,
+      },
+    });
+  expect(refusal(() => save('missing-bot')).code).toBe('not_found');
+  const { routine_id } = save(triage.bot.id);
+
+  f.call('project.routine.run', { project_id: f.project.id, routine_id });
+
+  expect(received(triage.session)).toEqual([expect.stringContaining('Look for flaky tests')]);
+  expect(received(coordinator.session)).toEqual([]);
+  expect(f.store.kindEvents(f.project.id, ['routine.ran']).map((e) => e.payload)).toEqual([
+    { routine_id, outcome: 'woken' },
+  ]);
+  expect(f.control.projectRoutines(user, f.project.id).routines).toMatchObject([
+    { id: routine_id, bot_id: triage.bot.id, state: 'active' },
+  ]);
+});
+
+it('updates the progress card of a bot in a delivery thread in place', async () => {
+  const { f, shipper, coordinator, received } = await channelFixture();
+  const delivery = f.store.insert<Delivery>('deliveries', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    root: f.source,
+    branch: 'work',
+    target_branch: 'main',
+    title: 'Ship the export',
+    writer: f.adapter.name,
+    reviewer: f.adapter.name,
+    created_at: f.store.now(),
+    owner_bot_id: shipper.bot.id,
+  });
+  const progress = (text: string) =>
+    f.call<ChannelMessage>(
+      'channel.post',
+      { project_id: f.project.id, delivery_id: delivery.id, text, progress: true },
+      null,
+      shipper.principal,
+    );
+
+  const first = progress('Writing the export');
+  const second = progress('Waiting for the review');
+
+  expect(second).toMatchObject({
+    id: first.id,
+    text: 'Waiting for the review',
+    progress: true,
+    updated_at: expect.any(Number),
+  });
+  expect(
+    f.control.projectChannel(user, { project_id: f.project.id, delivery_id: delivery.id }).messages,
+  ).toEqual([second]);
+  expect(received(coordinator.session)).toEqual([]);
+  expect(
+    refusal(() =>
+      f.call('channel.post', { project_id: f.project.id, text: 'Hello', progress: true }),
+    ).code,
+  ).toBe('invalid_input');
+});
+
+async function deliveryFixture() {
+  const c = await channelFixture();
+  const { f, shipper } = c;
+  editBot(f, shipper.bot.id, { wake: { max_turns_per_day: 12, min_interval_seconds: 5 } });
+  git(f.source, 'config', 'user.name', 'Source User');
+  git(f.source, 'config', 'user.email', 'source@example.invalid');
+  git(f.source, 'branch', 'work');
+  f.control.adapters.set('second-runtime', f.adapter);
+  const delivery = await f.call<Promise<Delivery>>(
+    'delivery.create',
+    {
+      project_id: f.project.id,
+      root: f.source,
+      branch: 'work',
+      target_branch: 'main',
+      writer: f.adapter.name,
+      reviewer: 'second-runtime',
+      title: 'Ship the export',
+    },
+    null,
+    shipper.principal,
+  );
+  const base = git(f.source, 'rev-parse', 'main');
+  git(f.source, 'switch', '--quiet', 'work');
+  writeFileSync(path.join(f.source, 'export.txt'), 'export\n');
+  git(f.source, 'add', '--', 'export.txt');
+  git(f.source, 'commit', '--quiet', '-m', 'Add the export');
+  const head = git(f.source, 'rev-parse', 'HEAD');
+  git(f.source, 'switch', '--quiet', 'main');
+  f.call('delivery.coordinator.set', {
+    project_id: f.project.id,
+    name: 'Inbox',
+    delivery_ids: null,
+  });
+  let round = 0;
+  const failReview = async () => {
+    round++;
+    f.store.insert<Review>('reviews', {
+      id: id(),
+      revision: 1,
+      project_id: f.project.id,
+      delivery_id: delivery.id,
+      range: { source: f.source, from_sha: base, to_sha: head },
+      refs: { base: 'main', head: 'work' },
+      round,
+      runtimes: [delivery.reviewer],
+      verdicts: [{ runtime: delivery.reviewer, verdict: 'fail', summary: 'Broken', at: round }],
+      started_at: round,
+      ended_at: round,
+      state: 'completed',
+      findings: [],
+      session_ids: [],
+    });
+    await f.control.tick();
+  };
+  const thread = () =>
+    f.control.projectChannel(user, { project_id: f.project.id, delivery_id: delivery.id }).messages;
+  return { ...c, delivery, failReview, thread };
+}
+
+it('wakes the owner bot when its delivery has a new decision and not once the user took it over', async () => {
+  const { f, coordinator, shipper, delivery, failReview, thread, received } =
+    await deliveryFixture();
+
+  await failReview();
+
+  expect(received(shipper.session)).toEqual([expect.stringContaining('review_failed')]);
+  expect(thread()).toMatchObject([
+    {
+      author: { kind: 'system' },
+      thread: { delivery_id: delivery.id },
+      delivered_to: [shipper.bot.id],
+    },
+  ]);
+
+  const current = f.store.must<Delivery>('deliveries', delivery.id);
+  f.store.update<Delivery>(
+    'deliveries',
+    { ...current, taken_over_at: f.store.now() },
+    current.revision,
+  );
+  await failReview();
+
+  expect(received(shipper.session)).toHaveLength(1);
+  expect(received(coordinator.session)).toEqual([]);
+  expect(thread()).toHaveLength(1);
+});
+
+it('stops waking the owner bot after three wakes without progress and resumes once the user writes in the thread', async () => {
+  const { f, shipper, delivery, failReview, thread, received } = await deliveryFixture();
+  const events = (kind: string) => f.store.kindEvents(f.project.id, [kind]);
+
+  for (let n = 0; n < 4; n++) await failReview();
+
+  expect(received(shipper.session).join('\n').split('review_failed')).toHaveLength(4);
+  expect(thread().at(-1)).toMatchObject({
+    author: { kind: 'system' },
+    delivered_to: [],
+    text: expect.stringContaining('write in this thread'),
+  });
+  expect(events('channel.bot_paused')).toMatchObject([
+    { payload: { bot_id: shipper.bot.id, delivery_id: delivery.id } },
+  ]);
+  const paused = thread().length;
+  await failReview();
+  expect(thread()).toHaveLength(paused);
+
+  f.call('channel.post', {
+    project_id: f.project.id,
+    delivery_id: delivery.id,
+    text: 'Try a smaller export first',
+  });
+  expect(events('channel.bot_resumed')).toMatchObject([
+    { payload: { bot_id: shipper.bot.id, delivery_id: delivery.id, reason: 'user' } },
+  ]);
+  await failReview();
+
+  expect(thread().at(-1)).toMatchObject({
+    author: { kind: 'system' },
+    delivered_to: [shipper.bot.id],
+  });
 });

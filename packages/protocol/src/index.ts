@@ -813,6 +813,7 @@ const routineFields = {
       timeout_seconds: z.number().int().min(1).max(3600).optional(),
     })
     .optional(),
+  bot_id: str.optional().describe('Optional: wakes this bot instead of the resident.'),
 };
 const routineInput = z.union([
   z.strictObject({ ...routineFields, every_minutes: z.number().int().min(5) }),
@@ -1778,6 +1779,12 @@ export const inputSchemas = {
       .regex(/\S/, 'Write a message')
       .describe('The message, at most 4000 characters. @name sends it to that bot.'),
     delivery_id: str.optional().describe('Posts it in the thread of this delivery.'),
+    progress: z
+      .boolean()
+      .optional()
+      .describe(
+        "Optional: true updates the bot's progress card in the delivery thread in place instead of posting a new message.",
+      ),
   }),
   'channel.read': z.strictObject({
     project_id: str,
@@ -2918,6 +2925,7 @@ export interface RoutineRun {
   reason?:
     | 'no_resident'
     | 'budget'
+    | 'wake_limit'
     | 'precheck'
     | 'not_accepting'
     | 'prechecking'

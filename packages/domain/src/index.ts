@@ -293,6 +293,7 @@ export type Routine = RoutineSchedule & {
   precheck?: { argv: string[]; timeout_ms?: number };
   saved_at: number;
   woken_at?: number;
+  bot_id?: string;
 };
 
 export type BotCapability =
@@ -319,8 +320,10 @@ export interface Bot {
 export type ChannelSkip = 'wake_limit' | 'budget' | 'not_accepting';
 export interface ChannelMessage extends Entity {
   project_id: string;
-  author: { kind: 'user' } | { kind: 'bot'; bot_id: string };
+  author: { kind: 'user' } | { kind: 'bot'; bot_id: string } | { kind: 'system' };
   text: string;
+  progress?: true;
+  updated_at?: number;
   thread?: { delivery_id: string };
   mentions: string[];
   root_id: string;

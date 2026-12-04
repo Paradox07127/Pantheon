@@ -74,6 +74,11 @@ type Snapshot = Partial<
     started_at?: number;
     armed_at?: number;
   };
+export interface InboxWake extends Entity {
+  delivery_id: string;
+  progress: { stage: string; head_sha: string | null; revision: number };
+  lines: string[];
+}
 function owned(
   ctx: ControlContext,
   p: Principal,
@@ -217,7 +222,7 @@ function draft(
     actions: [],
   };
 }
-function save(ctx: ControlContext, next: Decision) {
+function save(ctx: ControlContext, next: Decision): boolean {
   const existing = ctx.store.get<Decision>('delivery_inbox_decisions', next.id);
   if (existing) {
     if (
@@ -234,8 +239,9 @@ function save(ctx: ControlContext, next: Decision) {
         existing.revision,
       );
       changed(ctx, row);
+      return existing.status === 'superseded';
     }
-    return;
+    return false;
   }
   const seq = Number(
     ctx.store
@@ -244,6 +250,7 @@ function save(ctx: ControlContext, next: Decision) {
   );
   const row = ctx.store.insert('delivery_inbox_decisions', { ...next, seq });
   changed(ctx, row);
+  return true;
 }
 function withRead(ctx: ControlContext, row: Decision): Decision {
   const r = ctx.store
@@ -617,6 +624,7 @@ async function syncWork(ctx: ControlContext, work: string, projectId: string, ge
         )
         .all(work);
     const active = live(ctx, v);
+    const added = new Set<string>();
     for (const r of rows) {
       const snap = JSON.parse(String(r.source)) as Snapshot,
         meta = JSON.parse(String(r.delivery)) as Summary & { id: string };
@@ -639,10 +647,12 @@ async function syncWork(ctx: ControlContext, work: string, projectId: string, ge
           kind,
           now,
         );
-        if (!ctx.store.get('delivery_inbox_decisions', historical.id)) save(ctx, historical);
+        if (!ctx.store.get('delivery_inbox_decisions', historical.id) && save(ctx, historical))
+          added.add(historical.id);
       }
     }
-    for (const item of active) save(ctx, item);
+    for (const item of active) if (save(ctx, item)) added.add(item.id);
+    const fresh = active.filter((item) => added.has(item.id));
     const open = ctx.store
       .statement(
         "SELECT data FROM delivery_inbox_decisions WHERE data->>'$.delivery_id'=? AND data->>'$.status'='open'",
@@ -665,6 +675,26 @@ async function syncWork(ctx: ControlContext, work: string, projectId: string, ge
         );
         changed(ctx, updated);
       }
+    }
+    if (fresh.length) {
+      const key = `channel-inbox:${work}`,
+        pending = ctx.store.get<InboxWake>('seen_cursors', key),
+        current = ctx.store.must<Delivery>('deliveries', work);
+      const next: InboxWake = {
+        id: key,
+        revision: pending?.revision ?? 1,
+        delivery_id: work,
+        progress: { stage: v.stage, head_sha: v.head_sha, revision: current.revision },
+        lines: [
+          ...(pending?.lines ?? []),
+          ...fresh.map(
+            (item) =>
+              `Delivery ${current.title} has a new decision: ${item.kind}${item.head_sha ? ` at ${item.head_sha.slice(0, 7)}` : ''}.`,
+          ),
+        ],
+      };
+      if (pending) ctx.store.update('seen_cursors', next, pending.revision);
+      else ctx.store.insert('seen_cursors', next);
     }
     if (rows.length)
       ctx.store

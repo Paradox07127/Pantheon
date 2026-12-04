@@ -5,13 +5,12 @@ import {
   type Entity,
   type LandingItem,
   type Project,
-  type Session,
   type SignalIssue,
 } from '@pantheon/domain';
 import type { inputSchemas, SignalIssues } from '@pantheon/protocol';
 import { projectAccess, userOnly, type ControlContext, type Handler } from './context.js';
 import { gateFailed } from './landing.js';
-import { notifySession, takesNotice } from './session-wake.js';
+import { postSystem } from './session-wake.js';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -19,11 +18,6 @@ const gateSources =
   "json_extract(data,'$.source') IN ('gate_repeat','gate_flaky') AND data->>'$.opened_at' IS NOT NULL";
 type Change = 'opened' | 'escalated' | 'resolved';
 type Notice = { text: string; cause: string };
-interface SignalDelivery extends Entity {
-  project_id: string;
-  wakes: number[];
-  held: Notice[];
-}
 
 function normalize(text: string) {
   return text
@@ -71,38 +65,19 @@ function occurrence(
   return issue;
 }
 
-function routeNotices(ctx: ControlContext, projectId: string, notice?: Notice) {
-  const key = `signal-notices:${projectId}`;
-  const cursor = ctx.store.get<SignalDelivery>('seen_cursors', key);
-  const { removed_at, resident } = ctx.store.must<Project>('projects', projectId);
-  if (removed_at !== undefined) {
-    if (cursor?.held.length)
-      ctx.store.update('seen_cursors', { ...cursor, held: [] }, cursor.revision);
-    return;
-  }
-  if (!resident) return;
-  const now = ctx.store.now();
-  const wakes = cursor?.wakes.filter((at) => at > now - HOUR) ?? [];
-  const capped = wakes.length >= 6;
-  if (!notice && capped) return;
-  const session = ctx.store.get<Session>('sessions', resident.session_id);
-  if (!notice && !takesNotice(ctx, session)) return;
-  const held = cursor?.held ?? [];
-  if (notice && (capped || held.length > 0)) {
-    if (!takesNotice(ctx, session)) return;
-    held.push(notice);
-  } else {
-    const batch = notice ? [notice] : held;
-    const text =
-      batch.map((n) => n.text).join('\n\n') +
-      '\n\nYou can fix it, start a session for it, or ask the user.';
-    if (!notifySession(ctx, resident.session_id, text, batch[0]!.cause)) return;
-    wakes.push(now);
-    held.length = 0;
-  }
-  const next = { id: key, revision: cursor?.revision ?? 1, project_id: projectId, wakes, held };
-  if (cursor) ctx.store.update('seen_cursors', next, cursor.revision);
-  else ctx.store.insert('seen_cursors', next);
+function routeNotices(ctx: ControlContext, projectId: string, notice: Notice) {
+  const { removed_at, bots = [] } = ctx.store.must<Project>('projects', projectId);
+  if (removed_at !== undefined) return;
+  const subscribed = bots.filter((bot) => bot.subscriptions.includes('signals'));
+  const targets = subscribed.length ? subscribed : bots.filter((bot) => bot.default);
+  if (targets.length)
+    postSystem(
+      ctx,
+      projectId,
+      targets,
+      `${notice.text}\n\nYou can fix it, start a session for it, or ask the user.`,
+      notice.cause,
+    );
 }
 
 function save(ctx: ControlContext, issue: SignalIssue, change?: Change, wake = true) {
@@ -253,12 +228,6 @@ export function tickSignals(ctx: ControlContext) {
     )
     .all(now - 7 * DAY, now - DAY);
   for (const row of due) save(ctx, JSON.parse(String(row.data)), 'resolved');
-  const held = ctx.store
-    .statement(
-      "SELECT data->>'$.project_id' AS project FROM seen_cursors WHERE id GLOB 'signal-notices:*' AND json_array_length(data,'$.held')>0",
-    )
-    .all();
-  for (const row of held) routeNotices(ctx, String(row.project));
 }
 
 export function listSignals(ctx: ControlContext, projectId?: string): SignalIssues {

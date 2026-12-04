@@ -18,7 +18,7 @@ import {
 } from '@pantheon/protocol';
 import { projectAccess, userOnly, type ControlContext, type Handlers } from './context.js';
 import { inheritedEnvAllowlist } from './native-session.js';
-import { notifySession } from './session-wake.js';
+import { notifySession, postSystem } from './session-wake.js';
 import { cancelTimer, scheduleTimer, timerHandlers } from './timers.js';
 import { runValidationCommand } from './validation-executor.js';
 import { afterCommit } from './workbench-session-common.js';
@@ -64,9 +64,13 @@ function cancelPending(ctx: ControlContext, projectId: string, routineId: string
     if (timer.subject_id === routineId) cancelTimer(ctx, timer.id);
 }
 
-function openResident(ctx: ControlContext, project: Project) {
+function wakeSession(ctx: ControlContext, project: Project, botId: string | undefined) {
+  const sessionId =
+    botId === undefined
+      ? project.resident?.session_id
+      : project.bots?.find((bot) => bot.id === botId)?.session_id;
   const session =
-    project.resident && ctx.store.get<Session>('sessions', project.resident.session_id);
+    sessionId === undefined ? undefined : ctx.store.get<Session>('sessions', sessionId);
   return session?.state === 'closed' ? undefined : session;
 }
 
@@ -88,8 +92,11 @@ function runRoutine(ctx: ControlContext, project: Project, routine: Routine, sch
       return;
     }
     const text = stdout ? `${routine.prompt}\n\n${stdout}` : routine.prompt;
-    const turn = notifySession(ctx, resident.id, text, cause);
-    if (turn) {
+    const bot = current.bots?.find((b) => b.id === routine.bot_id);
+    const sent = bot && postSystem(ctx, current.id, [bot], text, cause);
+    const turn = sent ? undefined : notifySession(ctx, resident.id, text, cause);
+    const woken = sent ? sent.delivered_to.length > 0 : turn !== undefined;
+    if (woken) {
       const now = ctx.store.must<Project>('projects', current.id);
       current = ctx.store.update(
         'projects',
@@ -104,17 +111,19 @@ function runRoutine(ctx: ControlContext, project: Project, routine: Routine, sch
     }
     record(
       current,
-      turn
-        ? { outcome: 'woken', turn_id: turn.id, ...checked }
+      woken
+        ? { outcome: 'woken', ...(turn && { turn_id: turn.id }), ...checked }
         : {
             outcome: 'skipped',
-            reason: projectOverBudget(ctx, current.id) ? 'budget' : 'not_accepting',
+            reason:
+              sent?.skipped?.[0]?.reason ??
+              (projectOverBudget(ctx, current.id) ? 'budget' : 'not_accepting'),
             ...checked,
           },
     );
   }
 
-  const resident = openResident(ctx, project);
+  const resident = wakeSession(ctx, project, routine.bot_id);
   const precheck = routine.precheck;
   if (!resident || !precheck || projectOverBudget(ctx, project.id)) {
     wake(project, resident);
@@ -164,7 +173,11 @@ function runRoutine(ctx: ControlContext, project: Project, routine: Routine, sch
         )
           record(current, { outcome: 'skipped', reason: 'inactive_hours', exit_code });
         else
-          wake(current, openResident(ctx, current), result.stdout.toString('utf8').slice(0, 4000));
+          wake(
+            current,
+            wakeSession(ctx, current, routine.bot_id),
+            result.stdout.toString('utf8').slice(0, 4000),
+          );
       });
     })
     .catch((error: unknown) => ctx.diagnostic(error))
@@ -201,6 +214,11 @@ export function saveRoutine(
   cause: string,
 ) {
   const { precheck } = input;
+  requireThat(
+    input.bot_id === undefined || project.bots?.some((bot) => bot.id === input.bot_id),
+    'not_found',
+    'Bot not found',
+  );
   const routine: Routine = {
     id: input.id ?? id(),
     name: input.name,
@@ -217,6 +235,7 @@ export function saveRoutine(
         }),
       },
     }),
+    ...(input.bot_id !== undefined && { bot_id: input.bot_id }),
   };
   const routines = [...(project.routines ?? [])];
   const index = routines.findIndex((r) => r.id === routine.id);
@@ -274,11 +293,7 @@ export function projectRoutines(
 ): ProjectRoutines {
   projectAccess(ctx, p, projectId, 'project.read');
   const project = ctx.store.must<Project>('projects', projectId);
-  const state = projectOverBudget(ctx, projectId)
-    ? 'paused_budget'
-    : openResident(ctx, project)
-      ? 'active'
-      : 'no_resident';
+  const overBudget = projectOverBudget(ctx, projectId);
   const pending = new Map(pendingTimers(ctx, projectId).map((t) => [t.subject_id, t.due_at]));
   const rows = ctx.store
     .statement(
@@ -308,7 +323,13 @@ export function projectRoutines(
           },
         }),
         next_at: pending.get(fields.id) ?? null,
-        state: fields.enabled ? state : 'paused',
+        state: !fields.enabled
+          ? 'paused'
+          : overBudget
+            ? 'paused_budget'
+            : wakeSession(ctx, project, fields.bot_id)
+              ? 'active'
+              : 'no_resident',
         last_run: latest.get(fields.id) ?? null,
       }),
     ),
