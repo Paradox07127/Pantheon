@@ -543,6 +543,8 @@ it('mounts the dispatch tools on a bot session only when the bot may dispatch', 
     ...conductorCalls.map(([name]) => name),
     ...conductorReadTools,
     'draw',
+    'channel_post',
+    'channel_read',
     'read_manual',
   ];
 

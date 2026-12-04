@@ -20,6 +20,7 @@ import type {
   Bot,
   BotCapability,
   BotSubscription,
+  ChannelMessage,
   Delivery,
   DeliveryHandoff,
   DeliveryWatch,
@@ -59,6 +60,7 @@ export type {
   Bot,
   BotCapability,
   BotSubscription,
+  ChannelMessage,
   EffortLevel,
   Principal,
   PermissionMode,
@@ -337,6 +339,11 @@ export const coordinationTools = {
   project_baseline_submit: 'project.baseline.submit',
   project_intro_submit: 'project.intro.submit',
   change_story_submit: 'change_story.submit',
+} as const;
+
+export const botTools = {
+  channel_post: 'channel.post',
+  channel_read: 'channel.read',
 } as const;
 
 export const BOT_CAPABILITIES = [
@@ -1763,6 +1770,24 @@ export const inputSchemas = {
     model: botFields.model.nullable().optional(),
   }),
   'bot.remove': z.strictObject({ project_id: str, bot_id: str }),
+  'channel.post': z.strictObject({
+    project_id: str,
+    text: z
+      .string()
+      .max(4000)
+      .regex(/\S/, 'Write a message')
+      .describe('The message, at most 4000 characters. @name sends it to that bot.'),
+    delivery_id: str.optional().describe('Posts it in the thread of this delivery.'),
+  }),
+  'channel.read': z.strictObject({
+    project_id: str,
+    delivery_id: str.optional().describe('Reads only the thread of this delivery.'),
+    after: z
+      .number()
+      .int()
+      .optional()
+      .describe('Reads only messages posted after this time, Unix milliseconds.'),
+  }),
   'project.routine.save': z.strictObject({ project_id: str, routine: routineInput }),
   'project.routine.remove': routineRef,
   'project.routine.run': routineRef,
@@ -2455,6 +2480,11 @@ export const querySchemas = {
   }),
   'project.resident': z.strictObject({ project_id: str }),
   'project.bots': z.strictObject({ project_id: str }),
+  'project.channel': z.strictObject({
+    project_id: str,
+    delivery_id: str.optional(),
+    after: z.coerce.number().int().optional(),
+  }),
   'project.routines': z.strictObject({ project_id: str }),
   'project.signals': z.strictObject({ project_id: str }),
   'app.signals': z.strictObject({}),
@@ -2878,6 +2908,9 @@ export interface ProjectResident {
 }
 export interface ProjectBots {
   bots: Bot[];
+}
+export interface ProjectChannel {
+  messages: ChannelMessage[];
 }
 export interface RoutineRun {
   at: number;

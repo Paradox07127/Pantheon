@@ -54,6 +54,7 @@ it('defines a strict input schema for each unimplemented command and the queries
     'project.branches',
     'project.brief',
     'project.changes',
+    'project.channel',
     'project.collab',
     'project.decisions',
     'project.defaults',

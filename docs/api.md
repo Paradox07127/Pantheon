@@ -254,6 +254,13 @@ All settings writes require the user and use the project revision.
 | `change_story.start` | `session_id`: string |  |
 | `change_story.submit` | `overall`: object<br>`cards`: object[]<br>`noise`: string[]<br>`story_id`: string | change_story_submit (project session) |
 
+### channel
+
+| type | input | MCP 工具 |
+|---|---|---|
+| `channel.post` | `project_id`: string<br>`text`: string<br>`delivery_id?`: string | channel_post (bot) |
+| `channel.read` | `project_id`: string<br>`delivery_id?`: string<br>`after?`: integer | channel_read (bot) |
+
 ### conductor
 
 | type | input | MCP 工具 |
@@ -646,6 +653,7 @@ All settings writes require the user and use the project revision.
 | `project.branches` | `project_id`: string<br>`root?`: string |
 | `project.brief` | `project_id`: string<br>`since?`: integer |
 | `project.changes` | `project_id`: string |
+| `project.channel` | `project_id`: string<br>`delivery_id?`: string<br>`after?`: integer |
 | `project.collab` | `project_id`: string<br>`since`: number<br>`until`: number |
 | `project.decisions` | `project_id`: string<br>`since?`: integer |
 | `project.defaults` | — |

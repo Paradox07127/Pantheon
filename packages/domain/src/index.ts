@@ -316,6 +316,21 @@ export interface Bot {
   session_id?: string;
   default?: true;
 }
+export type ChannelSkip = 'wake_limit' | 'budget' | 'not_accepting';
+export interface ChannelMessage extends Entity {
+  project_id: string;
+  author: { kind: 'user' } | { kind: 'bot'; bot_id: string };
+  text: string;
+  thread?: { delivery_id: string };
+  mentions: string[];
+  root_id: string;
+  hop: number;
+  created_at: number;
+  delivered_to: string[];
+  woken: string[];
+  truncated?: true;
+  skipped?: { bot_id: string; reason: ChannelSkip }[];
+}
 
 export interface Project extends Entity {
   name: string;

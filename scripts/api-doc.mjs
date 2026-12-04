@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 // zod is a dependency of packages/protocol only, so it is imported through that package's node_modules.
 import { z } from '../packages/protocol/node_modules/zod/index.js';
 import {
+  botTools,
   coordinationTools,
   inputSchemas,
   querySchemas,
@@ -47,6 +48,7 @@ for (const [role, entries] of Object.entries(sessionTools))
     tools.set(cmd, `${tools.has(cmd) ? tools.get(cmd) + ', ' : ''}${tool} (${role})`);
 for (const [tool, cmd] of Object.entries(coordinationTools))
   tools.set(cmd, `${tool} (${tools.has(cmd) ? tools.get(cmd) + ', ' : ''}project session)`);
+for (const [tool, cmd] of Object.entries(botTools)) tools.set(cmd, `${tool} (bot)`);
 
 const group = (name) =>
   name

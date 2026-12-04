@@ -19,6 +19,7 @@ import {
   mainAgentTools,
   type MainAgentToolGroup,
   coordinationTools,
+  botTools,
   BROWSER_TEXT_LIMIT,
   type BrowserPage,
   type Principal,
@@ -51,7 +52,8 @@ type ToolCommand =
         Role in keyof typeof sessionTools
       ]: (typeof sessionTools)[Role][keyof (typeof sessionTools)[Role]];
     }[keyof typeof sessionTools]
-  | (typeof coordinationTools)[keyof typeof coordinationTools];
+  | (typeof coordinationTools)[keyof typeof coordinationTools]
+  | (typeof botTools)[keyof typeof botTools];
 
 const CONDUCTOR_MEMORY_CONTEXT =
   "Read the current project memory: the user's decisions, notes and reports. Pantheon does not add this packet to your turns, so call it when the task depends on what the user decided before. Returns signature (pass it as based_on to memory_propose), the entries and the omitted count. max_bytes caps the entry payload (default 12000 bytes).";
@@ -110,6 +112,10 @@ const descriptions: Record<ToolCommand, string> = {
     "Answer questions from sessions you spawned and, where the project allows it, allow or decline their commands that run a gate command or a package.json test or run script. Other requests are the user's. Name the session_id and approval_id from read_needs_you. To approve a question, give answers mapping each question to its option labels joined by a comma and space, or your own words where allowed. Approve a command to allow it once. Reject either without answers. Give your reason in at most 500 characters. The user reads your reason. A declined session gets a plain denial. Use message_session to explain it. The user may also answer and the first answer counts. User-only requests, including secret questions, return invalid_state. Invalid option labels return invalid_input, and a settled request returns approval_not_pending.",
   'conductor.propose_setting':
     "Ask the user to change a project setting. command project.gate.set takes input { root, commands, protected_paths? }: a project root's gate commands and protected paths; workflow.policy.set takes input { project_budget }: { input_tokens } or null, and nothing else; project.sessionDefaults.set takes the session defaults as that command does; project.extensions.set takes input { runtime, overrides }. Leave out project_id. reason says why, in at most 500 characters. The change waits for the user with its value now and after, and runs as the user's own command only when the user approves it; the outcome comes back to you at once as a message starting [setting]. Returns proposal_id. Refused invalid_input with the field when input does not fit the command, and resource_busy while a proposal of the same command (of the same root for the gate) waits, or 5 of this project wait.",
+  'channel.post':
+    "Post a message in this project's channel, or in a delivery's thread with delivery_id; @name sends it to that bot, and a message without @ reaches no bot.",
+  'channel.read':
+    "Read this project's channel oldest first, only a delivery's thread with delivery_id, or only what came after a time with after.",
   'conductor.plan_set':
     "Write the project's plan: at most 8 milestones and 40 items, each with an id that stays the same across writes. Each call replaces the whole plan. Read it with read_state and pass plan.revision as expected_revision, or 0 to create a plan when plan is null. On revision_conflict, current_plan gives the writable contents when they fit. With a known base, pending_edits lists stable ids to put from your attempted write or remove. Reconcile overlaps and preserve other ids when reordering. Read read_state for the latest plan and user acceptance. An item the user accepted must stay; mark it dropped: true to give it up. session_ids name the sessions working on an item, and each must be you, another main agent of this project, or a session a main agent spawned. Milestones run in order: a new session on an item of a locked milestone, one with a milestone before it not done, is refused invalid_state. A milestone may carry checks, at most 8 commands shaped like gate commands; once every item of it lands, Pantheon runs them on the latest commit of the target branch, and the milestone is done only when all pass. When one fails you get a message naming the milestone and the command, and the checks run again when another item of the milestone lands. Refused invalid_input with the id at fault when ids repeat, an item names a session twice, a milestone or depends_on names a missing id, depends_on forms a cycle, a session is not one you may name, or an accepted item is missing. Returns the new revision.",
 };
@@ -191,6 +197,7 @@ const boundRevision = (type: CommandType) =>
   type === 'trace.evidence' ||
   type === 'trace.report' ||
   type === 'review.verdict' ||
+  type.startsWith('channel.') ||
   (type.startsWith('conductor.') && type !== 'conductor.plan_set') ||
   browserTool(type);
 
@@ -310,6 +317,7 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
         ...(identity.main_agent_tools ?? []).map((g) => mainAgentTools[g]),
       ) as Record<string, CommandType>),
       ...(identity.allowed_tool_names ? coordinationTools : {}),
+      ...(identity.allowed_tool_names ? botTools : {}),
     }).filter(
       ([, type]) => !identity.allowed_tool_names || identity.allowed_tool_names.includes(type),
     ),

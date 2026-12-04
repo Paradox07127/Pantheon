@@ -10,6 +10,7 @@ import { changeStoryHandlers } from './change-story.js';
 import type { Handlers, Preparers } from './context.js';
 import { setProjectResident } from './resident.js';
 import { botHandlers, botPreparers } from './bot-commands.js';
+import { channelHandlers } from './channel.js';
 import { resolveSignal } from './signals.js';
 import { routineHandlers } from './routines.js';
 import { projectFactHandlers } from './project-facts.js';
@@ -55,6 +56,7 @@ export const handlers: Handlers = {
   ...projectHandlers,
   'project.resident.set': setProjectResident,
   ...botHandlers,
+  ...channelHandlers,
   ...routineHandlers,
   ...deliveryDispatchHandlers,
   'project.signal.resolve': resolveSignal,

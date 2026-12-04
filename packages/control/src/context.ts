@@ -346,6 +346,8 @@ const CAPABILITY_ACTIONS: Record<string, BotCapability> = {
   'delivery.handoff.candidates': 'read',
   'project.deliveries': 'read',
   'project.delivery_dispatches': 'read',
+  'channel.post': 'channel',
+  'channel.read': 'channel',
 };
 
 export function sessionBot(ctx: ControlContext, session: Session): Bot | undefined {

@@ -76,6 +76,7 @@ export const tables = [
   'delivery_coordinator_policies',
   'delivery_coordinator_batches',
   'delivery_inbox_decisions',
+  'channel_messages',
 ] as const;
 export type Table = (typeof tables)[number];
 export interface Outbox {
@@ -158,12 +159,18 @@ function factJson(table: string, alias: string) {
     );
   return `json_object('id',${alias}.id,'revision',${alias}.revision,'state',${d}->>'$.state','reason',${d}->>'$.reason','contract_version',coalesce(${d}->>'$.delivery_contract_version',${d}->>'$.contract_version',0)${cols.length ? ',' + cols.join(',') : ''})`;
 }
-function createSchema(db: DatabaseSync): void {
+function addTables(db: DatabaseSync): void {
   const custom = new Set(['delivery_watches', 'delivery_coordinators', 'delivery_inbox_decisions']);
   for (const table of tables.filter((table) => !custom.has(table)))
     db.exec(
-      `CREATE TABLE ${table} (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;`,
+      `CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;`,
     );
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS channel_messages_project ON channel_messages(data->>'$.project_id', data->>'$.created_at');",
+  );
+}
+function createSchema(db: DatabaseSync): void {
+  addTables(db);
   db.exec(`
         CREATE TABLE events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, aggregate_id TEXT NOT NULL, aggregate_revision INTEGER NOT NULL, project_id TEXT NOT NULL, causation_id TEXT NOT NULL, created_at INTEGER NOT NULL, payload TEXT NOT NULL) STRICT;
         CREATE INDEX events_project ON events(project_id,sequence);
@@ -362,11 +369,11 @@ export class Store {
           `Database schema version ${version} does not match ${SCHEMA_VERSION}; delete ${file} and restart Pantheon`,
         );
       this.db.exec('PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-      if (version === 0)
-        this.transaction(() => {
-          createSchema(this.db);
-          this.db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
-        });
+      this.transaction(() => {
+        if (version !== 0) return addTables(this.db);
+        createSchema(this.db);
+        this.db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
+      });
       if (file !== ':memory:') chmodSync(file, 0o600);
       this.db.exec('PRAGMA journal_mode=WAL;');
     } catch (error) {
