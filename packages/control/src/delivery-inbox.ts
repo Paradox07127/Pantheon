@@ -535,7 +535,7 @@ export const deliveryInboxHandlers: Handlers = {
       ctx.store.statement('DELETE FROM delivery_inbox_refresh WHERE project_id=?').run(project.id);
       ctx.store
         .statement(
-          "INSERT INTO delivery_inbox_refresh(delivery_id,project_id,generation,next_check) SELECT id,?,1,0 FROM deliveries WHERE data->>'$.project_id'=? AND (? IS NULL OR id IN (SELECT value FROM json_each(?)))",
+          "INSERT INTO delivery_inbox_refresh(delivery_id,project_id,generation,next_check) SELECT id,?,1,0 FROM deliveries WHERE data->>'$.project_id'=? AND (? IS NULL OR id IN (SELECT value FROM json_each(?)) OR data->>'$.owner_bot_id' IS NOT NULL)",
         )
         .run(
           project.id,
@@ -546,7 +546,7 @@ export const deliveryInboxHandlers: Handlers = {
       if (scope)
         ctx.store
           .statement(
-            'DELETE FROM delivery_inbox_facts WHERE project_id=? AND delivery_id NOT IN (SELECT value FROM json_each(?))',
+            "DELETE FROM delivery_inbox_facts WHERE project_id=? AND delivery_id NOT IN (SELECT value FROM json_each(?)) AND delivery_id NOT IN (SELECT id FROM deliveries WHERE data->>'$.owner_bot_id' IS NOT NULL)",
           )
           .run(project.id, JSON.stringify(scope));
     }

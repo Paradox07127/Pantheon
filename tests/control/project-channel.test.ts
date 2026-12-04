@@ -373,7 +373,7 @@ async function deliveryFixture({ inbox = true, owned = true } = {}) {
       delivery_ids: null,
     });
   let round = 0;
-  const failReview = async () => {
+  const failReview = async (tick = true) => {
     round++;
     f.store.insert<Review>('reviews', {
       id: id(),
@@ -391,7 +391,7 @@ async function deliveryFixture({ inbox = true, owned = true } = {}) {
       findings: [],
       session_ids: [],
     });
-    await f.control.tick();
+    if (tick) await f.control.tick();
   };
   const thread = () =>
     f.control.projectChannel(user, { project_id: f.project.id, delivery_id: delivery.id }).messages;
@@ -442,6 +442,28 @@ it('wakes the owner bot when its delivery has a new decision in a project with n
   expect(received(shipper.session)).toEqual([expect.stringContaining('review_failed')]);
   expect(received(coordinator.session)).toEqual([]);
   expect(thread()).toMatchObject([{ author: { kind: 'system' }, delivered_to: [shipper.bot.id] }]);
+});
+
+it('keeps the pending decision of an owned delivery when the user narrows the inbox scope before it is processed', async () => {
+  const { f, shipper, delivery, failReview, received } = await deliveryFixture({ inbox: false });
+
+  const { owner_bot_id: _owner, ...unowned } = delivery;
+  const other = f.store.insert<Delivery>('deliveries', {
+    ...unowned,
+    id: id(),
+    revision: 1,
+    branch: 'other',
+  });
+  await failReview(false);
+  f.call('delivery.coordinator.set', {
+    project_id: f.project.id,
+    name: 'Inbox',
+    delivery_ids: [other.id],
+  });
+  await f.control.tick();
+
+  expect(decisions(f, delivery.id).map((row) => row.kind)).toContain('review_failed');
+  expect(received(shipper.session)).toEqual([expect.stringContaining('review_failed')]);
 });
 
 it('records no decision for a delivery with no owner bot in a project with no inbox coordinator', async () => {

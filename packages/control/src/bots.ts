@@ -140,9 +140,10 @@ export function takeOverDelivery(
 }
 
 function sessionDeliveries(ctx: ControlContext, session: Session): Delivery[] {
-  const branch = session.workspace_id
-    ? ctx.store.get<Workspace>('workspaces', session.workspace_id)?.provisioning?.branch
+  const workspace = session.workspace_id
+    ? ctx.store.get<Workspace>('workspaces', session.workspace_id)
     : undefined;
+  const branch = workspace?.provisioning?.branch;
   const handedOff = new Set(
     ctx.store
       .statement(
@@ -159,7 +160,8 @@ function sessionDeliveries(ctx: ControlContext, session: Session): Delivery[] {
     .map((row) => JSON.parse(String(row.data)) as Delivery)
     .filter(
       (delivery) =>
-        handedOff.has(delivery.id) || (branch !== undefined && delivery.branch === branch),
+        handedOff.has(delivery.id) ||
+        (branch !== undefined && delivery.branch === branch && delivery.root === workspace?.source),
     );
 }
 

@@ -495,6 +495,27 @@ it('takes over a delivery given to another bot when the user writes to the sessi
   );
 });
 
+it('leaves a delivery on a same-named branch of another repository alone when the user writes to a session', async () => {
+  const { f, owner, delivery } = await setup();
+  const owned = branchSession(f, owner.bot.id);
+  const elsewhere = f.store.insert<Delivery>('deliveries', {
+    ...delivery,
+    id: id(),
+    revision: 1,
+    root: path.join(f.root, 'other-repository'),
+    owner_bot_id: botSession(f, shipper, 'Builder').bot.id,
+  });
+
+  expect(directs(ctxOf(f), owner.principal, owned)).toBe(true);
+
+  await f.call('session.send', { session_id: owned.id, input: 'I take this one' }, owned.revision);
+
+  expect(f.store.must<Delivery>('deliveries', delivery.id).taken_over_at).toEqual(
+    expect.any(Number),
+  );
+  expect(f.store.must<Delivery>('deliveries', elsewhere.id).taken_over_at).toBeUndefined();
+});
+
 it.each<[string, (f: Fixture, botId: string, deliveryId: string) => void, string]>([
   [
     'the user takes over the delivery',
