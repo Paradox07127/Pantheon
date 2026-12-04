@@ -150,6 +150,7 @@ daemon 也登记本机已安装的其他 ACP agent(例如 agy)。
 | [项目记忆](docs/memory.md)            | 记忆的存储、调用、预算与边界。                       |
 | [项目复审策略](docs/rsi-review-strategy.md) | 为后续复审接入评估器、采用或撤回策略（英文）。 |
 | [CLI 外审和落地](docs/skills/pantheon-review/SKILL.md) | 用 CLI 审查提交、检查结果和落地分支（英文）。 |
+| [Agent 手册](docs/agent-manual.md) | 通过 Pantheon 工作的 agent 可用的工具、流程和界面（英文）。 |
 
 ## 许可
 

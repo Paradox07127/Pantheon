@@ -1,5 +1,5 @@
 import type { Session, SessionTurn } from '@pantheon/domain';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { Popover } from '@base-ui/react/popover';
 import {
@@ -128,6 +128,27 @@ function askText(tool: string, detail: string) {
       {after}
     </>
   );
+}
+
+function useCardInView(dock: RefObject<HTMLElement | null>, waiting: boolean): boolean {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const cards = waiting ? dock.current?.parentElement?.querySelectorAll('.rq-card') : undefined;
+    if (!cards?.length || typeof IntersectionObserver === 'undefined') return;
+    const shown = new Set<Element>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries)
+        if (entry.isIntersecting) shown.add(entry.target);
+        else shown.delete(entry.target);
+      setSeen(shown.size > 0);
+    });
+    cards.forEach((card) => observer.observe(card));
+    return () => {
+      observer.disconnect();
+      setSeen(false);
+    };
+  }, [waiting]);
+  return seen;
 }
 
 function ComposeStatus(props: {
@@ -408,7 +429,10 @@ export function SessionCompose({
     const timer = setTimeout(() => recheck((n) => n + 1), statusFrom - Date.now());
     return () => clearTimeout(timer);
   }, [statusFrom]);
-  const statusShown = notice !== null || (statusFrom !== null && statusFrom <= Date.now());
+  const dock = useRef<HTMLDivElement>(null);
+  const cardInView = useCardInView(dock, notice === null && status?.kind === 'approval');
+  const statusShown =
+    notice !== null || (statusFrom !== null && statusFrom <= Date.now() && !cardInView);
   const ended = endedText(listed);
   const attachable = ended === null;
   const [modeError, setModeError] = useState<string | null>(null);
@@ -765,7 +789,7 @@ export function SessionCompose({
     useShell.getState().openSettings(null);
   };
   return (
-    <div className="cp-dock" data-debug-region="sessions.composer">
+    <div ref={dock} className="cp-dock" data-debug-region="sessions.composer">
       <div className="cp-col">
         <div className="cp-sts">
           {statusShown && (

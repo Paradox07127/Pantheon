@@ -34,6 +34,7 @@
   "changes.landing.merged": "已落地",
   "changes.landing.queued": "排队落地",
   "changes.landing.running": "正在落地",
+  "changes.list.tab": "落地",
   "changes.quality.adopted": "采纳",
   "changes.quality.adoption": "各评审方的采纳率",
   "changes.quality.adoptionRate": "采纳率",

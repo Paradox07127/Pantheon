@@ -14,6 +14,7 @@ import {
   inspectorIsSheet,
   PANEL_WIDTHS_KEY,
   TERMINAL_HEIGHT_KEY,
+  THREAD_AUTO_MIN,
   THREAD_MIN,
   useAppearance,
   useFolds,
@@ -254,11 +255,12 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
       : [])
   ).filter((tab) => tabs.includes(tab));
   const room = main - THREAD_MIN - (appDocked ? APP_DOCK_WIDTH : 0);
+  const autoRoom = room + THREAD_MIN - THREAD_AUTO_MIN;
   const fit = !showPanel
     ? { panels: [], widths }
     : narrow
       ? { panels: asked.slice(-1), widths }
-      : dockFit(asked, widths, room);
+      : dockFit(asked, widths, place.panels ? room : autoRoom);
   const { panels, widths: shown } = fit;
   const docked = panels.reduce((sum, tab) => sum + shown[tab], 0);
   const overviewStart = useSessionDisplay().overview;
@@ -384,7 +386,10 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
   );
   const overviewable = showPanel;
   const overviewShown =
-    overviewable && overview && panels.length === 0 && (narrow || room >= OVERVIEW_WIDTH);
+    overviewable &&
+    overview &&
+    panels.length === 0 &&
+    (narrow || (place.overview === undefined ? autoRoom : room) >= OVERVIEW_WIDTH);
   const parentIn = (s: WorkbenchSession) =>
     list.data?.find((each) => each.id === parentOf(s) && each.id !== s.id) ?? null;
   const card = overviewShown && (
@@ -397,8 +402,11 @@ export function SessionsScreen({ projectId, needs, list }: SessionsScreenProps) 
     />
   );
   const cardDocked = !!card && !narrow;
-  const runMapRoom = room - docked - (cardDocked ? OVERVIEW_WIDTH : 0);
-  const runMapShown = showPanel && !narrow && spawned.length > 0 && runMapRoom >= PANEL_WIDTH.min;
+  const autoShown =
+    (!place.panels && panels.length > 0) || (cardDocked && place.overview === undefined);
+  const runMapRoom = autoRoom - docked - (cardDocked ? OVERVIEW_WIDTH : 0);
+  const runMapShown =
+    showPanel && !narrow && !autoShown && spawned.length > 0 && runMapRoom >= PANEL_WIDTH.min;
   const runMapWidth = Math.min(RUN_MAP_WIDTH, runMapRoom);
   const composer = (projectId: string) => (
     <NewSession

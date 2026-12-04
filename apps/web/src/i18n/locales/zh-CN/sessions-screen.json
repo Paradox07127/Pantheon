@@ -142,6 +142,7 @@
   "sessions.card.permissionRequest": "权限请求 {tool}",
   "sessions.card.allowOnce": "允许一次",
   "sessions.card.allowSession": "本会话都允许",
+  "sessions.card.allowMore": "更多允许方式 {tool}",
   "sessions.card.deny": "拒绝",
   "sessions.card.denyReason": "拒绝理由",
   "sessions.card.denyReasonPlaceholder": "理由(可不填)",

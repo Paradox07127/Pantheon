@@ -11,6 +11,10 @@
   overflow-y: auto;
   padding: var(--sp-2) var(--sp-3) var(--toast-reserve);
 }
+.chg-flt {
+  width: fit-content;
+  margin-bottom: var(--sp-2);
+}
 .chg-grid {
   display: flex;
   flex-direction: column;

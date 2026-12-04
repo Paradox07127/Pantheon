@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { Radio } from '@base-ui/react/radio';
 import { Plus } from 'lucide-react';
@@ -18,7 +18,7 @@ import { SCREEN_NAMES } from '../../screens';
 import { DELIVERIES_OPEN_KEY, useShell } from '../../store';
 import { IntroView } from '../memory/IntroView';
 import { BranchReview, branchReviewTitle } from './BranchReview';
-import { Deliveries, deliveriesTitle } from './Deliveries';
+import { Deliveries, DeliveriesDrawer, deliveriesTitle } from './Deliveries';
 import { AgentList } from './AgentList';
 import { ConductorComposer } from './ConductorComposer';
 import { ItemInspector } from './ItemInspector';
@@ -117,6 +117,8 @@ export function ProjectScreen({
     if (open) setReviewProject(null);
   };
   const reviewing = !!projectId && reviewProject === projectId;
+  const page = useRef<HTMLDivElement>(null);
+  const deliveryButton = useRef<HTMLButtonElement>(null);
   const plan = useProjectPlan(projectId);
   const overlap = useProjectOverlap(projectId);
   const shared = overlap.error ? null : overlap.read;
@@ -163,11 +165,12 @@ export function ProjectScreen({
     />
   );
   return (
-    <div className="tb-pg">
+    <div className="tb-pg" ref={page}>
       <TopBar title={SCREEN_NAMES.project}>
         {projectId && (
           <div className="tb-end">
             <button
+              ref={deliveryButton}
               type="button"
               className="btn sm"
               aria-expanded={deliveryPanel.open}
@@ -255,15 +258,6 @@ export function ProjectScreen({
         )}
       </TopBar>
       <div className="pj">
-        {deliveryPanel.open && projectId && (
-          <Deliveries
-            key={destination?.key ?? projectId}
-            projectId={projectId}
-            initialId={destination?.id}
-            wantInbox={wanted('inbox')}
-            wantExperiment={wanted('experiment')}
-          />
-        )}
         {reviewing && <BranchReview key={projectId} projectId={projectId} />}
         <StatusPanel summary={summary} main={main} latest={plan.read?.latest_landing} />
         {view === 'flow' && planList('flow')}
@@ -340,6 +334,22 @@ export function ProjectScreen({
           </div>
         </div>
       </div>
+      {projectId && (
+        <DeliveriesDrawer
+          open={deliveryPanel.open}
+          onOpenChange={openDeliveries}
+          container={page}
+          finalFocus={deliveryButton}
+        >
+          <Deliveries
+            key={destination?.key ?? projectId}
+            projectId={projectId}
+            initialId={destination?.id}
+            wantInbox={wanted('inbox')}
+            wantExperiment={wanted('experiment')}
+          />
+        </DeliveriesDrawer>
+      )}
     </div>
   );
 }

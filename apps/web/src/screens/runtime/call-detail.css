@@ -17,6 +17,22 @@
     transform: translateX(16px);
   }
 }
+.cd[data-over] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  max-width: 100%;
+  border-left-color: var(--bd);
+  background: var(--sf);
+  outline: none;
+}
+@starting-style {
+  .cd[data-over] {
+    transform: translateX(100%);
+  }
+}
 .cd > * {
   flex: none;
 }

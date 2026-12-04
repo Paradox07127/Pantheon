@@ -1,8 +1,10 @@
 import type { Session } from '@pantheon/domain';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
-import { ChevronRight } from 'lucide-react';
+import { Menu } from '@base-ui/react/menu';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Markdown } from '../../components/Markdown';
+import { MenuItem } from '../../components/Menu';
 import { QuestionCard } from '../../components/QuestionCard';
 import { StateGlyph } from '../../components/SessionStateIcon';
 import { Tip } from '../../components/Tip';
@@ -224,6 +226,20 @@ export function PermissionCard({
           ? t({ id: 'sessions.card.readFile', defaultMessage: 'Read a file' })
           : tool;
   const target = (input !== undefined && toolLabel(tool, input, folders).detail) || summary;
+  const wider = (
+    [
+      [
+        !!rule,
+        t({ id: 'sessions.card.allowSession', defaultMessage: 'Allow for this session' }),
+        'approve_session',
+      ],
+      [
+        item?.binding?.project_rule_supported === true,
+        t({ id: 'sessions.card.allowProject', defaultMessage: 'Always allow for this project' }),
+        'approve_project',
+      ],
+    ] as const
+  ).filter(([offered]) => offered);
   const deny = () => {
     const text = why.trim();
     void respond({ decision: 'reject', ...(text ? { reason: text } : {}) });
@@ -300,32 +316,49 @@ export function PermissionCard({
           </span>
         )}
         <div className="rq-btns">
-          {approvable &&
-            button(
-              t({ id: 'sessions.card.allowOnce', defaultMessage: 'Allow once' }),
-              () => void respond({ decision: 'approve' }),
-              'btn pri',
-              true,
-            )}
-          {approvable &&
-            rule &&
-            button(
-              t({ id: 'sessions.card.allowSession', defaultMessage: 'Allow for this session' }),
-              () => void respond({ decision: 'approve_session' }),
-              'btn',
-              true,
-            )}
-          {approvable &&
-            item?.binding?.project_rule_supported === true &&
-            button(
-              t({
-                id: 'sessions.card.allowProject',
-                defaultMessage: 'Always allow for this project',
-              }),
-              () => void respond({ decision: 'approve_project' }),
-              'btn',
-              true,
-            )}
+          {approvable && (
+            <div className="rq-split">
+              {button(
+                t({ id: 'sessions.card.allowOnce', defaultMessage: 'Allow once' }),
+                () => void respond({ decision: 'approve' }),
+                'btn pri',
+                true,
+              )}
+              {wider.length > 0 && (
+                <Menu.Root>
+                  <Menu.Trigger
+                    className="btn pri rq-drop"
+                    disabled={off || unidentified}
+                    aria-label={t(
+                      {
+                        id: 'sessions.card.allowMore',
+                        defaultMessage: 'More ways to allow {tool}',
+                      },
+                      { tool },
+                    )}
+                  >
+                    <ChevronDown aria-hidden="true" />
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Positioner
+                      side="bottom"
+                      align="end"
+                      sideOffset={4}
+                      style={{ zIndex: 40 }}
+                    >
+                      <Menu.Popup className="mn mn-menu pop">
+                        {wider.map(([, label, decision]) => (
+                          <MenuItem key={decision} onClick={() => void respond({ decision })}>
+                            {label}
+                          </MenuItem>
+                        ))}
+                      </Menu.Popup>
+                    </Menu.Positioner>
+                  </Menu.Portal>
+                </Menu.Root>
+              )}
+            </div>
+          )}
           {button(
             t({ id: 'sessions.card.deny', defaultMessage: 'Deny' }),
             () => setDenying(true),

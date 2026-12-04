@@ -107,6 +107,7 @@
   "project.delivery.queueReview": "加入审查队列",
   "project.delivery.queueScope": "仅授权 {reviewer} 自动审查以下提交范围及契约版本一次。",
   "project.delivery.reason": "{reason, select, delivery_contract_changed {交付契约已更新，需要按当前版本重新审查。} delivery_contract_unaccepted {请先核对并签收当前契约，再开始审查。} project_root_unavailable {项目目录不可用。恢复目录后刷新。} source_branch_unavailable {找不到工作分支。恢复该分支后刷新。} target_branch_unavailable {找不到目标分支。恢复该分支后刷新。} unrelated_history {两条分支没有共同祖先。} git_unavailable {无法读取此仓库的 Git 状态。} detached_head {请在项目目录检出目标分支。} checkout_target {落地前请在项目目录检出目标分支。} no_gate_commands {请先为此目录配置项目门禁。} no_committed_changes {请在工作分支提交改动。} no_changed_files {当前提交没有可供外审的文件改动。} full_review_required {请对整个分支的改动发起完整外审。} reviewing_previous_range {旧提交的外审还在运行，结束后请审查新范围。} new_commits_need_review {工作分支已有新提交，需要重新审查。} review_failed {审查运行失败。重试前请查看回执。} review_incomplete {外审未完整结束。重试前请查看回执。} review_changes_requested {审查者要求修改，原因见回执。} landing_already_running {另一次落地正在执行。} landing_no_changes {此次没有改动落地。} head_in_target_without_landing {目标分支已包含该提交。这次交付没有相应的 Pantheon 落地回执。} other {{detail}}}",
+  "project.delivery.close": "关闭交付",
   "project.delivery.refresh": "刷新交付",
   "project.delivery.review": "开始外审",
   "project.delivery.reviewReceipt": "{sha} 的审查回执（{runtime}）",

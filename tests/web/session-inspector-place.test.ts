@@ -24,6 +24,7 @@ vi.mock('@/data/feedback', async (actual) => ({
 }));
 import { setAppearance } from '@/data/layout';
 import { SessionInspector, SessionsScreen } from '@/screens/sessions/SessionsScreen';
+import { zh } from './i18n-setup.js';
 
 const listed = (id: string, extra: Partial<WorkbenchSession> = {}): WorkbenchSession => ({
   id,
@@ -121,6 +122,29 @@ describe('panel open state', () => {
     inspector(h).props.onClose('changes');
     h.render();
     expect(column(h)).toBeUndefined();
+  });
+});
+
+describe('panels opened by themselves', () => {
+  it('stay shut while the conversation would keep less than 560px, and open on request', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const h = screen();
+    h.value.props.ref({ clientWidth: 800, clientHeight: 700 });
+    h.render();
+    expect(column(h)).toBeUndefined();
+    expect(named(h.value, 'Thread').props.panels).toEqual([]);
+    expect(named(h.value, 'Thread').props.overview).toBe(false);
+    expect(nodes(h.value).find((n) => n.type === 'aside')).toBeUndefined();
+    named(h.value, 'Thread').props.onPanel('changes');
+    h.render();
+    expect(column(h)?.props['aria-label']).toBe(zh('sessions.header.panels'));
+    expect(named(h.value, 'Thread').props.panels).toEqual(['changes']);
   });
 });
 

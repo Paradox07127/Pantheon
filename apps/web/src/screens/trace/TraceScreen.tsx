@@ -686,6 +686,101 @@ function TraceView({
       ))}
     </Tabs.List>
   );
+  const timelineTools = tab === 'timeline' && !replaying && (
+    <div className="trc-tools">
+      {lanesShown && windowText && <span className="trb-win">{windowText}</span>}
+      {lanesShown && (
+        <RadioGroup<TracePreset | null>
+          className="tb-seg"
+          aria-label={t({ id: 'trace.window', defaultMessage: 'Time window' })}
+          value={day ? null : preset}
+          onValueChange={(value) => pickPreset(value!)}
+        >
+          {PRESETS.map((p) => (
+            <Radio.Root key={p.preset} value={p.preset}>
+              {p.label}
+            </Radio.Root>
+          ))}
+        </RadioGroup>
+      )}
+      {heatShown && (
+        <RadioGroup<HeatBy>
+          className="tb-seg"
+          aria-label={t({ id: 'trace.heatBy.label', defaultMessage: 'Heatmap grouping' })}
+          value={heatBy}
+          onValueChange={(value) => setHeatBy(value)}
+        >
+          {HEAT_BYS.map((b) => (
+            <Radio.Root key={b.by} value={b.by}>
+              {b.label}
+            </Radio.Root>
+          ))}
+        </RadioGroup>
+      )}
+      {heatShown && (
+        <RadioGroup<HeatDays>
+          className="tb-seg"
+          aria-label={t({ id: 'trace.heatRange.label', defaultMessage: 'Time range' })}
+          value={heatDays}
+          onValueChange={(value) => setHeatDays(value)}
+        >
+          {HEAT_RANGES.map((days) => (
+            <Radio.Root key={days} value={days}>
+              {t(
+                {
+                  id: 'trace.heatRange.days',
+                  defaultMessage: '{days, plural, one {# day} other {# days}}',
+                },
+                { days: Number(days) },
+              )}
+            </Radio.Root>
+          ))}
+        </RadioGroup>
+      )}
+      {lanesShown && eventKinds.length > 0 && (
+        <Menu.Root>
+          <Menu.Trigger className="btn ghost sm">
+            <ListFilter className="ic-sm" aria-hidden="true" />
+            {t({ id: 'trace.events.kinds', defaultMessage: 'Event types' })}
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Positioner side="bottom" align="end" sideOffset={4} style={{ zIndex: 40 }}>
+              <Menu.Popup className="wmenu pjm pop trc-km">
+                {eventKinds.map((kind) => (
+                  <Menu.CheckboxItem
+                    key={kind}
+                    checked={!hidden.has(kind)}
+                    onCheckedChange={() => toggleKind(kind)}
+                  >
+                    <span className="pjm-ck">
+                      <Menu.CheckboxItemIndicator>
+                        <Check className="ic-sm" aria-hidden="true" />
+                      </Menu.CheckboxItemIndicator>
+                    </span>
+                    {KIND_TEXT[kind]}
+                  </Menu.CheckboxItem>
+                ))}
+              </Menu.Popup>
+            </Menu.Positioner>
+          </Menu.Portal>
+        </Menu.Root>
+      )}
+      <RadioGroup<Mode>
+        className="tb-seg"
+        aria-label={t({ id: 'trace.view', defaultMessage: 'View' })}
+        value={mode}
+        onValueChange={(value) => setMode(value)}
+      >
+        {MODES.map((m) => (
+          <Radio.Root key={m.mode} value={m.mode}>
+            {m.label}
+          </Radio.Root>
+        ))}
+      </RadioGroup>
+      {lanesShown && <ReplayModeControl mode={replayMode} onMode={setReplayMode} />}
+      {lanesShown && <ReplaySpeedControl speed={speed} onSpeed={setSpeed} />}
+    </div>
+  );
   const recapName = t({ id: 'trace.recap.title', defaultMessage: 'Recap' });
   const recapButton = projectId && (
     <button
@@ -742,9 +837,7 @@ function TraceView({
             {t({ id: 'trace.replay.back', defaultMessage: 'Back to timeline' })}
           </button>
         )}
-        {(tab === 'diagnose' || (lanesShown && !replaying)) && windowText && (
-          <span className="trb-win">{windowText}</span>
-        )}
+        {tab === 'diagnose' && windowText && <span className="trb-win">{windowText}</span>}
         <div className="tb-end">
           {tab === 'runs' && (
             <RadioGroup<RunsView>
@@ -788,100 +881,7 @@ function TraceView({
               ))}
             </RadioGroup>
           )}
-          {lanesShown && !replaying && (
-            <RadioGroup<TracePreset | null>
-              className="tb-seg"
-              aria-label={t({ id: 'trace.window', defaultMessage: 'Time window' })}
-              value={day ? null : preset}
-              onValueChange={(value) => pickPreset(value!)}
-            >
-              {PRESETS.map((p) => (
-                <Radio.Root key={p.preset} value={p.preset}>
-                  {p.label}
-                </Radio.Root>
-              ))}
-            </RadioGroup>
-          )}
-          {heatShown && (
-            <RadioGroup<HeatBy>
-              className="tb-seg"
-              aria-label={t({ id: 'trace.heatBy.label', defaultMessage: 'Heatmap grouping' })}
-              value={heatBy}
-              onValueChange={(value) => setHeatBy(value)}
-            >
-              {HEAT_BYS.map((b) => (
-                <Radio.Root key={b.by} value={b.by}>
-                  {b.label}
-                </Radio.Root>
-              ))}
-            </RadioGroup>
-          )}
-          {heatShown && (
-            <RadioGroup<HeatDays>
-              className="tb-seg"
-              aria-label={t({ id: 'trace.heatRange.label', defaultMessage: 'Time range' })}
-              value={heatDays}
-              onValueChange={(value) => setHeatDays(value)}
-            >
-              {HEAT_RANGES.map((days) => (
-                <Radio.Root key={days} value={days}>
-                  {t(
-                    {
-                      id: 'trace.heatRange.days',
-                      defaultMessage: '{days, plural, one {# day} other {# days}}',
-                    },
-                    { days: Number(days) },
-                  )}
-                </Radio.Root>
-              ))}
-            </RadioGroup>
-          )}
-          {lanesShown && !replaying && eventKinds.length > 0 && (
-            <Menu.Root>
-              <Menu.Trigger className="btn ghost sm">
-                <ListFilter className="ic-sm" aria-hidden="true" />
-                {t({ id: 'trace.events.kinds', defaultMessage: 'Event types' })}
-              </Menu.Trigger>
-              <Menu.Portal>
-                <Menu.Positioner side="bottom" align="end" sideOffset={4} style={{ zIndex: 40 }}>
-                  <Menu.Popup className="wmenu pjm pop trc-km">
-                    {eventKinds.map((kind) => (
-                      <Menu.CheckboxItem
-                        key={kind}
-                        checked={!hidden.has(kind)}
-                        onCheckedChange={() => toggleKind(kind)}
-                      >
-                        <span className="pjm-ck">
-                          <Menu.CheckboxItemIndicator>
-                            <Check className="ic-sm" aria-hidden="true" />
-                          </Menu.CheckboxItemIndicator>
-                        </span>
-                        {KIND_TEXT[kind]}
-                      </Menu.CheckboxItem>
-                    ))}
-                  </Menu.Popup>
-                </Menu.Positioner>
-              </Menu.Portal>
-            </Menu.Root>
-          )}
-          {tab === 'timeline' && !replaying && (
-            <RadioGroup<Mode>
-              className="tb-seg"
-              aria-label={t({ id: 'trace.view', defaultMessage: 'View' })}
-              value={mode}
-              onValueChange={(value) => setMode(value)}
-            >
-              {MODES.map((m) => (
-                <Radio.Root key={m.mode} value={m.mode}>
-                  {m.label}
-                </Radio.Root>
-              ))}
-            </RadioGroup>
-          )}
-          {lanesShown && !replaying && (
-            <ReplayModeControl mode={replayMode} onMode={setReplayMode} />
-          )}
-          {lanesShown && <ReplaySpeedControl speed={speed} onSpeed={setSpeed} />}
+          {lanesShown && replaying && <ReplaySpeedControl speed={speed} onSpeed={setSpeed} />}
           {recapButton}
           {tab === 'diagnose' && projectId && shownTrace?.diagnostics && (
             <AnalyzeMenu
@@ -912,6 +912,7 @@ function TraceView({
         </Tabs.Panel>
       ) : (
         <main className="trc" ref={measure}>
+          {timelineTools}
           {(lanesShown || tab === 'diagnose') &&
             shownTrace &&
             (trace.error || !traceReading || traceSlow) && (

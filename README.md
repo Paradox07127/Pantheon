@@ -150,6 +150,7 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 | [Project memory](docs/memory.md)     | Memory storage, calls, budgets and limits (in Chinese).                   |
 | [Project review strategy](docs/rsi-review-strategy.md) | Connect an evaluator, adopt a follow-up review strategy and withdraw it. |
 | [CLI review and landing](docs/skills/pantheon-review/SKILL.md) | Review commits, check results and land branches through the CLI. |
+| [Agent manual](docs/agent-manual.md) | Tools, workflows and screens for an agent working through Pantheon. |
 
 ## License
 

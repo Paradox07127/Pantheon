@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DeliveryDispatch, ReviewExperimentReport } from '@pantheon/domain';
 import type { DeliveryView, DeliveryHandoffCandidate } from '@pantheon/protocol';
+import { Dialog } from '../../apps/web/node_modules/@base-ui/react/dialog';
 import { find, mount, nodes, text, unmountAll } from './web-hook-host.js';
 import { zh } from './i18n-setup.js';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Select } from '@/components/Select';
 import { CriteriaInput } from '@/screens/project/DeliveryContract';
 import { CreateDelivery } from '@/screens/project/CreateDelivery';
-import { DeliveryDetail } from '@/screens/project/Deliveries';
+import { Deliveries, DeliveriesDrawer, DeliveryDetail } from '@/screens/project/Deliveries';
 const mock = vi.hoisted(() => ({
   run: vi.fn(),
   reload: vi.fn(),
@@ -240,4 +241,27 @@ it('requires the two displayed commits to still match before submitting an ordin
       null,
     ),
   );
+});
+
+it('lays the deliveries over the page in a drawer that closes on Escape or its button and hands focus back to the trigger', () => {
+  const trigger = { current: null };
+  const page = { current: null };
+  const change = vi.fn();
+  const drawer = mount(() =>
+    DeliveriesDrawer({ open: true, onOpenChange: change, container: page, finalFocus: trigger }),
+  );
+  const root = find(drawer.value, (n) => n.type === Dialog.Root);
+  expect(root.props.open).toBe(true);
+  expect(find(drawer.value, (n) => n.type === Dialog.Portal).props.container).toBe(page);
+  const popup = find(drawer.value, (n) => n.type === Dialog.Popup);
+  expect(popup.props['aria-label']).toBe(zh('project.delivery.title'));
+  expect(popup.props.finalFocus).toBe(trigger);
+  root.props.onOpenChange(false, { reason: 'escape-key' });
+  expect(change).toHaveBeenCalledWith(false);
+  const panel = mount(() => Deliveries({ projectId: 'p' }));
+  expect(
+    nodes(panel.value).some(
+      (n) => n.type === Dialog.Close && n.props['aria-label'] === zh('project.delivery.close'),
+    ),
+  ).toBe(true);
 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import type { PopupMenuItem, WorkbenchSession } from '@pantheon/protocol';
 import { ContextMenu } from '../../apps/web/node_modules/@base-ui/react/context-menu/index.mjs';
+import { PreviewCard } from '../../apps/web/node_modules/@base-ui/react/preview-card/index.mjs';
 import { HookHost, find, named, nodes, text, mount, unmountAll } from './web-hook-host.js';
 const mock = vi.hoisted(() => ({ board: {} as any, shell: {} as any }));
 vi.mock('react', async (actual) => (await import('./web-hook-host.js')).reactMock(actual));
@@ -156,5 +157,29 @@ describe('session row native menu', () => {
       items(popupOf(h)).map((n) => n.props.disabled !== true),
     );
     expect(mock.shell.openSession).toHaveBeenCalledWith('session-a');
+  });
+});
+
+describe('session row preview card', () => {
+  const preview = (on: boolean) => {
+    const h = mount(() =>
+      SessionListRow({ session: listed('idle'), on, now: 0, onSelect: () => {} }),
+    );
+    const root = () => find(h.value, (n) => n.type === PreviewCard.Root);
+    root().props.onOpenChange(true);
+    h.render();
+    return { h, root };
+  };
+
+  it('shows the preview card when the pointer rests on another row', () => {
+    const { h, root } = preview(false);
+    expect(root().props.open).toBe(true);
+    expect(named(h.value, 'SessionPreview').props.session.title).toBe('Release notes');
+  });
+
+  it('keeps the preview card closed on the selected row', () => {
+    const { h, root } = preview(true);
+    expect(root().props.open).toBe(false);
+    expect(named(h.value, 'SessionRowButton').props.on).toBe(true);
   });
 });

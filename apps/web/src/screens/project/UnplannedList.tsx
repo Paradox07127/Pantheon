@@ -22,15 +22,19 @@ export function ChangeLine({ row, shared = null }: { row: ChangeRow; shared?: st
           </span>
         )}
       </span>
-      <RowMark row={row} />
-      <span className="pj-diff">
-        {row.changes && (
-          <DiffCounts additions={row.changes.additions} deletions={row.changes.deletions} />
+      <span className="pj-facts">
+        <RowMark row={row} />
+        {row.changes && (row.changes.additions > 0 || row.changes.deletions > 0) && (
+          <span className="pj-diff">
+            <DiffCounts additions={row.changes.additions} deletions={row.changes.deletions} />
+          </span>
         )}
-      </span>
-      <span className="pj-gate">
-        <GateMark state={row.gate.state} />
-        <Clip text={gateText(row.gate)} />
+        {row.gate.state !== 'none' && (
+          <span className="pj-gate">
+            <GateMark state={row.gate.state} />
+            <Clip text={gateText(row.gate)} />
+          </span>
+        )}
       </span>
     </>
   );

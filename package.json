@@ -21,7 +21,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && pnpm --filter @pantheon/cli build",
     "dev": "node scripts/dev.mjs",
     "relaunch": "node scripts/relaunch.mjs",
     "typecheck": "tsc -b",

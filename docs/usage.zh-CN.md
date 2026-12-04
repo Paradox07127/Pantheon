@@ -210,7 +210,7 @@ Pantheon 读取 Claude Code 和 Codex 的原生历史。
 
 ## 轨迹
 
-「轨迹」显示项目里各会话做了什么，有五个分页:「时间轴」「运行」「活动」「诊断」「替你定的」。
+「轨迹」显示项目里各会话做了什么，有六个分页:「时间轴」「运行」「活动」「诊断」「替你定的」「工作流」。
 时间轴每个会话一条泳道，外部会话也在内。
 可以回放一个回合，查看某一步的文件改动。
 「诊断」基于记下的证据另开一个只读的分析会话。
@@ -218,11 +218,14 @@ Pantheon 读取 Claude Code 和 Codex 的原生历史。
 
 ## 记忆
 
-「记忆」保存项目的决定、报告和笔记，有三个分页:「总览」「条目」「图解」。
+「记忆」保存项目的决定、报告和笔记，有四个分页:「总览」「条目」「图解」「图谱」。
 
 - agent 提交草稿。你确认之前，草稿不生效。
 - 由你确认、归档和恢复条目。
-- 每次发消息前,Pantheon 只把当前记忆送给它自己起的、带记忆工具的会话：新项目搭建、摸底、项目简介、改动说明和审查会话。你开的会话收不到。
+- 每次发消息前,Pantheon 只把当前会话可见的、你确认的决定送给它自己起的、带记忆工具的会话：新项目搭建、项目简介、改动说明和审查会话。项目没有决定时什么也不送。你开的会话收不到。
+- 摸底会话没有记忆工具。审查会话能读记忆，不能提交。项目设置 `main_agent_tools` 含 `memory` 时，主 agent 有记忆工具。
+- agent 只在你要求它记住、或把工作交接出去时才提交。
+- Pantheon 不读、不复制 CLAUDE.md、AGENTS.md、Claude Code auto memory 和 Codex memories，各 harness 自己加载。以前导入的条目已归档，可在「记忆 → 条目」恢复。
 - 条目详情显示会话上次读它的时间(「上次读取」)。会话提交的带文件引用的条目，显示核对时的提交(「核对于」)。
 - agent 的笔记 90 天没有会话读过就过期:「已过期：90 天没被读过」。决定、报告、交接笔记、导入的条目和你自己的条目不这样过期。
 
@@ -283,8 +286,10 @@ Pantheon 读取 Claude Code 和 Codex 的原生历史。
 | `pnpm cli mcp`                                                      | 给原生会话用的 MCP 工具服务。             |
 | `pnpm cli mcp --personal`                                           | 给你自己的 agent 用的 MCP 工具服务。      |
 | `pnpm cli review --base REF [HEAD]` 或 `pnpm cli review BASE..HEAD` | 审查从合并基点到 head 的已提交改动。两个 ref 都可省略，直接审查当前工作目录。 |
+| `pnpm cli review --delivery ID`                                     | 审查一个交付的分支。                      |
 | `pnpm cli review resolve REVIEW_ID FINDING_ID OUTCOME`              | 记下一条发现的结论。                      |
 | `pnpm cli land [BRANCH]`                                            | 让一个分支过项目门禁后落地。              |
+| `pnpm cli land --delivery ID`                                       | 落地一个交付的分支。                      |
 
 在项目目录里运行 `pantheon review` 即可审查已提交的改动。在链接工作树（linked worktree）里，默认基准是项目主工作目录当前检出的分支，与落地目标相同。在主工作目录里，若只配置了一个 Git 远端，就读取本地已记录的远端默认分支，全程无需 fetch。无法确定基准，或主工作目录有多个远端时，用 `pantheon review --base REF` 指定目标。CLI 在启动审查者前打印请求审查的提交范围。如果改动都还没提交，请先提交要审查的部分再重试。
 
@@ -326,7 +331,7 @@ pnpm cli land my-feature --message "Add the export button"
 
 agent 能做的：
 
-- 读每个项目的概况(`projects_overview`)、等你处理的事(`needs_you`)、一个项目的简报(`project_brief`)和没经过你做出的决定(`project_decisions`)。
+- 读每个项目的概况(`projects_overview`)、等你处理的事(`needs_you`)、一个项目的简报(`project_brief`)、没经过你做出的决定(`project_decisions`)和项目的交付进度(`project_delivery_brief`)。
 
 agent 不能读会话、回答提问或权限请求，也不能上传附件。用 `personal.key.revoke` 吊销密钥,agent 立刻失去访问。
 

@@ -7,7 +7,7 @@ import type { DaemonEvent } from '@/data/sync';
 import { mergeBlock, pendingPermissions } from '@/screens/sessions/model';
 import { ChecksTab, ReviewTab } from '@/screens/sessions/panel';
 import { PermissionCard, QuestionRequest, SessionCompose } from '@/screens/sessions/SessionsScreen';
-import { zh } from './i18n-setup.js';
+import { zh, zhf } from './i18n-setup.js';
 
 const session = (
   id: string,
@@ -94,13 +94,16 @@ describe('permission and question cards', () => {
     [...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(([, label]) => label);
   const disabled = (id: string) =>
     new RegExp(`<button[^>]*aria-disabled="true"[^>]*>${zh(id)}</button>`);
+  const allowMore = (html: string) =>
+    html.match(
+      new RegExp(
+        `<button[^>]*aria-label="${zhf('sessions.card.allowMore', { tool: 'Bash' })}"[^>]*>`,
+      ),
+    )?.[0];
   it('offers allow once, allow for the session and deny on a permission card', () => {
     const html = card({ permission: { ...bash, rule } });
-    expect(buttons(html)).toEqual([
-      zh('sessions.card.allowOnce'),
-      zh('sessions.card.allowSession'),
-      zh('sessions.card.deny'),
-    ]);
+    expect(buttons(html)).toEqual([zh('sessions.card.allowOnce'), zh('sessions.card.deny')]);
+    expect(allowMore(html)).toBeDefined();
     expect(html).toContain('class="btn pri"');
     expect(html).not.toContain(zh('sessions.card.denyReason'));
   });
@@ -108,7 +111,7 @@ describe('permission and question cards', () => {
   it('keeps approval off while nothing identifies what the request would run', () => {
     const html = card({ permission: { ...bash, rule } });
     expect(html).toMatch(disabled('sessions.card.allowOnce'));
-    expect(html).toMatch(disabled('sessions.card.allowSession'));
+    expect(allowMore(html)).toMatch(/disabled/);
     expect(html).not.toMatch(disabled('sessions.card.deny'));
   });
 

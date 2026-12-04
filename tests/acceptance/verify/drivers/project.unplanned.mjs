@@ -83,13 +83,16 @@ const rowsOk = shown?.rows.map((r) => {
     title: r.title,
     icon: r.images.length >= 2 && r.images[0] !== u?.runtime,
     runtime: r.images[1] === u?.runtime,
-    diff: r.diff === `+${u?.changes?.additions ?? 0} −${u?.changes?.deletions ?? 0}`,
-    gate: Boolean(r.gate),
+    diff:
+      (u?.changes?.additions ?? 0) + (u?.changes?.deletions ?? 0) === 0
+        ? !r.diff
+        : r.diff === `+${u?.changes?.additions} −${u?.changes?.deletions}`,
+    gate: u?.gate?.state === 'none' ? !r.gate : Boolean(r.gate),
   };
 });
 result.rowsOk = rowsOk;
 check(
-  '每行有状态图标、标题、运行时、+N −N(等于 changes)、门禁一句话',
+  '每行有状态图标、标题、运行时;有改动时 +N −N 等于 changes,门禁跑过时有门禁一句话',
   rowsOk?.length && rowsOk.every((r) => r.icon && r.runtime && r.diff && r.gate),
   { rowsOk, rows: shown?.rows },
 );

@@ -9,6 +9,7 @@ export const INSPECTOR = { min: 320, max: 640, initial: 400, fold: 240 } as cons
 export const PANEL_WIDTHS_KEY = 'pantheon.panel-widths';
 export const TERMINAL_HEIGHT_KEY = 'pantheon.terminal-height';
 export const THREAD_MIN = 360;
+export const THREAD_AUTO_MIN = 560;
 
 interface SidebarLayout {
   collapsed: boolean;

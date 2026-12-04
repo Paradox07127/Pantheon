@@ -54,7 +54,7 @@
 }
 .cq-mx {
   display: grid;
-  grid-template-columns: max-content repeat(4, minmax(64px, 1fr)) 4ch;
+  grid-template-columns: max-content repeat(4, minmax(64px, 1fr)) max-content;
   column-gap: var(--sp-3);
   min-width: 0;
   overflow-x: auto;

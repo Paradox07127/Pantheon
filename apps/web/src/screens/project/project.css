@@ -128,12 +128,18 @@
 }
 .pj-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 30%, 360px);
   gap: var(--sp-4);
   align-items: start;
 }
 .pj-grid[data-inspector] {
   grid-template-columns: minmax(0, 1fr) clamp(280px, 34%, 400px);
+}
+@container (width < 800px) {
+  .pj-grid,
+  .pj-grid[data-inspector] {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .pj-grid[data-inspector] > .pj-pane:last-child {
   align-self: stretch;
@@ -181,6 +187,12 @@
   border-radius: var(--r-md);
   overflow: hidden;
 }
+.pj > .pj-list {
+  flex: none;
+}
+.pj > .pj-list .pc-pane {
+  min-height: min(240px, 50cqh);
+}
 .pj-lh {
   display: flex;
   align-items: center;
@@ -196,7 +208,7 @@
 }
 .pj-row {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) 16px 72px minmax(0, 160px);
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--sp-3);
   width: 100%;
@@ -224,6 +236,24 @@
 .pj-row:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
+}
+.pj-facts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.pj-facts > .pj-gate {
+  max-width: 160px;
+}
+@container pj-list (width < 520px) {
+  .pj-row {
+    grid-template-columns: 16px minmax(0, 1fr);
+    row-gap: var(--sp-1);
+  }
+  .pj-facts {
+    grid-column: 2;
+  }
 }
 .pj-diff {
   display: flex;
@@ -1532,6 +1562,33 @@ button.pj-th-n:focus-visible {
   flex: none;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.dl-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: min(var(--toast-reserve), 50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  padding: var(--sp-3);
+  overflow-y: auto;
+  border-left: var(--hair) solid var(--bd);
+  background: var(--sf);
+  color: var(--tx);
+  font-size: var(--fs-sm);
+  transition:
+    transform var(--dur-3) var(--ease-in),
+    opacity var(--dur-3) var(--ease-in);
+}
+.dl-drawer:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  transform: translateX(100%);
+}
+.dl-drawer[data-ending-style] {
+  transition-duration: var(--dur-2);
+  transition-timing-function: var(--ease-out);
 }
 .dl-form {
   display: grid;

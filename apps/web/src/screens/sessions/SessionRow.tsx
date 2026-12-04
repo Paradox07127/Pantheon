@@ -486,6 +486,10 @@ export function SessionListRow(props: {
     onOpenChange,
   } = useSessionMenu(session);
   const [menu, setMenu] = useState(false);
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    if (props.on) setPreview(false);
+  }, [props.on]);
   const box = useRef<HTMLDivElement>(null);
   const renaming = useShell((s) => s.renaming === session.id && !props.on);
   useEffect(() => {
@@ -538,7 +542,10 @@ export function SessionListRow(props: {
   );
 
   return (
-    <PreviewCard.Root>
+    <PreviewCard.Root
+      open={preview && !props.on}
+      onOpenChange={(open) => setPreview(open && !props.on)}
+    >
       <PreviewCard.Trigger
         delay={400}
         closeDelay={150}

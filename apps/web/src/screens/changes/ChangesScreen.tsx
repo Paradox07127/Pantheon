@@ -6,6 +6,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
+import { Radio } from '@base-ui/react/radio';
+import { RadioGroup } from '@base-ui/react/radio-group';
 import { Tabs } from '@base-ui/react/tabs';
 import { Eye, FileText, Flag, GitBranch, ShieldCheck, X } from 'lucide-react';
 import type { Review } from '@pantheon/domain';
@@ -253,21 +255,14 @@ export function ChangesScreen({
   return (
     <Tabs.Root
       className="tb-pg"
-      value={side ?? filter}
-      onValueChange={(value) => {
-        const other = value === 'local' || value === 'commits' || value === 'pulls' ? value : null;
-        setSide(other);
-        if (!other) setFilter(value as ChangeFilter);
-      }}
+      value={side ?? 'list'}
+      onValueChange={(value) => setSide(value === 'list' ? null : value)}
     >
       <TopBar title={name} count={all?.length}>
         <Tabs.List className="tb-tabs" aria-label={name}>
-          {CHANGE_FILTERS.map((f) => (
-            <Tabs.Tab key={f} className="tb-tab" value={f}>
-              {FILTER_NAME[f]()}
-              <span className="tb-ct">{count(f)}</span>
-            </Tabs.Tab>
-          ))}
+          <Tabs.Tab className="tb-tab" value="list">
+            {t({ id: 'changes.list.tab', defaultMessage: 'Landing' })}
+          </Tabs.Tab>
           <Tabs.Tab className="tb-tab" value="local">
             {t({ id: 'changes.local.tab', defaultMessage: 'Local' })}
           </Tabs.Tab>
@@ -279,8 +274,21 @@ export function ChangesScreen({
           </Tabs.Tab>
         </Tabs.List>
       </TopBar>
-      <Tabs.Panel className="chg" value={filter} data-inspector={opened ? '' : undefined}>
+      <Tabs.Panel className="chg" value="list" data-inspector={opened ? '' : undefined}>
         <div className="chg-main">
+          <RadioGroup<ChangeFilter>
+            className="seg chg-flt"
+            aria-label={name}
+            value={filter}
+            onValueChange={setFilter}
+          >
+            {CHANGE_FILTERS.map((f) => (
+              <Radio.Root key={f} value={f}>
+                {FILTER_NAME[f]()}
+                <span className="tb-ct">{count(f)}</span>
+              </Radio.Root>
+            ))}
+          </RadioGroup>
           <QualityStrip projectId={projectId} onOpenLanding={openLanding} landingIds={landingIds} />
           {read.error && <LoadError message={read.error} onRetry={read.reload} />}
           {rows === null ? (

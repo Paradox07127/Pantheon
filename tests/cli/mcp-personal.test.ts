@@ -52,7 +52,10 @@ it('lists the read-only personal tools for a personal key', async () => {
     'project_decisions',
     'project_delivery_brief',
     'projects_overview',
+    'read_manual',
   ]);
+  const manual = await client.callTool({ name: 'read_manual', arguments: { section: '3' } });
+  expect(JSON.stringify(manual.content)).toContain('projects_overview');
 });
 
 it('sends needs_you to the daemon with the personal key and returns its answer', async () => {

@@ -139,6 +139,8 @@ const NONE = '—';
 
 const SUMMARY_CAP = 200;
 
+const focusOnMount = (el: HTMLElement | null) => el?.focus();
+
 function fullCommand(input: unknown): string | null {
   const i = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const value = i.command ?? i.cmd;
@@ -157,6 +159,7 @@ export function CallDetail({
   projectId,
   events,
   now,
+  over = false,
   onClose,
   onShowInTimeline,
 }: {
@@ -169,6 +172,7 @@ export function CallDetail({
   projectId: string | null;
   events: boolean;
   now: number;
+  over?: boolean;
   onClose: () => void;
   onShowInTimeline?: () => void;
 }) {
@@ -204,8 +208,21 @@ export function CallDetail({
   const kind = callKind(call);
   return (
     <aside
+      ref={over ? focusOnMount : undefined}
       className="cd"
+      data-over={over || undefined}
+      tabIndex={over ? -1 : undefined}
       aria-label={t({ id: 'runs.detail.label', defaultMessage: 'Call detail' })}
+      onKeyDown={
+        over
+          ? (e) => {
+              if (e.key !== 'Escape') return;
+              e.preventDefault();
+              e.stopPropagation();
+              onClose();
+            }
+          : undefined
+      }
     >
       <div className="cd-h">
         <kind.Icon aria-hidden="true" />

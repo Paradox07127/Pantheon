@@ -13,7 +13,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -b"
+    "build": "tsc -b && node -e \"require('node:fs').copyFileSync('../../docs/agent-manual.md', 'dist/agent-manual.md')\""
   },
   "dependencies": {
     "@pantheon/domain": "workspace:*",

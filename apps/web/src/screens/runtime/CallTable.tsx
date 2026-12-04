@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import {
   Bot,
@@ -139,6 +140,7 @@ export function CallTable({
   asked,
   responding,
   keys,
+  tableRef,
 }: {
   forest: RunForest;
   facts: ReadonlyMap<string, SessionFacts>;
@@ -154,6 +156,7 @@ export function CallTable({
   asked?: ReadonlyMap<string, { questions: readonly ApprovalQuestion[]; reason: string | null }>;
   responding?: ReadonlySet<string>;
   keys?: { next: ShortcutId; previous: ShortcutId };
+  tableRef?: RefObject<HTMLDivElement | null>;
 }) {
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState<ReadonlySet<string>>(new Set());
@@ -177,7 +180,8 @@ export function CallTable({
   useShortcut(keys?.next ?? 'list-down', () => move(1), !!keys);
   useShortcut(keys?.previous ?? 'list-up', () => move(-1), !!keys);
 
-  const box = useRef<HTMLDivElement>(null);
+  const own = useRef<HTMLDivElement>(null);
+  const box = tableRef ?? own;
   useEffect(() => {
     if (selected === null) return;
     box.current

@@ -210,7 +210,7 @@ The main agent groups the items of its plan into milestones, in order. A milesto
 
 ## Trace
 
-"Trace" shows what the sessions of a project did. It has five tabs: "Timeline", "Runs", "Activity", "Diagnose" and "Decided for you".
+"Trace" shows what the sessions of a project did. It has six tabs: "Timeline", "Runs", "Activity", "Diagnose", "Decided for you" and "Workflow".
 The timeline shows one lane for each session, including external sessions.
 You can replay a turn and see the file changes of one step.
 "Diagnose" starts a separate read-only analysis session on the recorded evidence.
@@ -218,11 +218,14 @@ You can replay a turn and see the file changes of one step.
 
 ## Memory
 
-"Memory" keeps project decisions, reports and notes. It has three tabs: "Overview", "Entries" and "Diagrams".
+"Memory" keeps project decisions, reports and notes. It has four tabs: "Overview", "Entries", "Diagrams" and "Graph".
 
 - Agents propose drafts. A draft has no effect until you confirm it.
 - You confirm, archive and restore entries.
-- Pantheon sends the current memory before each message only to the sessions that it starts with memory tools: project setup, baseline, project intro, change explanation and review sessions. The sessions that you start do not get it.
+- Pantheon sends the confirmed decisions that a session can see before each message, only to the sessions that it starts with memory tools: project setup, project intro, change explanation and review sessions. With no decisions it sends nothing. The sessions that you start do not get it.
+- Baseline sessions have no memory tools. Review sessions can read memory but cannot propose. The main agent has memory tools when the project setting `main_agent_tools` includes `memory`.
+- Agents write a proposal only when you ask them to remember something or when they hand work over.
+- Pantheon does not read or copy CLAUDE.md, AGENTS.md, Claude Code auto memory or Codex memories; each harness loads its own. Entries imported earlier are archived; restore them in Memory → Entries.
 - The details of an entry show when a session last read it ("Last read"). An entry with file references that a session proposed shows the commit it was checked at ("Checked at").
 - A note of an agent that no session read in 90 days expires: "Expired: not read in 90 days". Decisions, reports, handoff notes, imported entries and your own entries do not expire this way.
 
@@ -283,8 +286,10 @@ In a checkout, run the CLI with `pnpm cli`. In the packaged app (macOS and Linux
 | `pnpm cli mcp`                                                      | MCP tool server for a native session.                                       |
 | `pnpm cli mcp --personal`                                           | MCP tool server for your own agent.                                         |
 | `pnpm cli review --base REF [HEAD]` or `pnpm cli review BASE..HEAD` | Reviews the committed diff from the merge base to the head ref. Omit both refs to use the current checkout. |
+| `pnpm cli review --delivery ID`                                     | Reviews the branch of one delivery.                                         |
 | `pnpm cli review resolve REVIEW_ID FINDING_ID OUTCOME`              | Records the outcome of one finding.                                         |
 | `pnpm cli land [BRANCH]`                                            | Lands a branch through the project gate.                                    |
+| `pnpm cli land --delivery ID`                                       | Lands the branch of one delivery.                                           |
 
 From a project checkout, run `pantheon review` to review its committed changes. In a linked worktree the default base is the branch checked out in the main project directory, the same target used for landing. In the main checkout the CLI uses the default branch recorded locally for the sole configured Git remote. It reads local Git metadata without fetching. If the target is unknown or there are multiple remotes in the main checkout, choose it with `pantheon review --base REF`. The CLI prints the requested commit range before starting a reviewer. If all changes are uncommitted, commit the changes you want reviewed and retry.
 
@@ -326,7 +331,7 @@ Your everyday agent (Claude Code, Codex, Claude Desktop or any agent that runs a
 
 The agent can:
 
-- read the summary of every project (`projects_overview`), what needs you (`needs_you`), a project's brief (`project_brief`) and the decisions made without you (`project_decisions`).
+- read the summary of every project (`projects_overview`), what needs you (`needs_you`), a project's brief (`project_brief`) the decisions made without you (`project_decisions`) and a project's delivery progress (`project_delivery_brief`).
 
 The agent cannot read sessions, answer a question or a permission prompt, or upload attachments. Revoke the key with `personal.key.revoke`; the agent loses access at once.
 

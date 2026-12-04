@@ -215,7 +215,7 @@ it('binds the baseline submission to the session baseline and explains a refused
   writeFileSync(path.join(f.projectRoot, 'package.json'), '{"scripts":{"test":"vitest"}}');
   const client = await connect(f.spec);
   const tools = (await client.listTools()).tools;
-  expect(tools.map((tool) => tool.name)).toEqual(['project_baseline_submit']);
+  expect(tools.map((tool) => tool.name)).toEqual(['project_baseline_submit', 'read_manual']);
   const schema = tools[0]!.inputSchema;
   expect(schema.type).toBe('object');
   expect(schema.properties).not.toHaveProperty('baseline_id');
@@ -271,9 +271,10 @@ it.each([
       'memory_get',
       'review_finding',
       'review_verdict',
+      'read_manual',
     ],
   ],
-  ['planner', ['project_baseline_submit']],
+  ['planner', ['project_baseline_submit', 'read_manual']],
 ] as const)(
   'lists only the authenticated %s session tools and keeps credentials out of storage',
   async (role, names) => {
@@ -473,6 +474,7 @@ it('mounts only the conductor tools and their instructions on a conductor worktr
     ...conductorCalls.map(([name]) => name),
     ...conductorReadTools,
     'draw',
+    'read_manual',
   ]);
   expect(
     tools.filter((tool) => tool.name !== 'draw').map((tool) => [tool.name, fields(tool)]),
@@ -537,7 +539,12 @@ it('mounts the dispatch tools on a bot session only when the bot may dispatch', 
     };
   };
   const dispatch = ['request_review', 'spawn_session', 'message_session', 'stop_session'];
-  const conductorTools = [...conductorCalls.map(([name]) => name), ...conductorReadTools, 'draw'];
+  const conductorTools = [
+    ...conductorCalls.map(([name]) => name),
+    ...conductorReadTools,
+    'draw',
+    'read_manual',
+  ];
 
   const coordinator = await tools('coordinator', 'Coordinator');
   expect(coordinator.names).toEqual(conductorTools.filter((name) => !dispatch.includes(name)));

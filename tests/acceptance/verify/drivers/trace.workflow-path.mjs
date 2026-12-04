@@ -112,9 +112,13 @@ check(
 check('没有受保护路径的目录没有等你批节点', !labels.some((l) => l === `等你批：${SECOND}`), labels);
 
 // The edges by their accessible names, "<from> 到 <to>".
-const edges = await page.evaluate(
-  `[...document.querySelectorAll('.react-flow__edge')].map((el) => el.getAttribute('aria-label'))`,
-);
+const edges =
+  (await poll(async () => {
+    const shown = await page.evaluate(
+      `[...document.querySelectorAll('.react-flow__edge')].map((el) => el.getAttribute('aria-label')).filter(Boolean)`,
+    );
+    return shown.length ? shown : undefined;
+  })) ?? [];
 const edge = (from, to) => edges.includes(`${from} 到 ${to}`);
 check(
   '边有 起会话→审查、审查→门禁、等你批→受保护目录的门禁、门禁→落地',

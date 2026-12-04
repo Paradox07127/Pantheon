@@ -259,4 +259,20 @@ describe('the unplanned list', () => {
     expect(useShell.getState()).toMatchObject({ screen: 'sessions', sessionId: 'bump' });
     expect(nodes(lines[1]).some((n) => n.type === 'button')).toBe(false);
   });
+
+  it('leaves out a zero diff and a gate that never ran', () => {
+    const empty = ChangeLine({
+      row: row('session:idle', 'Idle change', {
+        gate: { state: 'none' },
+        changes: { files: 0, additions: 0, deletions: 0 },
+      }),
+    });
+    const full = ChangeLine({ row: rows[0]! });
+    const cells = (line: unknown) =>
+      nodes(line as ReactElement)
+        .map((n) => n.props.className)
+        .filter((c) => c === 'pj-diff' || c === 'pj-gate');
+    expect(cells(empty)).toEqual([]);
+    expect(cells(full)).toEqual(['pj-diff', 'pj-gate']);
+  });
 });

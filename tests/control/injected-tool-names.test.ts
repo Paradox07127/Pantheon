@@ -17,6 +17,7 @@ const known = new Set([
   ...Object.values(sessionTools).flatMap((tools) => Object.keys(tools)),
   ...Object.keys(coordinationTools),
   ...Object.values(mainAgentTools).flatMap((tools) => Object.keys(tools)),
+  'read_manual',
 ]);
 
 // A snake_case or dotted name, alone or in a list, right after call, use, "tools are" or "tools and".

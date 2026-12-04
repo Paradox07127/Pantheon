@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { PANTHEON_VERSION } from '@pantheon/domain/version';
 import {
@@ -112,6 +113,52 @@ const descriptions: Record<ToolCommand, string> = {
   'conductor.plan_set':
     "Write the project's plan: at most 8 milestones and 40 items, each with an id that stays the same across writes. Each call replaces the whole plan. Read it with read_state and pass plan.revision as expected_revision, or 0 to create a plan when plan is null. On revision_conflict, current_plan gives the writable contents when they fit. With a known base, pending_edits lists stable ids to put from your attempted write or remove. Reconcile overlaps and preserve other ids when reordering. Read read_state for the latest plan and user acceptance. An item the user accepted must stay; mark it dropped: true to give it up. session_ids name the sessions working on an item, and each must be you, another main agent of this project, or a session a main agent spawned. Milestones run in order: a new session on an item of a locked milestone, one with a milestone before it not done, is refused invalid_state. A milestone may carry checks, at most 8 commands shaped like gate commands; once every item of it lands, Pantheon runs them on the latest commit of the target branch, and the milestone is done only when all pass. When one fails you get a message naming the milestone and the command, and the checks run again when another item of the milestone lands. Refused invalid_input with the id at fault when ids repeat, an item names a session twice, a milestone or depends_on names a missing id, depends_on forms a cycle, a session is not one you may name, or an accepted item is missing. Returns the new revision.",
 };
+
+export const MANUAL_TOOL: Tool = {
+  name: 'read_manual',
+  description:
+    'Read one section of the Pantheon agent manual: tools, workflows, where things are in the app, refusal codes.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      section: {
+        type: 'string',
+        description:
+          'A section number such as "4" or a word of its heading such as "drawing". Leave it out for the list of sections.',
+      },
+    },
+  },
+};
+
+export async function readManual(section: unknown): Promise<string> {
+  if (section !== undefined && typeof section !== 'string')
+    throw new CommandError('invalid_request', 'section must be a string');
+  return manualSection(
+    await readFile(new URL('./agent-manual.md', import.meta.url), 'utf8'),
+    section,
+  );
+}
+
+function manualSection(manual: string, section?: string) {
+  const lines = manual.split('\n');
+  const starts = lines.flatMap((line, index) => (line.startsWith('## ') ? [index] : []));
+  const contents = [
+    lines.find((line) => line.startsWith('# ')) ?? '',
+    '',
+    ...starts.map((index) => lines[index]),
+  ].join('\n');
+  const wanted = section?.trim().toLowerCase();
+  if (!wanted) return contents;
+  const found = starts.findIndex((index) => {
+    const heading = lines[index]!.slice(3).toLowerCase();
+    return /^\d+$/.test(wanted) ? heading.startsWith(`${wanted}.`) : heading.includes(wanted);
+  });
+  if (found === -1) return `No section matches "${section}".\n\n${contents}`;
+  return lines
+    .slice(starts[found], starts[found + 1] ?? lines.length)
+    .join('\n')
+    .trimEnd();
+}
 
 const baselineBound = (type: CommandType) => type === 'project.baseline.submit';
 const storyBound = (type: CommandType) => type === 'change_story.submit';
@@ -325,14 +372,17 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
     try {
       await authenticate();
       return {
-        tools: Object.entries(tools).map(([name, type]) => ({
-          name,
-          description:
-            type === 'memory.context' && identity.principal.role === 'conductor'
-              ? CONDUCTOR_MEMORY_CONTEXT
-              : descriptions[type as ToolCommand],
-          inputSchema: schemas[name]!.toJSONSchema() as Tool['inputSchema'],
-        })),
+        tools: [
+          ...Object.entries(tools).map(([name, type]) => ({
+            name,
+            description:
+              type === 'memory.context' && identity.principal.role === 'conductor'
+                ? CONDUCTOR_MEMORY_CONTEXT
+                : descriptions[type as ToolCommand],
+            inputSchema: schemas[name]!.toJSONSchema() as Tool['inputSchema'],
+          })),
+          MANUAL_TOOL,
+        ],
       };
     } catch (error) {
       throw new McpError(
@@ -344,6 +394,9 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     try {
       const current = await authenticate();
+      if (params.name === MANUAL_TOOL.name) {
+        return { content: [{ type: 'text', text: await readManual(params.arguments?.section) }] };
+      }
       if (!Object.hasOwn(tools, params.name)) throw new CommandError('permission_denied');
       const args = Object.fromEntries(
         Object.entries(params.arguments ?? {}).filter(

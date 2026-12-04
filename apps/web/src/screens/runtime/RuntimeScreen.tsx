@@ -3,6 +3,7 @@ import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { Activity, Search } from 'lucide-react';
 import type { WorkbenchSession } from '@pantheon/protocol';
+import { useSize } from '../../components/ChartParts';
 import { EmptyState } from '../../components/EmptyState';
 import { ReadStatus } from '../../components/ReadStatus';
 import { RuntimeGlyph } from '../../components/RuntimeGlyph';
@@ -36,6 +37,7 @@ import { onlySession, runtimeSessions, sessionFacts, splitEnded } from './runtim
 import './runs-page.css';
 
 const SLOW_MS = 5_000;
+const SIDE_BY_SIDE_PX = 1040;
 
 type Only = CallFilter['only'];
 
@@ -222,6 +224,9 @@ export function RunsView({
     null,
   );
   const [follow, setFollow] = useState(true);
+  const [shut, setShut] = useState<string | null>(null);
+  const [measure, size] = useSize();
+  const tableRef = useRef<HTMLDivElement>(null);
   const mine =
     picked?.scope === scope
       ? (rows.find((row) =>
@@ -242,6 +247,7 @@ export function RunsView({
   const select = (row: CallRow | null) => {
     if (!history) setFollow(false);
     setPicked(row ? { scope, key: row.key } : null);
+    setShut(null);
     if (row && history) open(row.session);
   };
   const showInHistory = (id: string) => {
@@ -356,6 +362,8 @@ export function RunsView({
   );
 
   const detailRow = selected?.type === 'call' ? selected : null;
+  const over = size.w > 0 && size.w < SIDE_BY_SIDE_PX;
+  const detailShown = !!detailRow && !(over && ((!history && follow) || shut === detailRow.key));
   const sessionOf = detailRow
     ? (rows.find(
         (row): row is SessionRow => row.type === 'session' && row.session === detailRow.session,
@@ -376,7 +384,7 @@ export function RunsView({
     !history && !!sessions && forest.trees.length + forest.adhoc.length + ended.length === 0;
 
   return (
-    <main className="rpg" data-detail={detailRow ? '' : undefined}>
+    <main className="rpg" ref={measure} data-detail={detailShown && !over ? '' : undefined}>
       <section
         className="rpg-main"
         aria-label={
@@ -616,6 +624,7 @@ export function RunsView({
                   asked={questions}
                   responding={responding}
                   keys={{ next: 'trace-next', previous: 'trace-previous' }}
+                  tableRef={tableRef}
                 />
               )
             )}
@@ -675,7 +684,7 @@ export function RunsView({
           </>
         )}
       </section>
-      {detailRow && (
+      {detailRow && detailShown && (
         <CallDetail
           key={detailRow.key}
           call={detailRow.call}
@@ -687,7 +696,15 @@ export function RunsView({
           projectId={projectId}
           events={recorded.has(detailRow.session)}
           now={now}
-          onClose={() => select(null)}
+          over={over}
+          onClose={
+            over
+              ? () => {
+                  setShut(detailRow.key);
+                  tableRef.current?.focus();
+                }
+              : () => select(null)
+          }
           onShowInTimeline={
             onShowInTimeline &&
             (() =>

@@ -14,6 +14,17 @@
   font-size: var(--fs-sm);
 }
 
+.trc-tools {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.trc-tools > .trb-win {
+  margin-right: auto;
+}
+
 .trc-idx {
   flex: none;
   height: 2px;

@@ -94,7 +94,6 @@ export function QualityStrip({
         </div>
       )}
       <div className="cq-part cq-adopt" role="group" aria-label={adoptionName}>
-        <span className="cq-k">{adoptionName}</span>
         {matrix && matrix.length > 0 ? (
           <div className="cq-mx" role="table" aria-label={adoptionName}>
             <div className="cq-mxr cq-mxh" role="row">
@@ -107,13 +106,12 @@ export function QualityStrip({
                   {outcomeName(c.key)}
                 </span>
               ))}
-              <span
-                role="columnheader"
-                aria-label={t({
+              <span role="columnheader">
+                {t({
                   id: 'changes.quality.adoptionRate',
                   defaultMessage: 'Adoption rate',
                 })}
-              />
+              </span>
             </div>
             {matrix.map((row) => {
               const name = runtimeName(row.runtime);
@@ -166,9 +164,12 @@ export function QualityStrip({
             })}
           </div>
         ) : (
-          <span className="cq-v">
-            <b>—</b>
-          </span>
+          <>
+            <span className="cq-k">{adoptionName}</span>
+            <span className="cq-v">
+              <b>—</b>
+            </span>
+          </>
         )}
       </div>
     </section>

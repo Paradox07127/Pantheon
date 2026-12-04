@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
+import { X } from 'lucide-react';
 import type { DeliveryDispatch } from '@pantheon/domain';
 import type { DeliveryView } from '@pantheon/protocol';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -480,6 +482,12 @@ export function Deliveries({
             {t({ id: 'project.delivery.new', defaultMessage: 'New delivery' })}
           </button>
         )}
+        <Dialog.Close
+          className={creating ? 'ib pj-end' : 'ib'}
+          aria-label={t({ id: 'project.delivery.close', defaultMessage: 'Close deliveries' })}
+        >
+          <X className="ic-sm" aria-hidden="true" />
+        </Dialog.Close>
       </div>
       {history.error && <LoadError message={history.error} onRetry={history.reload} />}
       {!history.read && !history.error && <Skeleton />}
@@ -564,5 +572,34 @@ export function Deliveries({
       />
       <ReviewExperiments key={projectId} projectId={projectId} wanted={wantExperiment} />
     </section>
+  );
+}
+
+export function DeliveriesDrawer({
+  open,
+  onOpenChange,
+  container,
+  finalFocus,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  container: RefObject<HTMLElement | null>;
+  finalFocus: RefObject<HTMLElement | null>;
+  children?: ReactNode;
+}) {
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => onOpenChange(next)}
+      modal={false}
+      disablePointerDismissal
+    >
+      <Dialog.Portal container={container}>
+        <Dialog.Popup className="dl-drawer" aria-label={deliveriesTitle()} finalFocus={finalFocus}>
+          {children}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

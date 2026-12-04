@@ -20,15 +20,7 @@ Pantheon 管理记忆的生效状态，agent 提交分析候选。无需外部�
 
 项目目录中的源码、既有用户决定文档仍是原有信息的来源。Pantheon 不复制历史正文到工作树，不生成第二份可写的 AGENTS.md/MEMORY.md。普通项目 `rg` 不会碰到应用数据目录里的归档。
 
-后台维护每分钟把以下文件同步成当前 note，标签 `imported`，作者 `pantheon:import`:
-
-| 来源 | key | authority |
-|---|---|---|
-| 每个项目根目录的 `CLAUDE.md`、`AGENTS.md` | `import:root<i>/<文件名>` | user |
-| `~/.claude/projects/<根目录路径，非字母数字换成 ->/memory/*.md`(不含 `MEMORY.md` 索引) | `import:root<i>/claude-memory/<文件名>` | agent_reported |
-| Pantheon 自管 native 状态里 `native-sessions/<项目 ID>/claude/projects/*/memory/*.md` | `import:sessions/<目录名 hash 前 8 位>/<文件名>` | agent_reported |
-
-文件 frontmatter 的 `name` 作标题，`description` 作摘要。文件内容变化时生成新版本替代旧版本；文件删除时归档。用户归档的导入条目在文件内容不变时不再导入。导入的是 note，不进入决定预算，也不会被提升为当前规则。
+Pantheon 不读、不复制 `CLAUDE.md`、`AGENTS.md`、Claude Code auto memory 和 Codex memories，各 harness 自己加载；以前导入的条目已归档，可在「记忆 → 条目」恢复。
 
 ## 生命周期与权威
 
@@ -47,13 +39,13 @@ Pantheon 管理记忆的生效状态，agent 提交分析候选。无需外部�
 
 ## Agent 怎么调用
 
-记忆工具只给 Pantheon 自己起的会话：新项目搭建(`project_setup`)、摸底、简介、改动说明和审查会话。用户开的会话(工作树会话、就地会话、带工具的会话)没有记忆工具，也不收记忆 packet。这些会话可用：
+记忆工具只给 Pantheon 自己起的会话：新项目搭建(`project_setup`)、简介和改动说明会话有全部记忆工具；审查员只有读工具(`memory_context`、`memory_search`、`memory_related`、`memory_get`)，没有 `memory_propose`;主控会话在项目开关 `main_agent_tools` 含 `memory` 时有全部记忆工具。摸底会话没有记忆工具，只有 `project_baseline_submit`。用户开的会话(工作树会话、就地会话、带工具的会话)没有记忆工具，也不收记忆 packet。有记忆工具的会话可用：
 
 1. `memory_context {}`：任务开始、压缩之后、接受/合并工作之前读取。项目由 MCP 凭据绑定，返回 signature、作用域、来源、正文和省略数量。
 2. `memory_search {"q":"数据库","kind":"decision","tag":"storage"}`：定向检索当前内容，可按 kind/tag 精确筛选。tag 接受一个字符串或字符串数组，数组要求每个标签都匹配（沿用大小写折叠）；GET 查询可重复传 `tag=storage&tag=local`。返回标题、摘要、版本 ID、状态、作用域和命中理由，不打开正文。旧记录从索引取最多 600 UTF-8 bytes 摘要；显式摘要上限 400 字符；结果条目合计最多 16,000 bytes，`omitted` 显示未返回数量。依赖前必须用 get 读原文。FTS5 处理词语匹配，中文短词另用字面子串匹配，元数据支持精确匹配。
 3. `memory_get {"memory_id":"当前版本 ID"}`：读取当前版本。ID 不可读时重新获取 context，不能改用会话里早先读到的副本。
 4. `memory_related {"memory_id":"当前版本 ID","relation":"dependent","depth":2,"limit":10}`：查依赖、反向依赖、版本关系或同标签内容。最多两跳、30 条、16,000 bytes，同样只返回当前作用域的摘要；shared_tag 只表示同主题。
-5. `memory_propose`：写入笔记、报告，或提交决定候选。启动指令要求 agent 不等用户要求、在同一回合内写入：用户纠正做法或说明偏好与规则、用户确认了一个不显然的做法、发现代码、git 历史和文档里看不到的项目事实、用户说要记住。写入前先 `memory_search`，用旧条目的 key 替代过时内容。例如：
+5. `memory_propose`：写入笔记、报告，或提交决定候选。启动指令要求 agent 只在用户要求记住、或把工作交接给另一个会话时写入。写入前先 `memory_search`，用旧条目的 key 替代过时内容。例如：
 
 ```json
 {
@@ -71,7 +63,7 @@ Agent 没有 commit、archive、restore、history 权限。
 
 ## 会话集成与预算
 
-启动指令解释上述工具和信任边界。每次 send/steer 之前重新生成当前作用域的 packet，不只启动时读取；`project.read` 也提供同一记忆视图。空项目不反复注入空 packet。packet 签名与该会话上次送达的签名相同、且之后没有 `agent.context.compacted` 时不再注入，原生会话的上下文里已有它；签名变化或压缩之后的下一轮重新注入。
+启动指令解释上述工具和信任边界。每次 send/steer 之前重新生成当前作用域的 packet，不只启动时读取；`project.read` 也提供同一记忆视图。packet 只含当前会话可见的、用户确认的决定；项目没有决定时不附任何内容，也不追加记忆指令；决定都被撤掉后补发一次空包。packet 签名与该会话上次送达的签名相同、且之后没有 `agent.context.compacted` 时不再注入，原生会话的上下文里已有它；签名变化或压缩之后的下一轮重新注入。
 
 正文与逐条元数据默认最多 12,000 UTF-8 bytes，手动 context 可设 1,000–24,000 bytes。这是字节预算，**不是精确 token 数**；固定说明和包壳另计。决定优先、报告按需；任何当前决定放不下时返回 `memory_budget_exceeded`，不悄悄删掉重要规则。用户管理界面仍可打开并缩短决定。`memory.read` 返回 `budget: { used_bytes, limit_bytes }`，默认限额 12,000 bytes；used_bytes 是当前全部可用记录在截断前的序列化字节总量，不随目录筛选或分页改变。每条 `MemorySummary.bytes` 是该完整记录（含元数据与 JSON 转义正文）的序列化 UTF-8 大小。`memory.context` 的 `memory_budget_exceeded.details` 返回同样的 used_bytes 与本次请求的 limit_bytes。
 
@@ -89,7 +81,7 @@ scheduler 比较来源签名，持久化去重的 memory job；每 tick 最多�
 
 维护不会自行调用模型，新增后台模型 token 成本为零。研究 agent 在其已有任务里调用 `memory_propose` 产出有解释性的报告。此版本没有另外启动“自动阅读所有聊天、抽取隐含决定”的 LLM，不把用户讨论猜成授权。以后若加模型型提炼器，也必须走相同候选和签名门禁。
 
-维护失败可由用户 `memory.maintain` 重试。记忆屏(概览、条目、图解三页)的条目页默认只列当前版本，可筛选草稿、归档或全部版本。目录 `memory.read` 每页默认 20、最多 50 条，只返回精简元数据；cursor 绑定筛选和结果版本，期间内容变化会拒绝旧 cursor，用户可刷新回首页。点选才调用 `memory.item` 读取该历史或当前版本的正文。读失败或刷新期间不把旧缓存显示成最新状态。
+维护失败可由用户 `memory.maintain` 重试。记忆屏(概览、条目、图解、图谱四页)的条目页默认只列当前版本，可筛选草稿、归档或全部版本。目录 `memory.read` 每页默认 20、最多 50 条，只返回精简元数据；cursor 绑定筛选和结果版本，期间内容变化会拒绝旧 cursor，用户可刷新回首页。点选才调用 `memory.item` 读取该历史或当前版本的正文。读失败或刷新期间不把旧缓存显示成最新状态。
 
 目录与关系图共享筛选。`memory.graph {"project_id":"项目 ID"}` 返回全部符合共享筛选条件的记录图，默认 80 节点；`memory.graph {"project_id":"项目 ID","memory_id":"版本 ID","depth":2}` 保持以所选记忆为中心的邻域，默认 40 节点、最多两跳。两种模式均可传 `max_nodes`（1–200）和 `include_tags`，仍最多 160 边、48,000 bytes；`total` 是筛选后、截断前的节点数（包括来源和启用的标签节点），`truncated` 标记节点、边或字节截断。记忆节点增加最多 120 字符的首行 `summary`；任务记忆增加 `task: { id, title }`，title 是任务 ID。来源节点的 `uri` 保留完整引用 URI，会话来源使用 `session:<id>`。箭头分别表示依赖、替代、恢复和原始来源。同标签仅用于筛选或可选标签节点，不制造依赖边。查看跨状态的历史版本关系时选择“所有版本”。已有运行分析来源通过 `session.runtime_review.memory_id` 建立来源节点，不扩展专用诊断会话权限。
 

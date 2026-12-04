@@ -12,7 +12,7 @@
 .ct-row {
   --ct-k: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 20px 56px 180px;
+  grid-template-columns: minmax(0, 1fr) 64px 20px 56px 96px;
   align-items: center;
   gap: var(--sp-2);
   height: var(--row);

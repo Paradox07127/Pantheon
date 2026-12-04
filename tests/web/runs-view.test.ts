@@ -109,6 +109,7 @@ import { HISTORY_BUCKET_MS } from '@/data/run-history';
 import { runForest, type RunCall } from '@/screens/runtime/run-tree';
 import { liveFigures } from '@/screens/runtime/run-stats';
 import { RunsView } from '@/screens/runtime/RuntimeScreen';
+import { CallDetail } from '@/screens/runtime/CallDetail';
 
 type Span = SessionTrace['spans'][number];
 type Lane = ProjectTrace['lanes'][number];
@@ -387,6 +388,48 @@ describe('runs now', () => {
     ]);
     expect(find(h.value, (n) => n.props.role === 'alert').props.children).toBeTruthy();
     expect([...table(h.value).props.responding]).toEqual([]);
+  });
+
+  it('lays the call detail over a narrow table and returns focus to the row when it closes', () => {
+    const h = now();
+    const page = () => find(h.value, (n) => n.props.className === 'rpg');
+    page().props.ref({ clientWidth: 720, clientHeight: 600 });
+    h.render();
+    const detail = () =>
+      nodes(h.value).find((n) => typeof n.type === 'function' && n.type.name === 'CallDetail');
+    expect(detail()).toBeUndefined();
+
+    const focus = vi.fn();
+    const pick = (key: string) => {
+      table(h.value).props.onSelect(rowsOf(h.value).find((r) => r.key === key)!);
+      h.render();
+      table(h.value).props.tableRef.current = { focus };
+      const shown = detail()!;
+      expect(shown.props.over).toBe(true);
+      expect(page().props['data-detail']).toBeUndefined();
+      const drawer = mount(() => CallDetail(shown.props));
+      const aside = find(drawer.value, (n) => n.type === 'aside');
+      expect(aside.props['aria-label']).toBe(zh('runs.detail.label'));
+      return aside;
+    };
+    const closed = (key: string) => {
+      h.render();
+      expect(detail()).toBeUndefined();
+      expect(table(h.value).props.selected).toBe(key);
+      expect(focus).toHaveBeenCalledTimes(1);
+      focus.mockClear();
+    };
+
+    const escape = { key: 'Escape', preventDefault() {}, stopPropagation() {} };
+    pick('c:worker-1/w-bash').props.onKeyDown(escape);
+    closed('c:worker-1/w-bash');
+
+    const close = find(
+      pick('c:worker-1/w-read'),
+      (n) => n.type === 'button' && n.props['aria-label'] === zh('runs.detail.close'),
+    );
+    close.props.onClick();
+    closed('c:worker-1/w-read');
   });
 });
 
