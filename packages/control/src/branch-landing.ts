@@ -441,7 +441,7 @@ async function landBranch(
         squashedTip ?? row.landing?.from_sha ?? `refs/heads/${row.target_branch}`,
       );
       if (cancelled()) return block('cancelled');
-      const refused =
+      const refusal = () =>
         row.bot_id &&
         botRefusal(
           ctx,
@@ -450,6 +450,7 @@ async function landBranch(
           'land',
           row.delivery_id ? [ctx.store.must<Delivery>('deliveries', row.delivery_id)] : [],
         );
+      const refused = refusal();
       if (refused) return block(refused);
       const project = ctx.store.must<Project>('projects', row.project_id);
       const commands = projectGateCommands(project, row.root);
@@ -474,6 +475,11 @@ async function landBranch(
         key: `land-${landingId}`,
         projectId: row.project_id,
         cancelled,
+        beforeLand: () => {
+          const refused = refusal();
+          if (refused) block(refused);
+          return !refused;
+        },
         allowGateChange: row.allow_gate_change,
         byBot: row.bot_id !== undefined,
         squashedTip,

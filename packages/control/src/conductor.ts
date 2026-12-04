@@ -1139,8 +1139,9 @@ export function afterSpawnedTurn(ctx: ControlContext, sessionId: string): void {
 }
 
 export function afterSpawnedRequest(ctx: ControlContext, sessionId: string): void {
-  const callerId = ctx.store.get<Session>('sessions', sessionId)?.spawned_by?.session_id;
-  if (callerId) tellCaller(ctx, callerId);
+  const session = ctx.store.get<Session>('sessions', sessionId);
+  if (!session) return;
+  for (const callerId of new Set(callersOf(ctx, session))) tellCaller(ctx, callerId);
 }
 
 const untoldAnswer = (row: SettingProposal) => row.state !== 'pending' && !row.notified_at;

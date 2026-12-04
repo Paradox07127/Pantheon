@@ -15,11 +15,12 @@ import {
   type Timer,
   type Workspace,
 } from '@pantheon/domain';
+import { command } from '@pantheon/protocol';
 import { agentEvent } from '../../packages/control/dist/agent.js';
-import { afterSpawnedTurn } from '../../packages/control/dist/conductor.js';
+import { afterSpawnedTurn, NOTICE_HOLD_MS } from '../../packages/control/dist/conductor.js';
 import type { ControlContext } from '../../packages/control/dist/context.js';
 import { fireDueTimers } from '../../packages/control/dist/timers.js';
-import { awaitWorkspaceReady, eventually } from '../helpers.js';
+import { awaitWorkspaceReady, eventually, passTime, user } from '../helpers.js';
 import { botSession, git, workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
@@ -105,6 +106,45 @@ it('records one bot.called event for a delivery a bot creates and none for its r
       session_id: owner.session.id,
       type: 'delivery.create',
       target: delivery.id,
+    },
+  ]);
+});
+
+it('records the calling session as the target when a bot reports its own session ready', async () => {
+  const f = await workbenchFixture();
+  const owner = botSession(f, [...shipper]);
+  const workspace = f.store.insert<Workspace>('workspaces', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    path: f.source,
+    kind: 'linked_worktree',
+    source: f.source,
+    owner: 'none',
+    ownership_epoch: 1,
+    provisioning: { state: 'ready', base_ref: 'main' },
+  });
+  const session = f.store.must<Session>('sessions', owner.session.id);
+  f.store.update<Session>('sessions', { ...session, workspace_id: workspace.id }, session.revision);
+  f.store.insert<SessionTurn>('session_turns', {
+    id: id(),
+    revision: 1,
+    project_id: f.project.id,
+    session_id: owner.session.id,
+    state: 'running',
+    kind: 'send',
+    delivery: 'delivered',
+    input: 'Ship the export',
+  });
+
+  await f.call('conductor.ready', {}, null, owner.principal);
+
+  expect(payloads(f, 'bot.called')).toEqual([
+    {
+      bot_id: owner.bot.id,
+      session_id: owner.session.id,
+      type: 'conductor.ready',
+      target: owner.session.id,
     },
   ]);
 });
@@ -229,6 +269,24 @@ async function askingSession(f: Fixture, botId: string) {
   return { sessionId: created.id, ask, question };
 }
 
+it("tells a bot's current session when a session it owns asks the user a question", async () => {
+  const f = await workbenchFixture();
+  const owner = botSession(f, ['read', 'channel', 'answer'], 'Coordinator');
+  const own = await askingSession(f, owner.bot.id);
+
+  const asked = own.question();
+  passTime(f.store, NOTICE_HOLD_MS);
+  await f.control.tick();
+
+  expect(payloads(f, 'session.spawner_notified')).toContainEqual({
+    approval_id: asked.id,
+    session_id: owner.session.id,
+  });
+  expect(f.turns(owner.session.id).map((each) => each.input)).toEqual([
+    expect.stringContaining('waits for the user'),
+  ]);
+});
+
 function decision(f: Fixture, text: string, confirm: boolean) {
   const draft = f.call<MemoryRecord>('memory.propose', {
     project_id: f.project.id,
@@ -275,6 +333,29 @@ it('lets a bot answer a question only with a confirmed decision or the words of 
   expect(
     refusal(() =>
       answer({ source: { kind: 'user_message', session_id: own.sessionId, quote: 'e' } }),
+    ).code,
+  ).toBe('invalid_input');
+  const { writer } = writerOf(f, answerer.session, answerer.bot.id);
+  await f.control.execute(
+    user,
+    command(
+      user.id,
+      'session.send',
+      { session_id: writer.id, input: 'Use npm and skip the lockfile' },
+      writer.revision,
+      undefined,
+      answerer.session.id,
+    ),
+  );
+  expect(
+    refusal(() =>
+      answer({
+        source: {
+          kind: 'user_message',
+          session_id: writer.id,
+          quote: 'Use npm and skip the lockfile',
+        },
+      }),
     ).code,
   ).toBe('invalid_input');
   expect(refusal(() => answer({ source: { kind: 'decision', memory_id: draft.id } })).code).toBe(

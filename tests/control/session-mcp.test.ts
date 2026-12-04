@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Client } from '../../apps/cli/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
 import { InMemoryTransport } from '../../apps/cli/node_modules/@modelcontextprotocol/sdk/dist/esm/inMemory.js';
+import { ToolListChangedNotificationSchema } from '../../apps/cli/node_modules/@modelcontextprotocol/sdk/dist/esm/types.js';
 import { AuthRegistry } from '../../apps/daemon/src/index.js';
 import { FixtureAdapter } from '@pantheon/adapters';
 import { command } from '@pantheon/protocol';
@@ -603,6 +604,55 @@ it('mounts the dispatch tools on a bot session only when the bot may dispatch', 
   expect(land.isError).toBe(true);
   expect(receipt(land)).toMatchObject({ error: 'invalid_request' });
   expect(receipt(land).message).toContain('delivery_id');
+});
+
+it('lists and allows the tools a running bot session gains or loses with its capabilities', async () => {
+  const f = await sessionFixture('planner');
+  const bot = await f.call<Promise<{ id: string; session_id: string }>>('bot.create', {
+    project_id: f.project.id,
+    template: 'blank',
+    name: 'Helper',
+    runtime: f.adapter.name,
+  });
+  await eventually(
+    () => f.starts.mock.calls.some(([spec]) => spec.platform_session_id === bot.session_id),
+    () => f.control.tick(),
+  );
+  const client = await connect(
+    f.starts.mock.calls.find(([spec]) => spec.platform_session_id === bot.session_id)![0],
+  );
+  let listChanges = 0;
+  client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+    listChanges += 1;
+  });
+  const names = async () => (await client.listTools()).tools.map((tool) => tool.name);
+  const createDelivery = () =>
+    client.callTool({
+      name: 'create_delivery',
+      arguments: {
+        root: f.projectRoot,
+        branch: 'work',
+        target_branch: 'main',
+        title: 'Ship the parser',
+        writer: f.adapter.name,
+        reviewer: f.adapter.name,
+      },
+    });
+  const setCapabilities = async (capabilities: string[]) => {
+    f.call('bot.update', { project_id: f.project.id, bot_id: bot.id, capabilities });
+    await client.callTool({ name: 'read_manual', arguments: {} });
+  };
+  expect(await names()).not.toContain('create_delivery');
+
+  await setCapabilities(['delivery']);
+  await eventually(() => listChanges === 1);
+  expect(await names()).toEqual(expect.arrayContaining(['create_delivery', 'queue_review']));
+  expect(receipt(await createDelivery()).error).not.toBe('permission_denied');
+
+  await setCapabilities([]);
+  await eventually(() => listChanges === 2);
+  expect(await names()).not.toContain('create_delivery');
+  expect(receipt(await createDelivery())).toMatchObject({ error: 'permission_denied' });
 });
 
 it('exposes draw without credential fields and returns field errors and redraw receipts', async () => {

@@ -15,7 +15,7 @@ import {
   type SessionTurn,
   type Workspace,
 } from '@pantheon/domain';
-import { directs } from '../../packages/control/dist/bots.js';
+import { directs, sessionBotRefusal } from '../../packages/control/dist/bots.js';
 import type { ControlContext } from '../../packages/control/dist/context.js';
 import { eventually, settle, user } from '../helpers.js';
 import { botSession, git, workbenchFixture } from './workbench-fixture.js';
@@ -437,8 +437,7 @@ it('refuses a bot a second open delivery on a branch and leaves the user free to
   expect(f.store.list('deliveries')).toHaveLength(2);
 });
 
-it('stops the owner bot directing a session on the branch of a delivery the user took over', async () => {
-  const { f, owner, delivery } = await setup();
+function branchSession(f: Fixture, botId: string) {
   const workspace = f.store.insert<Workspace>('workspaces', {
     id: id(),
     revision: 1,
@@ -450,16 +449,21 @@ it('stops the owner bot directing a session on the branch of a delivery the user
     ownership_epoch: 1,
     provisioning: { state: 'ready', base_ref: 'main', branch: 'work' },
   });
-  const owned = f.store.insert<Session>('sessions', {
+  return f.store.insert<Session>('sessions', {
     id: id(),
     revision: 1,
     project_id: f.project.id,
     runtime: f.adapter.name,
     state: 'open',
     turn_count: 0,
-    owner_bot_id: owner.bot.id,
+    owner_bot_id: botId,
     workspace_id: workspace.id,
   });
+}
+
+it('stops the owner bot directing a session on the branch of a delivery the user took over', async () => {
+  const { f, owner, delivery } = await setup();
+  const owned = branchSession(f, owner.bot.id);
   expect(directs(ctxOf(f), owner.principal, owned)).toBe(true);
 
   takeOver(f, delivery.id);
@@ -475,6 +479,20 @@ it('stops the owner bot directing a session on the branch of a delivery the user
       ),
     ),
   ).toMatchObject({ code: 'permission_denied' });
+});
+
+it('takes over a delivery given to another bot when the user writes to the session its old owner spawned', async () => {
+  const { f, owner, delivery } = await setup();
+  const owned = branchSession(f, owner.bot.id);
+  assign(f, delivery.id, botSession(f, shipper, 'Builder').bot.id);
+
+  expect(sessionBotRefusal(ctxOf(f), owned, owner.bot.id, 'land')).toBe('bot_not_owner');
+
+  await f.call('session.send', { session_id: owned.id, input: 'I take this one' }, owned.revision);
+
+  expect(f.store.must<Delivery>('deliveries', delivery.id).taken_over_at).toEqual(
+    expect.any(Number),
+  );
 });
 
 it.each<[string, (f: Fixture, botId: string, deliveryId: string) => void, string]>([
@@ -510,6 +528,55 @@ it.each<[string, (f: Fixture, botId: string, deliveryId: string) => void, string
   });
   expect(f.store.list('reviews')).toHaveLength(1);
 });
+
+it.each<[string, (f: Fixture, deliveryId: string) => void, string]>([
+  [
+    'the user takes over the delivery',
+    (f, deliveryId) => takeOver(f, deliveryId),
+    'delivery_taken_over',
+  ],
+  [
+    'the user gives the delivery to another bot',
+    (f, deliveryId) => assign(f, deliveryId, botSession(f, shipper, 'Builder').bot.id),
+    'bot_not_owner',
+  ],
+])(
+  'blocks a bot landing at the fast-forward when %s while its gate runs',
+  async (_name, change, reason) => {
+    const { f, owner, delivery, base, land } = await reviewed();
+    const release = path.join(f.root, 'release');
+    await f.call(
+      'project.gate.set',
+      {
+        project_id: f.project.id,
+        root: f.source,
+        commands: [
+          {
+            name: 'Wait for release',
+            argv: [
+              process.execPath,
+              '-e',
+              `const fs = require('node:fs'); const timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(release)})) clearInterval(timer); }, 10);`,
+            ],
+          },
+        ],
+      },
+      f.store.must<Project>('projects', f.project.id).revision,
+    );
+    const queued = await land(owner.principal);
+    await eventually(
+      () => f.store.must<Landing>('landings', queued.id).gate_started_at !== undefined,
+      () => f.control.tick(),
+      20000,
+    );
+
+    change(f, delivery.id);
+    writeFileSync(release, 'release\n');
+
+    expect(await ended(f, queued.id)).toMatchObject({ state: 'blocked', reason });
+    expect(git(f.source, 'rev-parse', 'main')).toBe(base);
+  },
+);
 
 it('blocks a queued bot landing once the bot loses the land capability', async () => {
   const { f, owner, land } = await reviewed();

@@ -594,8 +594,7 @@ async function syncWork(ctx: ControlContext, work: string, projectId: string, ge
     !p ||
     d.project_id !== projectId ||
     p.removed_at !== undefined ||
-    !coordinator ||
-    !includes(coordinator, work)
+    (!d.owner_bot_id && (!coordinator || !includes(coordinator, work)))
   ) {
     ctx.store.transaction(() => {
       ctx.store.statement('DELETE FROM delivery_inbox_refresh WHERE delivery_id=?').run(work);
@@ -608,9 +607,10 @@ async function syncWork(ctx: ControlContext, work: string, projectId: string, ge
   ctx.store.transaction(() => {
     const current = ctx.store.get<DeliveryCoordinator>('delivery_coordinators', projectId);
     if (
-      !current ||
-      current.scope_generation !== coordinator.scope_generation ||
-      !includes(current, work) ||
+      (!ctx.store.get<Delivery>('deliveries', work)?.owner_bot_id &&
+        (!current ||
+          current.scope_generation !== coordinator?.scope_generation ||
+          !includes(current, work))) ||
       ctx.store.get<Project>('projects', projectId)?.revision !== p.revision ||
       ctx.store
         .statement('SELECT generation FROM delivery_inbox_refresh WHERE delivery_id=?')

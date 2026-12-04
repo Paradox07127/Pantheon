@@ -5,6 +5,7 @@ import type {
   Project,
   Session,
   SessionTurn,
+  Workspace,
 } from '@pantheon/domain';
 import { botSessionInput } from './bot-commands.js';
 import { bindBotSession } from './bots.js';
@@ -18,6 +19,7 @@ import {
   openWorktreeSession,
   readSessionOpening,
 } from './workbench-session-create.js';
+import { readMergeWorktree } from './workbench-merge.js';
 import { stopWorktreeSession } from './workbench-session-stop.js';
 import { projectOverBudget } from './workflow-policy.js';
 
@@ -44,23 +46,45 @@ function askedTurn(ctx: ControlContext, sessionId: string): { turn_id?: string }
   return row && (JSON.parse(row.payload) as { turn_id?: string });
 }
 
-function overBudget(ctx: ControlContext, session: Session, bot: Bot, cause: string): boolean {
-  if (!projectOverBudget(ctx, session.project_id)) return false;
+function hold(ctx: ControlContext, session: Session, bot: Bot, why: string, cause: string): void {
   if (
     ctx.store
       .kindEvents(session.project_id, ['bot.rotation_held'])
       .some((e) => e.aggregate_id === session.id)
   )
-    return true;
+    return;
   ctx.store.event('bot.rotation_held', session, session.project_id, { bot_id: bot.id }, cause);
   postSystem(
     ctx,
     session.project_id,
     [],
-    `${bot.name} is near the context limit of session ${session.id} and stays in it: the project's budget is spent, so no new session opens.`,
+    `${bot.name} is near the context limit of session ${session.id} and stays in it: ${why}`,
     cause,
   );
+}
+
+function overBudget(ctx: ControlContext, session: Session, bot: Bot, cause: string): boolean {
+  if (!projectOverBudget(ctx, session.project_id)) return false;
+  hold(ctx, session, bot, "the project's budget is spent, so no new session opens.", cause);
   return true;
+}
+
+async function unlanded(ctx: ControlContext, session: Session): Promise<boolean> {
+  const workspace =
+    session.workspace_id && !session.outcome
+      ? ctx.store.get<Workspace>('workspaces', session.workspace_id)
+      : undefined;
+  if (!workspace || workspace.kind === 'in_place') return false;
+  const worktree = await readMergeWorktree(ctx, session, workspace, Infinity);
+  return !worktree || !worktree.clean || worktree.head !== workspace.base_sha;
+}
+
+function busy(ctx: ControlContext, sessionId: string, turnId: string | undefined): boolean {
+  return !!ctx.store
+    .statement(
+      "SELECT 1 FROM session_turns WHERE data->>'$.session_id'=? AND id<>? AND json_extract(data,'$.state') IN ('queued','running') LIMIT 1",
+    )
+    .get(sessionId, turnId ?? '');
 }
 
 function rows<T>(ctx: ControlContext, sql: string, ...values: string[]): T[] {
@@ -128,11 +152,23 @@ async function rotate(
   );
   checkWorktreeSession(ctx, input);
   const opening = await readSessionOpening(ctx, input);
+  const changed = await unlanded(ctx, old);
   rollbackTransaction(ctx, () => {
     const session = ctx.store.get<Session>('sessions', sessionId);
     const current = session && sessionBot(ctx, session);
     if (!session || !current || session.stop_requested || ctx.closing) return;
     if (overBudget(ctx, session, current, cause)) return;
+    if (busy(ctx, sessionId, turnId)) return;
+    if (changed) {
+      hold(
+        ctx,
+        session,
+        current,
+        'its worktree has changes that are not landed, so it must land or hand off its changes first.',
+        cause,
+      );
+      return;
+    }
     const note = recordNote(
       ctx,
       {
@@ -154,6 +190,9 @@ async function rotate(
         bots: project.bots?.map((each) =>
           each.id === current.id ? { ...each, session_id: next.id } : each,
         ),
+        ...(project.resident?.session_id === sessionId && {
+          resident: { ...project.resident, session_id: next.id },
+        }),
       },
       project.revision,
     );

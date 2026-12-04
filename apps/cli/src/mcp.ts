@@ -356,19 +356,19 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
     return identity;
   };
   const identity = await authenticate();
-  const tools = Object.fromEntries(
-    Object.entries({
-      ...sessionTools[identity.principal.role as keyof typeof sessionTools],
-      ...(Object.assign(
-        {},
-        ...(identity.main_agent_tools ?? []).map((g) => mainAgentTools[g]),
-      ) as Record<string, CommandType>),
-      ...(identity.allowed_tool_names ? coordinationTools : {}),
-      ...(identity.allowed_tool_names ? botTools : {}),
-    }).filter(
-      ([, type]) => !identity.allowed_tool_names || identity.allowed_tool_names.includes(type),
-    ),
-  ) as Record<string, CommandType>;
+  const tools = {
+    ...sessionTools[identity.principal.role as keyof typeof sessionTools],
+    ...(Object.assign(
+      {},
+      ...(identity.main_agent_tools ?? []).map((g) => mainAgentTools[g]),
+    ) as Record<string, CommandType>),
+    ...(identity.allowed_tool_names ? coordinationTools : {}),
+    ...(identity.allowed_tool_names ? botTools : {}),
+  } as Record<string, CommandType>;
+  const allowed = (current: Identity, name: string) =>
+    Object.hasOwn(tools, name) &&
+    (!current.allowed_tool_names || current.allowed_tool_names.includes(tools[name]!));
+  let listed = JSON.stringify(identity.allowed_tool_names);
   const boundInputs: Record<string, (typeof boundFields)[number][]> = {};
   const revisions = Object.fromEntries(
     Object.entries(tools).map(([name, type]) => [name, boundRevision(type)]),
@@ -435,21 +435,24 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
   );
   const server = new Server(
     { name: 'pantheon', version: PANTHEON_VERSION },
-    { capabilities: { tools: {} } },
+    { capabilities: { tools: { listChanged: true } } },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     try {
-      await authenticate();
+      const current = await authenticate();
+      listed = JSON.stringify(current.allowed_tool_names);
       return {
         tools: [
-          ...Object.entries(tools).map(([name, type]) => ({
-            name,
-            description:
-              type === 'memory.context' && identity.principal.role === 'conductor'
-                ? CONDUCTOR_MEMORY_CONTEXT
-                : descriptions[type as ToolCommand],
-            inputSchema: schemas[name]!.toJSONSchema() as Tool['inputSchema'],
-          })),
+          ...Object.entries(tools)
+            .filter(([name]) => allowed(current, name))
+            .map(([name, type]) => ({
+              name,
+              description:
+                type === 'memory.context' && identity.principal.role === 'conductor'
+                  ? CONDUCTOR_MEMORY_CONTEXT
+                  : descriptions[type as ToolCommand],
+              inputSchema: schemas[name]!.toJSONSchema() as Tool['inputSchema'],
+            })),
           MANUAL_TOOL,
         ],
       };
@@ -463,10 +466,14 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     try {
       const current = await authenticate();
+      if (JSON.stringify(current.allowed_tool_names) !== listed) {
+        listed = JSON.stringify(current.allowed_tool_names);
+        await server.sendToolListChanged();
+      }
       if (params.name === MANUAL_TOOL.name) {
         return { content: [{ type: 'text', text: await readManual(params.arguments?.section) }] };
       }
-      if (!Object.hasOwn(tools, params.name)) throw new CommandError('permission_denied');
+      if (!allowed(current, params.name)) throw new CommandError('permission_denied');
       const args = Object.fromEntries(
         Object.entries(params.arguments ?? {}).filter(
           ([key]) =>
@@ -484,8 +491,6 @@ export async function createMcpServer(daemonUrl: string, token: string): Promise
       };
       const input: Record<string, unknown> = fields;
       const type = tools[params.name as keyof typeof tools] as CommandType;
-      if (current.allowed_tool_names && !current.allowed_tool_names.includes(type))
-        throw new CommandError('permission_denied');
       if (baselineBound(type)) input.baseline_id = current.baseline_id;
       if (storyBound(type)) input.story_id = current.story_id;
       for (const field of boundInputs[params.name]!) input[field] = current.principal.project_id;

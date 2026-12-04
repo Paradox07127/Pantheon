@@ -1,6 +1,6 @@
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   id,
   type Bot,
@@ -11,14 +11,16 @@ import {
   type Project,
   type Session,
   type SessionTurn,
+  type Workspace,
 } from '@pantheon/domain';
 import { command } from '@pantheon/protocol';
 import { requireBotCapability } from '../../packages/control/dist/bots.js';
 import { wakeInboxBots } from '../../packages/control/dist/channel.js';
 import { afterSpawnedTurn } from '../../packages/control/dist/conductor.js';
 import { botToolNames, type ControlContext } from '../../packages/control/dist/context.js';
+import { queueTurn } from '../../packages/control/dist/session-wake.js';
 import { eventually, settle, user } from '../helpers.js';
-import { botSession, workbenchFixture } from './workbench-fixture.js';
+import { botSession, git, workbenchFixture } from './workbench-fixture.js';
 
 type Fixture = Awaited<ReturnType<typeof workbenchFixture>>;
 
@@ -400,8 +402,123 @@ it('keeps a bot in its session near the context limit while the project budget i
   ]);
 });
 
-it('lists a bot stopped on a delivery without progress as paused until the user writes in the thread', async () => {
+async function rotationsAfter(f: Fixture, run: () => unknown) {
+  const { completions } = ctxOf(f),
+    running = new Set(completions);
+  await run();
+  await Promise.all([...completions].filter((each) => !running.has(each)));
+}
+
+it.each([
+  ['an uncommitted file', (folder: string) => writeFileSync(path.join(folder, 'draft.txt'), 'x\n')],
+  [
+    'a commit it has not landed',
+    (folder: string) => {
+      writeFileSync(path.join(folder, 'draft.txt'), 'x\n');
+      git(folder, 'add', 'draft.txt');
+      git(folder, 'commit', '--quiet', '-m', 'Draft the export');
+    },
+  ],
+])(
+  'keeps a bot in its session near the context limit while its worktree holds %s',
+  async (_, change) => {
+    const f = await workbenchFixture();
+    const bot = await createBot(f, { template: 'delivery', name: 'Shipper' });
+    const old = bot.session_id!;
+    const folder = f.store.must<Workspace>('workspaces', row(f, old).workspace_id!).path;
+    change(folder);
+    nearContextLimit(f, old);
+
+    afterSpawnedTurn(ctxOf(f), old);
+    await eventually(
+      () => payloads(f, 'bot.rotation_held').length + payloads(f, 'bot.rotated').length > 0,
+      () => f.control.tick(),
+    );
+    await rotationsAfter(f, () => afterSpawnedTurn(ctxOf(f), old));
+
+    expect(bots(f)).toEqual([bot]);
+    expect(row(f, old).stop_requested).toBeUndefined();
+    expect(existsSync(path.join(folder, 'draft.txt'))).toBe(true);
+    expect(payloads(f, 'bot.rotated')).toEqual([]);
+    expect(payloads(f, 'bot.rotation_held')).toEqual([{ bot_id: bot.id }]);
+    expect(f.store.list<ChannelMessage>('channel_messages')).toEqual([
+      expect.objectContaining({
+        author: { kind: 'system' },
+        text: expect.stringContaining('land or hand off'),
+      }),
+    ]);
+  },
+);
+
+it('moves a bot to a new session only after a turn queued behind its handoff ends', async () => {
   const f = await workbenchFixture();
+  const bot = await createBot(f, { template: 'delivery', name: 'Shipper' });
+  const old = bot.session_id!;
+  nearContextLimit(f, old);
+
+  let later!: SessionTurn;
+  const state = () => f.store.must<SessionTurn>('session_turns', later.id).state;
+  await rotationsAfter(f, async () => {
+    afterSpawnedTurn(ctxOf(f), old);
+    later = queueTurn(
+      ctxOf(f),
+      row(f, old),
+      `fixture-script\n${JSON.stringify([{ hang: true }])}`,
+      'notice',
+      'channel message',
+    );
+    await eventually(
+      () => state() !== 'queued',
+      () => f.control.tick(),
+    );
+  });
+
+  expect(state()).toBe('running');
+  expect(bots(f)).toEqual([bot]);
+  expect(payloads(f, 'bot.rotated')).toEqual([]);
+
+  f.call('session.interrupt', { session_id: old }, row(f, old).revision);
+  await eventually(
+    () => bots(f)[0]!.session_id !== old,
+    () => f.control.tick(),
+  );
+  expect(payloads(f, 'bot.rotated')).toEqual([
+    expect.objectContaining({ from_session_id: old, session_id: bots(f)[0]!.session_id }),
+  ]);
+});
+
+it.each(['worktree', 'in_place'] as const)(
+  'moves the resident main agent working in %s to the new session of its bot, though the project folder has uncommitted files',
+  async (workspace) => {
+    const f = await workbenchFixture();
+    const resident = await f.call<Promise<Session>>('session.create', {
+      project_id: f.project.id,
+      runtime: f.adapter.name,
+      input: 'Keep the project moving',
+      purpose: 'conductor',
+      workspace,
+    });
+    await settle(f, resident);
+    f.call('project.resident.set', { project_id: f.project.id, session_id: resident.id });
+    writeFileSync(path.join(f.source, 'draft.txt'), 'x\n');
+    nearContextLimit(f, resident.id);
+
+    afterSpawnedTurn(ctxOf(f), resident.id);
+    await eventually(
+      () => bots(f)[0]!.session_id !== resident.id,
+      () => f.control.tick(),
+    );
+
+    expect(f.store.must<Project>('projects', f.project.id).resident).toEqual({
+      session_id: bots(f)[0]!.session_id,
+      since: expect.any(Number),
+    });
+  },
+);
+
+function stalledDelivery(f: Fixture, gap: number) {
+  let skew = 0;
+  vi.spyOn(f.store, 'now').mockImplementation(() => Date.now() + skew);
   const { bot } = botSession(f, ['read', 'channel', 'delivery']);
   const project = f.store.must<Project>('projects', f.project.id);
   f.store.update<Project>(
@@ -430,6 +547,7 @@ it('lists a bot stopped on a delivery without progress as paused until the user 
     owner_bot_id: bot.id,
   });
   const wake = () => {
+    skew += gap;
     f.store.insert('seen_cursors', {
       id: `channel-inbox:${delivery.id}`,
       revision: 1,
@@ -439,6 +557,12 @@ it('lists a bot stopped on a delivery without progress as paused until the user 
     });
     wakeInboxBots(ctxOf(f));
   };
+  return { bot, delivery, wake };
+}
+
+it('lists a bot stopped on a delivery without progress as paused until the user writes in the thread', async () => {
+  const f = await workbenchFixture();
+  const { bot, delivery, wake } = stalledDelivery(f, 31_000);
 
   for (let n = 0; n < 3; n++) wake();
   expect(f.control.projectBots(user, f.project.id).paused).toEqual([]);
@@ -453,4 +577,19 @@ it('lists a bot stopped on a delivery without progress as paused until the user 
     text: 'Try a smaller export first',
   });
   expect(f.control.projectBots(user, f.project.id).paused).toEqual([]);
+});
+
+it('does not pause a bot for decisions that only join the batch it was woken for', async () => {
+  const f = await workbenchFixture();
+  const { bot, delivery, wake } = stalledDelivery(f, 0);
+
+  for (let n = 0; n < 5; n++) wake();
+
+  expect(f.control.projectBots(user, f.project.id).paused).toEqual([]);
+  expect(
+    f.control.projectChannel(user, { project_id: f.project.id, delivery_id: delivery.id }).messages,
+  ).toMatchObject([
+    { delivered_to: [bot.id], woken: [bot.id] },
+    ...Array(4).fill({ delivered_to: [bot.id], woken: [] }),
+  ]);
 });

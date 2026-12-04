@@ -308,22 +308,27 @@ function createSchema(db: DatabaseSync): void {
           AND input_tokens IS NOT new.data->>'$.usage.input_tokens';
       END;
     `);
+  for (const table of Object.keys(inboxSourcePaths))
+    if (table !== 'deliveries')
+      db.exec(
+        `CREATE VIEW delivery_inbox_source_${table} AS SELECT s.id,${factJson(table, 's')} AS source FROM ${table} s`,
+      );
+}
+function addInboxTriggers(db: DatabaseSync): void {
   for (const table of Object.keys(inboxSourcePaths)) {
     const deliveryId = table === 'deliveries' ? 'NEW.id' : "NEW.data->>'$.delivery_id'";
     const projectId = "NEW.data->>'$.project_id'";
     const accepted = "d.data->>'$.contract.accepted.at'";
     const summary = `json_object('id',d.id,'revision',d.revision,'project_id',${projectId},'root',d.data->>'$.root','title',d.data->>'$.title','branch',d.data->>'$.branch','target_branch',d.data->>'$.target_branch','writer',d.data->>'$.writer','reviewer',d.data->>'$.reviewer','contract_version',coalesce(d.data->>'$.contract.version',0),'contract_accepted_at',${accepted},'created_at',d.data->>'$.created_at')`;
-    if (table !== 'deliveries')
-      db.exec(
-        `CREATE VIEW delivery_inbox_source_${table} AS SELECT s.id,${factJson(table, 's')} AS source FROM ${table} s`,
-      );
     const fact =
       table === 'deliveries'
         ? ''
         : `INSERT INTO delivery_inbox_facts(project_id,delivery_id,source_table,source,delivery) SELECT ${projectId},d.id,'${table}',${factJson(table, 'NEW')},${summary} FROM deliveries d WHERE d.id=${deliveryId} AND d.data->>'$.project_id'=${projectId};`;
     for (const event of ['INSERT', 'UPDATE']) {
-      db.exec(`CREATE TRIGGER delivery_inbox_${table}_${event.toLowerCase()} AFTER ${event} ON ${table}
-      WHEN ${deliveryId} IS NOT NULL AND EXISTS(SELECT 1 FROM delivery_coordinators c WHERE c.id=${projectId} AND (json_type(c.data,'$.delivery_ids')='null' OR EXISTS(SELECT 1 FROM json_each(c.data,'$.delivery_ids') WHERE value=${deliveryId})))
+      const name = `delivery_inbox_${table}_${event.toLowerCase()}`;
+      db.exec(`DROP TRIGGER IF EXISTS ${name};
+      CREATE TRIGGER ${name} AFTER ${event} ON ${table}
+      WHEN ${deliveryId} IS NOT NULL AND (EXISTS(SELECT 1 FROM delivery_coordinators c WHERE c.id=${projectId} AND (json_type(c.data,'$.delivery_ids')='null' OR EXISTS(SELECT 1 FROM json_each(c.data,'$.delivery_ids') WHERE value=${deliveryId}))) OR EXISTS(SELECT 1 FROM deliveries d WHERE d.id=${deliveryId} AND d.data->>'$.project_id'=${projectId} AND d.data->>'$.owner_bot_id' IS NOT NULL))
       BEGIN ${fact}
         INSERT INTO delivery_inbox_refresh(delivery_id,project_id,generation,next_check) VALUES(${deliveryId},${projectId},1,0) ON CONFLICT(delivery_id) DO UPDATE SET generation=generation+1,next_check=0;
       END;`);
@@ -370,9 +375,12 @@ export class Store {
         );
       this.db.exec('PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
       this.transaction(() => {
-        if (version !== 0) return addTables(this.db);
-        createSchema(this.db);
-        this.db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
+        if (version !== 0) addTables(this.db);
+        else {
+          createSchema(this.db);
+          this.db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
+        }
+        addInboxTriggers(this.db);
       });
       if (file !== ':memory:') chmodSync(file, 0o600);
       this.db.exec('PRAGMA journal_mode=WAL;');

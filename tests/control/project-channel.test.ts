@@ -7,6 +7,7 @@ import {
   type Bot,
   type ChannelMessage,
   type Delivery,
+  type DeliveryInboxDecision,
   type Principal,
   type Project,
   type Review,
@@ -336,7 +337,7 @@ it('updates the progress card of a bot in a delivery thread in place', async () 
   ).toBe('invalid_input');
 });
 
-async function deliveryFixture() {
+async function deliveryFixture({ inbox = true, owned = true } = {}) {
   const c = await channelFixture();
   const { f, shipper } = c;
   editBot(f, shipper.bot.id, { wake: { max_turns_per_day: 12, min_interval_seconds: 5 } });
@@ -356,7 +357,7 @@ async function deliveryFixture() {
       title: 'Ship the export',
     },
     null,
-    shipper.principal,
+    owned ? shipper.principal : user,
   );
   const base = git(f.source, 'rev-parse', 'main');
   git(f.source, 'switch', '--quiet', 'work');
@@ -365,11 +366,12 @@ async function deliveryFixture() {
   git(f.source, 'commit', '--quiet', '-m', 'Add the export');
   const head = git(f.source, 'rev-parse', 'HEAD');
   git(f.source, 'switch', '--quiet', 'main');
-  f.call('delivery.coordinator.set', {
-    project_id: f.project.id,
-    name: 'Inbox',
-    delivery_ids: null,
-  });
+  if (inbox)
+    f.call('delivery.coordinator.set', {
+      project_id: f.project.id,
+      name: 'Inbox',
+      delivery_ids: null,
+    });
   let round = 0;
   const failReview = async () => {
     round++;
@@ -424,9 +426,46 @@ it('wakes the owner bot when its delivery has a new decision and not once the us
   expect(thread()).toHaveLength(1);
 });
 
+const decisions = (f: ChannelFixture['f'], deliveryId: string) =>
+  f.store
+    .list<DeliveryInboxDecision>('delivery_inbox_decisions')
+    .filter((row) => row.delivery_id === deliveryId);
+
+it('wakes the owner bot when its delivery has a new decision in a project with no inbox coordinator', async () => {
+  const { f, coordinator, shipper, delivery, failReview, thread, received } = await deliveryFixture(
+    { inbox: false },
+  );
+
+  await failReview();
+
+  expect(decisions(f, delivery.id).map((row) => row.kind)).toContain('review_failed');
+  expect(received(shipper.session)).toEqual([expect.stringContaining('review_failed')]);
+  expect(received(coordinator.session)).toEqual([]);
+  expect(thread()).toMatchObject([{ author: { kind: 'system' }, delivered_to: [shipper.bot.id] }]);
+});
+
+it('records no decision for a delivery with no owner bot in a project with no inbox coordinator', async () => {
+  const { f, coordinator, shipper, delivery, failReview, thread, received } = await deliveryFixture(
+    { inbox: false, owned: false },
+  );
+
+  await failReview();
+
+  expect(decisions(f, delivery.id)).toEqual([]);
+  expect(received(shipper.session)).toEqual([]);
+  expect(received(coordinator.session)).toEqual([]);
+  expect(thread()).toEqual([]);
+});
+
 it('stops waking the owner bot after three wakes without progress and resumes once the user writes in the thread', async () => {
-  const { f, shipper, delivery, failReview, thread, received } = await deliveryFixture();
+  const { f, shipper, delivery, failReview: failNow, thread, received } = await deliveryFixture();
   const events = (kind: string) => f.store.kindEvents(f.project.id, [kind]);
+  let skew = 0;
+  vi.spyOn(f.store, 'now').mockImplementation(() => Date.now() + skew);
+  const failReview = () => {
+    skew += 61_000;
+    return failNow();
+  };
 
   for (let n = 0; n < 4; n++) await failReview();
 

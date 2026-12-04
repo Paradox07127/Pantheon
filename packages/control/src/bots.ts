@@ -75,6 +75,9 @@ export function recordBotCall(
     result.session_id,
     result.session_ids,
     command.type === 'delivery.create' ? result.id : undefined,
+    command.type === 'conductor.review' || command.type === 'conductor.ready'
+      ? session.id
+      : undefined,
   ].find((each) => typeof each === 'string' || Array.isArray(each)) as
     string | string[] | undefined;
   ctx.store.event(
@@ -136,7 +139,7 @@ export function takeOverDelivery(
   );
 }
 
-function sessionDeliveries(ctx: ControlContext, session: Session, botId: string): Delivery[] {
+function sessionDeliveries(ctx: ControlContext, session: Session): Delivery[] {
   const branch = session.workspace_id
     ? ctx.store.get<Workspace>('workspaces', session.workspace_id)?.provisioning?.branch
     : undefined;
@@ -149,13 +152,14 @@ function sessionDeliveries(ctx: ControlContext, session: Session, botId: string)
       .map((row) => String(row.id)),
   );
   return ctx.store
-    .statement("SELECT data FROM deliveries WHERE data->>'$.owner_bot_id'=?")
-    .all(botId)
+    .statement(
+      "SELECT data FROM deliveries WHERE data->>'$.project_id'=? AND data->>'$.owner_bot_id' IS NOT NULL",
+    )
+    .all(session.project_id)
     .map((row) => JSON.parse(String(row.data)) as Delivery)
     .filter(
       (delivery) =>
-        delivery.project_id === session.project_id &&
-        (handedOff.has(delivery.id) || (branch !== undefined && delivery.branch === branch)),
+        handedOff.has(delivery.id) || (branch !== undefined && delivery.branch === branch),
     );
 }
 
@@ -166,7 +170,7 @@ export function takeOverSessionDeliveries(
   cause: string,
 ): void {
   if (!session.owner_bot_id) return;
-  for (const delivery of sessionDeliveries(ctx, session, session.owner_bot_id))
+  for (const delivery of sessionDeliveries(ctx, session))
     takeOverDelivery(ctx, p, delivery.id, cause);
 }
 
@@ -193,13 +197,7 @@ export function sessionBotRefusal(
   botId: string,
   capability: BotCapability,
 ): string | undefined {
-  return botRefusal(
-    ctx,
-    session.project_id,
-    botId,
-    capability,
-    sessionDeliveries(ctx, session, botId),
-  );
+  return botRefusal(ctx, session.project_id, botId, capability, sessionDeliveries(ctx, session));
 }
 
 export function requesterRefusal(
@@ -225,7 +223,7 @@ export function directs(
   return (
     (target.spawned_by?.session_id === p.session_id ||
       (caller.project_id === target.project_id && target.owner_bot_id === bot.id)) &&
-    !sessionDeliveries(ctx, target, bot.id).some((delivery) => delivery.taken_over_at !== undefined)
+    !sessionDeliveries(ctx, target).some((delivery) => delivery.taken_over_at !== undefined)
   );
 }
 
@@ -324,11 +322,26 @@ export function projectBots(ctx: ControlContext, p: Principal, projectId: string
 
 function userWrote(ctx: ControlContext, session: Session, quote: string): boolean {
   const turns = ctx.store
-    .statement("SELECT data FROM session_turns WHERE data->>'$.session_id'=? ORDER BY rowid")
+    .statement(
+      `SELECT t.data, EXISTS (
+         SELECT 1 FROM events q WHERE q.aggregate_id=t.id AND q.kind='turn.queued'
+         AND q.causation_id IN (SELECT causation_id FROM events WHERE kind='session.ran_as_user')
+       ) AS by_session
+       FROM session_turns t WHERE t.data->>'$.session_id'=? ORDER BY t.rowid`,
+    )
     .all(session.id)
-    .map((row) => JSON.parse(String(row.data)) as SessionTurn)
+    .map((row) => ({
+      turn: JSON.parse(String(row.data)) as SessionTurn,
+      bySession: Boolean(row.by_session),
+    }))
     .slice(session.spawned_by || session.bot_id ? 1 : 0);
-  if (turns.some((turn) => turn.origin === undefined && turn.input.includes(quote))) return true;
+  if (
+    turns.some(
+      ({ turn, bySession }) =>
+        turn.origin === undefined && !bySession && turn.input.includes(quote),
+    )
+  )
+    return true;
   return (
     ctx.store
       .statement(

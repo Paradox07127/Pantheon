@@ -144,7 +144,7 @@ function wakeDeliveryBot(
     bot_id: target.id,
     delivery_id: delivery.id,
     state,
-    wakes: same ? stall.wakes + 1 : 1,
+    wakes: (same ? stall.wakes : 0) + (message.woken.includes(target.id) ? 1 : 0),
   });
   if (stall?.paused_at !== undefined) resumed(ctx, next, 'progress', cause);
   return message;
