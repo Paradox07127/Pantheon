@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -285,10 +285,17 @@ function fakeElectron(root: string) {
       app.loginItem = { ...app.loginItem, ...settings };
     },
     quits: 0,
+    exits: 0,
     quit() {
       const event = { prevented: false, preventDefault: () => (event.prevented = true) };
       app.emit('before-quit', event);
-      if (!event.prevented) app.quits++;
+      if (event.prevented) return;
+      const willQuit = { prevented: false, preventDefault: () => (willQuit.prevented = true) };
+      app.emit('will-quit', willQuit);
+      if (!willQuit.prevented) app.quits++;
+    },
+    exit() {
+      app.exits++;
     },
   });
   const views: FakeView[] = [];
@@ -739,16 +746,54 @@ describe('tray icon', () => {
 });
 
 describe('quit requests', () => {
-  it('keeps a live main window open until its page confirms quit', async () => {
+  const stopDaemon = vi.fn(async () => {});
+  beforeEach(() => {
+    stopDaemon.mockClear();
+    vi.doMock('../../apps/desktop/src/main/daemon.js', async (original) => {
+      const actual = await original<typeof import('../../apps/desktop/src/main/daemon.js')>();
+      return {
+        ...actual,
+        DaemonBridge: class extends actual.DaemonBridge {
+          stopDaemon = stopDaemon;
+        },
+      };
+    });
+    cleanups.push(() => vi.doUnmock('../../apps/desktop/src/main/daemon.js'));
+  });
+
+  it('keeps a live main window open until its page confirms quit, then stops the daemon', async () => {
     const { module, main, call } = await startMain('darwin');
     module.app.quit();
     expect(module.app.quits).toBe(0);
     expect(main.webContents.sent).toEqual([['pantheon:quit-request', null]]);
     expect(main.close()).toBe(false);
     expect(await call(main, 'pantheon:confirmQuit')).toEqual({ ok: true, value: null });
-    expect(module.app.quits).toBe(1);
+    expect(stopDaemon).toHaveBeenCalledOnce();
+    await eventually(() => module.app.exits === 1);
     expect(main.close()).toBe(true);
   });
+
+  it.each([
+    [0, 1, 0],
+    [1, 0, 1],
+    [2, 0, 0],
+  ])(
+    'answers the running-sessions question %i with %i daemon stops and %i plain quits',
+    async (response, stops, quits) => {
+      const { module, main, call } = await startMain('darwin');
+      module.dialog.showMessageBox.mockResolvedValueOnce({ response, checkboxChecked: false });
+      module.app.quit();
+      const question = { message: 'm', detail: '', stop: 's', quit: 'q', cancel: 'c' };
+      expect(await call(main, 'pantheon:askQuit', question)).toEqual({ ok: true, value: null });
+      expect(module.dialog.showMessageBox.mock.calls.at(-1)![1]).toMatchObject({
+        buttons: ['s', 'q', 'c'],
+        defaultId: 0,
+        cancelId: 2,
+      });
+      expect(stopDaemon).toHaveBeenCalledTimes(stops);
+      expect(module.app.quits).toBe(quits);
+    },
+  );
 });
 
 describe('mini window', () => {

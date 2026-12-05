@@ -378,7 +378,7 @@ You can replay a turn and see the file changes of one step.
 - User settings, such as runtime executables and arguments, are in `~/.pantheon/config.json`.
 - The daemon listens only on `127.0.0.1`.
 - `daemon.json` is the discovery file (mode 0600). `user.token` holds the local user credential. Do not put the token in a URL, a repository or a model context.
-- Closing a client does not stop the sessions. To stop a daemon that you started with `pnpm start`, press Ctrl-C.
+- Closing a window does not stop the sessions. When you quit the app and no session runs, the daemon that the app started stops too. When sessions run, the confirmation asks you to choose "Stop sessions and quit" or "Quit and let them finish in the background". Ending the app with a signal (`kill`, `pnpm relaunch`) does not stop the daemon. To stop a daemon that you started with `pnpm start`, press Ctrl-C.
 - Pantheon does not register a user LaunchAgent for the daemon.
 
 ## CLI

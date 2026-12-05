@@ -67,13 +67,10 @@ describe('quit confirmation', () => {
     mount();
     quitRequest!();
     expect(bridge.askQuit).toHaveBeenCalledWith({
-      message: '退出 Pantheon？2 个会话会留在后台继续跑',
-      detail: [
-        '2 个会话在跑，退出后继续跑完',
-        zh('quitDialog.notifications'),
-        '2 条排队消息留到下次打开再发',
-      ].join('\n'),
-      quit: zh('quitDialog.quit'),
+      message: '退出 Pantheon？2 个会话还在跑',
+      detail: '2 条排队消息留到下次打开再发',
+      stop: zh('quitDialog.stop'),
+      quit: zh('quitDialog.keep'),
       cancel: zh('quitDialog.cancel'),
     });
     expect(bridge.confirmQuit).not.toHaveBeenCalled();

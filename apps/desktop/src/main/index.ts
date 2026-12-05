@@ -294,6 +294,13 @@ const focusedWindow = (): BrowserWindow | undefined => {
 let quitting = false;
 let quitFallback: ReturnType<typeof setTimeout> | undefined;
 let quitQuestion: Promise<void> | undefined;
+let stopDaemonOnQuit = false;
+app.on('will-quit', (event) => {
+  if (!stopDaemonOnQuit) return;
+  stopDaemonOnQuit = false;
+  event.preventDefault();
+  void bridge.stopDaemon().finally(() => app.exit());
+});
 app.on('before-quit', (event) => {
   const main = mainWindow();
   if (
@@ -1463,6 +1470,7 @@ handleFrom('pantheon:confirmQuit', async (from) => {
   if (windows.get(from)!.kind !== 'main') return forbidden;
   clearTimeout(quitFallback);
   quitting = true;
+  stopDaemonOnQuit = true;
   app.quit();
   return { ok: true, value: null };
 });
@@ -1470,31 +1478,35 @@ handleFrom('pantheon:askQuit', async (from, question: unknown) => {
   if (windows.get(from)!.kind !== 'main') return forbidden;
   if (offscreenAcceptance) return nativeUiUnavailable;
   clearTimeout(quitFallback);
-  const { message, detail, quit, cancel } = (question ?? {}) as Record<string, unknown>;
+  const { message, detail, stop, quit, cancel } = (question ?? {}) as Record<string, unknown>;
   if (
     typeof message !== 'string' ||
     typeof detail !== 'string' ||
+    typeof stop !== 'string' ||
     typeof quit !== 'string' ||
     typeof cancel !== 'string'
   )
     return {
       ok: false,
-      error: { code: 'invalid_input', message: 'message, detail, quit and cancel must be strings' },
+      error: {
+        code: 'invalid_input',
+        message: 'message, detail, stop, quit and cancel must be strings',
+      },
     };
   quitQuestion ??= dialog
     .showMessageBox(reveal(), {
       type: 'warning',
       message,
       detail,
-      buttons: [quit, cancel],
+      buttons: [stop, quit, cancel],
       defaultId: 0,
-      cancelId: 1,
+      cancelId: 2,
     })
     .then(({ response }) => {
-      if (response === 0) {
-        quitting = true;
-        app.quit();
-      }
+      if (response === 2) return;
+      quitting = true;
+      stopDaemonOnQuit = response === 0;
+      app.quit();
     })
     .finally(() => (quitQuestion = undefined));
   await quitQuestion;

@@ -263,6 +263,7 @@ export interface DesktopBridge {
   askQuit(question: {
     message: string;
     detail: string;
+    stop: string;
     quit: string;
     cancel: string;
   }): Promise<void>;

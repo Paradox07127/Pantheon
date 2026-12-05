@@ -220,7 +220,7 @@ it('starts a daemon in development when none is live', async () => {
   expect(await bridge.query('capabilities')).toMatchObject({ ok: true });
 });
 
-it('does not reload a daemon whose command line is not its own', async () => {
+it('does not reload or stop a daemon whose command line is not its own', async () => {
   const { root, directory } = await liveDaemon();
   const bridge = new DaemonBridge({
     directory,
@@ -230,9 +230,16 @@ it('does not reload a daemon whose command line is not its own', async () => {
   });
   const query = vi.spyOn(bridge, 'query');
   await bridge.reloadDaemon();
+  await bridge.stopDaemon();
   expect(query).not.toHaveBeenCalled();
   expect(existsSync(path.join(root, 'daemon.log'))).toBe(false);
   expect(await bridge.query('capabilities')).toMatchObject({ ok: true });
+});
+
+it('stops the daemon it owns', async () => {
+  const { directory, bridge } = await startDevelopmentDaemon();
+  await bridge.stopDaemon();
+  await eventually(() => !existsSync(path.join(directory, 'daemon.json')), undefined, 10000);
 });
 
 const ELECTRON = '../../apps/desktop/node_modules/electron/index.js';

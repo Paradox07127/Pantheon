@@ -149,6 +149,7 @@ These decisions were comments in `apps/desktop` until ADR 0001 removed comments 
 - `sendMenuAction`: A session window has no settings, sidebar or projects screen, so New Session, Open Project and Settings from a session window are sent to the main window (New Session in the session's project).
 - `newWindow`: From the main window, New Window is delegated to the main page with pantheon:new-window, because only that page knows which project it is showing.
 - `pantheon:askQuit`: The quit confirmation reveals the main window first, because it may be hidden while the app keeps running and macOS attaches the dialog to it as a sheet.
+- `stopDaemonOnQuit`: A quit stops the daemon the app owns only when the user confirmed it (no session runs, or the user chose to stop them). A signal or the 2 s quitFallback keeps the daemon, because nobody chose to cut off running sessions. The stop happens in will-quit, after the windows close, so no page asks the bridge to start a daemon again.
 - `pantheon:setPopoverHeight`: Sizes and coordinates from the page are CSS pixels, which the page zoom scales; the main process multiplies them by the zoom factor before sizing windows or placing menus.
 - `applyTray`: The tray popover window is created hidden as soon as the tray icon is, so its page has drawn and measured its height by the first click.
 - `applyTray`: On macOS the tray click steals app focus before showing the popover, because a menu bar click leaves another app active and the popover hides on blur only once Pantheon is the active app.

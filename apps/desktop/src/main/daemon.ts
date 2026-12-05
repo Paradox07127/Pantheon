@@ -448,14 +448,24 @@ export class DaemonBridge {
       : undefined;
   }
 
+  async stopDaemon(): Promise<void> {
+    const pid = await this.ownedDaemon();
+    if (pid !== undefined) await this.terminate(pid);
+  }
+
+  private async terminate(pid: number): Promise<boolean> {
+    try {
+      if (this.options.wsl) await this.inWsl(['kill', '-TERM', String(pid)]);
+      else process.kill(pid, 'SIGTERM');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private async restart(pid: number): Promise<void> {
     const { wsl } = this.options;
-    try {
-      if (wsl) await this.inWsl(['kill', '-TERM', String(pid)]);
-      else process.kill(pid, 'SIGTERM');
-    } catch {
-      return;
-    }
+    if (!(await this.terminate(pid))) return;
     const deadline = Date.now() + 10_000;
     while (
       wsl

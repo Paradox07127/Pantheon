@@ -378,7 +378,7 @@ bot 的一个回合结束时，如果它的对话已经到了上下文上限的 
 - 用户级设置(例如运行时的可执行文件和参数)在 `~/.pantheon/config.json`。
 - daemon 只监听 `127.0.0.1`。
 - `daemon.json` 是发现文件(权限 0600)。`user.token` 保存本机用户凭证。不要把 token 放进 URL、仓库或模型上下文。
-- 关闭客户端不会停掉会话。用 `pnpm start` 启动的 daemon,按 Ctrl-C 停止。
+- 关窗口不会停掉会话。退出 app 时，没有会话在跑就连同 app 起的 daemon 一起停;有会话在跑，确认框让你选「停止会话并退出」或「退出，会话在后台跑完」。用信号结束 app(`kill`、`pnpm relaunch`)不停 daemon。用 `pnpm start` 启动的 daemon,按 Ctrl-C 停止。
 - Pantheon 不为 daemon 注册用户级 LaunchAgent。
 
 ## CLI

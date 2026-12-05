@@ -21,43 +21,33 @@ export function QuitDialog() {
           (sum, list) => sum + list.length,
           0,
         );
-        const lines = [
-          t(
-            {
-              id: 'quitDialog.running',
-              defaultMessage:
-                '{count, plural, one {# session is running and finishes} other {# sessions are running and finish}} after you quit',
-            },
-            { count: running },
-          ),
-          t({
-            id: 'quitDialog.notifications',
-            defaultMessage: 'Notifications stop until you open Pantheon again',
-          }),
-        ];
-        if (queued > 0)
-          lines.push(
-            t(
-              {
-                id: 'quitDialog.queued',
-                defaultMessage:
-                  '{count, plural, one {# queued message waits} other {# queued messages wait}} until you open Pantheon again',
-              },
-              { count: queued },
-            ),
-          );
+        const detail =
+          queued > 0
+            ? t(
+                {
+                  id: 'quitDialog.queued',
+                  defaultMessage:
+                    '{count, plural, one {# queued message waits} other {# queued messages wait}} until you open Pantheon again',
+                },
+                { count: queued },
+              )
+            : '';
         void bridge
           .askQuit({
             message: t(
               {
                 id: 'quitDialog.title',
                 defaultMessage:
-                  'Quit Pantheon? {count, plural, one {# session keeps} other {# sessions keep}} running in the background',
+                  'Quit Pantheon? {count, plural, one {# session is} other {# sessions are}} still running',
               },
               { count: running },
             ),
-            detail: lines.join('\n'),
-            quit: t({ id: 'quitDialog.quit', defaultMessage: 'Quit' }),
+            detail,
+            stop: t({ id: 'quitDialog.stop', defaultMessage: 'Stop sessions and quit' }),
+            quit: t({
+              id: 'quitDialog.keep',
+              defaultMessage: 'Quit and let them finish in the background',
+            }),
             cancel: t({ id: 'quitDialog.cancel', defaultMessage: 'Cancel' }),
           })
           .catch(() => {});
